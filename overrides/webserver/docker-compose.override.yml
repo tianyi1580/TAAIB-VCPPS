@@ -1,0 +1,25 @@
+services:
+  aas-env:
+    deploy:
+      replicas: 1
+  aas-registry:
+    deploy:
+      replicas: 1
+  sm-registry:
+    deploy:
+      replicas: 1
+  aas-web-ui:
+    deploy:
+      replicas: 1
+  mosquitto:
+    deploy:
+      replicas: 1
+  databridge:
+    deploy:
+      replicas: 1
+  telegraf:
+    deploy:
+      replicas: 1
+  dashboard:
+    deploy:
+      replicas: 1

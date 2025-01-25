@@ -1,0 +1,9 @@
+influxdb/
+grafana.db
+
+# mosquitto
+mosquitto/data/
+mosquitto/log/
+
+#streamsheets
+tmp/

@@ -1,0 +1,10 @@
+services:
+  mongo:
+    deploy:
+      replicas: 1
+  mongo-express:
+    deploy:
+      replicas: 1
+  influxdb:
+    deploy:
+      replicas: 1

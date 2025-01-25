@@ -1,0 +1,213 @@
+services:
+  # AAS Environment
+  aas-env:
+    image: eclipsebasyx/aas-environment:2.0.0-SNAPSHOT
+    container_name: aas-env
+    volumes:
+      - ./aas:/application/aas
+      - ./basyx/aas-env.properties:/application/application.properties
+    ports:
+      - '8081:8081'
+    restart: always
+    depends_on:
+      aas-registry:
+        condition: service_healthy
+      sm-registry:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+
+  # AAS Registry
+  aas-registry:
+    image: eclipsebasyx/aas-registry-log-mongodb:2.0.0-SNAPSHOT
+    container_name: aas-registry
+    ports:
+      - '8082:8080'
+    volumes:
+      - ./basyx/aas-registry.yml:/workspace/config/application.yml
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # Submodel Registry
+  sm-registry:
+    image: eclipsebasyx/submodel-registry-log-mongodb:2.0.0-SNAPSHOT
+    container_name: sm-registry
+    ports:
+      - '8083:8080'
+    volumes:
+      - ./basyx/sm-registry.yml:/workspace/config/application.yml
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # AAS Web UI
+  aas-web-ui:
+    image: eclipsebasyx/aas-gui:v2-241006
+    container_name: aas-ui
+    ports:
+      - '3000:3000'
+    environment:
+      AAS_REGISTRY_PATH: http://172.191.6.170:8082/shell-descriptors
+      SUBMODEL_REGISTRY_PATH: http://172.191.6.170:8083/submodel-descriptors
+      AAS_REPO_PATH: http://172.191.6.170:8081/shells
+      SUBMODEL_REPO_PATH: http://172.191.6.170:8081/submodels
+      CD_REPO_PATH: http://172.191.6.170:8081/concept-descriptions
+      PRIMARY_COLOR: '#eabd58'
+      LOGO_PATH: 'Logo/tiemac_logo.webp'
+    volumes:
+      - ./logo:/usr/src/app/dist/Logo
+    restart: always
+    depends_on:
+      aas-env:
+        condition: service_healthy
+
+  # MongoDB
+  mongo:
+    image: mongo:5.0.10
+    container_name: mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: mongoAdmin
+      MONGO_INITDB_ROOT_PASSWORD: mongoPassword
+    restart: always
+    healthcheck:
+      test: mongo
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # MongoDB Express
+  mongo-express:
+    image: mongo-express:0.54.0
+    container_name: mongo-express
+    ports:
+      - '8085:8081'
+    environment:
+      ME_CONFIG_MONGODB_SERVER: mongo
+      ME_CONFIG_MONGODB_ADMINUSERNAME: mongoAdmin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: mongoPassword
+    restart: always
+
+  # MQTT Broker
+  mosquitto:
+    image: eclipse-mosquitto:2.0.15
+    container_name: mosquitto
+    ports:
+      - '1883:1883'
+    volumes:
+      - ./mosquitto:/mosquitto
+    healthcheck:
+      test: ["CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3]
+      interval: 5s
+      timeout: 10s
+      start_period: 1s
+      retries: 3
+    restart: always
+
+  # Databridge
+  databridge:
+    image: eclipsebasyx/databridge:1.0.0-SNAPSHOT
+    container_name: databridge
+    volumes:
+      - "./databridge-config:/usr/share/config"
+    depends_on:
+      aas-env:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    restart: always
+
+  # Metrics Collector
+  telegraf:
+    image: telegraf:1.29.1
+    container_name: telegraf
+    volumes:
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+    hostname: basyx_host
+    restart: always
+    depends_on:
+      - influxdb
+      - mosquitto
+
+  # Time Series Database
+  influxdb:
+    image: influxdb:2
+    container_name: influxdb
+    ports:
+      - '8086:8086'
+    volumes:
+      - ./influxdb/data:/var/lib/influxdb2
+      - ./influxdb/config:/etc/influxdb2
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=influxpassword
+      - DOCKER_INFLUXDB_INIT_ORG=basyx
+      - DOCKER_INFLUXDB_INIT_BUCKET=basyx
+      - >-
+        DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+    restart: always
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - '3001:3000'
+    volumes:
+      - ./grafana:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
+    depends_on:
+      - influxdb
+    restart: always
+
+  # Streamsheets
+  streamsheets:
+    image: cedalo/streamsheets:2.5.3-milestone
+    container_name: streamsheets
+    ports:
+      - '8084:8081'
+      - '1885:1883'
+    volumes:
+      - ./tmp/db:/var/lib/mongodb
+      - ./streamsheet:/usr/local/streamsheets/data
+    depends_on:
+      aas-env:
+        condition: service_healthy
+    restart: always
+
+  # Node-RED
+  nodered:
+    build: ./nodered
+    container_name: nodered
+    ports:
+      - "1880:1880"
+      - "4840:4840"
+    volumes:
+      - ./nodered:/data
+    depends_on:
+      aas-env:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Dashboard
+  dashboard:
+    build:
+      context: ./dashboard/client
+    container_name: dashboard
+    ports:
+      - "80:5173"
+    depends_on:
+      - nodered
+    restart: always

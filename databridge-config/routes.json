@@ -1,0 +1,120 @@
+[
+    {
+        "datasource": "PLC1",
+        "transformers": [
+            "WeightTransformer",
+            "TemperatureTransformer",
+            "conveyorTransformer",
+            "mixingTransformer"
+        ],
+        "datasinks": [
+            "PLC1/WeightAAS",
+            "PLC1/TemperatureAAS",
+            "PLC1/ConveyorAAS",
+            "PLC1/MixingAAS"
+        ],
+        "datasinkMappingConfiguration":
+		{
+			"PLC1/WeightAAS": ["WeightTransformer"],
+			"PLC1/TemperatureAAS": ["TemperatureTransformer"],
+            "PLC1/ConveyorAAS": ["conveyorTransformer"],
+            "PLC1/MixingAAS": ["mixingTransformer"]
+		},
+        "trigger": "event"
+    },
+    {
+        "datasource": "PLC2",
+        "transformers": [
+            "LevelTransformer",
+            "FlowTransformer",
+            "CuringPressTransformer",
+            "BuildingRobotTransformer"
+        ],
+        "datasinks": [
+            "PLC2/LevelAAS",
+            "PLC2/FlowAAS",
+            "PLC2/CuringPressAAS",
+            "PLC2/BuildingRobotAAS"
+        ],
+        "datasinkMappingConfiguration":
+		{
+			"PLC2/LevelAAS": ["LevelTransformer"],
+			"PLC2/FlowAAS": ["FlowTransformer"],
+            "PLC2/CuringPressAAS": ["CuringPressTransformer"],
+            "PLC2/BuildingRobotAAS": ["BuildingRobotTransformer"]
+		},
+        "trigger": "event"
+    },
+    {
+        "datasource": "PLC3",
+        "transformers": [
+            "HumidityTransformer",
+            "PressureTransformer",
+            "LightTransformer",
+            "CoolingFanTransformer"
+        ],
+        "datasinks": [
+            "PLC3/HumidityAAS",
+            "PLC3/PressureAAS",
+            "PLC3/LightAAS",
+            "PLC3/CoolingFanAAS"
+        ],
+        "datasinkMappingConfiguration":
+		{
+			"PLC3/HumidityAAS": ["HumidityTransformer"],
+			"PLC3/PressureAAS": ["PressureTransformer"],
+            "PLC3/LightAAS": ["LightTransformer"],
+            "PLC3/CoolingFanAAS": ["CoolingFanTransformer"]
+		},
+        "trigger": "event"
+    },
+    {
+        "datasource": "PLC4",
+        "transformers": [
+            "MarkingTransformer",
+            "PackagingTransformer"
+        ],
+        "datasinks": [
+            "PLC4/MarkingAAS",
+            "PLC4/PackagingAAS"
+        ],
+        "datasinkMappingConfiguration":
+		{
+			"PLC4/MarkingAAS": ["MarkingTransformer"],
+			"PLC4/PackagingAAS": ["PackagingTransformer"]
+		},
+        "trigger": "event"
+    },
+    {
+        "datasource": "PLC5",
+        "transformers": [
+            "phTransformer",
+            "ConductivityTransformer",
+            "InspectionTransformer"
+        ],
+        "datasinks": [
+            "PLC5/pHAAS",
+            "PLC5/ConductivityAAS",
+            "PLC5/InspectionAAS"
+        ],
+        "datasinkMappingConfiguration":
+		{
+			"PLC5/pHAAS": ["phTransformer"],
+			"PLC5/ConductivityAAS": ["ConductivityTransformer"],
+            "PLC5/InspectionAAS": ["InspectionTransformer"]
+		},
+        "trigger": "event"
+    },
+    {
+        "datasource": "activeSKU",
+        "transformers": [],
+        "datasinks": ["activeSKU"],
+        "trigger": "event"
+    },
+    {
+        "datasource": "ProducedTires",
+        "transformers": [],
+        "datasinks": ["producedTires"],
+        "trigger": "event"
+    }
+]

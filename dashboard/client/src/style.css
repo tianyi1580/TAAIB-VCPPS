@@ -1,0 +1,249 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --primary-bg: #1E293B;
+  --secondary-bg: #334155;
+  --accent: #3B82F6;
+}
+
+body {
+  @apply bg-gray-900 text-gray-100;
+  margin: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.card {
+  @apply bg-gray-800 rounded-lg shadow-lg p-6;
+}
+
+.btn-primary {
+  @apply bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors;
+}
+
+.btn-secondary {
+  @apply bg-gray-600 hover:bg-gray-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors;
+}
+
+.input-field {
+  @apply bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 text-gray-100 focus:outline-none focus:border-blue-500;
+}
+
+.table-container {
+  @apply overflow-x-auto rounded-lg border border-gray-700;
+}
+
+.table {
+  @apply min-w-full divide-y divide-gray-700;
+}
+
+.table th {
+  @apply px-6 py-3 bg-gray-800 text-left text-xs font-medium text-gray-300 uppercase tracking-wider;
+}
+
+.table td {
+  @apply px-6 py-4 whitespace-nowrap text-sm text-gray-300;
+}
+
+.sidebar-link {
+  @apply flex items-center px-4 py-2 text-gray-300 hover:bg-[#9d6843] rounded-lg transition-colors;
+}
+
+.sidebar-link.active {
+  @apply bg-blue-600 text-white;
+}
+
+.submenu-button {
+  @apply w-full flex items-center px-4 py-2 text-white hover:bg-[#9d6843] rounded-lg focus:outline-none;
+}
+
+.submenu-container {
+  @apply flex items-center px-4 py-2 text-gray-300 hover:text-white hover:bg-gray-700 rounded-lg;
+}
+
+.sidebar-link.active {
+  @apply bg-[#FF720DFF] text-white;
+  /* Example with custom yellow color */
+}
+
+nav,
+header,
+.cards {
+  @apply bg-[#2b2623e6];
+}
+
+.card-dark {
+  @apply bg-[#2B2623];
+}
+
+.logo-div {
+  @apply bg-[#2B2623];
+}
+
+.side-bar-bottom {
+  @apply bg-[#2B2623];
+}
+
+.body-bg {
+  /*@apply bg-[#0E0803];*/
+
+  @apply bg-[url('./assets/tyre.jpg')] h-screen bg-opacity-20 bg-blend-overlay;
+}
+
+
+
+.profile-menu {
+  @apply bg-[#2B2623];
+}
+
+.profile-menu a {
+  @apply hover:bg-[#9d6843];
+}
+
+.table th {
+  @apply bg-[#9d6843];
+}
+
+.table-container,
+.table-container td,
+.table-container tr {
+  @apply border-[#9d6843];
+}
+
+.bg-black-card {
+  @apply bg-[#0E0803] border-[#9d6843];
+}
+
+.bg-light-orange {
+  @apply bg-[#9d6843];
+}
+
+.input-field {
+  @apply bg-[#9d6843] hover:border-[#FF720DFF] focus:border-[#FF720DFF];
+}
+
+.bg-light-orange-button {
+  @apply hover:bg-[#9d6843];
+}
+
+.bg-orange {
+  @apply bg-[#FF720DFF];
+}
+
+.btn-secondary {
+  @apply bg-[#9d6843] hover:bg-[#9d6843];
+}
+
+.btn-secondary-hover {
+  @apply hover:bg-[#9d6843];
+}
+
+.btn-primary {
+  @apply bg-[#FF720DFF] hover:bg-[#FF720DFF];
+}
+
+.menu {
+  @apply hover:bg-[#FF720DFF] text-center;
+}
+
+.menu p {
+  @apply text-[#ECBE41] font-bold mt-5 whitespace-pre-line;
+}
+
+.menu:hover p {
+  @apply text-[#FFFFFF] font-bold;
+}
+
+.menu img {
+  @apply h-[125px];
+}
+
+.cards {
+  padding-bottom: 18px !important;
+  height: 100% !important;
+}
+
+.tableCards {
+  padding-bottom: 18px !important;
+  height: 100% !important;
+}
+
+.overflowScroll {
+  overflow-y: auto !important;
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+.tableOverflow {
+  overflow-x: 100% !important;
+}
+
+.homeImage {
+  border: 4px solid #FF720DFF;
+  border-radius: 50px 0 50px 0;
+}
+
+.imageHeader {
+  font-size: 27px;
+  color: #FF720DFF;
+}
+
+.imageBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.imageLogo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+.imageLogo>p {
+  color: #ECBE41;
+}
+
+.navHeader {
+  color: #ECBE41;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+@media screen and (max-width: 1024px) {
+  .tableCards {
+    width: 972px !important;
+  }
+
+  .sidebarPosition {
+    position: absolute;
+    height: 100vh;
+    z-index: 8;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .tableCards {
+    width: 722px !important;
+  }
+}
+
+@media screen and (max-width: 425px) {
+  .tableCards {
+    width: 375px !important;
+  }
+}
+
+@media screen and (max-width: 375px) {
+  .tableCards {
+    width: 325px !important;
+  }
+}
+
+@media screen and (max-width: 320px) {
+  .tableCards {
+    width: 269px !important;
+  }
+}

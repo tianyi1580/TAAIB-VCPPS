@@ -1,0 +1,330 @@
+<template>
+  <div class="flex h-screen body-bg">
+    <!-- Sidebar -->
+    <aside
+        v-if="isSidebarVisible"
+        class="w-64 bg-gray-800 border-r border-gray-700 sidebarPosition"
+    >
+      <div class="h-full flex flex-col overflowScroll">
+        <!-- Logo -->
+        <div
+            class="relative p-4 flex flex-col items-center space-x-2 bg-[#2B2623]"
+        >
+          <button
+              @click="handleNavClick"
+              class="block lg:hidden absolute flex items-center justify-center top-1.5 right-1 bg-[#ECBE41] w-[22px] h-[22px] rounded-full z-40"
+          >
+            X
+          </button>
+          <div class="flex items-center gap-x-3">
+            <img
+                src="../../assets/new_logo.png"
+                alt="Logo"
+                class="w-[70px] h-[50px]"
+            />
+            <span class="text-[30px] pl-2 font-bold text-[#ECBE41]"
+            >Tiemac</span
+            >
+          </div>
+          <span class="pt-2 text-[18px] font-bold text-[#ECBE41]"
+          >TAAIB - vCPPS Platform</span
+          >
+        </div>
+        <!-- Navigation -->
+        <nav class="flex-1 p-4 space-y-2">
+          <router-link
+              to="/"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <HomeIcon class="h-5 w-5 mr-2"/>
+            Home
+          </router-link>
+          <router-link
+              to="/main-modules"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <CubeIcon class="h-5 w-5 mr-2"/>
+            Main Modules
+          </router-link>
+          <router-link
+              to="/processes"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <ArrowPathRoundedSquareIcon class="h-5 w-5 mr-2"/>
+            Processes
+          </router-link>
+
+          <div>
+            <button @click="toggleSubmenu" class="submenu-button">
+              <AdjustmentsHorizontalIcon class="h-5 w-5 mr-2"/>
+              Simulations
+              <span class="ml-auto">
+                <ChevronDownIcon
+                    v-if="!isSubmenuOpen"
+                    class="h-5 w-5 text-gray-300"
+                />
+                <ChevronUpIcon
+                    v-if="isSubmenuOpen"
+                    class="h-5 w-5 text-gray-300"
+                />
+              </span>
+            </button>
+            <div v-if="isSubmenuOpen" class="ml-6 mt-1 space-y-2">
+              <router-link
+                  to="/dashboard"
+                  class=" sidebar-link"
+                  active-class="active"
+                  @click="handleNavClick"
+              >
+                <ChartBarIcon class="h-5 w-5 mr-2"/>
+                Dashboard
+              </router-link>
+              <router-link
+                  to="/create-simulation"
+                  class=" sidebar-link"
+                  active-class="active"
+                  @click="handleNavClick"
+              >
+                <PlusCircleIcon class="h-5 w-5 mr-2"/>
+                Create Simulation
+              </router-link>
+              <router-link
+                  to="/view-simulation"
+                  class=" sidebar-link"
+                  active-class="active"
+                  @click="handleNavClick"
+              >
+                <TableCellsIcon class="h-5 w-5 mr-2"/>
+                View Simulation
+              </router-link>
+
+              <a
+                  href="http://172.191.6.170:3000"
+                  class=" sidebar-link"
+                  active-class="active"
+
+              >
+                <BuildingOffice2Icon class="h-5 w-5 mr-2"/>
+                Assets (AAS)
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <button @click="toggleDatabaseMenu" class="submenu-button">
+              <CircleStackIcon class="h-5 w-5 mr-2"/>
+              Databases
+              <span class="ml-auto">
+                <ChevronDownIcon
+                    v-if="!isDatabaseOpen"
+                    class="h-5 w-5 text-gray-300"
+                />
+                <ChevronUpIcon
+                    v-if="isDatabaseOpen"
+                    class="h-5 w-5 text-gray-300"
+                />
+              </span>
+            </button>
+            <div v-if="isDatabaseOpen" class="ml-6 mt-1 space-y-2">
+              <a
+                  href="http://52.255.207.41:8086"
+                  class=" sidebar-link"
+                  target="_blank"
+              >
+                <CircleStackIcon class="h-5 w-5 mr-2"/>
+                InfluxDB
+              </a>
+
+              <a
+                  href="http://52.255.207.41:8085"
+                  class=" sidebar-link"
+                  target="_blank"
+              >
+                <CircleStackIcon class="h-5 w-5 mr-2"/>
+                MongoDB Express
+              </a>
+
+            </div>
+          </div>
+
+          <router-link
+              to="/advanced-simulations"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <WrenchScrewdriverIcon class="h-5 w-5 mr-2"/>
+            Advanced Simulations
+          </router-link>
+          <router-link
+              to="/ai-modelling"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <CpuChipIcon class="h-5 w-5 mr-2"/>
+            AI Modelling
+          </router-link>
+          <router-link
+              to="/visualizations"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <ChartPieIcon class="h-5 w-5 mr-2"/>
+            Visualizations
+          </router-link>
+        </nav>
+
+        <!-- Footer -->
+        <div class="p-4 border-t border-gray-700 side-bar-bottom">
+          <p class="text-sm text-gray-400">Tiemac</p>
+          <p class="text-xs text-gray-500">&copy; 2025 All rights reserved</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 flex flex-col">
+      <!-- Header -->
+      <header
+          class="h-16 border-b border-gray-700 flex items-center justify-between px-6 header"
+      >
+        <span class="flex items-center gap-4">
+          <button @click="toggleSidebar" class="headerButton">☰</button>
+          <h1 class="text-xl font-semibold text-white">{{ currentPage }}</h1>
+        </span>
+        <h2 class="navHeader hidden sm:block ">TAAIB - vCPPS Platform</h2>
+        <!-- Profile Menu -->
+        <Menu as="div" class="relative">
+          <MenuButton
+              class="flex items-center space-x-3 hover:bg-[#9d6843] rounded-lg p-2"
+          >
+            <UserCircleIcon class="h-8 w-8 text-gray-300"/>
+            <span class="hidden lg:block text-gray-300"> {{ state.user?.name }}</span>
+          </MenuButton>
+
+          <transition
+              enter-active-class="transition duration-100 ease-out"
+              enter-from-class="transform scale-95 opacity-0"
+              enter-to-class="transform scale-100 opacity-100"
+              leave-active-class="transition duration-75 ease-in"
+              leave-from-class="transform scale-100 opacity-100"
+              leave-to-class="transform scale-95 opacity-0"
+          >
+            <MenuItems
+                class="absolute right-0 mt-2 w-48 origin-top-right rounded-lg bg-gray-800 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
+            >
+              <div class="py-1 profile-menu">
+                <MenuItem v-slot="{ active }">
+                  <a
+                      href="#"
+                      :class="[
+                      active ? 'bg-gray-700 text-white' : 'text-gray-300',
+                      'block px-4 py-2 text-sm',
+                    ]"
+                  >
+                    View Profile
+                  </a>
+                </MenuItem>
+                <MenuItem>
+                  <button
+                      @click="handleLogout"
+                      class="btn-secondary-hover inline-block px-4 py-2 text-sm w-full text-left "
+                  >
+                    Logout
+                  </button>
+                </MenuItem>
+              </div>
+            </MenuItems>
+          </transition>
+        </Menu>
+      </header>
+
+      <!-- Main Content Area -->
+      <main class="flex-1 p-6 overflowScroll">
+        <slot/>
+      </main>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  Menu,
+  MenuButton,
+  MenuItem,
+  MenuItems,
+} from '@headlessui/vue'
+import {
+  AdjustmentsHorizontalIcon,
+  ArrowPathRoundedSquareIcon,
+  BuildingOffice2Icon,
+  ChartBarIcon,
+  ChartPieIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CpuChipIcon,
+  CubeIcon,
+  HomeIcon,
+  PlusCircleIcon,
+  TableCellsIcon,
+  UserCircleIcon,
+  CircleStackIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/vue/24/outline'
+import {computed, ref} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
+import {state} from "../../config/msalConfig.ts";
+import {msalService} from "@/config/useAuth.ts";
+
+const {logout} = msalService()
+const router = useRouter()
+
+
+// State for submenu
+const isSubmenuOpen = ref(false)
+const isDatabaseOpen = ref(false)
+
+const isSidebarVisible = ref(true)
+
+const handleLogout = () => {
+  logout()
+}
+
+const toggleSubmenu = () => {
+  isSubmenuOpen.value = !isSubmenuOpen.value
+  isDatabaseOpen.value = false;
+
+
+  router.push('/simulations'); // Navigate to the desired route
+
+}
+const toggleDatabaseMenu = () => {
+  isDatabaseOpen.value = !isDatabaseOpen.value
+  isSubmenuOpen.value = false;
+
+
+}
+
+const toggleSidebar = () => {
+  isSidebarVisible.value = !isSidebarVisible.value
+}
+
+const handleNavClick = () => {
+  if (window.innerWidth < 1024) {
+    isSidebarVisible.value = false
+  }
+}
+
+
+const route = useRoute()
+const currentPage = computed(() => route.name)
+
+</script>

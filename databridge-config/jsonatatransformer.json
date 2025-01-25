@@ -1,0 +1,106 @@
+[
+	{
+		"uniqueId": "WeightTransformer",
+		"queryPath": "WeightTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "TemperatureTransformer",
+		"queryPath": "TemperatureTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "conveyorTransformer",
+		"queryPath": "conveyorTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "mixingTransformer",
+		"queryPath": "mixingTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "LevelTransformer",
+		"queryPath": "LevelTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "FlowTransformer",
+		"queryPath": "FlowTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "CuringPressTransformer",
+		"queryPath": "CuringPressTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "BuildingRobotTransformer",
+		"queryPath": "BuildingRobotTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "HumidityTransformer",
+		"queryPath": "HumidityTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "PressureTransformer",
+		"queryPath": "PressureTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "LightTransformer",
+		"queryPath": "LightTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "CoolingFanTransformer",
+		"queryPath": "CoolingFanTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+
+	{
+		"uniqueId": "MarkingTransformer",
+		"queryPath": "MarkingTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "PackagingTransformer",
+		"queryPath": "PackagingTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+
+	{
+		"uniqueId": "phTransformer",
+		"queryPath": "phTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "ConductivityTransformer",
+		"queryPath": "ConductivityTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	},
+	{
+		"uniqueId": "InspectionTransformer",
+		"queryPath": "PackagingTransformer.jsonata",
+		"inputType": "JsonString",
+		"outputType": "JsonString"
+	}
+]

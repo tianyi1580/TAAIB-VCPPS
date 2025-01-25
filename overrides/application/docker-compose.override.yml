@@ -1,0 +1,10 @@
+services:
+  grafana:
+    deploy:
+      replicas: 1
+  streamsheets:
+    deploy:
+      replicas: 1
+  nodered:
+    deploy:
+      replicas: 1

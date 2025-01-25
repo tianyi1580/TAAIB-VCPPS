@@ -1,0 +1,92 @@
+export interface SKU {
+  id: string;
+  name: string;
+  volume: string;
+  dailyVolume: number;
+  defaultPercentage: number;
+}
+
+export interface Sensor {
+  id: string;
+  name: string;
+  type: string;
+  unit: string;
+  range: [number, number];
+  frequency: number;
+  icon: string;
+  value?: number;
+  minRange?: number;
+  maxRange?: number;
+  randomness?: number;
+  errorRate?: number;
+  role?: String;
+  default?: SensorValue[];
+}
+
+export interface Actuator {
+  id: string;
+  name: string;
+  unit: string;
+  range: [number, number];
+  frequency: number;
+  icon: string;
+  start?: number;
+  role?: String;
+  end?: number;
+  default?: ActuatorValue[];
+  type?: string;
+}
+
+export interface ProductionArea {
+  id: string;
+  name: string;
+  description?: string;
+  icon?: string;
+  sensors: Sensor[];
+  actuators: Actuator[];
+  status?: 'running' | 'stopped';
+  downtimePercentage?: number;
+  errorRate?: number;
+}
+
+export interface SensorValue {
+  skuID: string;
+  start: number;
+  end: number;
+  randomness: number;
+  errorRate: number;
+}
+
+export interface ActuatorValue {
+  skuID: string;
+  start: number;
+  end: number;
+}
+
+export interface SimulationFormData {
+  processName: string;
+  skuType: string;
+  target: number | null;
+  productionTime: number | null;
+  selectedArea: string;
+  sensorValues: Record<string, SensorValue>[];
+  actuatorValues: Record<string, ActuatorValue>[];
+  multiplier: number | null;
+  percentages: number[];
+  selectedAreas: string[];
+}
+
+export interface ProductionProcess {
+  id: string;
+  skuName: string;
+  runtime: number;
+  downtime: number;
+  target: number;
+  currentOutput: number;
+  allotedHours: number;
+  errorRate: number;
+  throughput: number;
+  status: 'active' | 'completed' | 'paused';
+  startTime: string;
+  productionAreas: ProductionArea[];
+}

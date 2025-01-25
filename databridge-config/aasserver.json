@@ -1,0 +1,118 @@
+[
+    {
+        "uniqueId": "PLC1/WeightAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S1.WeightMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC1/TemperatureAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S2.TemperatureMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC1/ConveyorAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A1.MotorSpeed",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC1/MixingAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A2.MotorSpeed",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC2/LevelAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S6.LevelSensor",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC2/FlowAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S7.FlowRate",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC2/CuringPressAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A3.Pressure",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC2/BuildingRobotAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A4.Speed",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC3/HumidityAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S11.HumidityMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC3/PressureAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S12.PressureMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC3/LightAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A5.lightIntensity",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC3/CoolingFanAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A6.Speed",
+        "api": "DotAAS-V3"
+    },
+
+    {
+        "uniqueId": "PLC4/MarkingAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A14.MarkingSpeed",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC4/PackagingAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A15.PackagingSpeed",
+        "api": "DotAAS-V3"
+    },
+
+    {
+        "uniqueId": "PLC5/pHAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S8.pHMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC5/ConductivityAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA",
+        "idShortPath": "S9.ConductivityMeasurement",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "PLC5/InspectionAAS",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ",
+        "idShortPath": "A13.InspectionResult",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "activeSKU",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng",
+        "idShortPath": "activeSKU",
+        "api": "DotAAS-V3"
+    },
+    {
+        "uniqueId": "producedTires",
+        "submodelEndpoint": "http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng",
+        "idShortPath": "producedTires",
+        "api": "DotAAS-V3"
+    }
+]

@@ -1,0 +1,9 @@
+# Node-Red
+node_modules/
+.config*
+*.backup
+package-lock.json
+package.json
+lib/
+flows_cred.json
+.npm
