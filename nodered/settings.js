@@ -18,6 +18,7 @@
  *  - Editor Settings
  *  - Node Settings
  *
+ *
  **/
 
 module.exports = {
