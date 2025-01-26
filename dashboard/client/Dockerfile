@@ -29,8 +29,11 @@ COPY nginx.conf /etc/nginx/nginx.conf.template
 COPY ssl/myip.crt /etc/nginx/myip.crt
 COPY ssl/myip.key /etc/nginx/myip.key
 # Copy the entrypoint script and make it executable
+
 COPY entrypoint.sh /usr/src/app/entrypoint.sh
 RUN chmod +x /usr/src/app/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/src/app/entrypoint.sh
+
 # Change the ownership of the /usr/src/app, /var/cache/nginx and /tmp directories to the non-root user
 RUN chown -R myuser:mygroup /usr/src/app /var/cache/nginx /tmp /etc/nginx
 # Give the myuser/mygroup/other read/write/execute permissions to the /usr/src/app, /var/cache/nginx and /tmp directories
