@@ -47,7 +47,6 @@ services:
         DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
     restart: always
 
-  services:
     # Grafana
     grafana:
       image: grafana/grafana:latest
@@ -86,7 +85,6 @@ services:
       volumes:
         - ./nodered:/data
       restart: unless-stopped
-services:
   # AAS Environment
   aas-env:
     image: eclipsebasyx/aas-environment:2.0.0-SNAPSHOT
