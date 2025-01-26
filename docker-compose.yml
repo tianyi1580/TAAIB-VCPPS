@@ -48,43 +48,43 @@ services:
     restart: always
 
     # Grafana
-    grafana:
-      image: grafana/grafana:latest
-      container_name: grafana
-      ports:
-        - '3001:3000'
-      volumes:
-        - ./grafana:/var/lib/grafana
-        - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
-        - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
-        - ./grafana/dashboards:/var/lib/grafana/dashboards
-      environment:
-        - GF_SECURITY_ADMIN_USER=admin
-        - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
-      restart: always
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - '3001:3000'
+    volumes:
+      - ./grafana:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/dashboards:/var/lib/grafana/dashboards
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
+    restart: always
 
     # Streamsheets
   streamsheets:
-      image: cedalo/streamsheets:2.5.3-milestone
-      container_name: streamsheets
-      ports:
-        - '8084:8081'
-        - '1885:1883'
-      volumes:
-        - ./tmp/db:/var/lib/mongodb
-        - ./streamsheet:/usr/local/streamsheets/data
-      restart: always
+    image: cedalo/streamsheets:2.5.3-milestone
+    container_name: streamsheets
+    ports:
+      - '8084:8081'
+      - '1885:1883'
+    volumes:
+      - ./tmp/db:/var/lib/mongodb
+      - ./streamsheet:/usr/local/streamsheets/data
+    restart: always
 
     # Node-RED
   nodered:
-      build: ./nodered
-      container_name: nodered
-      ports:
-        - "1880:1880"
-        - "4840:4840"
-      volumes:
-        - ./nodered:/data
-      restart: unless-stopped
+    build: ./nodered
+    container_name: nodered
+    ports:
+      - "1880:1880"
+      - "4840:4840"
+    volumes:
+      - ./nodered:/data
+    restart: unless-stopped
   # AAS Environment
   aas-env:
     image: eclipsebasyx/aas-environment:2.0.0-SNAPSHOT
@@ -156,7 +156,7 @@ services:
     volumes:
       - ./mosquitto:/mosquitto
     healthcheck:
-      test: ["CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3]
+      test: [ "CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3 ]
       interval: 5s
       timeout: 10s
       start_period: 1s
