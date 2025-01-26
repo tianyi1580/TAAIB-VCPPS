@@ -10,7 +10,6 @@ RUN yarn install
 COPY . .
 # Build the application and remove node_modules
 RUN yarn build && rm -rf node_modules
-
 # Production Stage
 FROM nginx:mainline-alpine3.20-slim AS production-stage
 # Set working directory
