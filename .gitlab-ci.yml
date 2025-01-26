@@ -8,7 +8,6 @@ deploy-database:
     - database
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb
 
 deploy-application:
@@ -17,7 +16,6 @@ deploy-application:
     - application
   script:
     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d grafana streamsheets nodered
 
 deploy-webserver:
