@@ -1,6 +1,7 @@
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
 
+
 deploy-database:
   stage: deploy
   tags:
