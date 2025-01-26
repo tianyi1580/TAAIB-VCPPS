@@ -119,7 +119,7 @@
           <div>
             <button @click="toggleDatabaseMenu" class="submenu-button">
               <CircleStackIcon class="h-5 w-5 mr-2"/>
-              Databases
+              Databases 21
               <span class="ml-auto">
                 <ChevronDownIcon
                     v-if="!isDatabaseOpen"
