@@ -6,7 +6,7 @@ This is the BaSyx setup for the TAAIB plattform. The only prerequisite is to hav
 
 1. Open a terminal in the root directory of this repository.
 2. Run the following command to start the containers:
-
+ 
 ```bash
 docker-compose up -d
 ```
