@@ -8,7 +8,6 @@ RUN apk add --no-cache gettext
 
 RUN addgroup -g 1000 -S mygroup && \
     adduser -u 1000 -D -S -G mygroup myuser
-
 COPY nginx.conf /etc/nginx/nginx.conf.template
 COPY ssl/myip.crt /etc/nginx/myip.crt
 COPY ssl/myip.key /etc/nginx/myip.key
