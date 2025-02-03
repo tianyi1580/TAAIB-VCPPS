@@ -80,7 +80,7 @@ services:
     build: ./nodered
     container_name: nodered
     ports:
-      - "80:1880"
+      - "1880:1880"
       - "4840:4840"
 
     volumes:
