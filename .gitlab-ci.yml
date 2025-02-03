@@ -8,6 +8,8 @@ deploy-database:
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb
+  only:
+    - main
 
 deploy-application:
   stage: deploy
@@ -16,6 +18,8 @@ deploy-application:
   script:
     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d grafana streamsheets nodered
+  only:
+    - main
 
 deploy-webserver:
   stage: deploy
@@ -25,3 +29,5 @@ deploy-webserver:
     - echo "Deploying AAS Services on WebServerVM"
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui mosquitto databridge telegraf dashboard
+  only:
+    - main
