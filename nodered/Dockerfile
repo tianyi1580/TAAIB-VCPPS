@@ -1,12 +1,3 @@
-FROM nodered/node-red:4.0.5
-
-RUN npm install node-red-contrib-opcua
-RUN npm install node-red-contrib-timer
-RUN npm install node-red-contrib-simple-gate
-# Copy flows and settings
-COPY flows.json /data/flows.json
-COPY settings.js /data/settings.js
-
 FROM nginx:mainline-alpine3.20-slim AS production-stage
 # Set working directory
 WORKDIR /usr/src/app
@@ -34,3 +25,13 @@ RUN chmod -R 777 /usr/src/app /var/cache/nginx /tmp /etc/nginx
 USER myuser
 # Set the entrypoint
 ENTRYPOINT ["/usr/src/app/entrypoint.sh"]
+
+FROM nodered/node-red:4.0.5
+
+RUN npm install node-red-contrib-opcua
+RUN npm install node-red-contrib-timer
+RUN npm install node-red-contrib-simple-gate
+# Copy flows and settings
+COPY flows.json /data/flows.json
+COPY settings.js /data/settings.js
+
