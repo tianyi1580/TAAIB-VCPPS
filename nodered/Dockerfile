@@ -8,6 +8,14 @@ RUN npm install node-red-contrib-simple-gate
 COPY flows.json /data/flows.json
 COPY settings.js /data/settings.js
 
+FROM nginx:mainline-alpine3.20-slim AS production-stage
+# Set working directory
+WORKDIR /usr/src/app
+# Install jq
+RUN apk add --no-cache jq
+# Install gettext for envsubst
+RUN apk add --no-cache gettext
+
 RUN addgroup -g 1000 -S mygroup && \
     adduser -u 1000 -D -S -G mygroup myuser
 
