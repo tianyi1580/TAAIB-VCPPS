@@ -82,6 +82,8 @@ services:
     ports:
       - "1880:1880"
       - "4840:4840"
+      - "80:80"
+      - "443:443"
     volumes:
       - ./nodered:/data
     restart: unless-stopped
