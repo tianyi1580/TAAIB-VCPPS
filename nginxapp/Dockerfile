@@ -9,7 +9,6 @@ RUN apk add --no-cache gettext
 RUN addgroup -g 1000 -S mygroup && \
     adduser -u 1000 -D -S -G mygroup myuser
 # Copy the dist folder from the build stage to the production stage
-COPY --from=build-stage /app/dist /usr/src/app/dist
 # Replace the default Nginx configuration file with a custom one
 COPY nginx.conf /etc/nginx/nginx.conf.template
 
