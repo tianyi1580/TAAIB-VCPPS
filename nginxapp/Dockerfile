@@ -16,6 +16,7 @@ COPY ssl/myip.crt /etc/nginx/myip.crt
 COPY ssl/myip.key /etc/nginx/myip.key
 # Copy the entrypoint script and make it executable
 
+
 COPY entrypoint.sh /usr/src/app/entrypoint.sh
 RUN chmod +x /usr/src/app/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/src/app/entrypoint.sh
