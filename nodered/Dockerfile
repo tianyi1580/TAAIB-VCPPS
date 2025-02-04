@@ -33,7 +33,6 @@ EXPOSE 80
 
 # Use correct entrypoint script
 ENTRYPOINT ["/usr/src/app/entrypoint.sh"]
-
 # ---- NODE-RED STAGE ----
 FROM nodered/node-red:4.0.5 AS node-red-stage
 
