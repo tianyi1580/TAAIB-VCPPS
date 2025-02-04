@@ -845,7 +845,7 @@ const handleSubmit = async (event) => {
 
 async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string) {
   // Handle form submission
-  const path = "http://172.172.185.44:1880/start-simulation";
+  const path = "https://nodered.tiemac.com/start-simulation";
   const headers = { "Content-Type": "application/json" };
   const content = {
     "sensorSMID": base64UrlEncode(sensorSMID),
