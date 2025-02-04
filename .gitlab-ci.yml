@@ -21,7 +21,6 @@ deploy-application:
   only:
     - main
 
-
 deploy-webserver:
   stage: deploy
   tags:
