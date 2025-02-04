@@ -8,6 +8,9 @@ services:
   streamsheets:
     deploy:
       replicas: 1
+  nginxapp:
+    deploy:
+      replicas: 1
   nodered:
     deploy:
       replicas: 1
