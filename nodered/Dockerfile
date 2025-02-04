@@ -21,7 +21,6 @@ RUN chmod -R 777 /usr/src/app /var/cache/nginx /tmp /etc/nginx
 USER myuser
 
 ENTRYPOINT ["/usr/src/app/entrypoint.sh"]
-
 # ----------------- NODE-RED SETUP ----------------- #
 FROM nodered/node-red:4.0.5 AS node-red-stage
 
