@@ -11,6 +11,7 @@ deploy-database:
   only:
     - main
 
+
 deploy-application:
   stage: deploy
   tags:
