@@ -82,6 +82,13 @@ services:
       - "80:80"
       - "443:443"
 
+  nginxdb:
+    build: ./nginxdb
+    container_name: nginxdb
+    ports:
+      - "80:80"
+      - "443:443"
+
     # Node-RED
   nodered:
     build: ./nodered

@@ -2,6 +2,9 @@ services:
   mongo:
     deploy:
       replicas: 1
+  nginxdb:
+    deploy:
+      replicas: 1
   mongo-express:
     deploy:
       replicas: 1
