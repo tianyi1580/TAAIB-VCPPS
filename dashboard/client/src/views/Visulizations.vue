@@ -31,7 +31,7 @@ const menus = [
   {
     name: 'Interactive Dashboard',
     icon: Dashboard,
-    link: 'http://172.172.185.44:3001',
+    link: 'https://grafana.tiemac.com',
     target:'_blank'
   },{
     name: 'Stream Processing',
@@ -46,7 +46,7 @@ const menus = [
   },{
     name: 'Wiring Workflows',
     icon: Process,
-    link: 'http://172.172.185.44:1880',
+    link: 'https://nodered.tiemac.com',
     target:'_blank'
   }];
 </script>
