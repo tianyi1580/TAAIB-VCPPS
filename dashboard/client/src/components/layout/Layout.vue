@@ -133,7 +133,7 @@
             </button>
             <div v-if="isDatabaseOpen" class="ml-6 mt-1 space-y-2">
               <a
-                  href="http://52.255.207.41:8086"
+                  href="https://influxdb.tiemac.com"
                   class=" sidebar-link"
                   target="_blank"
               >
@@ -142,7 +142,7 @@
               </a>
 
               <a
-                  href="http://52.255.207.41:8085"
+                  href="https://mongo.tiemac.com"
                   class=" sidebar-link"
                   target="_blank"
               >
