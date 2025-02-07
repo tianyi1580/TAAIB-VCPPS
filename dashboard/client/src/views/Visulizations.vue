@@ -36,7 +36,7 @@ const menus = [
   },{
     name: 'Stream Processing',
     icon: Processing,
-    link: 'http://172.172.185.44:8084',
+    link: 'https://streamsheets.tiemac.com',
     target:'_blank'
   },{
     name: '3D Dynamic Simulation',
