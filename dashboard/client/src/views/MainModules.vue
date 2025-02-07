@@ -32,7 +32,7 @@ const menus = [
   {
     name: 'Digital Twins & AAS',
     icon:DigitalTwins,
-    link: 'http://172.191.6.170:3000',
+    link: 'https://aas.tiemac.com',
     target:'_blank'
   },
   {

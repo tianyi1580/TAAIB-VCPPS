@@ -105,7 +105,7 @@
               </router-link>
 
               <a
-                  href="http://172.191.6.170:3000"
+                  href="https://aas.tiemac.com"
                   class=" sidebar-link"
                   active-class="active"
 
