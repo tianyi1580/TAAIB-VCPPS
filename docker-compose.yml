@@ -151,7 +151,7 @@ services:
     ports:
       - '3000:3000'
     environment:
-      AAS_REGISTRY_PATH: http://172.191.6.170:8082/shell-descriptors
+      AAS_REGISTRY_PATH: https://aas.tiemac.com/shell-descriptors
       SUBMODEL_REGISTRY_PATH: http://172.191.6.170:8083/submodel-descriptors
       AAS_REPO_PATH: http://172.191.6.170:8081/shells
       SUBMODEL_REPO_PATH: http://172.191.6.170:8081/submodels
