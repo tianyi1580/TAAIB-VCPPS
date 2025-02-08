@@ -17,7 +17,7 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'Tire Manufacturing Use Case',
+      name: 'Future of Smart Manufacturing with TAAIB ',
       component: Home
     },
 
