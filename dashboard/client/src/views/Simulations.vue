@@ -36,7 +36,7 @@ const menus = [
   {
     name: 'Simulations\n',
     icon: Simulations,
-    link: 'http://172.191.6.170:8080',
+    link: '/dashboard',
     target:'_blank'
   },{
     name: 'Production and Planning',
