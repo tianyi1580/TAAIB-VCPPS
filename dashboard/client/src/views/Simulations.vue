@@ -37,7 +37,7 @@ const menus = [
     name: 'Simulations\n',
     icon: Simulations,
     link: '/dashboard',
-    target:'_blank'
+    target:'_self'
   },{
     name: 'Production and Planning',
     icon: Manufacturing,
