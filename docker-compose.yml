@@ -153,9 +153,9 @@ services:
     environment:
       AAS_REGISTRY_PATH: https://aasreg.tiemac.com/shell-descriptors
       SUBMODEL_REGISTRY_PATH: https://smreg.tiemac.com/submodel-descriptors
-      AAS_REPO_PATH: https://basyx.tiemac.com/shells
-      SUBMODEL_REPO_PATH: https://basyx.tiemac.com/submodels
-      CD_REPO_PATH: https://basyx.tiemac.com/concept-descriptions
+      AAS_REPO_PATH: https://aas.tiemac.com/shells
+      SUBMODEL_REPO_PATH: https://aas.tiemac.com/submodels
+      CD_REPO_PATH: https://aas.tiemac.com/concept-descriptions
       PRIMARY_COLOR: '#eabd58'
       LOGO_PATH: 'Logo/tiemac_logo.webp'
     volumes:
