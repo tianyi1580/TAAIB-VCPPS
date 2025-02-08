@@ -152,7 +152,7 @@ services:
       - '3000:3000'
     environment:
       AAS_REGISTRY_PATH: https://aas.tiemac.com/shell-descriptors
-      SUBMODEL_REGISTRY_PATH: http://172.191.6.170:8083/submodel-descriptors
+      SUBMODEL_REGISTRY_PATH: https://aas.tiemac.com/submodel-descriptors
       AAS_REPO_PATH: http://172.191.6.170:8081/shells
       SUBMODEL_REPO_PATH: http://172.191.6.170:8081/submodels
       CD_REPO_PATH: http://172.191.6.170:8081/concept-descriptions
