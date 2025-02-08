@@ -151,8 +151,8 @@ services:
     ports:
       - '3000:3000'
     environment:
-      AAS_REGISTRY_PATH: https://registry.tiemac.com/shell-descriptors
-      SUBMODEL_REGISTRY_PATH: https://registry.tiemac.com/submodel-descriptors
+      AAS_REGISTRY_PATH: https://aasreg.tiemac.com/shell-descriptors
+      SUBMODEL_REGISTRY_PATH: https://smreg.tiemac.com/submodel-descriptors
       AAS_REPO_PATH: https://basyx.tiemac.com/shells
       SUBMODEL_REPO_PATH: https://basyx.tiemac.com/submodels
       CD_REPO_PATH: https://basyx.tiemac.com/concept-descriptions
