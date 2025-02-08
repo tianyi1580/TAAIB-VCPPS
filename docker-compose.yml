@@ -97,9 +97,6 @@ services:
       - "1880:1880"
       - "4840:4840"
 
-
-
-
     volumes:
       - ./nodered:/data
     restart: unless-stopped
