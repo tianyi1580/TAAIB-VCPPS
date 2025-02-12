@@ -116,8 +116,7 @@ services:
       sm-registry:
         condition: service_healthy
 
-      mosquitto:
-        condition: service_healthy
+
 
   # AAS Registry
   aas-registry:
@@ -187,8 +186,7 @@ services:
     depends_on:
       aas-env:
         condition: service_healthy
-      mosquitto:
-        condition: service_healthy
+
     restart: always
 
   # Metrics Collector
@@ -199,8 +197,7 @@ services:
       - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
     hostname: basyx_host
     restart: always
-    depends_on:
-      - mosquitto
+
 
   # Dashboard
   dashboard:
