@@ -11,9 +11,6 @@ services:
   aas-web-ui:
     deploy:
       replicas: 1
-  mosquitto:
-    deploy:
-      replicas: 1
   databridge:
     deploy:
       replicas: 1

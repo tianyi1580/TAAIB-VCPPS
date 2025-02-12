@@ -18,7 +18,7 @@ deploy-application:
     - application
   script:
     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp grafana streamsheets nodered
+    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp grafana streamsheets nodered mosquitto
   only:
     - main
 
@@ -29,6 +29,6 @@ deploy-webserver:
   script:
     - echo "Deploying AAS Services on WebServerVM"
     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui mosquitto databridge telegraf dashboard
+    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard
   only:
     - main
