@@ -41,7 +41,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[sensor.id].start"
+                      v-model.number="sensor.minRange"
                       :min="sensor.range[0]"
                       :max="sensor.range[1]"
                       class="w-full input-field focus:ring focus:ring-orange text-white rounded-lg p-2 border  no-spinner"
@@ -63,7 +63,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[sensor.id].end"
+                      v-model.number="sensor.maxRange"
                       :min="sensor.range[0]"
                       :max="sensor.range[1]"
                       class="w-full text-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
@@ -84,7 +84,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[sensor.id].randomness"
+                      v-model.number="sensor.randomness"
                       min="0"
                       max="100"
                        class="w-full  text-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
@@ -104,7 +104,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[sensor.id].errorRate"
+                      v-model.number="sensor.errorRate"
                       min="0"
                       max="100"
                        class="w-full text-white rounded-lg p-2 border input-field focus:ring focus:ring-orange  no-spinner"
@@ -141,6 +141,7 @@ const emit = defineEmits<{
 }>();
 
 const localValue = ref<Record<string, SensorValue>>(props.modelValue);
+console.log("Test");
 console.log(localValue);
 watch(
   () => props.modelValue,

@@ -4,6 +4,7 @@ export interface SKU {
   volume: string;
   dailyVolume: number;
   defaultPercentage: number;
+  productionAreas: ProductionArea[];
 }
 
 export interface Sensor {

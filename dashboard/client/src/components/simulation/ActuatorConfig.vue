@@ -38,7 +38,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[actuator.id].start"
+                      v-model.number="actuator.start"
                       :min="actuator.range[0]"
                       :max="actuator.range[1]"
                       class="w-fulltext-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
@@ -56,7 +56,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[actuator.id].end"
+                      v-model.number="actuator.end"
                       :min="actuator.range[0]"
                       :max="actuator.range[1]"
                       class="w-full text-white rounded-lg p-2 border  input-field focus:ring focus:ring-orange no-spinner"
