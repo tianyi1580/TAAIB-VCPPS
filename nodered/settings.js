@@ -22,7 +22,7 @@
  **/
 
 module.exports = {
-    
+
 /*******************************************************************************
  * Flow File and User Directory Settings
  *  - flowFile
@@ -476,6 +476,7 @@ module.exports = {
     /** The following property can be used to set predefined values in Global Context.
      * This allows extra node modules to be made available with in Function node.
      * For example, the following:
+     *
      *    functionGlobalContext: { os:require('os') }
      * will allow the `os` module to be accessed in a Function node using:
      *    global.get("os")
