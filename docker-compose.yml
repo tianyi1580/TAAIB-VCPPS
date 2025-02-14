@@ -65,7 +65,7 @@ services:
 
     # Streamsheets
   streamsheets:
-    image: cedalo/streamsheets:2.5.3-milestone
+    image: cedalo/streamsheets:2.5-milestone
     container_name: streamsheets
     ports:
       - '8084:8081'
