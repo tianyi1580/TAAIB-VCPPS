@@ -4561,7 +4561,7 @@
             "sheet": {
               "cells": {
                 "A7": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S1.WeightMeasurement/$value\",\"GET\",S2!D7:E7)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S1.WeightMeasurement/$value\",\"GET\",S2!D7:E7)",
                   "value": "HkBGweXK9-1g",
                   "type": "undefined",
                   "level": 0,
@@ -4585,7 +4585,7 @@
                   "level": 0
                 },
                 "A8": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S2.TemperatureMeasurement/$value\",\"GET\",S2!D8:E8)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S2.TemperatureMeasurement/$value\",\"GET\",S2!D8:E8)",
                   "value": "S1wfDxXt5byl",
                   "type": "undefined",
                   "level": 0,
@@ -4609,7 +4609,7 @@
                   "level": 0
                 },
                 "A9": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A1.MotorSpeed/$value\",\"GET\",S2!D9:E9)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A1.MotorSpeed/$value\",\"GET\",S2!D9:E9)",
                   "value": "SyYfwxmYq-1g",
                   "type": "undefined",
                   "level": 0,
@@ -4633,7 +4633,7 @@
                   "level": 0
                 },
                 "A10": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A2.MotorSpeed/$value\",\"GET\",S2!D10:E10)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer1,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A2.MotorSpeed/$value\",\"GET\",S2!D10:E10)",
                   "value": "S1sfDeXtqZkg",
                   "type": "undefined",
                   "level": 0,
@@ -4657,7 +4657,7 @@
                   "level": 0
                 },
                 "A11": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S6.LevelSensor/$value\",\"GET\",S2!D11:E11)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S6.LevelSensor/$value\",\"GET\",S2!D11:E11)",
                   "value": "BJ6MveQF5-ye",
                   "type": "undefined",
                   "level": 0,
@@ -4681,7 +4681,7 @@
                   "level": 0
                 },
                 "A12": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S7.FlowRate/$value\",\"GET\",S2!D12:E12)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S7.FlowRate/$value\",\"GET\",S2!D12:E12)",
                   "value": "B1JmPlXF9Wke",
                   "type": "undefined",
                   "level": 0,
@@ -4705,7 +4705,7 @@
                   "level": 0
                 },
                 "A13": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A3.Pressure/$value\",\"GET\",S2!D13:E13)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A3.Pressure/$value\",\"GET\",S2!D13:E13)",
                   "value": "HJWXPl7F9-Jl",
                   "type": "undefined",
                   "level": 0,
@@ -4729,7 +4729,7 @@
                   "level": 0
                 },
                 "A14": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A4.Speed/$value\",\"GET\",S2!D14:E14)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer2,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A4.Speed/$value\",\"GET\",S2!D14:E14)",
                   "value": "r1XXwxQK9-kl",
                   "type": "undefined",
                   "level": 0,
@@ -4753,7 +4753,7 @@
                   "level": 0
                 },
                 "A15": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S11.HumidityMeasurement/$value\",\"GET\",S2!D15:E15)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S11.HumidityMeasurement/$value\",\"GET\",S2!D15:E15)",
                   "value": "S1B7DxmK5Z1e",
                   "type": "undefined",
                   "level": 0,
@@ -4777,7 +4777,7 @@
                   "level": 0
                 },
                 "A16": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S12.PressureMeasurement/$value\",\"GET\",S2!D16:E16)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S12.PressureMeasurement/$value\",\"GET\",S2!D16:E16)",
                   "value": "S1v7WxmYqbyg",
                   "type": "undefined",
                   "level": 0,
@@ -4801,7 +4801,7 @@
                   "level": 0
                 },
                 "A17": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A5.lightIntensity/$value\",\"GET\",S2!D17:E17)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A5.lightIntensity/$value\",\"GET\",S2!D17:E17)",
                   "value": "SkdQwxmY5Wkl",
                   "type": "undefined",
                   "level": 0,
@@ -4825,7 +4825,7 @@
                   "level": 0
                 },
                 "A18": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A6.Speed/$value\",\"GET\",S2!D18:E18)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer3,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A6.Speed/$value\",\"GET\",S2!D18:E18)",
                   "value": "r197PlXtqbye",
                   "type": "undefined",
                   "level": 0,
@@ -4849,7 +4849,7 @@
                   "level": 0
                 },
                 "A19": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S1.WeightMeasurement/$value\",\"GET\",S2!D19:E19)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S1.WeightMeasurement/$value\",\"GET\",S2!D19:E19)",
                   "value": "SJn7vxQF9Wyg",
                   "type": "undefined",
                   "level": 0,
@@ -4873,7 +4873,7 @@
                   "level": 0
                 },
                 "A20": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S2.TemperatureMeasurement/$value\",\"GET\",S2!D20:E20)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S2.TemperatureMeasurement/$value\",\"GET\",S2!D20:E20)",
                   "value": "rkR7ve7Kc-kl",
                   "type": "undefined",
                   "level": 0,
@@ -4897,7 +4897,7 @@
                   "level": 0
                 },
                 "A21": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A14.MarkingSpeed/$value\",\"GET\",S2!D21:E21)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A14.MarkingSpeed/$value\",\"GET\",S2!D21:E21)",
                   "value": "HklNvxmtc-ye",
                   "type": "undefined",
                   "level": 0,
@@ -4921,7 +4921,7 @@
                   "level": 0
                 },
                 "A22": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A15.PackagingSpeed/$value\",\"GET\",S2!D22:E22)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer4,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvNTEzNV8yMDM0Xzc0MTFfODE3MQ/submodel-elements/A15.PackagingSpeed/$value\",\"GET\",S2!D22:E22)",
                   "value": "rJzNPeXYqZkx",
                   "type": "undefined",
                   "level": 0,
@@ -4945,7 +4945,7 @@
                   "level": 0
                 },
                 "A23": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S8.pHMeasurement/$value\",\"GET\",S2!D23:E23)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S8.pHMeasurement/$value\",\"GET\",S2!D23:E23)",
                   "value": "SkyWlgXt9-kg",
                   "type": "undefined",
                   "level": 0,
@@ -4969,7 +4969,7 @@
                   "level": 0
                 },
                 "A24": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S9.ConductivityMeasurement/$value\",\"GET\",S2!D24:E24)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvU3VibW9kZWwvOTA1M18xNzY5XzEwNTRfMTAxOA/submodel-elements/S9.ConductivityMeasurement/$value\",\"GET\",S2!D24:E24)",
                   "value": "BkB4vx7YcW1l",
                   "type": "undefined",
                   "level": 0,
@@ -5008,7 +5008,7 @@
                   "level": 0
                 },
                 "A26": {
-                  "formula": "HTTP.GET(\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng/submodel-elements/activeSKU/$value\",,,C26:D26)",
+                  "formula": "HTTP.GET(\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng/submodel-elements/activeSKU/$value\",,,C26:D26)",
                   "value": "rk3Gm0zF9Zkl",
                   "type": "undefined",
                   "level": 0
@@ -5029,7 +5029,7 @@
                   "level": 0
                 },
                 "A27": {
-                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"http://host.docker.internal:8081/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng/submodel-elements/producedTires/$value\",\"GET\",S2!D27:E27)",
+                  "formula": "HTTP.REQUEST(|HTTP_Client_Producer5,\"https://aas.tiemac.com/submodels/aHR0cHM6Ly9leGFtcGxlLmNvbS9pZHMvc20vMzEyMV82MTcwXzExNDJfMjY3Ng/submodel-elements/producedTires/$value\",\"GET\",S2!D27:E27)",
                   "value": "BJPEDg7Y9bye",
                   "type": "undefined",
                   "level": 0,
