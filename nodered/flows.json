@@ -59,7 +59,7 @@
         "id": "09991ca5f027a207",
         "type": "mqtt-broker",
         "name": "Mosquitto",
-        "broker": "172.191.6.170",
+        "broker": "mosquitto",
         "port": "1883",
         "clientid": "",
         "autoConnect": true,

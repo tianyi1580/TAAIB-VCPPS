@@ -1,7 +1,4 @@
 services:
-  mosquitto:
-    deploy:
-      replicas: 1
   aas-env:
     deploy:
       replicas: 1
