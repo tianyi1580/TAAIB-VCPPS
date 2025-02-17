@@ -124,21 +124,22 @@
             <td>
               <input
                   style="color:black"
-                  v-model="formData.percentages[i]"
+                  v-model="sku.defaultPercentage"
                   type="number"
                   class="mr-2 rounded p-1 pl-2"
               />%
             </td>
-            <td>{{ targets[sku.id.toLowerCase() as any] }}</td>
+            <td>{{ sku.id }}</td>
             <!-- <td>{{timePerTire[i] * targets[sku.id.toLowerCase()]}}</td> -->
           </tr>
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
             <th style="background-color: rgb(80,60,120);">
-              {{ formData.percentages.reduce((a, b) => a + b, 0) }}%
+              {{ skuTypes.reduce((sum, item) => sum + Number(item.defaultPercentage || 0), 0) }}%
+
             </th>
             <th style="background-color: rgb(80,60,120);">
-              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}
+<!--              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}-->
             </th>
           </tr>
           </tbody>
@@ -368,21 +369,58 @@
 
         </div>
         <div class="form-group flex-1 mt-3">
-        <hr/>
-          <button
-              @click="addSensor"
-              class="btn cursor-pointer btn-primary mt-3 group px-4 py-2 rounded-md text-white flex items-center justify-center"
-          >
-            <div>Add Sensor</div>
-          </button>
-          <div class="flex-box mt-3 bg-black  p-4 rounded-md"     v-for="(sensor, index) in sensors"
+          <hr/>
+
+          <div class="form-group mt-3">
+
+            <div class="relative inline-block mt-1">
+              <select v-model="currentSensor"
+                  class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                <option disabled value="">Select Sensor</option>
+                <option value="1">Temperature Sensors</option>
+                <option value="2">Pressure Sensors</option>
+                <option value="3">Level Sensors</option>
+                <option value="4">Flow Sensors</option>
+                <option value="5">Moisture/Humidity Sensors</option>
+                <option value="6">Force Sensors</option>
+                <option value="7">Thickness Sensors</option>
+                <option value="8">Speed Sensors</option>
+                <option value="9">Position Sensors</option>
+                <option value="10">Tension Sensors</option>
+                <option value="11">Gas Sensors</option>
+                <option value="12">Vibration Sensors</option>
+                <option value="13">Proximity Sensors</option>
+                <option value="14">Torque Sensors</option>
+                <option value="15">Strain Gauges</option>
+                <option value="16">Vision/Camera Sensors</option>
+                <option value="17">Infrared Sensors</option>
+                <option value="18">Weight Sensors</option>
+                <option value="19">Color Sensors</option>
+                <option value="20">Thermal Imaging Cameras</option>
+                <option value="21">Accelerometers</option>
+                <option value="22">Motion Sensors</option>
+                <option value="23">Laser Sensors</option>
+                <option value="24">Infrared Sensors (Range 8-14)</option>
+                <option value="C">Custom Sensor</option>
+              </select>
+
+            </div>
+            <button
+                @click="addSensor"
+                class="btn cursor-pointer inline-block btn-primary ml-3 mt-3 group px-4 py-2 rounded-md text-white  items-center justify-center"
+            >
+              <div>Add Sensor</div>
+            </button>
+          </div>
+
+          <div class="flex-box mt-3 bg-black  p-4 rounded-md" v-for="(sensor, index) in sensors"
                :key="index">
             <button @click="removeSensor(index)" class="text-gray-400 hover:text-gray-200 float-right">
               <TrashIcon class="w-6 h-6"/>
             </button>
-            <h2 class="text-xl font-bold text-gray-100">{{"Sensor "+(index+1)}}</h2>
+            <h2 class="text-xl font-bold text-gray-100">{{sensor.types =="C"?  "Sensor " + (index + 1) :sensor.name}}</h2>
 
-            <div class="form-group mt-3" >
+            <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
               >Name: </label
               >
@@ -397,7 +435,7 @@
               </div>
 
             </div>
-            <div class="form-group mt-3" >
+            <div class="form-group mt-3">
               <label for="type" class="text-sm font-medium text-gray-300"
               >Type: </label
               >
@@ -413,7 +451,7 @@
               </div>
 
             </div>
-            <div class="form-group mt-3" >
+            <div class="form-group mt-3">
               <label for="unit" class="text-sm font-medium text-gray-300"
               >Unit: </label
               >
@@ -460,7 +498,7 @@
 
             </div>
             <div class="grid grid-cols-2 gap-4">
-              <div class="form-group mt-3 gap-4" >
+              <div class="form-group mt-3 gap-4">
                 <label for="minRange" class="text-sm font-medium text-gray-300"
                 >Start Value: </label
                 >
@@ -476,7 +514,7 @@
                 </div>
 
               </div>
-              <div class="form-group mt-3 gap-4" >
+              <div class="form-group mt-3 gap-4">
                 <label for="maxRange" class="text-sm font-medium text-gray-300"
                 >End Value: </label
                 >
@@ -492,7 +530,7 @@
                 </div>
 
               </div>
-              <div class="form-group mt-3 gap-4" >
+              <div class="form-group mt-3 gap-4">
                 <label for="randomness" class="text-sm font-medium text-gray-300"
                 >Randomness: </label
                 >
@@ -508,7 +546,7 @@
                 </div>
 
               </div>
-              <div class="form-group mt-3 gap-4" >
+              <div class="form-group mt-3 gap-4">
                 <label for="errorrate" class="text-sm font-medium text-gray-300"
                 >Error Rate: </label
                 >
@@ -529,132 +567,150 @@
         </div>
         <div class="form-group flex-1 mt-3">
           <hr/>
-          <button
-              @click="addActuator"
-              class="btn cursor-pointer btn-primary group mt-3 px-4 py-2 rounded-md text-white flex items-center justify-center"
-          >
-            <div>Add Actuator</div>
-          </button>
-            <div class="flex-box mt-3 bg-black  p-4 rounded-md"     v-for="(actuator, index) in actuators"
-                 :key="index">
-              <button @click="removeActuator(index)" class="text-gray-400 hover:text-gray-200 float-right">
-                <TrashIcon class="w-6 h-6"/>
-              </button>
-              <h2 class="text-xl font-bold text-gray-100">{{"Actuator "+(index+1)}}</h2>
 
-              <div class="form-group mt-3" >
-                <label for="name" class="text-sm font-medium text-gray-300"
-                >Name: </label
-                >
-                <div class="relative mt-1">
-                  <input
-                      type="text"
-                      id="name"
-                      v-model="actuator.name"
-                      required
-                      class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-                  />
-                </div>
+          <div class="form-group mt-3">
 
-              </div>
-              <div class="form-group mt-3" >
-                <label for="type" class="text-sm font-medium text-gray-300"
-                >Type: </label
-                >
-                <div class="relative mt-1">
-                  <input
-                      type="text"
-                      id="type"
-                      v-model="actuator.type"
-                      required
+            <div class="relative inline-block mt-1">
+              <select  v-model="currentActuator"
+                  class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                <option disabled value="">Select Actuator</option>
+                <option value="1">Pneumatic Valves/Actuators</option>
+                <option value="2">Hydraulic Actuators</option>
+                <option value="3">Electric Motors/Servo Motors</option>
+                <option value="4">Robotic Arms</option>
+                <option value="5">Conveyor Belt Speed Controllers</option>
+                <option value="6">Heating Elements</option>
+                <option value="7">Cooling Systems</option>
+                <option value="8">Ventilation System Actuators</option>
+              </select>
 
-                      class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-                  />
-                </div>
-
-              </div>
-              <div class="form-group mt-3" >
-                <label for="unit" class="text-sm font-medium text-gray-300"
-                >Unit: </label
-                >
-                <div class="relative mt-1">
-                  <select v-model="actuator.unit"
-                          class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
-                    <option disabled value="">Select Unit</option>
-                    <option value="kg">
-                      KG
-                    </option>
-                    <option value="bar">
-                      Bar
-                    </option>
-                    <option value="rpm">
-                      RPM
-                    </option>
-                    <option value="liters/minute">
-                      Liters/Minute
-                    </option>
-                    <option value="pieces/hour">
-                      Pieces/Hour
-                    </option>
-                    <option value="lux">
-                      Lux
-                    </option>
-                    <option value="packages/minute">
-                      Packages/Minute
-                    </option>
-                    <option value="characters/second">
-                      Characters/Second
-                    </option>
-                    <option value="pH">
-                      pH
-                    </option>
-                    <option value="μS/cm">
-                      μS/cm
-                    </option>
-                    <option value="Pass/Fail">
-                      Pass/Fail
-                    </option>
-                  </select>
-                </div>
-
-              </div>
-              <div class="grid grid-cols-2 gap-4">
-                <div class="form-group mt-3 gap-4" >
-                  <label for="start" class="text-sm font-medium text-gray-300"
-                  >Start Value: </label
-                  >
-                  <div class="relative mt-1">
-                    <input
-                        type="text"
-                        id="start"
-                        v-model="actuator.start"
-                        required
-
-                        class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-                    />
-                  </div>
-
-                </div>
-                <div class="form-group mt-3 gap-4" >
-                  <label for="end" class="text-sm font-medium text-gray-300"
-                  >End Value: </label
-                  >
-                  <div class="relative mt-1">
-                    <input
-                        type="text"
-                        id="end"
-                        v-model="actuator.end"
-                        required
-
-                        class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-                    />
-                  </div>
-
-                </div>
-
-              </div>
             </div>
+            <button
+                @click="addActuator"
+                class="btn cursor-pointer inline-block btn-primary group mt-3 px-4 py-2 rounded-md text-white ml-3 items-center justify-center"
+            >
+              <div>Add Actuator</div>
+            </button>
+          </div>
+          <div class="flex-box mt-3 bg-black  p-4 rounded-md" v-for="(actuator, index) in actuators"
+               :key="index">
+            <button @click="removeActuator(index)" class="text-gray-400 hover:text-gray-200 float-right">
+              <TrashIcon class="w-6 h-6"/>
+            </button>
+            <h2 class="text-xl font-bold text-gray-100">{{ actuator.types =="C"?  "Actuator " + (index + 1) :actuator.name}}</h2>
 
+            <div class="form-group mt-3">
+              <label for="name" class="text-sm font-medium text-gray-300"
+              >Name: </label
+              >
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="name"
+                    v-model="actuator.name"
+                    required
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
+
+            </div>
+            <div class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Type: </label
+              >
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="type"
+                    v-model="actuator.type"
+                    required
+
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
+
+            </div>
+            <div class="form-group mt-3">
+              <label for="unit" class="text-sm font-medium text-gray-300"
+              >Unit: </label
+              >
+              <div class="relative mt-1">
+                <select v-model="actuator.unit"
+                        class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                  <option disabled value="">Select Unit</option>
+                  <option value="kg">
+                    KG
+                  </option>
+                  <option value="bar">
+                    Bar
+                  </option>
+                  <option value="rpm">
+                    RPM
+                  </option>
+                  <option value="liters/minute">
+                    Liters/Minute
+                  </option>
+                  <option value="pieces/hour">
+                    Pieces/Hour
+                  </option>
+                  <option value="lux">
+                    Lux
+                  </option>
+                  <option value="packages/minute">
+                    Packages/Minute
+                  </option>
+                  <option value="characters/second">
+                    Characters/Second
+                  </option>
+                  <option value="pH">
+                    pH
+                  </option>
+                  <option value="μS/cm">
+                    μS/cm
+                  </option>
+                  <option value="Pass/Fail">
+                    Pass/Fail
+                  </option>
+                </select>
+              </div>
+
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div class="form-group mt-3 gap-4">
+                <label for="start" class="text-sm font-medium text-gray-300"
+                >Start Value: </label
+                >
+                <div class="relative mt-1">
+                  <input
+                      type="text"
+                      id="start"
+                      v-model="actuator.start"
+                      required
+
+                      class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                  />
+                </div>
+
+              </div>
+              <div class="form-group mt-3 gap-4">
+                <label for="end" class="text-sm font-medium text-gray-300"
+                >End Value: </label
+                >
+                <div class="relative mt-1">
+                  <input
+                      type="text"
+                      id="end"
+                      v-model="actuator.end"
+                      required
+
+                      class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                  />
+                </div>
+
+              </div>
+
+            </div>
+          </div>
 
 
         </div>
@@ -696,7 +752,7 @@ import {FolderCheckIcon} from "lucide-vue-next";
 import {
   ArrowPathIcon,
   PlayIcon,
-    TrashIcon
+  TrashIcon
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
@@ -1075,7 +1131,7 @@ const skuTypes: SKU[] = [
 ]
 
 
-const sku = reactive<SKU>({
+let sku = reactive<SKU>({
   id: '',
   name: '',
   volume: '',
@@ -1094,7 +1150,7 @@ function clearSKU() {
   sku.productionAreas = [];
 }
 
-const productionArea = reactive<ProductionArea>({
+let productionArea = reactive<ProductionArea>({
   id: '',
   name: '',
   description: '',
@@ -1103,28 +1159,79 @@ const productionArea = reactive<ProductionArea>({
   actuators: []
 });
 
-const sensors = ref([]);
-const actuators = ref([]);
+let sensors = ref([]);
+let actuators = ref([]);
 
-function createProductionArea(){
+let currentSensor = ref("");
+let currentActuator = ref("");
 
-  productionArea.id=productionArea.name.toLowerCase();
+const sensorList = [
+  {"id": "1", "name": "Temperature Sensors", "unit": "°C"},
+  {"id": "2", "name": "Pressure Sensors", "unit": "bar"},
+  {"id": "3", "name": "Level Sensors", "unit": "mm"},
+  {"id": "4", "name": "Flow Sensors", "unit": "liters/minute"},
+  {"id": "5", "name": "Moisture/Humidity Sensors", "unit": "humidity"},
+  {"id": "6", "name": "Force Sensors", "unit": "kN"},
+  {"id": "7", "name": "Thickness Sensors", "unit": "mm"},
+  {"id": "8", "name": "Speed Sensors", "unit": "rpm"},
+  {"id": "9", "name": "Position Sensors", "unit": "mm"},
+  {"id": "10", "name": "Tension Sensors", "unit": "N"},
+  {"id": "11", "name": "Gas Sensors", "unit": "ppm"},
+  {"id": "12", "name": "Vibration Sensors", "unit": "g"},
+  {"id": "13", "name": "Proximity Sensors", "unit": "mm"},
+  {"id": "14", "name": "Torque Sensors", "unit": "N"},
+  {"id": "15", "name": "Strain Gauges", "unit": "kN"},
+  {"id": "16", "name": "Vision/Camera Sensors", "unit": ""},
+  {"id": "17", "name": "Infrared Sensors", "unit": ""},
+  {"id": "18", "name": "Weight Sensors", "unit": ""},
+  {"id": "19", "name": "Color Sensors", "unit": ""},
+  {"id": "20", "name": "Thermal Imaging Cameras", "unit": ""},
+  {"id": "21", "name": "Accelerometers", "unit": ""},
+  {"id": "22", "name": "Motion Sensors", "unit": ""},
+  {"id": "23", "name": "Laser Sensors", "unit": ""},
+  {"id": "24", "name": "Infrared Sensors (Range 8-14)", "unit": ""}
+]
+
+const actuatorList = [
+  {"id": "1", "name": "Pneumatic Valves/Actuators", "unit": ""},
+  {"id": "2", "name": "Hydraulic Actuators", "unit": ""},
+  {"id": "3", "name": "Electric Motors/Servo Motors", "unit": ""},
+  {"id": "4", "name": "Robotic Arms", "unit": ""},
+  {"id": "5", "name": "Conveyor Belt Speed Controllers", "unit": ""},
+  {"id": "6", "name": "Heating Elements", "unit": ""},
+  {"id": "7", "name": "Cooling Systems", "unit": ""},
+  {"id": "8", "name": "Ventilation System Actuators", "unit": ""}
+]
+
+function createProductionArea() {
+
+  productionArea.id = productionArea.name.toLowerCase();
   console.log("SENSORS");
 
   const normalActuatorsArray = [...actuators.value];
   const normalSensorsArray = [...sensors.value];
   console.log(normalSensorsArray);
 
-  for(var i=0;i<normalSensorsArray.length;i++){
-    normalSensorsArray[i].id="S"+(i+1);
-    normalSensorsArray[i].default.push({skuID: "SKU"+sku.id, start: normalSensorsArray[i].minRange, end: normalSensorsArray[i].maxRange, randomness: normalSensorsArray[i].randomness, errorRate: normalSensorsArray[i].errorRate});
+  for (var i = 0; i < normalSensorsArray.length; i++) {
+    normalSensorsArray[i].id = "S" + (i + 1);
+    normalSensorsArray[i].default.push({
+      skuID: "SKU" + sku.id,
+      start: normalSensorsArray[i].minRange,
+      end: normalSensorsArray[i].maxRange,
+      randomness: normalSensorsArray[i].randomness,
+      errorRate: normalSensorsArray[i].errorRate
+    });
   }
 
   productionArea.sensors = normalSensorsArray;
 
-  for(var i=0;i<normalActuatorsArray.length;i++){
-    normalActuatorsArray[i].id="A"+(i+1);
-    normalActuatorsArray[i].default.push({skuID:"SKU"+sku.id, start: normalActuatorsArray[i].start, end: normalActuatorsArray[i].end});
+  for (var i = 0; i < normalActuatorsArray.length; i++) {
+    normalActuatorsArray[i].id = "A" + (i + 1);
+    normalActuatorsArray[i].default.push({
+      skuID: "SKU" + sku.id,
+      start: normalActuatorsArray[i].start,
+      end: normalActuatorsArray[i].end
+    });
   }
 
   productionArea.actuators = normalActuatorsArray;
@@ -1132,17 +1239,47 @@ function createProductionArea(){
   console.log(productionArea);
   console.log(skuTypes);
   console.log(currentStep.value);
-  skuTypes[currentStep.value-1].productionAreas.push(productionArea);
 
-  isProcessAreaOpen.value=false;
+
+  skuTypes[currentStep.value - 1].productionAreas.push(productionArea);
+
+  isProcessAreaOpen.value = false;
+
+
+    sensors = ref([]);
+    actuators =ref([]);
+
+  productionArea = reactive<ProductionArea>({
+    id: '',
+    name: '',
+    description: '',
+    icon: 'BeakerIcon',
+    sensors: [],
+    actuators: []
+  });
+    currentSensor = ref("");
+    currentActuator =  ref("");
+   // clearSKU();
+
+  sku = reactive<SKU>({
+    id: '',
+    name: '',
+    volume: '',
+    dailyVolume: 0,
+    defaultPercentage: 0,
+    productionAreas: []
+
+  })
+
 }
-function createSensor() {
+
+function createSensor(sensorName,type) {
   return {
-    id : "",
-    name : "",
-    type : "",
-    unit : "",
-    range: [0,1000],
+    id: "",
+    name: sensorName,
+    type: "",
+    unit: "",
+    range: [0, 1000],
     frequency: 0,
     icon: 'BeakerIcon',
     value: 0,
@@ -1151,35 +1288,69 @@ function createSensor() {
     randomness: 0,
     errorRate: 0,
     role: "",
-    default: []
+    default: [],
+    types:type,
   }
 }
 
-function createActuator() {
+function createActuator(actuatorName,type) {
   return {
-    id : "",
-    name : "",
-    type : "",
-    unit : "",
-    range: [0,1000],
+    id: "",
+    name: actuatorName,
+    type: "",
+    unit: "",
+    range: [0, 1000],
     frequency: 0,
     icon: "TagIcon",
     start: 0,
     end: 0,
     role: "",
-    default: []
+    default: [],
+    types:type,
   }
 }
 
 function removeSensor(index) {
   sensors.value.splice(index, 1)
 }
-function addSensor(){
-  sensors.value.push(createSensor())
+
+function addSensor() {
+
+  if(currentSensor.value!="" ) {
+
+    if(currentSensor.value!="C" ) {
+      const sensorName = sensorList.filter((sensor) => sensor.id == currentSensor.value);
+
+      if (sensorName && sensorName.length>0 && sensorName[0].name) {
+        sensors.value.push(createSensor(sensorName[0].name,currentSensor.value))
+
+      }
+    }else{
+      sensors.value.push(createSensor("",currentSensor.value))
+    }
+
+    currentSensor = ref("");
+  }
 }
 
-function addActuator(){
-  actuators.value.push(createActuator())
+function addActuator() {
+
+
+  if(currentActuator.value!="" ) {
+
+    if(currentActuator.value!="C" ) {
+      const actuatorName = actuatorList.filter((actuator) => actuator.id == currentActuator.value);
+
+      if (actuatorName && actuatorName.length>0 && actuatorName[0].name) {
+        actuators.value.push(createActuator(actuatorName[0].name,currentActuator.value))
+
+      }
+    }else{
+      actuators.value.push(createActuator("",currentActuator.value))
+    }
+
+    currentActuator = ref("");
+  }
 }
 
 function removeActuator(index) {
@@ -1629,7 +1800,7 @@ function createSKU() {
   sku.id = steps.length - 1;
 
   steps.splice(steps.length - 1, 0, sku.name);
-   skuTypes.push(sku);
+  skuTypes.push(sku);
   console.log(steps);
   console.log(skuTypes);
   isSKUModalOpen.value = false;
@@ -1651,7 +1822,7 @@ function initializeSensorData() {
     });
   }
 
-  console.log( formData.value);
+  console.log(formData.value);
 }
 
 initializeSensorData();
