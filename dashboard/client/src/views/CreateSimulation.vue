@@ -812,7 +812,7 @@ const handleSubmit = async (event) => {
   console.log("selectedAreas", selectedAreaConfigs);
 
   // Handle form submission
-  const path = "https://basyx.tiemac.com/upload";
+  const path = "https://aas.tiemac.com/upload";
   const headers = {};
 
   const file = new Blob([JSON.stringify(aasPackage)], { type: "application/json" });
