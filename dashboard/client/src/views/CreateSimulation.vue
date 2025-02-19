@@ -1800,6 +1800,11 @@ function createSKU() {
   sku.id = steps.length - 1;
 
   steps.splice(steps.length - 1, 0, sku.name);
+  if(steps.length>3){
+    console.log(steps);
+    console.log(skuTypes);
+  sku.productionAreas= [...skuTypes[steps.length - 4].productionAreas];
+  }
   skuTypes.push(sku);
   console.log(steps);
   console.log(skuTypes);
