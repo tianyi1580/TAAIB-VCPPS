@@ -31,6 +31,24 @@
                 </p>
               </h4>
 
+              <div class="form-group mt-3">
+                <label for="type" class="text-sm font-medium text-gray-300"
+                >Machine: </label>
+                <div class="relative mt-1">
+                  <select
+                      v-model="sensor.machine"
+                      required
+                      class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                    <option value="" disabled selected hidden>
+                      Select an option
+                    </option>
+                    <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                      {{ machinary.name}}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
               <div class="grid grid-cols-2 gap-4">
                 <div class="form-group gap-4">
                   <label class="text-sm text-gray-400"
@@ -122,24 +140,43 @@
                 <div class="form-group gap-4">
                   <label  class="text-sm text-gray-400 block mb-1" >Location</label>
                   <label>
-                    <input type="radio" value="I" v-model="sensor.location" />
+                    <input type="radio" value="Input" v-model="sensor.location" />
                     Inside
                   </label>
                   <label>
-                    <input type="radio" value="O" v-model="sensor.location" />
+                    <input type="radio" value="Inside" v-model="sensor.location" />
+                    Inside
+                  </label>
+                  <label>
+                    <input type="radio" value="Outside" v-model="sensor.location" />
                     Outside
                   </label>
                 </div>
                 <div class="form-group gap-4">
-                  <label  class="text-sm text-gray-400 block mb-1" >Sensor Mode</label>
+                  <label class="text-sm text-gray-400 block mb-1">Sensor Mode</label>
                   <label>
-                    <input type="radio" value="S" v-model="sensor.mode" />
+                    <input type="radio" value="Single" v-model="sensor.mode" />
                     Single
                   </label>
                   <label>
-                    <input type="radio" value="M" v-model="sensor.mode" />
+                    <input type="radio" value="Multi" v-model="sensor.mode" />
                     Multi
                   </label>
+                </div>
+
+                <div v-show="sensor.mode === 'Multi'" class="form-group gap-4">
+                  <label class="text-sm text-gray-400">Quantity</label>
+                  <div class="relative mt-2">
+                    <input
+                        placeholder="Enter Quantity"
+                        type="number"
+                        v-model.number="sensor.multiqty"
+                        min="0"
+                        max="100"
+                        class="w-full text-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
+                        @input="updateValue"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -158,6 +195,7 @@ import { Gauge } from "lucide-vue-next";
 const props = defineProps<{
   modelValue: Record<string, SensorValue>;
   sensors: Sensor[];
+  machinaries:any[]
 }>();
 
 const emit = defineEmits<{

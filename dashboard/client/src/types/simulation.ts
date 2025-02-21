@@ -17,6 +17,7 @@ export interface Sensor {
   icon: string;
   value?: number;
   minRange?: number;
+  machine?:string;
   maxRange?: number;
   randomness?: number;
   errorRate?: number;
@@ -33,6 +34,7 @@ export interface Actuator {
   unit: string;
   range: [number, number];
   frequency: number;
+  machine?:string;
   icon: string;
   start?: number;
   role?: String;
@@ -52,6 +54,7 @@ export interface ProductionArea {
   status?: 'running' | 'stopped';
   downtimePercentage?: number;
   errorRate?: number;
+  machinaries?:[]
 }
 
 export interface SensorValue {

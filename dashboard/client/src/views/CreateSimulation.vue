@@ -9,9 +9,6 @@
       <button @click="isProcessAreaOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
         <AdjustmentsHorizontalIcon class="w-6 h-6"/>
       </button>
-      <button @click="isMachineOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
-        <Cog6ToothIcon class="w-6 h-6"/>
-      </button>
 
     </div>
     <div class="cards p-8 rounded-lg w-[100%] shadow-lg" style="height:auto!important;">
@@ -142,7 +139,7 @@
 
             </th>
             <th style="background-color: rgb(80,60,120);">
-<!--              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}-->
+              <!--              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}-->
             </th>
           </tr>
           </tbody>
@@ -175,19 +172,31 @@
           </div>
           <div class="space-y-6 mb-8">
             <div class="bg-black-card pl-4 pr-4 pb-8 rounded-lg shadow-md">
-              <h3  v-show="areaConfig.sensors.length>0"  class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
+              <h3 v-show="areaConfig.machinaries.length>0" class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
+                Machinary Configuration
+              </h3>
+              <MachinaryConfig
+                  :key="areaConfig.id"
+                  v-model="areaConfig.machinaries"
+                  :machinaries="areaConfig.machinaries"
+              />
+              <h3 v-show="areaConfig.sensors.length>0" class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
                 Sensors Configuration
               </h3>
               <SensorConfig
+                  :key="areaConfig.id"
                   v-model="areaConfig.sensors"
                   :sensors="areaConfig.sensors"
+                  :machinaries="areaConfig.machinaries"
               />
-              <h3  v-show="areaConfig.actuators.length>0"  class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
+              <h3 v-show="areaConfig.actuators.length>0" class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
                 Actuator Configuration
               </h3>
               <ActuatorConfig
+                  :key="areaConfig.id"
                   v-model="areaConfig.actuators"
                   :actuators="areaConfig.actuators"
+                  :machinaries="areaConfig.machinaries"
               />
             </div>
           </div>
@@ -324,73 +333,7 @@
     </div>
   </div>
 
-  <div v-if="isMachineOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-    <div class="card-dark rounded-lg shadow-xl w-6/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
-      <div class="flex justify-between items-center mb-6">
-        <h1 class="text-xl font-bold text-gray-100">
-          Add Machinary
-        </h1>
-        <button @click="isMachineOpen = false" class="text-gray-400 hover:text-gray-200">
-          <span class="text-2xl">×</span>
-        </button>
 
-
-      </div>
-      <div class="flex-box">
-        <div class="form-group mt-3">
-          <label for="name" class="text-sm font-medium text-gray-300"
-          >Name: </label
-          >
-          <div class="relative mt-1">
-            <input
-                type="text"
-                id="name"
-                v-model="machinary.name"
-                required
-                placeholder="Enter Machinary Area"
-                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-            />
-          </div>
-
-        </div>
-
-        <div class="form-group flex-1 mt-3">
-          <label for="volume" class="text-sm font-medium text-gray-300"
-          >Capacity: </label
-          >
-          <div class="relative mt-1">
-            <input
-                type="text"
-                id="description"
-                v-model="machinary.capacity"
-                required
-                placeholder="Enter Capacity"
-                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
-            />
-          </div>
-
-        </div>
-
-
-        <div class="form-group flex-1 mt-3">
-          <hr/>
-        </div>
-
-        <div class="flex justify-end space-x-4 mt-6">
-
-          <button
-
-              class="btn cursor-pointer btn-primary group px-4 py-2 rounded-md text-white flex items-center justify-center"
-          >
-
-            <div>Add</div>
-          </button>
-        </div>
-
-
-      </div>
-    </div>
-  </div>
   <div v-if="isProcessAreaOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
     <div class="card-dark rounded-lg shadow-xl w-6/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
       <div class="flex justify-between items-center mb-6">
@@ -442,9 +385,60 @@
 
           <div class="form-group mt-3">
 
+
+            <button
+                @click="addMachinary"
+                class="btn cursor-pointer inline-block btn-primary ml-3 mt-1 mb-3 group px-4 py-2 rounded-md text-white  items-center justify-center"
+            >
+              <div>Add Machinary</div>
+            </button>
+          </div>
+          <div class="flex-box mt-3 bg-black  p-4 rounded-md" v-for="(machinary, index) in machinaries"
+               :key="index">
+            <button @click="removeMachinary(index)" class="text-gray-400 hover:text-gray-200 float-right">
+              <TrashIcon class="w-6 h-6"/>
+            </button>
+            <h2 class="text-xl font-bold text-gray-100">{{ "Machinary " + (index+1) }} </h2>
+
+            <div class="form-group mt-3">
+              <label for="name" class="text-sm font-medium text-gray-300"
+              >Name: </label
+              >
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="name"
+                    v-model="machinary.name"
+                    required
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
+
+            </div>
+            <div class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Capacity: </label
+              >
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="type"
+                    v-model="machinary.capacity"
+                    required
+
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
+
+            </div>
+
+          </div>
+          <hr/>
+          <div class="form-group mt-3">
+
             <div class="relative inline-block mt-1">
               <select v-model="currentSensor"
-                  class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                      class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
                 <option disabled value="">Select Sensor</option>
                 <option value="1">Temperature Sensors</option>
                 <option value="2">Pressure Sensors</option>
@@ -487,7 +481,8 @@
             <button @click="removeSensor(index)" class="text-gray-400 hover:text-gray-200 float-right">
               <TrashIcon class="w-6 h-6"/>
             </button>
-            <h2 class="text-xl font-bold text-gray-100">{{sensor.types =="C"?  "Sensor " + (index + 1) :sensor.name}}</h2>
+            <h2 class="text-xl font-bold text-gray-100">
+              {{ sensor.types == "C" ? "Sensor " + (index + 1) : sensor.name }}</h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -519,6 +514,23 @@
                 />
               </div>
 
+            </div>
+            <div class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Machine: </label>
+              <div class="relative mt-1">
+              <select
+                  v-model="sensor.machine"
+                  required
+                  class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                <option value="" disabled selected hidden>
+                  Select an option
+                </option>
+                <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                  {{ machinary.name}}
+                </option>
+              </select>
+                </div>
             </div>
             <div class="form-group mt-3">
               <label for="unit" class="text-sm font-medium text-gray-300"
@@ -568,28 +580,46 @@
             </div>
             <div class="form-group mt-3">
 
-                <h3>Location</h3>
-                <label>
-                  <input type="radio" class="form-check-input" value="I" v-model="sensor.location" />
-                  Inside
-                </label>
-                <label>
-                  <input type="radio" class="form-check-input" value="O" v-model="sensor.location" />
-                  Outside
-                </label>
+              <h3>Location</h3>
+              <label>
+                <input type="radio" class="form-check-input" value="Input" v-model="sensor.location"/>
+                Inside
+              </label>
+              <label>
+                <input type="radio" class="form-check-input" value="Inside" v-model="sensor.location"/>
+                Inside
+              </label>
+              <label>
+                <input type="radio" class="form-check-input" value="Outside" v-model="sensor.location"/>
+                Outside
+              </label>
 
             </div>
 
             <div class="form-group mt-3">
               <h3>Sensor Mode</h3>
               <label>
-                <input type="radio" value="S" v-model="sensor.mode" />
+                <input type="radio" value="Single" v-model="sensor.mode"/>
                 Single
               </label>
               <label>
-                <input type="radio" value="M" v-model="sensor.mode" />
+                <input type="radio" value="Multi" v-model="sensor.mode"/>
                 Multi
               </label>
+            </div>
+            <div v-show="sensor.mode == 'Multi'" class="form-group gap-4">
+              <label class="text-sm text-gray-400">Quantity</label>
+              <div class="relative mt-2">
+                <input
+                    placeholder="Enter Quantity"
+                    type="number"
+                    v-model.number="sensor.multiqty"
+                    min="0"
+                    max="100"
+                    class="w-full text-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
+                    @input="updateValue"
+                />
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div class="form-group mt-3 gap-4">
@@ -665,8 +695,8 @@
           <div class="form-group mt-3">
 
             <div class="relative inline-block mt-1">
-              <select  v-model="currentActuator"
-                  class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+              <select v-model="currentActuator"
+                      class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
                 <option disabled value="">Select Actuator</option>
                 <option value="1">Pneumatic Valves/Actuators</option>
                 <option value="2">Hydraulic Actuators</option>
@@ -691,7 +721,8 @@
             <button @click="removeActuator(index)" class="text-gray-400 hover:text-gray-200 float-right">
               <TrashIcon class="w-6 h-6"/>
             </button>
-            <h2 class="text-xl font-bold text-gray-100">{{ actuator.types =="C"?  "Actuator " + (index + 1) :actuator.name}}</h2>
+            <h2 class="text-xl font-bold text-gray-100">
+              {{ actuator.types == "C" ? "Actuator " + (index + 1) : actuator.name }}</h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -723,6 +754,23 @@
                 />
               </div>
 
+            </div>
+            <div class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Machine: </label>
+              <div class="relative mt-1">
+                <select
+                    v-model="actuator.machine"
+                    required
+                    class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                  <option value="" disabled selected hidden>
+                    Select an option
+                  </option>
+                  <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                    {{ machinary.name}}
+                  </option>
+                </select>
+              </div>
             </div>
             <div class="form-group mt-3">
               <label for="unit" class="text-sm font-medium text-gray-300"
@@ -770,24 +818,27 @@
 
             </div>
             <div class="form-group mt-3">
-              <label  class="text-sm  font-medium text-gray-300"
+              <label class="text-sm  font-medium text-gray-300"
               >Trigger Type: </label
               >
               <div class="grid grid-cols-3 gap-4 mt-1">
                 <!-- Column 1 -->
                 <div class="form-group mt-3 gap-4">
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" value="Timer-Based" v-model="actuator.triggers" id="timer" />
+                    <input class="form-check-input" type="checkbox" value="Timer-Based" v-model="actuator.triggers"
+                           id="timer"/>
                     <label class="form-check-label" for="timer"> Timer - Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Sensor-Threshold-Based" v-model="actuator.triggers" id="sensor" />
+                    <input class="form-check-input" type="checkbox" value="Sensor-Threshold-Based"
+                           v-model="actuator.triggers" id="sensor"/>
                     <label class="form-check-label" for="sensor"> Sensor - Threshold-Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Counter-Based" v-model="actuator.triggers" id="counter" />
+                    <input class="form-check-input" type="checkbox" value="Counter-Based" v-model="actuator.triggers"
+                           id="counter"/>
                     <label class="form-check-label" for="counter"> Counter - Based </label>
                   </div>
                 </div>
@@ -795,17 +846,20 @@
                 <!-- Column 2 -->
                 <div class="form-group mt-3 gap-4">
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" value="Safety-Interlocked-Based" v-model="actuator.triggers" id="safety" />
+                    <input class="form-check-input" type="checkbox" value="Safety-Interlocked-Based"
+                           v-model="actuator.triggers" id="safety"/>
                     <label class="form-check-label" for="safety"> Safety & Interlocked - Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Logical-AND-OR-Based" v-model="actuator.triggers" id="logical" />
+                    <input class="form-check-input" type="checkbox" value="Logical-AND-OR-Based"
+                           v-model="actuator.triggers" id="logical"/>
                     <label class="form-check-label" for="logical"> Logical AND/OR - Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Emergency-Stop-Rules" v-model="actuator.triggers" id="emergency" />
+                    <input class="form-check-input" type="checkbox" value="Emergency-Stop-Rules"
+                           v-model="actuator.triggers" id="emergency"/>
                     <label class="form-check-label" for="emergency"> Emergency Stop - Rules </label>
                   </div>
                 </div>
@@ -813,17 +867,20 @@
                 <!-- Column 3 -->
                 <div class="form-group mt-3 gap-4">
                   <div class="form-check">
-                    <input class="form-check-input" type="checkbox" value="Mode-Based" v-model="actuator.triggers" id="mode" />
+                    <input class="form-check-input" type="checkbox" value="Mode-Based" v-model="actuator.triggers"
+                           id="mode"/>
                     <label class="form-check-label" for="mode"> Mode - Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Sequence-Control-Based" v-model="actuator.triggers" id="sequence" />
+                    <input class="form-check-input" type="checkbox" value="Sequence-Control-Based"
+                           v-model="actuator.triggers" id="sequence"/>
                     <label class="form-check-label" for="sequence"> Sequence Control - Based </label>
                   </div>
 
                   <div class="form-group mt-3 gap-4">
-                    <input class="form-check-input" type="checkbox" value="Communication-Based" v-model="actuator.triggers" id="communication" />
+                    <input class="form-check-input" type="checkbox" value="Communication-Based"
+                           v-model="actuator.triggers" id="communication"/>
                     <label class="form-check-label" for="communication"> Communication - Based </label>
                   </div>
                 </div>
@@ -907,12 +964,13 @@ import {
   ArrowPathIcon,
   PlayIcon,
   TrashIcon,
-    Cog6ToothIcon
+  Cog6ToothIcon
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
 import {computed, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
+import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 
 const $toast = useToast();
 
@@ -1295,8 +1353,10 @@ let machinary = reactive<any>({
 
 let sensors = ref([]);
 let actuators = ref([]);
+let machinaries = ref([]);
 
 let currentSensor = ref("");
+let currentMachinary = ref("");
 let currentActuator = ref("");
 
 const sensorList = [
@@ -1344,6 +1404,7 @@ function createProductionArea() {
 
   const normalActuatorsArray = [...actuators.value];
   const normalSensorsArray = [...sensors.value];
+  const normalMachinaryArray = [...machinaries.value];
   console.log(normalSensorsArray);
 
   for (var i = 0; i < normalSensorsArray.length; i++) {
@@ -1356,6 +1417,8 @@ function createProductionArea() {
       errorRate: normalSensorsArray[i].errorRate
     });
   }
+
+
 
   productionArea.sensors = normalSensorsArray;
 
@@ -1370,6 +1433,8 @@ function createProductionArea() {
 
   productionArea.actuators = normalActuatorsArray;
 
+  productionArea.machinaries = normalMachinaryArray;
+
   console.log(productionArea);
   console.log(skuTypes);
   console.log(currentStep.value);
@@ -1380,8 +1445,9 @@ function createProductionArea() {
   isProcessAreaOpen.value = false;
 
 
-    sensors = ref([]);
-    actuators =ref([]);
+  sensors = ref([]);
+  machinaries = ref([]);
+  actuators = ref([]);
 
   productionArea = reactive<ProductionArea>({
     id: '',
@@ -1391,9 +1457,9 @@ function createProductionArea() {
     sensors: [],
     actuators: []
   });
-    currentSensor = ref("");
-    currentActuator =  ref("");
-   // clearSKU();
+  currentSensor = ref("");
+  currentActuator = ref("");
+  // clearSKU();
 
   sku = reactive<SKU>({
     id: '',
@@ -1407,7 +1473,7 @@ function createProductionArea() {
 
 }
 
-function createSensor(sensorName,type) {
+function createSensor(sensorName, type) {
   return {
     id: "",
     name: sensorName,
@@ -1423,15 +1489,15 @@ function createSensor(sensorName,type) {
     errorRate: 0,
     role: "",
     default: [],
-    types:type,
+    types: type,
     location: '',
-    mode:'',
-    multiqty:0,
+    mode: '',
+    multiqty: 0,
 
   }
 }
 
-function createActuator(actuatorName,type) {
+function createActuator(actuatorName, type) {
   return {
     id: "",
     name: actuatorName,
@@ -1444,48 +1510,67 @@ function createActuator(actuatorName,type) {
     end: 0,
     role: "",
     default: [],
-    types:type,
-    triggers:[]
+    types: type,
+    triggers: []
+  }
+}
+
+function createMachinary() {
+  return {
+    id: "",
+    name: "",
+    capacity: ""
   }
 }
 
 function removeSensor(index) {
   sensors.value.splice(index, 1)
 }
+function removeMachinary(index) {
+  machinaries.value.splice(index, 1)
+}
 
 function addSensor() {
 
-  if(currentSensor.value!="" ) {
+  if (currentSensor.value != "") {
 
-    if(currentSensor.value!="C" ) {
+    if (currentSensor.value != "C") {
       const sensorName = sensorList.filter((sensor) => sensor.id == currentSensor.value);
 
-      if (sensorName && sensorName.length>0 && sensorName[0].name) {
-        sensors.value.push(createSensor(sensorName[0].name,currentSensor.value))
+      if (sensorName && sensorName.length > 0 && sensorName[0].name) {
+        sensors.value.push(createSensor(sensorName[0].name, currentSensor.value))
 
       }
-    }else{
-      sensors.value.push(createSensor("",currentSensor.value))
+    } else {
+      sensors.value.push(createSensor("", currentSensor.value))
     }
 
     currentSensor = ref("");
   }
 }
 
+function addMachinary() {
+
+
+  machinaries.value.push(createMachinary())
+
+
+}
+
 function addActuator() {
 
 
-  if(currentActuator.value!="" ) {
+  if (currentActuator.value != "") {
 
-    if(currentActuator.value!="C" ) {
+    if (currentActuator.value != "C") {
       const actuatorName = actuatorList.filter((actuator) => actuator.id == currentActuator.value);
 
-      if (actuatorName && actuatorName.length>0 && actuatorName[0].name) {
-        actuators.value.push(createActuator(actuatorName[0].name,currentActuator.value))
+      if (actuatorName && actuatorName.length > 0 && actuatorName[0].name) {
+        actuators.value.push(createActuator(actuatorName[0].name, currentActuator.value))
 
       }
-    }else{
-      actuators.value.push(createActuator("",currentActuator.value))
+    } else {
+      actuators.value.push(createActuator("", currentActuator.value))
     }
 
     currentActuator = ref("");
@@ -1933,44 +2018,99 @@ function createSKU() {
   sku.id = steps.length - 1;
 
   steps.splice(steps.length - 1, 0, sku.name);
-  if(steps.length>3) {
-   // console.log(steps);
-   // console.log(skuTypes);
+  if (steps.length > 3) {
+    // console.log(steps);
+    // console.log(skuTypes);
 
     const normalArray = [...skuTypes[steps.length - 4].productionAreas];
 
     console.log(normalArray)
 
-    var demoArray=[];
-   /* for(var i=0;i<normalArray.length;i++){
 
-      console.log("TEEST");
-      console.log(normalArray[i].actuators);
-      console.log(normalArray[i]);
-      const normalActuatorsArray = Array.isArray(toRaw(normalArray[i].actuators)) ? [...toRaw(normalArray[i].actuators)] : []
-      const normalSensorsArray  = Array.isArray(toRaw(normalArray[i].sensors))?[...toRaw(normalArray[i].sensors)]:[];
-          const area= {
-            id: normalArray[i].id + 1,
-            name:normalArray[i].name,
-            description: normalArray[i].description,
-            icon: 'BeakerIcon',
-            sensors:normalSensorsArray,
-            actuators: normalActuatorsArray
-          }
+    var prodArea = [];
 
-          demoArray.push(area);
+    console.log("NORMAL ARRAY");
+    console.log(normalArray);
+
+    for (var i = 0; i < normalArray.length; i++) {
+
+      var productionArray: any = {
+        id: normalArray[i].id + 1,
+        name: normalArray[i].name,
+        description: normalArray[i].description,
+        icon: 'BeakerIcon',
+        sensors: [],
+        actuators: [],
+        machinaries:[]
+      };
+
+
+      for (var j = 0; j < normalArray[i].sensors.length; j++) {
+
+        console.log(normalArray[i].sensors[j]);
+        productionArray.sensors.push({
+          id: normalArray[i].sensors[j].id,
+          name: normalArray[i].sensors[j].name,
+          type: normalArray[i].sensors[j].type,
+          unit: normalArray[i].sensors[j].unit,
+          range: [0, 1000],
+          frequency: normalArray[i].sensors[j].frequency,
+          icon: 'BeakerIcon',
+          value: normalArray[i].sensors[j].value,
+          machine: normalArray[i].sensors[j].machine,
+          minRange: normalArray[i].sensors[j].minRange,
+          maxRange: normalArray[i].sensors[j].maxRange,
+          randomness: normalArray[i].sensors[j].randomness,
+          errorRate: normalArray[i].sensors[j].errorRate,
+          role: normalArray[i].sensors[j].role,
+          default: normalArray[i].sensors[j].default,
+          types: normalArray[i].sensors[j].typees,
+          location: normalArray[i].sensors[j].location,
+          mode: normalArray[i].sensors[j].mode,
+          multiqty: normalArray[i].sensors[j].multiqty,
+        });
+      }
+
+      for (var j = 0; j < normalArray[i].actuators.length; j++) {
+        productionArray.actuators.push({
+          id: normalArray[i].actuators[j].id,
+          name: normalArray[i].actuators[j].name,
+          type: normalArray[i].actuators[j].type,
+          unit: normalArray[i].actuators[j].name,
+          machine: normalArray[i].actuators[j].machine,
+          range: [0, 1000],
+          frequency: 0,
+          icon: "TagIcon",
+          start: normalArray[i].actuators[j].start,
+          end: normalArray[i].actuators[j].end,
+          role: normalArray[i].actuators[j].role,
+          default: normalArray[i].actuators[j].default,
+          types: normalArray[i].actuators[j].types,
+          triggers: normalArray[i].actuators[j].name.triggers
+        });
+      }
+
+      for (var j = 0; j < normalArray[i].machinaries.length; j++) {
+        productionArray.machinaries.push({
+          id: normalArray[i].machinaries[j].id,
+          name: normalArray[i].machinaries[j].name,
+          capacity: normalArray[i].machinaries[j].capacity
+        });
+      }
+      prodArea.push(productionArray);
+
     }
-*/
-    console.log(demoArray);
-    sku.productionAreas = demoArray;
+
+
+    console.log(prodArea);
+    sku.productionAreas = prodArea;
   }
-  skuTypes.push({ ...sku });
- // console.log(steps);
+  skuTypes.push({...sku});
+  // console.log(steps);
   console.log(skuTypes);
   isSKUModalOpen.value = false;
   clearSKU();
 }
-
 
 
 // Methods
@@ -1989,7 +2129,6 @@ const resetForm = async () => {
 
   await v$.value.$reset();
 };
-
 
 
 const handleSubmit = async (event) => {

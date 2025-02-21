@@ -31,6 +31,23 @@
                   </p>
                 </h4>
 
+              <div class="form-group mt-3">
+                <label for="type" class="text-sm font-medium text-gray-300"
+                >Machine: </label>
+                <div class="relative mt-1">
+                  <select
+                      v-model="actuator.machine"
+                      required
+                      class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                    <option value="" disabled selected hidden>
+                      Select an option
+                    </option>
+                    <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                      {{ machinary.name}}
+                    </option>
+                  </select>
+                </div>
+              </div>
               <div class="grid grid-cols-2 gap-4 mt-1">
                 <!-- Column 1 -->
                 <div class="form-group mt-3 gap-4">
@@ -150,7 +167,8 @@ import { Gauge } from "lucide-vue-next";
 
 const props = defineProps<{
   modelValue: Record<string, ActuatorValue>
-  actuators: Actuator[]
+  actuators: Actuator[],
+  machinaries:any[]
 }>()
 
 const emit = defineEmits<{
