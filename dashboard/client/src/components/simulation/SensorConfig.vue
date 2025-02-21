@@ -55,6 +55,8 @@
                   </div>
                 </div>
 
+
+
                 <div class="form-group gap-4">
                   <label class="text-sm text-gray-400"
                     >End Value </label
@@ -116,6 +118,28 @@
                       %
                     </span>
                   </div>
+                </div>
+                <div class="form-group gap-4">
+                  <label  class="text-sm text-gray-400 block mb-1" >Location</label>
+                  <label>
+                    <input type="radio" value="I" v-model="sensor.location" />
+                    Inside
+                  </label>
+                  <label>
+                    <input type="radio" value="O" v-model="sensor.location" />
+                    Outside
+                  </label>
+                </div>
+                <div class="form-group gap-4">
+                  <label  class="text-sm text-gray-400 block mb-1" >Sensor Mode</label>
+                  <label>
+                    <input type="radio" value="S" v-model="sensor.mode" />
+                    Single
+                  </label>
+                  <label>
+                    <input type="radio" value="M" v-model="sensor.mode" />
+                    Multi
+                  </label>
                 </div>
               </div>
             </div>

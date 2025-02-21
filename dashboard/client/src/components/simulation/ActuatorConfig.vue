@@ -31,6 +31,61 @@
                   </p>
                 </h4>
 
+              <div class="grid grid-cols-2 gap-4 mt-1">
+                <!-- Column 1 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Timer-Based" v-model="actuator.triggers" id="timer" />
+                    <label class="form-check-label" for="timer"> Timer - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sensor-Threshold-Based" v-model="actuator.triggers" id="sensor" />
+                    <label class="form-check-label" for="sensor"> Sensor - Threshold-Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Counter-Based" v-model="actuator.triggers" id="counter" />
+                    <label class="form-check-label" for="counter"> Counter - Based </label>
+                  </div>
+                </div>
+
+                <!-- Column 2 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Safety-Interlocked-Based" v-model="actuator.triggers" id="safety" />
+                    <label class="form-check-label" for="safety"> Safety & Interlocked - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Logical-AND-OR-Based" v-model="actuator.triggers" id="logical" />
+                    <label class="form-check-label" for="logical"> Logical AND/OR - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Emergency-Stop-Rules" v-model="actuator.triggers" id="emergency" />
+                    <label class="form-check-label" for="emergency"> Emergency Stop - Rules </label>
+                  </div>
+                </div>
+
+                <!-- Column 3 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Mode-Based" v-model="actuator.triggers" id="mode" />
+                    <label class="form-check-label" for="mode"> Mode - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sequence-Control-Based" v-model="actuator.triggers" id="sequence" />
+                    <label class="form-check-label" for="sequence"> Sequence Control - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Communication-Based" v-model="actuator.triggers" id="communication" />
+                    <label class="form-check-label" for="communication"> Communication - Based </label>
+                  </div>
+                </div>
+              </div>
               <div class="grid grid-cols-2 gap-4">
                 <div class="form-group  gap-4">
                   <label  class="text-sm text-gray-400">Start Value ({{ actuator.unit }})</label>

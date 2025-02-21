@@ -20,7 +20,10 @@ export interface Sensor {
   maxRange?: number;
   randomness?: number;
   errorRate?: number;
+  location?:string;
   role?: String;
+  mode?:string;
+  multiqty?:number;
   default?: SensorValue[];
 }
 
@@ -36,6 +39,7 @@ export interface Actuator {
   end?: number;
   default?: ActuatorValue[];
   type?: string;
+  triggers:[]
 }
 
 export interface ProductionArea {

@@ -9,6 +9,9 @@
       <button @click="isProcessAreaOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
         <AdjustmentsHorizontalIcon class="w-6 h-6"/>
       </button>
+      <button @click="isMachineOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
+        <Cog6ToothIcon class="w-6 h-6"/>
+      </button>
 
     </div>
     <div class="cards p-8 rounded-lg w-[100%] shadow-lg" style="height:auto!important;">
@@ -172,14 +175,14 @@
           </div>
           <div class="space-y-6 mb-8">
             <div class="bg-black-card pl-4 pr-4 pb-8 rounded-lg shadow-md">
-              <h3 class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
+              <h3  v-show="areaConfig.sensors.length>0"  class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
                 Sensors Configuration
               </h3>
               <SensorConfig
                   v-model="areaConfig.sensors"
                   :sensors="areaConfig.sensors"
               />
-              <h3 class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
+              <h3  v-show="areaConfig.actuators.length>0"  class="text-lg pt-4 pr-4 pb-4 font-medium text-gray-400">
                 Actuator Configuration
               </h3>
               <ActuatorConfig
@@ -321,7 +324,73 @@
     </div>
   </div>
 
+  <div v-if="isMachineOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+    <div class="card-dark rounded-lg shadow-xl w-6/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
+      <div class="flex justify-between items-center mb-6">
+        <h1 class="text-xl font-bold text-gray-100">
+          Add Machinary
+        </h1>
+        <button @click="isMachineOpen = false" class="text-gray-400 hover:text-gray-200">
+          <span class="text-2xl">×</span>
+        </button>
 
+
+      </div>
+      <div class="flex-box">
+        <div class="form-group mt-3">
+          <label for="name" class="text-sm font-medium text-gray-300"
+          >Name: </label
+          >
+          <div class="relative mt-1">
+            <input
+                type="text"
+                id="name"
+                v-model="machinary.name"
+                required
+                placeholder="Enter Machinary Area"
+                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+            />
+          </div>
+
+        </div>
+
+        <div class="form-group flex-1 mt-3">
+          <label for="volume" class="text-sm font-medium text-gray-300"
+          >Capacity: </label
+          >
+          <div class="relative mt-1">
+            <input
+                type="text"
+                id="description"
+                v-model="machinary.capacity"
+                required
+                placeholder="Enter Capacity"
+                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+            />
+          </div>
+
+        </div>
+
+
+        <div class="form-group flex-1 mt-3">
+          <hr/>
+        </div>
+
+        <div class="flex justify-end space-x-4 mt-6">
+
+          <button
+
+              class="btn cursor-pointer btn-primary group px-4 py-2 rounded-md text-white flex items-center justify-center"
+          >
+
+            <div>Add</div>
+          </button>
+        </div>
+
+
+      </div>
+    </div>
+  </div>
   <div v-if="isProcessAreaOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
     <div class="card-dark rounded-lg shadow-xl w-6/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
       <div class="flex justify-between items-center mb-6">
@@ -496,6 +565,31 @@
                 </select>
               </div>
 
+            </div>
+            <div class="form-group mt-3">
+
+                <h3>Location</h3>
+                <label>
+                  <input type="radio" class="form-check-input" value="I" v-model="sensor.location" />
+                  Inside
+                </label>
+                <label>
+                  <input type="radio" class="form-check-input" value="O" v-model="sensor.location" />
+                  Outside
+                </label>
+
+            </div>
+
+            <div class="form-group mt-3">
+              <h3>Sensor Mode</h3>
+              <label>
+                <input type="radio" value="S" v-model="sensor.mode" />
+                Single
+              </label>
+              <label>
+                <input type="radio" value="M" v-model="sensor.mode" />
+                Multi
+              </label>
             </div>
             <div class="grid grid-cols-2 gap-4">
               <div class="form-group mt-3 gap-4">
@@ -675,6 +769,66 @@
               </div>
 
             </div>
+            <div class="form-group mt-3">
+              <label  class="text-sm  font-medium text-gray-300"
+              >Trigger Type: </label
+              >
+              <div class="grid grid-cols-3 gap-4 mt-1">
+                <!-- Column 1 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Timer-Based" v-model="actuator.triggers" id="timer" />
+                    <label class="form-check-label" for="timer"> Timer - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sensor-Threshold-Based" v-model="actuator.triggers" id="sensor" />
+                    <label class="form-check-label" for="sensor"> Sensor - Threshold-Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Counter-Based" v-model="actuator.triggers" id="counter" />
+                    <label class="form-check-label" for="counter"> Counter - Based </label>
+                  </div>
+                </div>
+
+                <!-- Column 2 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Safety-Interlocked-Based" v-model="actuator.triggers" id="safety" />
+                    <label class="form-check-label" for="safety"> Safety & Interlocked - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Logical-AND-OR-Based" v-model="actuator.triggers" id="logical" />
+                    <label class="form-check-label" for="logical"> Logical AND/OR - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Emergency-Stop-Rules" v-model="actuator.triggers" id="emergency" />
+                    <label class="form-check-label" for="emergency"> Emergency Stop - Rules </label>
+                  </div>
+                </div>
+
+                <!-- Column 3 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Mode-Based" v-model="actuator.triggers" id="mode" />
+                    <label class="form-check-label" for="mode"> Mode - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sequence-Control-Based" v-model="actuator.triggers" id="sequence" />
+                    <label class="form-check-label" for="sequence"> Sequence Control - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Communication-Based" v-model="actuator.triggers" id="communication" />
+                    <label class="form-check-label" for="communication"> Communication - Based </label>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="grid grid-cols-2 gap-4">
               <div class="form-group mt-3 gap-4">
                 <label for="start" class="text-sm font-medium text-gray-300"
@@ -752,11 +906,12 @@ import {FolderCheckIcon} from "lucide-vue-next";
 import {
   ArrowPathIcon,
   PlayIcon,
-  TrashIcon
+  TrashIcon,
+    Cog6ToothIcon
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, reactive, ref} from "vue";
+import {computed, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
 
 const $toast = useToast();
@@ -1100,34 +1255,6 @@ const skuTypes: SKU[] = [
       }
     ]
   },*/
-  /*{
-    id: 'SKU2',
-    name: 'Truck Tire',
-    volume: '6,000 tires',
-    dailyVolume: 6000,
-    defaultPercentage: 20
-  },
-  {
-    id: 'SKU3',
-    name: 'Off-Road Tire',
-    volume: '3,000 tires',
-    dailyVolume: 3000,
-    defaultPercentage: 20
-  },
-  {
-    id: 'SKU4',
-    name: 'High-Performance Tire',
-    volume: '4,500 tires',
-    dailyVolume: 4500,
-    defaultPercentage: 20
-  },
-  {
-    id: 'SKU5',
-    name: 'All-Terrain Tire',
-    volume: '2,000 tires',
-    dailyVolume: 2000,
-    defaultPercentage: 20
-  }*/
 ]
 
 
@@ -1157,6 +1284,13 @@ let productionArea = reactive<ProductionArea>({
   icon: 'BeakerIcon',
   sensors: [],
   actuators: []
+});
+
+let machinary = reactive<any>({
+  id: '',
+  name: '',
+  capacity: '',
+
 });
 
 let sensors = ref([]);
@@ -1241,7 +1375,7 @@ function createProductionArea() {
   console.log(currentStep.value);
 
 
-  skuTypes[currentStep.value - 1].productionAreas.push(productionArea);
+  skuTypes[currentStep.value - 1].productionAreas.push({...productionArea});
 
   isProcessAreaOpen.value = false;
 
@@ -1290,6 +1424,10 @@ function createSensor(sensorName,type) {
     role: "",
     default: [],
     types:type,
+    location: '',
+    mode:'',
+    multiqty:0,
+
   }
 }
 
@@ -1307,6 +1445,7 @@ function createActuator(actuatorName,type) {
     role: "",
     default: [],
     types:type,
+    triggers:[]
   }
 }
 
@@ -1357,7 +1496,7 @@ function removeActuator(index) {
   actuators.value.splice(index, 1)
 }
 
-const productionAreas: ProductionArea[] = [
+/*const productionAreas: ProductionArea[] = [
   {
     id: 'mixing',
     name: 'Process Area 1: <h5 class="text-gray-300">Mixing</h5>',
@@ -1754,10 +1893,11 @@ const productionAreas: ProductionArea[] = [
       }
     ]
   }
-]
+]*/
 
 const isProcessAreaOpen = ref(false);
 let isSKUModalOpen = ref(false);
+let isMachineOpen = ref(false);
 
 const steps = ["Configure Simulation", 'Review & Run'];
 
@@ -1775,14 +1915,7 @@ const formData = ref<SimulationFormData>({
 });
 
 const currentStep = ref(0);
-const targets: any = ref([]);
-const timePerTire = {
-  sku1: 40,
-  sku2: 50,
-  sku3: 35,
-  sku4: 46,
-  sku5: 33,
-};
+
 // Validation Rules
 const rules = {
   processName: {required},
@@ -1800,44 +1933,45 @@ function createSKU() {
   sku.id = steps.length - 1;
 
   steps.splice(steps.length - 1, 0, sku.name);
-  if(steps.length>3){
-    console.log(steps);
-    console.log(skuTypes);
-  sku.productionAreas= [...skuTypes[steps.length - 4].productionAreas];
+  if(steps.length>3) {
+   // console.log(steps);
+   // console.log(skuTypes);
+
+    const normalArray = [...skuTypes[steps.length - 4].productionAreas];
+
+    console.log(normalArray)
+
+    var demoArray=[];
+   /* for(var i=0;i<normalArray.length;i++){
+
+      console.log("TEEST");
+      console.log(normalArray[i].actuators);
+      console.log(normalArray[i]);
+      const normalActuatorsArray = Array.isArray(toRaw(normalArray[i].actuators)) ? [...toRaw(normalArray[i].actuators)] : []
+      const normalSensorsArray  = Array.isArray(toRaw(normalArray[i].sensors))?[...toRaw(normalArray[i].sensors)]:[];
+          const area= {
+            id: normalArray[i].id + 1,
+            name:normalArray[i].name,
+            description: normalArray[i].description,
+            icon: 'BeakerIcon',
+            sensors:normalSensorsArray,
+            actuators: normalActuatorsArray
+          }
+
+          demoArray.push(area);
+    }
+*/
+    console.log(demoArray);
+    sku.productionAreas = demoArray;
   }
-  skuTypes.push(sku);
-  console.log(steps);
+  skuTypes.push({ ...sku });
+ // console.log(steps);
   console.log(skuTypes);
   isSKUModalOpen.value = false;
+  clearSKU();
 }
 
-// Initialize sensor and actuator values
-function initializeSensorData() {
-  for (let i = 0; i < 5; i++) {
-    formData.value.sensorValues[i] = [];
-    formData.value.actuatorValues[i] = [];
-    productionAreas.forEach((area) => {
-      area.sensors.forEach((sensor) => {
-        formData.value.sensorValues[i][sensor.id] = sensor.default.filter(item => item.skuID == 'SKU' + (i + 1))[0];
-      });
 
-      area.actuators.forEach((actuator) => {
-        formData.value.actuatorValues[i][actuator.id] = actuator.default.filter(item => item.skuID == 'SKU' + (i + 1))[0];
-      });
-    });
-  }
-
-  console.log(formData.value);
-}
-
-initializeSensorData();
-
-// Computed Properties
-const selectedAreaConfigs = computed(() => {
-  return productionAreas.filter((area) =>
-      formData.value.selectedAreas.includes(area.id)
-  );
-});
 
 // Methods
 const resetForm = async () => {
@@ -1853,178 +1987,10 @@ const resetForm = async () => {
     multiplier: null,
   };
 
-  // Reset sensor and actuator values
-  initializeSensorData();
-
-
   await v$.value.$reset();
 };
 
-const sanitizeString = (str: string) => {
-  return str.replace(/[^a-zA-Z0-9]/g, "");
-};
 
-function generateRandomIdentifier() {
-  function getRandomSegment() {
-    return Math.floor(1000 + Math.random() * 9000).toString();
-  }
-
-  return `${getRandomSegment()}_${getRandomSegment()}_${getRandomSegment()}_${getRandomSegment()}`;
-}
-
-function createSensorCollection(idShort: string) {
-  let sensor = {
-    "idShort": idShort,
-    "value": [
-      createSensorSKUCollection("SKU1", formData.value.sensorValues[0][idShort]['start'], formData.value.sensorValues[0][idShort]['end'], formData.value.sensorValues[0][idShort]['randomness'], formData.value.sensorValues[0][idShort]['errorRate']),
-      createSensorSKUCollection("SKU2", formData.value.sensorValues[1][idShort]['start'], formData.value.sensorValues[1][idShort]['end'], formData.value.sensorValues[1][idShort]['randomness'], formData.value.sensorValues[1][idShort]['errorRate']),
-      createSensorSKUCollection("SKU3", formData.value.sensorValues[2][idShort]['start'], formData.value.sensorValues[2][idShort]['end'], formData.value.sensorValues[2][idShort]['randomness'], formData.value.sensorValues[2][idShort]['errorRate']),
-      createSensorSKUCollection("SKU4", formData.value.sensorValues[3][idShort]['start'], formData.value.sensorValues[3][idShort]['end'], formData.value.sensorValues[3][idShort]['randomness'], formData.value.sensorValues[3][idShort]['errorRate']),
-      createSensorSKUCollection("SKU5", formData.value.sensorValues[4][idShort]['start'], formData.value.sensorValues[4][idShort]['end'], formData.value.sensorValues[4][idShort]['randomness'], formData.value.sensorValues[4][idShort]['errorRate']),
-    ],
-    "modelType": "SubmodelElementCollection"
-  }
-  return sensor;
-}
-
-function createActuatorCollection(idShort: string) {
-  let sensor = {
-    "idShort": idShort,
-    "value": [
-      createActuatorSKUCollection("SKU1", formData.value.actuatorValues[0][idShort]['start'], formData.value.actuatorValues[0][idShort]['end']),
-      createActuatorSKUCollection("SKU2", formData.value.actuatorValues[1][idShort]['start'], formData.value.actuatorValues[1][idShort]['end']),
-      createActuatorSKUCollection("SKU3", formData.value.actuatorValues[2][idShort]['start'], formData.value.actuatorValues[2][idShort]['end']),
-      createActuatorSKUCollection("SKU4", formData.value.actuatorValues[3][idShort]['start'], formData.value.actuatorValues[3][idShort]['end']),
-      createActuatorSKUCollection("SKU5", formData.value.actuatorValues[4][idShort]['start'], formData.value.actuatorValues[4][idShort]['end']),
-    ],
-    "modelType": "SubmodelElementCollection"
-  }
-  return sensor;
-}
-
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number) {
-  let sku = {
-    "idShort": idShort,
-    "description": [
-      {
-        "language": "en",
-        "text": "Sensor configuration for" + idShort
-      }
-    ],
-    "value": [
-      {
-        "idShort": "from",
-        "description": [
-          {
-            "language": "en",
-            "text": "Minimum value"
-          }
-        ],
-        "value": from,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      },
-      {
-        "idShort": "to",
-        "description": [
-          {
-            "language": "en",
-            "text": "Maximum value"
-          }
-        ],
-        "value": to,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      },
-      {
-        "idShort": "randomness",
-        "description": [
-          {
-            "language": "en",
-            "text": "Randomness value of the sensor mock value given as percentage"
-          }
-        ],
-        "semanticId": {
-          "type": "ExternalReference",
-          "keys": [
-            {
-              "type": "GlobalReference",
-              "value": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798"
-            }
-          ]
-        },
-        "value": randomness,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      },
-      {
-        "idShort": "errorRate",
-        "description": [
-          {
-            "language": "en",
-            "text": "Downtime of the sensor mock value given as percentage"
-          }
-        ],
-        "semanticId": {
-          "type": "ExternalReference",
-          "keys": [
-            {
-              "type": "GlobalReference",
-              "value": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798"
-            }
-          ]
-        },
-        "value": errorRate,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      }
-    ],
-    "modelType": "SubmodelElementCollection"
-  }
-  return sku;
-}
-
-function createActuatorSKUCollection(idShort: string, from: number, to: number) {
-  let sku = {
-    "idShort": idShort,
-    "description": [
-      {
-        "language": "en",
-        "text": "Actuator configuration for" + idShort
-      }
-    ],
-    "value": [
-      {
-        "idShort": "from",
-        "description": [
-          {
-            "language": "en",
-            "text": "Minimum value"
-          }
-        ],
-        "value": from,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      },
-      {
-        "idShort": "to",
-        "description": [
-          {
-            "language": "en",
-            "text": "Maximum value"
-          }
-        ],
-        "value": to,
-        "valueType": "xs:double",
-        "modelType": "Property"
-      }
-    ],
-    "modelType": "SubmodelElementCollection"
-  }
-  return sku;
-}
-
-// ... existing code ...
 
 const handleSubmit = async (event) => {
   event.preventDefault();
@@ -2432,52 +2398,6 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   }
 }
 
-function base64UrlEncode(input: string): string {
-  const base64Id = btoa(unescape(encodeURIComponent(input)));
-  const urlSafeBase64Id = base64Id.replace(/\+/g, '-').replace(/\//g, '_');
-
-  return urlSafeBase64Id;
-}
-
-function calculateTarget(percentageSKU1: number, percentageSKU2: number, percentageSKU3: number, percentageSKU4: number, percentageSKU5: number, timeLimit: number) {
-  // check if the sum of the percentages is equal to 100
-  if (percentageSKU1 + percentageSKU2 + percentageSKU3 + percentageSKU4 + percentageSKU5 !== 100) {
-    return 0;
-  }
-
-  // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
-  // the maximum time for all is limited by the productionTime
-
-  // SKU1 time: 10min + 15min + 5min + (2min + 3min) + (2min + 3min) = 40min (Shipping = 3min; Production Time = 37min)
-  // SKU2 time: 12min + 18min + 6min + (3min + 4min) + (3min + 4min) = 50min (Shipping = 4min; Production Time = 46min)
-  // SKU3 time: 9min  + 12min + 4min + (2min + 3min) + (2min + 3min) = 35min (Shipping = 3min; Production Time = 32min)
-  // SKU4 time: 11min + 16min + 5min + (3min + 4min) + (3min + 4min) = 46min (Shipping = 4min; Production Time = 42min)
-  // SKU5 time: 8min  + 12min + 3min + (2min + 3min) + (2min + 3min) = 33min (Shipping = 3min; Production Time = 30min)
-
-  // Time required to produce one tire for each SKU
-
-
-  // Calculate total time allocated to each SKU based on percentages
-  const skuTimes = {
-    sku1: (percentageSKU1 / 100) * timeLimit,
-    sku2: (percentageSKU2 / 100) * timeLimit,
-    sku3: (percentageSKU3 / 100) * timeLimit,
-    sku4: (percentageSKU4 / 100) * timeLimit,
-    sku5: (percentageSKU5 / 100) * timeLimit,
-  };
-
-  // Calculate number of tires that can be produced for each SKU
-  const tiresProduced = {
-    sku1: Math.floor(skuTimes.sku1 / timePerTire.sku1),
-    sku2: Math.floor(skuTimes.sku2 / timePerTire.sku2),
-    sku3: Math.floor(skuTimes.sku3 / timePerTire.sku3),
-    sku4: Math.floor(skuTimes.sku4 / timePerTire.sku4),
-    sku5: Math.floor(skuTimes.sku5 / timePerTire.sku5),
-  };
-  targets.value = tiresProduced;
-  return tiresProduced;
-}
-
 function getSteps() {
 
   return steps;
@@ -2492,16 +2412,15 @@ async function changeStep(newStep: number) {
     });
     return;
   }
+  console.log(newStep);
+  console.log(skuTypes[newStep - 1].productionAreas);
   currentStep.value = newStep;
-  if (newStep == getSteps().length - 1) {
+  /*if (newStep == getSteps().length - 1) {
     formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
     calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
-  }
+  }*/
 }
 
-function recalculateTargets() {
-  calculateTarget(formData.value.percentages[0], formData.value.percentages[1], formData.value.percentages[2], formData.value.percentages[3], formData.value.percentages[4], formData.value.productionTime * 24 * 60);
-}
 
 // ... existing code ...
 </script>
