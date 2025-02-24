@@ -2,6 +2,7 @@ export interface SKU {
   id: string;
   name: string;
   volume: string;
+  time?:number;
   dailyVolume: number;
   defaultPercentage: number;
   productionAreas: ProductionArea[];

@@ -141,7 +141,7 @@
                   <label  class="text-sm text-gray-400 block mb-1" >Location</label>
                   <label>
                     <input type="radio" value="Input" v-model="sensor.location" />
-                    Inside
+                    Input
                   </label>
                   <label>
                     <input type="radio" value="Inside" v-model="sensor.location" />

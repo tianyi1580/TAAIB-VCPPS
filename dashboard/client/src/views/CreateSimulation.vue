@@ -316,6 +316,22 @@
           </div>
 
         </div>
+        <div class="form-group flex-1 mt-3">
+          <label for="time" class="text-sm font-medium text-gray-300"
+          >Time per SKU:</label
+          >
+          <div class="relative mt-1">
+            <input
+                type="number"
+                id="time"
+                v-model="sku.time"
+                required
+                placeholder="Enter Time"
+                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+            />
+          </div>
+
+        </div>
 
         <div class="flex justify-end space-x-4 mt-6">
 
@@ -398,7 +414,7 @@
             <button @click="removeMachinary(index)" class="text-gray-400 hover:text-gray-200 float-right">
               <TrashIcon class="w-6 h-6"/>
             </button>
-            <h2 class="text-xl font-bold text-gray-100">{{ "Machinary " + (index+1) }} </h2>
+            <h2 class="text-xl font-bold text-gray-100">{{ "Machinary " + (index + 1) }} </h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -519,18 +535,18 @@
               <label for="type" class="text-sm font-medium text-gray-300"
               >Machine: </label>
               <div class="relative mt-1">
-              <select
-                  v-model="sensor.machine"
-                  required
-                  class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
-                <option value="" disabled selected hidden>
-                  Select an option
-                </option>
-                <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
-                  {{ machinary.name}}
-                </option>
-              </select>
-                </div>
+                <select
+                    v-model="sensor.machine"
+                    required
+                    class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                  <option value="" disabled selected hidden>
+                    Select an option
+                  </option>
+                  <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                    {{ machinary.name }}
+                  </option>
+                </select>
+              </div>
             </div>
             <div class="form-group mt-3">
               <label for="unit" class="text-sm font-medium text-gray-300"
@@ -583,7 +599,7 @@
               <h3>Location</h3>
               <label>
                 <input type="radio" class="form-check-input" value="Input" v-model="sensor.location"/>
-                Inside
+                Input
               </label>
               <label>
                 <input type="radio" class="form-check-input" value="Inside" v-model="sensor.location"/>
@@ -767,7 +783,7 @@
                     Select an option
                   </option>
                   <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
-                    {{ machinary.name}}
+                    {{ machinary.name }}
                   </option>
                 </select>
               </div>
@@ -1321,6 +1337,7 @@ let sku = reactive<SKU>({
   name: '',
   volume: '',
   dailyVolume: 0,
+  time: 0,
   defaultPercentage: 0,
   productionAreas: []
 
@@ -1330,6 +1347,7 @@ function clearSKU() {
   sku.id = "";
   sku.name = "";
   sku.volume = "";
+  sku.time = 0;
   sku.dailyVolume = 0;
   sku.defaultPercentage = 0;
   sku.productionAreas = [];
@@ -1396,6 +1414,114 @@ const actuatorList = [
   {"id": "7", "name": "Cooling Systems", "unit": ""},
   {"id": "8", "name": "Ventilation System Actuators", "unit": ""}
 ]
+const processSensor = () => {
+
+
+  const sensorMap = {};
+
+  skuTypes.forEach((item) => {
+    const skuName = item.name;
+
+    item.productionAreas.forEach((area) => {
+      area.sensors.forEach((sensor) => {
+        const sensorId = sensor.id;
+
+        const sensorData = {
+          sku: skuName,
+          start: sensor.minRange,
+          end: sensor.maxRange,
+          randomness: sensor.randomness,
+          errorRate: sensor.errorRate,
+          location: sensor.location,
+          mode: sensor.mode,
+          multiqty: sensor.multiqty
+
+        };
+
+        if (!sensorMap[sensorId]) {
+          sensorMap[sensorId] = [];
+        }
+
+        sensorMap[sensorId].push(sensorData);
+      });
+    });
+  });
+
+  // Convert object to array format
+  return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
+
+
+};
+
+const processActuator = () => {
+
+
+  const sensorMap = {};
+
+  skuTypes.forEach((item) => {
+    const skuName = item.name;
+
+    item.productionAreas.forEach((area) => {
+      area.actuators.forEach((sensor) => {
+        const sensorId = sensor.id;
+
+        console.log("Sensors Info");
+        console.log(sensor);
+        const sensorData = {
+          sku: skuName,
+          start: sensor.start,
+          end: sensor.end,
+          triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
+        };
+
+        if (!sensorMap[sensorId]) {
+          sensorMap[sensorId] = [];
+        }
+
+        sensorMap[sensorId].push(sensorData);
+      });
+    });
+  });
+
+  // Convert object to array format
+  return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
+
+
+};
+
+
+const processMachinary = () => {
+
+
+  const sensorMap = {};
+
+  skuTypes.forEach((item) => {
+    const skuName = item.name;
+
+    item.productionAreas.forEach((area) => {
+      area.machinaries.forEach((machinary) => {
+        const sensorId = machinary.id;
+
+        const sensorData = {
+          sku: skuName,
+          capacity: machinary.capacity,
+
+        };
+
+        if (!sensorMap[sensorId]) {
+          sensorMap[sensorId] = [];
+        }
+
+        sensorMap[sensorId].push(sensorData);
+      });
+    });
+  });
+
+  // Convert object to array format
+  return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
+
+
+};
 
 function createProductionArea() {
 
@@ -1407,31 +1533,58 @@ function createProductionArea() {
   const normalMachinaryArray = [...machinaries.value];
   console.log(normalSensorsArray);
 
+  let sensorCounter = 0;
+  let actuatorsCounter = 0;
+  let machinaryCounter = 0;
+
+  for (var i = 0; i < skuTypes[currentStep.value - 1].productionAreas.length; i++) {
+    for (var j = 0; j < skuTypes[currentStep.value - 1].productionAreas[i].sensors.length; j++) {
+      ++sensorCounter;
+    }
+
+    for (var j = 0; j < skuTypes[currentStep.value - 1].productionAreas[i].actuators.length; j++) {
+      ++actuatorsCounter;
+    }
+    for (var j = 0; j < skuTypes[currentStep.value - 1].productionAreas[i].machinaries.length; j++) {
+      ++machinaryCounter;
+    }
+
+  }
+
   for (var i = 0; i < normalSensorsArray.length; i++) {
-    normalSensorsArray[i].id = "S" + (i + 1);
+    normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
     normalSensorsArray[i].default.push({
-      skuID: "SKU" + sku.id,
+      skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
       end: normalSensorsArray[i].maxRange,
       randomness: normalSensorsArray[i].randomness,
-      errorRate: normalSensorsArray[i].errorRate
+      errorRate: normalSensorsArray[i].errorRate,
+      location: normalSensorsArray[i].location,
+      mode: normalSensorsArray[i].mode,
+      multiqty: normalSensorsArray[i].multiqty,
     });
   }
-
 
 
   productionArea.sensors = normalSensorsArray;
 
   for (var i = 0; i < normalActuatorsArray.length; i++) {
-    normalActuatorsArray[i].id = "A" + (i + 1);
+    normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
     normalActuatorsArray[i].default.push({
-      skuID: "SKU" + sku.id,
+      skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
-      end: normalActuatorsArray[i].end
+      end: normalActuatorsArray[i].end,
+      triggers: normalActuatorsArray[i].triggers
     });
   }
 
   productionArea.actuators = normalActuatorsArray;
+
+  for (var i = 0; i < normalMachinaryArray.length; i++) {
+    normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
+
+  }
+
 
   productionArea.machinaries = normalMachinaryArray;
 
@@ -1465,11 +1618,15 @@ function createProductionArea() {
     id: '',
     name: '',
     volume: '',
+    time: 0,
     dailyVolume: 0,
     defaultPercentage: 0,
     productionAreas: []
 
   })
+
+  console.log(JSON.stringify(skuTypes));
+
 
 }
 
@@ -1526,6 +1683,7 @@ function createMachinary() {
 function removeSensor(index) {
   sensors.value.splice(index, 1)
 }
+
 function removeMachinary(index) {
   machinaries.value.splice(index, 1)
 }
@@ -2041,7 +2199,7 @@ function createSKU() {
         icon: 'BeakerIcon',
         sensors: [],
         actuators: [],
-        machinaries:[]
+        machinaries: []
       };
 
 
@@ -2086,7 +2244,7 @@ function createSKU() {
           role: normalArray[i].actuators[j].role,
           default: normalArray[i].actuators[j].default,
           types: normalArray[i].actuators[j].types,
-          triggers: normalArray[i].actuators[j].name.triggers
+          triggers: normalArray[i].actuators[j].triggers
         });
       }
 
@@ -2112,7 +2270,11 @@ function createSKU() {
   clearSKU();
 }
 
-
+const selectedAreaConfigs = computed(() => {
+  return productionAreas.filter((area) =>
+      formData.value.selectedAreas.includes(area.id)
+  );
+});
 // Methods
 const resetForm = async () => {
   formData.value = {
@@ -2130,6 +2292,362 @@ const resetForm = async () => {
   await v$.value.$reset();
 };
 
+const sanitizeString = (str: string) => {
+  return str.replace(/[^a-zA-Z0-9]/g, "");
+};
+
+function generateRandomIdentifier() {
+  function getRandomSegment() {
+    return Math.floor(1000 + Math.random() * 9000).toString();
+  }
+
+  return `${getRandomSegment()}_${getRandomSegment()}_${getRandomSegment()}_${getRandomSegment()}`;
+}
+
+function createSensorCollection(senr: any) {
+
+  console.log("SENSOR DATA");
+  console.log(senr);
+
+  var data: any = []
+
+  for (let i = 0; i < senr.data.length; i++) {
+    data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
+        senr.data[i].mode,
+        senr.data[i].multiqty));
+  }
+  var s: any = {
+    "idShort": senr.id,
+    "value": data,
+    "modelType": "SubmodelElementCollection"
+  }
+  return s;
+}
+
+function createActuatorCollection(act: any) {
+
+  console.log("ACtuator DATA");
+  console.log(act);
+
+  var data: any = []
+
+  for (let i = 0; i < act.data.length; i++) {
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType));
+  }
+
+  let actuator = {
+    "idShort": act.id,
+    "value": data,
+    "modelType": "SubmodelElementCollection"
+  }
+  return actuator;
+}
+
+function createMachinaryCollection(mac: any) {
+
+  console.log("Machinary DATA");
+  console.log(mac);
+
+  var data: any = []
+
+  for (let i = 0; i < mac.data.length; i++) {
+    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity)));
+  }
+
+  let machinary = {
+    "idShort": mac.id,
+    "value": data,
+    "modelType": "SubmodelElementCollection"
+  }
+  return machinary;
+}
+
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number) {
+  let sku = {
+    "idShort": idShort,
+    "description": [
+      {
+        "language": "en",
+        "text": "Sensor configuration for" + idShort
+      }
+    ],
+    "value": [
+      {
+        "idShort": "from",
+        "description": [
+          {
+            "language": "en",
+            "text": "Minimum value"
+          }
+        ],
+        "value": from,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "to",
+        "description": [
+          {
+            "language": "en",
+            "text": "Maximum value"
+          }
+        ],
+        "value": to,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "randomness",
+        "description": [
+          {
+            "language": "en",
+            "text": "Randomness value of the sensor mock value given as percentage"
+          }
+        ],
+        "semanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798"
+            }
+          ]
+        },
+        "value": randomness,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "errorRate",
+        "description": [
+          {
+            "language": "en",
+            "text": "Downtime of the sensor mock value given as percentage"
+          }
+        ],
+        "semanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798"
+            }
+          ]
+        },
+        "value": errorRate,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "sensorLocation",
+        "description": [
+          {
+            "language": "en",
+            "text": "Location of the Sensor"
+          }
+        ],
+        "semanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://tiemaccorporation.com/ids/ConceptDescription/1234_5678_9101_1121"
+            }
+          ]
+        },
+        "value": location,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "sensorMode",
+        "description": [
+          {
+            "language": "en",
+            "text": "Location of the Sensor"
+          }
+        ],
+        "semanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://tiemaccorporation.com/ids/ConceptDescription/1234_5678_9101_1121"
+            }
+          ]
+        },
+        "value": mode,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "sensorQuantity",
+        "description": [
+          {
+            "language": "en",
+            "text": "Quantity of Sensorr"
+          }
+        ],
+        "semanticId": {
+          "type": "ExternalReference",
+          "keys": [
+            {
+              "type": "GlobalReference",
+              "value": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798"
+            }
+          ]
+        },
+        "value": qty,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return sku;
+}
+
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string) {
+  let sku = {
+    "idShort": idShort,
+    "description": [
+      {
+        "language": "en",
+        "text": "Actuator configuration for" + idShort
+      }
+    ],
+    "value": [
+      {
+        "idShort": "from",
+        "description": [
+          {
+            "language": "en",
+            "text": "Minimum value"
+          }
+        ],
+        "value": from,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "to",
+        "description": [
+          {
+            "language": "en",
+            "text": "Maximum value"
+          }
+        ],
+        "value": to,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "triggerType",
+        "description": [
+          {
+            "language": "en",
+            "text": "Trigger Type"
+          }
+        ],
+        "value": triggerType,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return sku;
+}
+
+function createMachinarySKUCollection(idShort: string, capacity: number) {
+  let sku = {
+    "idShort": idShort,
+    "description": [
+      {
+        "language": "en",
+        "text": "Machinary configuration for" + idShort
+      }
+    ],
+    "value": [
+      {
+        "idShort": "capacity",
+        "description": [
+          {
+            "language": "en",
+            "text": "Capacity value"
+          }
+        ],
+        "value": capacity,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return sku;
+}
+
+// ... existing code ...
+
+function calculateTarget(timeLimit: number) {
+  // check if the sum of the percentages is equal to 100
+  var totalPercentageSKU = 0;
+
+  for (var i = 0; i < skuTypes.length; i++) {
+    totalPercentageSKU += skuTypes[i].defaultPercentage;
+  }
+
+
+  if (totalPercentageSKU !== 100) {
+    return 0;
+  }
+
+  // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
+  // the maximum time for all is limited by the productionTime
+
+  // SKU1 time: 10min + 15min + 5min + (2min + 3min) + (2min + 3min) = 40min (Shipping = 3min; Production Time = 37min)
+  // SKU2 time: 12min + 18min + 6min + (3min + 4min) + (3min + 4min) = 50min (Shipping = 4min; Production Time = 46min)
+  // SKU3 time: 9min  + 12min + 4min + (2min + 3min) + (2min + 3min) = 35min (Shipping = 3min; Production Time = 32min)
+  // SKU4 time: 11min + 16min + 5min + (3min + 4min) + (3min + 4min) = 46min (Shipping = 4min; Production Time = 42min)
+  // SKU5 time: 8min  + 12min + 3min + (2min + 3min) + (2min + 3min) = 33min (Shipping = 3min; Production Time = 30min)
+
+  // Time required to produce one tire for each SKU
+
+
+  // Calculate total time allocated to each SKU based on percentages
+
+  let skuTimes = {
+    /*  sku1: (percentageSKU1 / 100) * timeLimit,
+      sku2: (percentageSKU2 / 100) * timeLimit,
+      sku3: (percentageSKU3 / 100) * timeLimit,
+      sku4: (percentageSKU4 / 100) * timeLimit,
+      sku5: (percentageSKU5 / 100) * timeLimit,*/
+  };
+
+  for (var i = 0; i < skuTypes.length; i++) {
+    skuTimes["sku" + (i + 1)] = (skuTypes[i].defaultPercentage / 100) * timeLimit
+
+  }
+
+
+  // Calculate number of tires that can be produced for each SKU
+  const tiresProduced = {
+    /*    sku1: Math.floor(skuTimes.sku1 / timePerTire.sku1),
+        sku2: Math.floor(skuTimes.sku2 / timePerTire.sku2),
+        sku3: Math.floor(skuTimes.sku3 / timePerTire.sku3),
+        sku4: Math.floor(skuTimes.sku4 / timePerTire.sku4),
+        sku5: Math.floor(skuTimes.sku5 / timePerTire.sku5),*/
+  };
+
+  for (var i = 0; i < skuTypes.length; i++) {
+    tiresProduced["sku" + (i + 1)] = Math.floor(skuTimes["sku" + (i + 1)] / skuTypes[i].time);
+
+  }
+
+  targets.value = tiresProduced;
+  return tiresProduced;
+}
 
 const handleSubmit = async (event) => {
   event.preventDefault();
@@ -2146,8 +2664,8 @@ const handleSubmit = async (event) => {
     currentStep.value++;
 
     if (currentStep.value == getSteps().length - 1) {
-      formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
-      calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
+      //formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
+      // calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
       return;
     }
     return;
@@ -2171,11 +2689,14 @@ const handleSubmit = async (event) => {
   //   ),
   // };
 
+
   const aasIdentifier = generateRandomIdentifier();
   const assetIdentifier = generateRandomIdentifier();
+  const machinaryIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
+
 
   // create empty AAS first
   let aasPackage = {
@@ -2233,6 +2754,15 @@ const handleSubmit = async (event) => {
                 "value": simulationIdentifier
               }
             ]
+          },
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": machinaryIdentifier
+              }
+            ]
           }
         ],
         "modelType": "AssetAdministrationShell"
@@ -2274,8 +2804,56 @@ const handleSubmit = async (event) => {
           }
         ],
         "modelType": "ConceptDescription"
+      },
+      {
+        "idShort": "textValue",
+        "id": "https://tiemaccorporation.com/ids/ConceptDescription/1234_5678_9101_1121",
+        "embeddedDataSpecifications": [
+          {
+            "dataSpecification": {
+              "type": "ExternalReference",
+              "keys": [
+                {
+                  "type": "GlobalReference",
+                  "value": "http://admin-shell.io/DataSpecificationTemplates/DataSpecificationIEC61360/3/0"
+                }
+              ]
+            },
+            "dataSpecificationContent": {
+              "preferredName": [
+                {
+                  "language": "en",
+                  "text": "Text Value"
+                }
+              ],
+              "dataType": "STRING",
+              "definition": [
+                {
+                  "language": "en",
+                  "text": "A general-purpose textual value that can store arbitrary alphanumeric information."
+                }
+              ],
+              "modelType": "DataSpecificationIec61360"
+            }
+          }
+        ],
+        "modelType": "ConceptDescription"
       }
+
     ]
+  }
+
+  var sen: any = processSensor();
+  var finalSen: any = []
+
+
+  console.log(JSON.stringify(sen));
+  console.log(sen.length);
+  for (var i = 0; i < sen.length; i++) {
+
+    console.log("SEN " + i);
+    finalSen.push(createSensorCollection(sen[i]))
+
   }
 
   // create sensor submodel
@@ -2298,18 +2876,27 @@ const handleSubmit = async (event) => {
         }
       ]
     },
-    "submodelElements": [
-      createSensorCollection("S1"),
-      createSensorCollection("S2"),
-      createSensorCollection("S6"),
-      createSensorCollection("S7"),
-      createSensorCollection("S8"),
-      createSensorCollection("S9"),
-      createSensorCollection("S11"),
-      createSensorCollection("S12"),
-    ],
+    "submodelElements": finalSen,
     "modelType": "Submodel"
   }
+
+  console.log(JSON.stringify(sensorSubmodel));
+
+
+  var act: any = processActuator();
+  var finalAct: any = []
+
+  console.log("ACTUATORS");
+
+  console.log(JSON.stringify(act));
+  console.log(finalAct.length);
+  for (var i = 0; i < act.length; i++) {
+
+    console.log("ACT " + i);
+    finalAct.push(createActuatorCollection(act[i]))
+
+  }
+
 
   // create actuator submodel
   let actuatorSubmodel = {
@@ -2331,31 +2918,76 @@ const handleSubmit = async (event) => {
         }
       ]
     },
-    "submodelElements": [
-      createActuatorCollection("A1"),
-      createActuatorCollection("A2"),
-      createActuatorCollection("A3"),
-      createActuatorCollection("A4"),
-      createActuatorCollection("A5"),
-      createActuatorCollection("A6"),
-      createActuatorCollection("A13"),
-      createActuatorCollection("A14"),
-      createActuatorCollection("A15"),
-    ],
+    "submodelElements": finalAct,
     "modelType": "Submodel"
   }
 
+
+  var mac: any = processMachinary();
+  var finalMac: any = []
+
+
+  console.log(JSON.stringify(mac));
+  console.log(mac.length);
+  for (var i = 0; i < mac.length; i++) {
+
+    console.log("SEN " + i);
+    finalMac.push(createMachinaryCollection(mac[i]))
+
+  }
+
+  // create sensor submodel
+  let machinarySubmodel = {
+    "idShort": "Machinary",
+    "description": [
+      {
+        "language": "en",
+        "text": "Submodel containing machinary mock configurations"
+      }
+    ],
+    "id": machinaryIdentifier,
+    "kind": "Instance",
+    "semanticId": {
+      "type": "ModelReference",
+      "keys": [
+        {
+          "type": "Submodel",
+          "value": "https://tiemaccorporation.com/machinary-config"
+        }
+      ]
+    },
+    "submodelElements": finalMac,
+    "modelType": "Submodel"
+  }
+
+  console.log(JSON.stringify(machinarySubmodel));
+
   // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
   const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
-  let percentageSKU1 = formData.value.percentages[0];
-  let percentageSKU2 = formData.value.percentages[1];
-  let percentageSKU3 = formData.value.percentages[2];
-  let percentageSKU4 = formData.value.percentages[3];
-  let percentageSKU5 = formData.value.percentages[4];
 
-  const target = calculateTarget(percentageSKU1, percentageSKU2, percentageSKU3, percentageSKU4, percentageSKU5, timeLimit);
-  const aggregateTarget = target.sku1 + target.sku2 + target.sku3 + target.sku4 + target.sku5;
+  const target = calculateTarget(timeLimit);
+
+  let aggregateTarget = 0
+  Object.keys(target).forEach(key => {
+    console.log(`Sensor ID: ${key}`);
+    console.log(`Data:`, target[key]);
+    aggregateTarget = target[key];
+  });
+
+
   console.log("target", target, aggregateTarget);
+
+  let skuData: any = [];
+
+  for (var i = 0; i < skuTypes.length; i++) {
+    skuData.push(
+        {
+          "idShort": skuTypes[i].id,
+          "valueType": "xs:double",
+          "value": skuTypes[i].defaultPercentage,
+          "modelType": "Property"
+        });
+  }
 
   // create simulation submodel
   let simulationSubmodel = {
@@ -2422,38 +3054,7 @@ const handleSubmit = async (event) => {
             "text": "Percentage of each SKU to be produced"
           }
         ],
-        "value": [
-          {
-            "idShort": "SKU1",
-            "valueType": "xs:double",
-            "value": percentageSKU1,
-            "modelType": "Property"
-          },
-          {
-            "idShort": "SKU2",
-            "valueType": "xs:double",
-            "value": percentageSKU2,
-            "modelType": "Property"
-          },
-          {
-            "idShort": "SKU3",
-            "valueType": "xs:double",
-            "value": percentageSKU3,
-            "modelType": "Property"
-          },
-          {
-            "idShort": "SKU4",
-            "valueType": "xs:double",
-            "value": percentageSKU4,
-            "modelType": "Property"
-          },
-          {
-            "idShort": "SKU5",
-            "valueType": "xs:double",
-            "value": percentageSKU5,
-            "modelType": "Property"
-          }
-        ],
+        "value": skuData,
         "modelType": "SubmodelElementCollection"
       }
     ],
@@ -2463,7 +3064,9 @@ const handleSubmit = async (event) => {
   // add submodels to aasPackage
   aasPackage.submodels.push(sensorSubmodel);
   aasPackage.submodels.push(actuatorSubmodel);
+  aasPackage.submodels.push(machinarySubmodel);
   aasPackage.submodels.push(simulationSubmodel);
+
 
   console.log("payload", aasPackage);
   console.log("selectedAreas", selectedAreaConfigs);
@@ -2471,6 +3074,8 @@ const handleSubmit = async (event) => {
   // Handle form submission
   const path = "https://basyx.tiemac.com/upload";
   const headers = {};
+
+  console.log(JSON.stringify(aasPackage));
 
   const file = new Blob([JSON.stringify(aasPackage)], {type: "application/json"});
   const body = new FormData();
@@ -2535,6 +3140,13 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
       dismissible: true,
     });
   }
+}
+
+function base64UrlEncode(input: string): string {
+  const base64Id = btoa(unescape(encodeURIComponent(input)));
+  const urlSafeBase64Id = base64Id.replace(/\+/g, '-').replace(/\//g, '_');
+
+  return urlSafeBase64Id;
 }
 
 function getSteps() {
