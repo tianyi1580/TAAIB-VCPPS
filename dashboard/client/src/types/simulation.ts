@@ -2,8 +2,10 @@ export interface SKU {
   id: string;
   name: string;
   volume: string;
+  time?:number;
   dailyVolume: number;
   defaultPercentage: number;
+  productionAreas: ProductionArea[];
 }
 
 export interface Sensor {
@@ -16,10 +18,14 @@ export interface Sensor {
   icon: string;
   value?: number;
   minRange?: number;
+  machine?:string;
   maxRange?: number;
   randomness?: number;
   errorRate?: number;
+  location?:string;
   role?: String;
+  mode?:string;
+  multiqty?:number;
   default?: SensorValue[];
 }
 
@@ -29,12 +35,14 @@ export interface Actuator {
   unit: string;
   range: [number, number];
   frequency: number;
+  machine?:string;
   icon: string;
   start?: number;
   role?: String;
   end?: number;
   default?: ActuatorValue[];
   type?: string;
+  triggers:[]
 }
 
 export interface ProductionArea {
@@ -47,6 +55,7 @@ export interface ProductionArea {
   status?: 'running' | 'stopped';
   downtimePercentage?: number;
   errorRate?: number;
+  machinaries?:[]
 }
 
 export interface SensorValue {

@@ -31,6 +31,78 @@
                   </p>
                 </h4>
 
+              <div class="form-group mt-3">
+                <label for="type" class="text-sm font-medium text-gray-300"
+                >Machine: </label>
+                <div class="relative mt-1">
+                  <select
+                      v-model="actuator.machine"
+                      required
+                      class="input-field pl-10 py-3 rounded-md  focus:ring focus:ring-orange w-full">
+                    <option value="" disabled selected hidden>
+                      Select an option
+                    </option>
+                    <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
+                      {{ machinary.name}}
+                    </option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-4 mt-1">
+                <!-- Column 1 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Timer-Based" v-model="actuator.triggers" id="timer" />
+                    <label class="form-check-label" for="timer"> Timer - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sensor-Threshold-Based" v-model="actuator.triggers" id="sensor" />
+                    <label class="form-check-label" for="sensor"> Sensor - Threshold-Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Counter-Based" v-model="actuator.triggers" id="counter" />
+                    <label class="form-check-label" for="counter"> Counter - Based </label>
+                  </div>
+                </div>
+
+                <!-- Column 2 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Safety-Interlocked-Based" v-model="actuator.triggers" id="safety" />
+                    <label class="form-check-label" for="safety"> Safety & Interlocked - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Logical-AND-OR-Based" v-model="actuator.triggers" id="logical" />
+                    <label class="form-check-label" for="logical"> Logical AND/OR - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Emergency-Stop-Rules" v-model="actuator.triggers" id="emergency" />
+                    <label class="form-check-label" for="emergency"> Emergency Stop - Rules </label>
+                  </div>
+                </div>
+
+                <!-- Column 3 -->
+                <div class="form-group mt-3 gap-4">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" value="Mode-Based" v-model="actuator.triggers" id="mode" />
+                    <label class="form-check-label" for="mode"> Mode - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Sequence-Control-Based" v-model="actuator.triggers" id="sequence" />
+                    <label class="form-check-label" for="sequence"> Sequence Control - Based </label>
+                  </div>
+
+                  <div class="form-group mt-3 gap-4">
+                    <input class="form-check-input" type="checkbox" value="Communication-Based" v-model="actuator.triggers" id="communication" />
+                    <label class="form-check-label" for="communication"> Communication - Based </label>
+                  </div>
+                </div>
+              </div>
               <div class="grid grid-cols-2 gap-4">
                 <div class="form-group  gap-4">
                   <label  class="text-sm text-gray-400">Start Value ({{ actuator.unit }})</label>
@@ -38,7 +110,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[actuator.id].start"
+                      v-model.number="actuator.start"
                       :min="actuator.range[0]"
                       :max="actuator.range[1]"
                       class="w-fulltext-white rounded-lg p-2 border input-field focus:ring focus:ring-orange no-spinner"
@@ -56,7 +128,7 @@
                     <input
                     placeholder="Enter value"
                       type="number"
-                      v-model.number="localValue[actuator.id].end"
+                      v-model.number="actuator.end"
                       :min="actuator.range[0]"
                       :max="actuator.range[1]"
                       class="w-full text-white rounded-lg p-2 border  input-field focus:ring focus:ring-orange no-spinner"
@@ -95,7 +167,8 @@ import { Gauge } from "lucide-vue-next";
 
 const props = defineProps<{
   modelValue: Record<string, ActuatorValue>
-  actuators: Actuator[]
+  actuators: Actuator[],
+  machinaries:any[]
 }>()
 
 const emit = defineEmits<{
