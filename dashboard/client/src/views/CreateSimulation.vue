@@ -2173,7 +2173,7 @@ const v$ = useVuelidate(rules, formData);
 
 function createSKU() {
 
-  sku.id = steps.length - 1;
+  sku.id = "SKU"+steps.length - 1;
 
   steps.splice(steps.length - 1, 0, sku.name);
   if (steps.length > 3) {
