@@ -16,6 +16,7 @@ export interface Sensor {
   range: [number, number];
   frequency: number;
   icon: string;
+  process?:string;
   value?: number;
   minRange?: number;
   machine?:string;
@@ -35,6 +36,7 @@ export interface Actuator {
   unit: string;
   range: [number, number];
   frequency: number;
+  process?:string;
   machine?:string;
   icon: string;
   start?: number;
