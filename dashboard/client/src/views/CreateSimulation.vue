@@ -1366,7 +1366,7 @@ let machinary = reactive<any>({
   id: '',
   name: '',
   capacity: '',
-
+  process:''
 });
 
 let sensors = ref([]);
@@ -1434,6 +1434,7 @@ const processSensor = () => {
           errorRate: sensor.errorRate,
           location: sensor.location,
           mode: sensor.mode,
+          process: sensor.process,
           multiqty: sensor.multiqty
 
         };
@@ -1471,6 +1472,7 @@ const processActuator = () => {
           sku: skuName,
           start: sensor.start,
           end: sensor.end,
+          process: sensor.process,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
         };
 
@@ -1505,6 +1507,7 @@ const processMachinary = () => {
         const sensorData = {
           sku: skuName,
           capacity: machinary.capacity,
+          process: machinary.process,
 
         };
 
@@ -1553,6 +1556,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalSensorsArray.length; i++) {
     normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
+    normalSensorsArray[i].process=productionArea.name.toLowerCase();
     normalSensorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
@@ -1570,6 +1574,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalActuatorsArray.length; i++) {
     normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
+    normalActuatorsArray[i].process=productionArea.name.toLowerCase();
     normalActuatorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
@@ -1582,12 +1587,14 @@ function createProductionArea() {
 
   for (var i = 0; i < normalMachinaryArray.length; i++) {
     normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
+    normalMachinaryArray[i].process=productionArea.name.toLowerCase();
 
   }
 
 
   productionArea.machinaries = normalMachinaryArray;
 
+  console.log("PRODUCTION ARE");
   console.log(productionArea);
   console.log(skuTypes);
   console.log(currentStep.value);
@@ -2218,6 +2225,7 @@ function createSKU() {
           machine: normalArray[i].sensors[j].machine,
           minRange: normalArray[i].sensors[j].minRange,
           maxRange: normalArray[i].sensors[j].maxRange,
+          process: normalArray[i].sensors[j].process,
           randomness: normalArray[i].sensors[j].randomness,
           errorRate: normalArray[i].sensors[j].errorRate,
           role: normalArray[i].sensors[j].role,
@@ -2235,6 +2243,7 @@ function createSKU() {
           name: normalArray[i].actuators[j].name,
           type: normalArray[i].actuators[j].type,
           unit: normalArray[i].actuators[j].name,
+          process: normalArray[i].actuators[j].process,
           machine: normalArray[i].actuators[j].machine,
           range: [0, 1000],
           frequency: 0,
@@ -2252,6 +2261,7 @@ function createSKU() {
         productionArray.machinaries.push({
           id: normalArray[i].machinaries[j].id,
           name: normalArray[i].machinaries[j].name,
+          process: normalArray[i].machinaries[j].process,
           capacity: normalArray[i].machinaries[j].capacity
         });
       }
@@ -2314,7 +2324,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty));
+        senr.data[i].multiqty,senr.data[i].process));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2332,7 +2342,7 @@ function createActuatorCollection(act: any) {
   var data: any = []
 
   for (let i = 0; i < act.data.length; i++) {
-    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType));
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType,act.data[i].process));
   }
 
   let actuator = {
@@ -2351,7 +2361,7 @@ function createMachinaryCollection(mac: any) {
   var data: any = []
 
   for (let i = 0; i < mac.data.length; i++) {
-    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity)));
+    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity),mac.data[i].process));
   }
 
   let machinary = {
@@ -2362,7 +2372,7 @@ function createMachinaryCollection(mac: any) {
   return machinary;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number) {
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number,process:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2500,6 +2510,19 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
         "value": qty,
         "valueType": "xs:double",
         "modelType": "Property"
+      },
+      {
+
+        "idShort": "process",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Type"
+          }
+        ],
+        "value": process,
+        "valueType": "xs:string",
+        "modelType": "Property"
       }
     ],
     "modelType": "SubmodelElementCollection"
@@ -2507,7 +2530,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string,process:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2553,6 +2576,19 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
         "value": triggerType,
         "valueType": "xs:string",
         "modelType": "Property"
+      },
+      {
+
+        "idShort": "process",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Type"
+          }
+        ],
+        "value": process,
+        "valueType": "xs:string",
+        "modelType": "Property"
       }
     ],
     "modelType": "SubmodelElementCollection"
@@ -2560,7 +2596,7 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
   return sku;
 }
 
-function createMachinarySKUCollection(idShort: string, capacity: number) {
+function createMachinarySKUCollection(idShort: string, capacity: number,process:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2580,6 +2616,19 @@ function createMachinarySKUCollection(idShort: string, capacity: number) {
         ],
         "value": capacity,
         "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "process",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Type"
+          }
+        ],
+        "value": process,
+        "valueType": "xs:string",
         "modelType": "Property"
       }
     ],
