@@ -1562,7 +1562,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalSensorsArray.length; i++) {
     normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
-    normalSensorsArray[i].process = productionArea.id.toLowerCase();
+    normalSensorsArray[i].process = productionArea.id;
     normalSensorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
@@ -1580,7 +1580,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalActuatorsArray.length; i++) {
     normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
-    normalActuatorsArray[i].process = productionArea.id.toLowerCase();
+    normalActuatorsArray[i].process = productionArea.id;
     normalActuatorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
@@ -1593,7 +1593,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalMachinaryArray.length; i++) {
     normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
-    normalMachinaryArray[i].process = productionArea.id.toLowerCase();
+    normalMachinaryArray[i].process = productionArea.id;
 
   }
 
