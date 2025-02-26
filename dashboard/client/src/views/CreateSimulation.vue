@@ -1366,7 +1366,7 @@ let machinary = reactive<any>({
   id: '',
   name: '',
   capacity: '',
-  process:''
+  process: ''
 });
 
 let sensors = ref([]);
@@ -1528,7 +1528,13 @@ const processMachinary = () => {
 
 function createProductionArea() {
 
-  productionArea.id = productionArea.name.toLowerCase();
+  let processCounter = 0;
+  for (var i = 0; i < skuTypes[currentStep.value - 1].productionAreas.length; i++) {
+    ++processCounter;
+  }
+
+
+  productionArea.id = "P" + (processCounter + 1);
   console.log("SENSORS");
 
   const normalActuatorsArray = [...actuators.value];
@@ -1556,7 +1562,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalSensorsArray.length; i++) {
     normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
-    normalSensorsArray[i].process=productionArea.name.toLowerCase();
+    normalSensorsArray[i].process = productionArea.name.toLowerCase();
     normalSensorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
@@ -1574,7 +1580,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalActuatorsArray.length; i++) {
     normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
-    normalActuatorsArray[i].process=productionArea.name.toLowerCase();
+    normalActuatorsArray[i].process = productionArea.name.toLowerCase();
     normalActuatorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
@@ -1587,7 +1593,7 @@ function createProductionArea() {
 
   for (var i = 0; i < normalMachinaryArray.length; i++) {
     normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
-    normalMachinaryArray[i].process=productionArea.name.toLowerCase();
+    normalMachinaryArray[i].process = productionArea.name.toLowerCase();
 
   }
 
@@ -2324,7 +2330,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty,senr.data[i].process));
+        senr.data[i].multiqty, senr.data[i].process));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2342,7 +2348,7 @@ function createActuatorCollection(act: any) {
   var data: any = []
 
   for (let i = 0; i < act.data.length; i++) {
-    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType,act.data[i].process));
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process));
   }
 
   let actuator = {
@@ -2361,7 +2367,7 @@ function createMachinaryCollection(mac: any) {
   var data: any = []
 
   for (let i = 0; i < mac.data.length; i++) {
-    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity),mac.data[i].process));
+    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity), mac.data[i].process));
   }
 
   let machinary = {
@@ -2372,7 +2378,7 @@ function createMachinaryCollection(mac: any) {
   return machinary;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number,process:string) {
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2530,7 +2536,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string,process:string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2596,7 +2602,7 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
   return sku;
 }
 
-function createMachinarySKUCollection(idShort: string, capacity: number,process:string) {
+function createMachinarySKUCollection(idShort: string, capacity: number, process: string) {
   let sku = {
     "idShort": idShort,
     "description": [
