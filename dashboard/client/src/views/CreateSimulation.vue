@@ -130,7 +130,7 @@
               />%
             </td>
             <td>{{ sku.id }}</td>
-            <!-- <td>{{timePerTire[i] * targets[sku.id.toLowerCase()]}}</td> -->
+             <td>{{sku.time * targets[sku.id]}}</td>
           </tr>
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
@@ -139,7 +139,7 @@
 
             </th>
             <th style="background-color: rgb(80,60,120);">
-              <!--              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}-->
+             {{targets.value}}
             </th>
           </tr>
           </tbody>
@@ -2186,7 +2186,7 @@ const v$ = useVuelidate(rules, formData);
 
 function createSKU() {
 
-  sku.id = steps.length - 1;
+  sku.id = "SKU"+(steps.length - 1);
 
   steps.splice(steps.length - 1, 0, sku.name);
   if (steps.length > 3) {
@@ -2643,6 +2643,7 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
   return sku;
 }
 
+const targets: any = ref([]);
 // ... existing code ...
 
 function calculateTarget(timeLimit: number) {
@@ -2681,7 +2682,7 @@ function calculateTarget(timeLimit: number) {
   };
 
   for (var i = 0; i < skuTypes.length; i++) {
-    skuTimes["sku" + (i + 1)] = (skuTypes[i].defaultPercentage / 100) * timeLimit
+    skuTimes["SKU" + (i + 1)] = (skuTypes[i].defaultPercentage / 100) * timeLimit
 
   }
 
@@ -2695,12 +2696,16 @@ function calculateTarget(timeLimit: number) {
         sku5: Math.floor(skuTimes.sku5 / timePerTire.sku5),*/
   };
 
+
   for (var i = 0; i < skuTypes.length; i++) {
-    tiresProduced["sku" + (i + 1)] = Math.floor(skuTimes["sku" + (i + 1)] / skuTypes[i].time);
+    tiresProduced["SKU" + (i + 1)] = Math.floor(skuTimes["SKU" + (i + 1)] / skuTypes[i].time);
 
   }
 
   targets.value = tiresProduced;
+
+  ///Object.values(targets,va).reduce((acc, value) => acc + value, 0)
+  console.log(Object.values(targets.value).reduce((acc, value) => acc + value, 0));
   return tiresProduced;
 }
 
