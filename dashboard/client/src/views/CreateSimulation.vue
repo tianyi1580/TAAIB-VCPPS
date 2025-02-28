@@ -129,8 +129,8 @@
                   class="mr-2 rounded p-1 pl-2"
               />%
             </td>
-            <td>{{ sku.id }}</td>
-            <!-- <td>{{timePerTire[i] * targets[sku.id.toLowerCase()]}}</td> -->
+<!--            <td>{{ sku.id }}</td>-->
+             <td>{{sku.time * targets[sku.id]}}</td>
           </tr>
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
@@ -139,7 +139,7 @@
 
             </th>
             <th style="background-color: rgb(80,60,120);">
-              <!--              {{ targets.sku1 + targets.sku2 + targets.sku3 + targets.sku4 + targets.sku5 }}-->
+              {{ skuTypes.reduce((sum, item) => sum + Number(item.time * targets[item.id] || 0), 0) }}
             </th>
           </tr>
           </tbody>
@@ -1435,7 +1435,9 @@ const processSensor = () => {
           location: sensor.location,
           mode: sensor.mode,
           process: sensor.process,
-          multiqty: sensor.multiqty
+          multiqty: sensor.multiqty,
+          unit:sensor.unit,
+          name:sensor.name
 
         };
 
@@ -1473,6 +1475,8 @@ const processActuator = () => {
           start: sensor.start,
           end: sensor.end,
           process: sensor.process,
+          unit:sensor.unit,
+          name:sensor.name,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
         };
 
@@ -1508,6 +1512,7 @@ const processMachinary = () => {
           sku: skuName,
           capacity: machinary.capacity,
           process: machinary.process,
+          name:machinary.name
 
         };
 
@@ -2186,7 +2191,7 @@ const v$ = useVuelidate(rules, formData);
 
 function createSKU() {
 
-  sku.id = steps.length - 1;
+  sku.id = "SKU"+(steps.length - 1);
 
   steps.splice(steps.length - 1, 0, sku.name);
   if (steps.length > 3) {
@@ -2330,7 +2335,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty, senr.data[i].process));
+        senr.data[i].multiqty, senr.data[i].process,senr.data[i].unit,senr.data[i].name));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2348,7 +2353,7 @@ function createActuatorCollection(act: any) {
   var data: any = []
 
   for (let i = 0; i < act.data.length; i++) {
-    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process));
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process, act.data[i].unit, act.data[i].name));
   }
 
   let actuator = {
@@ -2367,7 +2372,7 @@ function createMachinaryCollection(mac: any) {
   var data: any = []
 
   for (let i = 0; i < mac.data.length; i++) {
-    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity), mac.data[i].process));
+    data.push(createMachinarySKUCollection(mac.data[i].sku, Number(mac.data[i].capacity), mac.data[i].process, mac.data[i].name));
   }
 
   let machinary = {
@@ -2378,7 +2383,7 @@ function createMachinaryCollection(mac: any) {
   return machinary;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string) {
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string,unit:string,name:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2529,6 +2534,32 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
         "value": process,
         "valueType": "xs:string",
         "modelType": "Property"
+      },
+      {
+
+        "idShort": "unit",
+        "description": [
+          {
+            "language": "en",
+            "text": "Unit"
+          }
+        ],
+        "value": unit,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "Sensor Name"
+          }
+        ],
+        "value": name,
+        "valueType": "xs:string",
+        "modelType": "Property"
       }
     ],
     "modelType": "SubmodelElementCollection"
@@ -2536,7 +2567,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string,unit:string,name:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2595,6 +2626,32 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
         "value": process,
         "valueType": "xs:string",
         "modelType": "Property"
+      },
+      {
+
+        "idShort": "unit",
+        "description": [
+          {
+            "language": "en",
+            "text": "Unit"
+          }
+        ],
+        "value": unit,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "Actuator Name"
+          }
+        ],
+        "value": name,
+        "valueType": "xs:string",
+        "modelType": "Property"
       }
     ],
     "modelType": "SubmodelElementCollection"
@@ -2602,7 +2659,7 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
   return sku;
 }
 
-function createMachinarySKUCollection(idShort: string, capacity: number, process: string) {
+function createMachinarySKUCollection(idShort: string, capacity: number, process: string,name:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2636,6 +2693,19 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
         "value": process,
         "valueType": "xs:string",
         "modelType": "Property"
+      },
+      {
+
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "Machine Name"
+          }
+        ],
+        "value": name,
+        "valueType": "xs:string",
+        "modelType": "Property"
       }
     ],
     "modelType": "SubmodelElementCollection"
@@ -2643,6 +2713,7 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
   return sku;
 }
 
+const targets: any = ref([]);
 // ... existing code ...
 
 function calculateTarget(timeLimit: number) {
@@ -2653,10 +2724,9 @@ function calculateTarget(timeLimit: number) {
     totalPercentageSKU += skuTypes[i].defaultPercentage;
   }
 
-
-  if (totalPercentageSKU !== 100) {
+ /* if (totalPercentageSKU !== 100) {
     return 0;
-  }
+  }*/
 
   // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
   // the maximum time for all is limited by the productionTime
@@ -2681,7 +2751,7 @@ function calculateTarget(timeLimit: number) {
   };
 
   for (var i = 0; i < skuTypes.length; i++) {
-    skuTimes["sku" + (i + 1)] = (skuTypes[i].defaultPercentage / 100) * timeLimit
+    skuTimes["SKU" + (i + 1)] = (skuTypes[i].defaultPercentage / 100) * timeLimit
 
   }
 
@@ -2695,12 +2765,17 @@ function calculateTarget(timeLimit: number) {
         sku5: Math.floor(skuTimes.sku5 / timePerTire.sku5),*/
   };
 
+
   for (var i = 0; i < skuTypes.length; i++) {
-    tiresProduced["sku" + (i + 1)] = Math.floor(skuTimes["sku" + (i + 1)] / skuTypes[i].time);
+    tiresProduced["SKU" + (i + 1)] = Math.floor(skuTimes["SKU" + (i + 1)] / skuTypes[i].time);
 
   }
 
   targets.value = tiresProduced;
+
+  ///Object.values(targets,va).reduce((acc, value) => acc + value, 0)
+  console.log("TIRE PRODUCCED");
+  console.log(tiresProduced);
   return tiresProduced;
 }
 
@@ -3022,6 +3097,9 @@ const handleSubmit = async (event) => {
 
   const target = calculateTarget(timeLimit);
 
+
+
+
   let aggregateTarget = 0
   Object.keys(target).forEach(key => {
     console.log(`Sensor ID: ${key}`);
@@ -3218,16 +3296,27 @@ async function changeStep(newStep: number) {
     });
     return;
   }
-  console.log(newStep);
-  console.log(skuTypes[newStep - 1].productionAreas);
+
   currentStep.value = newStep;
-  /*if (newStep == getSteps().length - 1) {
-    formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
-    calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
-  }*/
+
+  console.log(newStep +" "+ (getSteps().length - 1));
+  if (newStep == getSteps().length - 1) {
+
+    const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
+
+    const target = calculateTarget(timeLimit);
+   // formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
+   // calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
+  }
 }
 
+function recalculateTargets(){
 
+  console.log("Terst");
+  const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
+
+  const target = calculateTarget(timeLimit);
+}
 // ... existing code ...
 </script>
 <style scoped>
