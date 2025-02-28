@@ -2724,7 +2724,6 @@ function calculateTarget(timeLimit: number) {
     totalPercentageSKU += skuTypes[i].defaultPercentage;
   }
 
-
  /* if (totalPercentageSKU !== 100) {
     return 0;
   }*/
