@@ -9,6 +9,9 @@
       <button @click="isProcessAreaOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
         <AdjustmentsHorizontalIcon class="w-6 h-6"/>
       </button>
+      <button @click="isPLCOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
+        <Cog6ToothIcon class="w-6 h-6"/>
+      </button>
 
     </div>
     <div class="cards p-8 rounded-lg w-[100%] shadow-lg" style="height:auto!important;">
@@ -108,6 +111,127 @@
           </div>
         </div>
       </div>
+      <div v-else-if="currentStep == getSteps().length - 2">
+        <template
+            v-for="(plc1, index) in plcs"
+            :key="plc1.id"
+        >
+          <div class="flex items-center justify-between">
+            <h3
+                class="text-xl flex gap-2 font-medium text-white py-4"
+                v-html="`PLC ${index + 1}: ${plc1.type}`"
+            ></h3>
+          </div>
+          <div class="grid grid-cols-2 gap-12 justify-between">
+
+
+            <div class="flex-1 bg-black-card p-4 card-dark rounded-lg">
+              <div class="form-group mt-3">
+                <label for="name" class="text-sm font-medium text-gray-300"
+                >Manufacturer: </label
+                >
+                <div class="relative  mt-1">
+                  <select v-model="plc1.type"
+                          class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                    <option disabled value="">Select PLC Type</option>
+                    <option value="Siemens">Siemens</option>
+                    <option value="Allen-Bradley">Allen-Bradley</option>
+                    <option value="Schneider Electric">Schneider Electric</option>
+                    <option value="Mitsubishi">Mitsubishi</option>
+                    <option value="Omron">Omron</option>
+                    <option value="Custom">Custom</option>
+                  </select>
+
+                </div>
+              </div>
+              <div class="form-group mt-3" v-show="plc1.type == 'Custom'">
+                <label for="name" class="text-sm font-medium text-gray-300"
+                >Name: </label
+                >
+
+                <div class="relative mt-1">
+                  <input
+                      type="text"
+                      id="name"
+                      v-model="plc1.name"
+                      required
+                      placeholder="Enter Custom PLC"
+                      class="input-field pl-10   rounded-md focus:ring focus:ring-orange w-full"
+                  />
+                </div>
+              </div>
+              <div class="form-group mt-3" v-if="skuTypes.length > 0">
+                <div class="relative mt-1">
+                  <label class="text-sm  font-medium text-gray-300"
+                  >SKUs: </label>
+                  <div class="form-check mt-1" v-for="(sku, i) in skuTypes" :key="sku.id">
+                    <input class="form-check-input mr-2" type="checkbox" :value="sku.id" v-model="plc1.skus"
+                           :id="'skus-' + sku.id + '-' + i"/>
+                    <label class="form-check-label" :for="'skus-' + sku.id + '-' + i">
+                      {{ sku.id + " - " + sku.name }}
+                    </label>
+                  </div>
+
+                </div>
+              </div>
+              <div class="form-group mt-3" v-if="processAreas.length > 0">
+                <div class="relative mt-1">
+                  <label class="text-sm  font-medium text-gray-300"
+                  >Process Areas: </label>
+                  <div class="form-check mt-1" v-for="(processArea, i) in processAreas" :key="processArea.id">
+                    <input class="form-check-input mr-2" type="checkbox" :value="processArea.id"
+                           v-model="plc1.productionAreas"
+                           :id="'processes-' + processArea.id + '-' + i"/>
+                    <label class="form-check-label" :for="'processes-' + processArea.id + '-' + i">
+                      {{ processArea.id + " - " + processArea.name }}
+                    </label>
+                  </div>
+
+                </div>
+              </div>
+              <div class="form-group mt-3">
+                <label for="name" class="text-sm font-medium text-gray-300"
+                >Communication Protocol: </label
+                >
+                <div class="relative  mt-1">
+                  <select v-model="plc1.protocol"
+                          class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                    <option disabled value="">Select Communication Protocol</option>
+                    <option value="OPC UA">OPC UA</option>
+                    <option value="MQTT">MQTT</option>
+                    <option value="Modbus">Modbus</option>
+                    <option value="Profinet">Profinet</option>
+                    <option value="Ethernet/IP">Ethernet/IP</option>
+
+                  </select>
+
+                </div>
+              </div>
+
+              <div class="form-group mt-3">
+                <label for="name" class="text-sm font-medium text-gray-300"
+                >Templates: </label
+                >
+                <div class="relative  mt-1">
+                  <select v-model="plc1.templates"
+                          class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+                    <option disabled value="">Select Logic Templates</option>
+                    <option value="Sequencing Control">Sequencing Control</option>
+                    <option value="PID Control">PID Control</option>
+                    <option value="Discrete On/Off Logic">Discrete On/Off Logic</option>
+                    <option value="State Machine Logic">State Machine Logic</option>
+
+
+                  </select>
+
+                </div>
+              </div>
+            </div>
+
+
+          </div>
+        </template>
+      </div>
       <div v-else-if="currentStep == getSteps().length - 1">
         <table class="table-auto">
           <thead>
@@ -129,8 +253,8 @@
                   class="mr-2 rounded p-1 pl-2"
               />%
             </td>
-<!--            <td>{{ sku.id }}</td>-->
-             <td>{{sku.time * targets[sku.id]}}</td>
+            <!--            <td>{{ sku.id }}</td>-->
+            <td>{{ sku.time * targets[sku.id] }}</td>
           </tr>
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
@@ -346,6 +470,133 @@
 
 
       </div>
+    </div>
+  </div>
+
+  <div v-if="isPLCOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+    <div class="card-dark rounded-lg shadow-xl w-5/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
+      <div class="flex justify-between items-center mb-6">
+        <h1 class="text-xl font-bold text-gray-100">
+          Add PLC
+        </h1>
+        <button @click="isPLCOpen = false" class="text-gray-400 hover:text-gray-200">
+          <span class="text-2xl">×</span>
+        </button>
+
+
+      </div>
+      <div class="flex-box">
+        <div class="form-group mt-3">
+          <label for="name" class="text-sm font-medium text-gray-300"
+          >Manufacturer: </label
+          >
+          <div class="relative  mt-1">
+            <select v-model="plc.type" class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+              <option disabled value="">Select PLC Type</option>
+              <option value="Siemens">Siemens</option>
+              <option value="Allen-Bradley">Allen-Bradley</option>
+              <option value="Schneider Electric">Schneider Electric</option>
+              <option value="Mitsubishi">Mitsubishi</option>
+              <option value="Omron">Omron</option>
+              <option value="Custom">Custom</option>
+            </select>
+
+          </div>
+        </div>
+        <div class="form-group mt-3">
+
+          <div v-show="plc.type == 'Custom'" class="relative mt-1">
+            <input
+                type="text"
+                id="name"
+                v-model="plc.name"
+                required
+                placeholder="Enter Custom PLC"
+                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+            />
+          </div>
+        </div>
+        <div class="form-group mt-3" v-if="skuTypes.length > 0">
+          <div class="relative mt-1">
+            <label class="text-sm  font-medium text-gray-300"
+            >SKUs: </label>
+            <div class="form-check mt-1" v-for="(sku, i) in skuTypes" :key="sku.id">
+              <input class="form-check-input mr-2" type="checkbox" :value="sku.id" v-model="plc.skus"
+                     :id="'sku-' + sku.id + '-' + i"/>
+              <label class="form-check-label" :for="'sku-' + sku.id + '-' + i">
+                {{ sku.id + " - " + sku.name }}
+              </label>
+            </div>
+
+          </div>
+        </div>
+        <div class="form-group mt-3" v-if="processAreas.length > 0">
+          <div class="relative mt-1">
+            <label class="text-sm  font-medium text-gray-300"
+            >Process Areas: </label>
+            <div class="form-check mt-1" v-for="(processArea, i) in processAreas" :key="processArea.id">
+              <input class="form-check-input mr-2" type="checkbox" :value="processArea.id" v-model="plc.productionAreas"
+                     :id="'process-' + processArea.id + '-' + i"/>
+              <label class="form-check-label" :for="'process-' + processArea.id + '-' + i">
+                {{ processArea.id + " - " + processArea.name }}
+              </label>
+            </div>
+
+          </div>
+        </div>
+        <div class="form-group mt-3">
+          <label for="name" class="text-sm font-medium text-gray-300"
+          >Communication Protocol: </label
+          >
+          <div class="relative  mt-1">
+            <select v-model="plc.protocol"
+                    class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+              <option disabled value="">Select Communication Protocol</option>
+              <option value="OPC UA">OPC UA</option>
+              <option value="MQTT">MQTT</option>
+              <option value="Modbus">Modbus</option>
+              <option value="Profinet">Profinet</option>
+              <option value="Ethernet/IP">Ethernet/IP</option>
+
+            </select>
+
+          </div>
+        </div>
+
+        <div class="form-group mt-3">
+          <label for="name" class="text-sm font-medium text-gray-300"
+          >Templates: </label
+          >
+          <div class="relative  mt-1">
+            <select v-model="plc.templates"
+                    class="input-field pl-10 py-3  rounded-md  focus:ring focus:ring-orange w-full">
+              <option disabled value="">Select Logic Templates</option>
+              <option value="Sequencing Control">Sequencing Control</option>
+              <option value="PID Control">PID Control</option>
+              <option value="Discrete On/Off Logic">Discrete On/Off Logic</option>
+              <option value="State Machine Logic">State Machine Logic</option>
+
+
+            </select>
+
+          </div>
+        </div>
+
+      </div>
+
+
+      <div class="flex justify-end space-x-4 mt-6">
+
+        <button
+            @click="createPLC"
+            class="btn cursor-pointer btn-primary group px-4 py-2 rounded-md text-white flex items-center justify-center"
+        >
+
+          <div>Add</div>
+        </button>
+      </div>
+
+
     </div>
   </div>
 
@@ -1330,7 +1581,10 @@ const skuTypes: SKU[] = [
     ]
   },*/
 ]
+let plcs = ref<any[]>([]); // Now it's reactive
 
+
+const processAreas: any[] = [];
 
 let sku = reactive<SKU>({
   id: '',
@@ -1343,6 +1597,17 @@ let sku = reactive<SKU>({
 
 })
 
+
+let plc = reactive<any>({
+  id: '',
+  type: '',
+  name: '',
+  productionAreas: [],
+  skus: [],
+  protocol: "",
+  templates: "",
+})
+
 function clearSKU() {
   sku.id = "";
   sku.name = "";
@@ -1351,6 +1616,19 @@ function clearSKU() {
   sku.dailyVolume = 0;
   sku.defaultPercentage = 0;
   sku.productionAreas = [];
+}
+
+function clearPLC() {
+
+  plc.id = '';
+  plc.type = '';
+  plc.name = '';
+  plc.productionAreas = [];
+  plc.skus = [];
+  plc.protocol = "";
+  plc.templates = "";
+
+
 }
 
 let productionArea = reactive<ProductionArea>({
@@ -1436,8 +1714,8 @@ const processSensor = () => {
           mode: sensor.mode,
           process: sensor.process,
           multiqty: sensor.multiqty,
-          unit:sensor.unit,
-          name:sensor.name
+          unit: sensor.unit,
+          name: sensor.name
 
         };
 
@@ -1475,8 +1753,8 @@ const processActuator = () => {
           start: sensor.start,
           end: sensor.end,
           process: sensor.process,
-          unit:sensor.unit,
-          name:sensor.name,
+          unit: sensor.unit,
+          name: sensor.name,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
         };
 
@@ -1512,7 +1790,7 @@ const processMachinary = () => {
           sku: skuName,
           capacity: machinary.capacity,
           process: machinary.process,
-          name:machinary.name
+          name: machinary.name
 
         };
 
@@ -1530,6 +1808,7 @@ const processMachinary = () => {
 
 
 };
+
 
 function createProductionArea() {
 
@@ -1645,6 +1924,17 @@ function createProductionArea() {
 
   console.log(JSON.stringify(skuTypes));
 
+  for (let i = 0; i < skuTypes.length; i++) {
+    for (let j = 0; j < skuTypes[i].productionAreas.length; j++) {
+
+      const exists = processAreas.some(item => item.id == skuTypes[i].productionAreas[j].id);
+
+      if (!exists) {
+        processAreas.push(skuTypes[i].productionAreas[j]);
+      }
+    }
+  }
+
 
 }
 
@@ -1657,6 +1947,7 @@ function createSensor(sensorName, type) {
     range: [0, 1000],
     frequency: 0,
     icon: 'BeakerIcon',
+    machine:'',
     value: 0,
     minRange: 0,
     maxRange: 0,
@@ -1672,6 +1963,7 @@ function createSensor(sensorName, type) {
   }
 }
 
+
 function createActuator(actuatorName, type) {
   return {
     id: "",
@@ -1680,6 +1972,7 @@ function createActuator(actuatorName, type) {
     unit: "",
     range: [0, 1000],
     frequency: 0,
+    machine:"",
     icon: "TagIcon",
     start: 0,
     end: 0,
@@ -2157,10 +2450,11 @@ function removeActuator(index) {
 ]*/
 
 const isProcessAreaOpen = ref(false);
+const isPLCOpen = ref(false);
 let isSKUModalOpen = ref(false);
 let isMachineOpen = ref(false);
 
-const steps = ["Configure Simulation", 'Review & Run'];
+const steps = ["Configure Simulation", 'PLCs', 'Review & Run'];
 
 // Form Data with Validation
 const formData = ref<SimulationFormData>({
@@ -2191,14 +2485,14 @@ const v$ = useVuelidate(rules, formData);
 
 function createSKU() {
 
-  sku.id = "SKU"+(steps.length - 1);
+  sku.id = "SKU" + (steps.length - 2);
 
-  steps.splice(steps.length - 1, 0, sku.name);
-  if (steps.length > 3) {
+  steps.splice(steps.length - 2, 0, sku.name);
+  if (steps.length > 4) {
     // console.log(steps);
     // console.log(skuTypes);
 
-    const normalArray = [...skuTypes[steps.length - 4].productionAreas];
+    const normalArray = [...skuTypes[steps.length - 5].productionAreas];
 
     console.log(normalArray)
 
@@ -2291,6 +2585,26 @@ function createSKU() {
   clearSKU();
 }
 
+function createPLC() {
+
+  plc.id = "PLC" + (plcs.value.length + 1);
+
+
+  plcs.value.push({
+    id: plc.id,
+    type: plc.type,
+    name: plc.name,
+    productionAreas: plc.productionAreas,
+    skus: plc.skus,
+    protocol: plc.protocol,
+    templates: plc.templates
+  });
+
+  console.log(plcs.value);
+  isPLCOpen.value = false;
+  clearPLC();
+}
+
 const selectedAreaConfigs = computed(() => {
   return productionAreas.filter((area) =>
       formData.value.selectedAreas.includes(area.id)
@@ -2335,7 +2649,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty, senr.data[i].process,senr.data[i].unit,senr.data[i].name));
+        senr.data[i].multiqty, senr.data[i].process, senr.data[i].unit, senr.data[i].name));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2383,7 +2697,109 @@ function createMachinaryCollection(mac: any) {
   return machinary;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string,unit:string,name:string) {
+function createPLCCollection(p: any) {
+
+  console.log("PLC DATA");
+  console.log(p);
+
+//  var data: any  = [];
+
+ // data.push(createPLCSKUCollection(p));
+
+
+  let plc = {
+    "idShort": p.id,
+    "description": [
+      {
+        "language": "en",
+        "text": "Machinary configuration for" + p.id
+      }
+    ],
+    "value": [
+      {
+        "idShort": "manufacturer",
+        "description": [
+          {
+            "language": "en",
+            "text": "PLC Manufacturer"
+          }
+        ],
+        "value": p.type,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "PLC Custom Name"
+          }
+        ],
+        "value": p.name,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+
+      {
+
+        "idShort": "processarea",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Areas"
+          }
+        ],
+        "value": p.productionAreas.join(","),
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "skus",
+        "description": [
+          {
+            "language": "en",
+            "text": "SKUs"
+          }
+        ],
+        "value": p.skus.join(","),
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "protocol",
+        "description": [
+          {
+            "language": "en",
+            "text": "Communication Protocol"
+          }
+        ],
+        "value": p.protocol,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "templates",
+        "description": [
+          {
+            "language": "en",
+            "text": "Templates"
+          }
+        ],
+        "value": p.templates,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return plc;
+}
+
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string, unit: string, name: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2567,7 +2983,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string,unit:string,name:string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string, unit: string, name: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2659,7 +3075,7 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
   return sku;
 }
 
-function createMachinarySKUCollection(idShort: string, capacity: number, process: string,name:string) {
+function createMachinarySKUCollection(idShort: string, capacity: number, process: string, name: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2713,7 +3129,101 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
   return sku;
 }
 
+function createPLCSKUCollection(data: any) {
+  let sku = {
+    "idShort": data.id,
+    "description": [
+      {
+        "language": "en",
+        "text": "Machinary configuration for" + data.id
+      }
+    ],
+    "value": [
+      {
+        "idShort": "manufacturer",
+        "description": [
+          {
+            "language": "en",
+            "text": "PLC Manufacturer"
+          }
+        ],
+        "value": data.type,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "PLC Custom Name"
+          }
+        ],
+        "value": data.name,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+
+      {
+
+        "idShort": "processarea",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Areas"
+          }
+        ],
+        "value": data.productionAreas.join(","),
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "skus",
+        "description": [
+          {
+            "language": "en",
+            "text": "SKUs"
+          }
+        ],
+        "value": data.skus.join(","),
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "protocol",
+        "description": [
+          {
+            "language": "en",
+            "text": "Communication Protocol"
+          }
+        ],
+        "value": data.protocol,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "templates",
+        "description": [
+          {
+            "language": "en",
+            "text": "Templates"
+          }
+        ],
+        "value": data.templates,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return sku;
+}
+
 const targets: any = ref([]);
+
 // ... existing code ...
 
 function calculateTarget(timeLimit: number) {
@@ -2724,9 +3234,9 @@ function calculateTarget(timeLimit: number) {
     totalPercentageSKU += skuTypes[i].defaultPercentage;
   }
 
- /* if (totalPercentageSKU !== 100) {
-    return 0;
-  }*/
+  /* if (totalPercentageSKU !== 100) {
+     return 0;
+   }*/
 
   // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
   // the maximum time for all is limited by the productionTime
@@ -2826,6 +3336,7 @@ const handleSubmit = async (event) => {
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
+  const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
 
 
   // create empty AAS first
@@ -2891,6 +3402,15 @@ const handleSubmit = async (event) => {
               {
                 "type": "Submodel",
                 "value": machinaryIdentifier
+              }
+            ]
+          },
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": plcIdentifier
               }
             ]
           }
@@ -3092,12 +3612,49 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(machinarySubmodel));
 
+
+  var finalPlc: any = []
+
+
+  console.log(plcs.value.length);
+  for (var i = 0; i < plcs.value.length; i++) {
+
+    console.log("PLC " + i);
+    finalPlc.push(createPLCCollection(plcs.value[i]))
+
+  }
+
+  // create sensor submodel
+  let plcSubmodel = {
+    "idShort": "PLC",
+    "description": [
+      {
+        "language": "en",
+        "text": "PLC containing machinary mock configurations"
+      }
+    ],
+    "id": plcIdentifier,
+    "kind": "Instance",
+    "semanticId": {
+      "type": "ModelReference",
+      "keys": [
+        {
+          "type": "Submodel",
+          "value": "https://tiemaccorporation.com/machinary-config"
+        }
+      ]
+    },
+    "submodelElements": finalPlc,
+    "modelType": "Submodel"
+  }
+
+  console.log(JSON.stringify(plcSubmodel));
+
+
   // calculate the target based on the percentages of each SKU and the time it takes to produce each SKU
   const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
 
   const target = calculateTarget(timeLimit);
-
-
 
 
   let aggregateTarget = 0
@@ -3199,6 +3756,7 @@ const handleSubmit = async (event) => {
   aasPackage.submodels.push(actuatorSubmodel);
   aasPackage.submodels.push(machinarySubmodel);
   aasPackage.submodels.push(simulationSubmodel);
+  aasPackage.submodels.push(plcSubmodel);
 
 
   console.log("payload", aasPackage);
@@ -3299,24 +3857,25 @@ async function changeStep(newStep: number) {
 
   currentStep.value = newStep;
 
-  console.log(newStep +" "+ (getSteps().length - 1));
+  console.log(newStep + " " + (getSteps().length - 1));
   if (newStep == getSteps().length - 1) {
 
     const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
 
     const target = calculateTarget(timeLimit);
-   // formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
-   // calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
+    // formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
+    // calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
   }
 }
 
-function recalculateTargets(){
+function recalculateTargets() {
 
   console.log("Terst");
   const timeLimit = formData.value.productionTime * 24 * 60; // convert days to minutes
 
   const target = calculateTarget(timeLimit);
 }
+
 // ... existing code ...
 </script>
 <style scoped>
