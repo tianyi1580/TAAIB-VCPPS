@@ -1715,7 +1715,8 @@ const processSensor = () => {
           process: sensor.process,
           multiqty: sensor.multiqty,
           unit: sensor.unit,
-          name: sensor.name
+          name: sensor.name,
+          machine:sensor.machine
 
         };
 
@@ -1755,6 +1756,7 @@ const processActuator = () => {
           process: sensor.process,
           unit: sensor.unit,
           name: sensor.name,
+          machine:sensor.machine,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
         };
 
@@ -2649,7 +2651,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty, senr.data[i].process, senr.data[i].unit, senr.data[i].name));
+        senr.data[i].multiqty, senr.data[i].process, senr.data[i].unit, senr.data[i].name,senr.data[i].machine));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2667,7 +2669,7 @@ function createActuatorCollection(act: any) {
   var data: any = []
 
   for (let i = 0; i < act.data.length; i++) {
-    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process, act.data[i].unit, act.data[i].name));
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process, act.data[i].unit, act.data[i].name,act.data[i].machine));
   }
 
   let actuator = {
@@ -2799,7 +2801,7 @@ function createPLCCollection(p: any) {
   return plc;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string, unit: string, name: string) {
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string, unit: string, name: string,machine:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -2966,6 +2968,19 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
       },
       {
 
+        "idShort": "machine",
+        "description": [
+          {
+            "language": "en",
+            "text": "Machine "
+          }
+        ],
+        "value": machine,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
         "idShort": "name",
         "description": [
           {
@@ -2983,7 +2998,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string, unit: string, name: string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string, unit: string, name: string,machine:string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -3066,6 +3081,19 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
           }
         ],
         "value": name,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+      {
+
+        "idShort": "machine",
+        "description": [
+          {
+            "language": "en",
+            "text": "Machine Name"
+          }
+        ],
+        "value": machine,
         "valueType": "xs:string",
         "modelType": "Property"
       }
