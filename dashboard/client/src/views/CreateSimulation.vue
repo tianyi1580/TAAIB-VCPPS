@@ -3809,7 +3809,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier,plcIdentifier);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -3824,7 +3824,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string) {
   // Handle form submission
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
@@ -3832,6 +3832,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
+    "plcSMID": base64UrlEncode(plcSMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
   }
   const body = JSON.stringify(content);
