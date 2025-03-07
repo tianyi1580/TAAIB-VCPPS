@@ -102,7 +102,7 @@ services:
     restart: unless-stopped
 
   keycloak:
-    image: jboss/keycloak
+    image: quay.io/keycloak/keycloak:latest
     container_name: keycloak
     command: [ "start-dev" ]
     environment:
