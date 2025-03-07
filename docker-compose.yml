@@ -120,15 +120,16 @@ services:
       - keycloak-db
 
   keycloak-db:
-      image: postgres:15
-      container_name: keycloak-db
-      environment:
-        POSTGRES_DB: keycloak
-        POSTGRES_USER: keycloak
-        POSTGRES_PASSWORD: keycloakpassword
-      volumes:
-        - keycloak_data:/var/lib/postgresql/data
-      restart: always
+    image: postgres:15
+    container_name: keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloakpassword
+    volumes:
+      - keycloak_data:/var/lib/postgresql/data
+    restart: always
+
   # AAS Environment
   aas-env:
     image: eclipsebasyx/aas-environment:2.0.0-milestone-05
@@ -238,6 +239,7 @@ services:
       - "443:443"
 
     restart: always
-
+volumes:
+  keycloak_data:
 
 
