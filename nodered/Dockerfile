@@ -9,5 +9,6 @@ RUN npm install node-red-contrib-simple-gate
 # Copy flows and settings
 COPY flows.json /data/flows.json
 COPY settings.js /data/settings.js
-RUN mkdir -p /data/uibuilder
-COPY plclogic /data/uibuilder/plclogic
+#Work in Progress
+#RUN mkdir -p /data/uibuilder
+#COPY plclogic /data/uibuilder/plclogic
