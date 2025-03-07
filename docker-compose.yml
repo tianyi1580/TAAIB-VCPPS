@@ -109,9 +109,9 @@ services:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
       - KC_PROXY=edge
-      - KC_HTTP_ENABLED=false  # Disable HTTP to force HTTPS
+      - KC_HTTP_ENABLED=true  # Allow HTTP
       - KC_HOSTNAME=keycloak.tiemac.com  # Set hostname for Keycloak
-      - KC_HOSTNAME_STRICT_HTTPS=true  # Force HTTPS
+      - KC_HOSTNAME_STRICT=false  # Allow HTTP
       - KC_DB=postgres
       - KC_DB_URL=jdbc:postgresql://keycloak-db:5432/keycloak
       - KC_DB_USERNAME=keycloak
