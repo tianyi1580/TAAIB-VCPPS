@@ -8,3 +8,4 @@ RUN npm install node-red-contrib-uibuilder
 # Copy flows and settings
 COPY flows.json /data/flows.json
 COPY settings.js /data/settings.js
+COPY plclogic /data/uibuilder/plclogic
