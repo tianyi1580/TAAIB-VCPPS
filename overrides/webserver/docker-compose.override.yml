@@ -1,10 +1,4 @@
 services:
-  keycloak-db:
-    deploy:
-      replicas: 1
-  keycloak:
-    deploy:
-      replicas: 1
   aas-env:
     deploy:
       replicas: 1
