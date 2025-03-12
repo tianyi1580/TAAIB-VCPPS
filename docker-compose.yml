@@ -101,36 +101,7 @@ services:
       - ./nodered:/data
     restart: unless-stopped
 
-#  keycloak:
-#    image: quay.io/keycloak/keycloak:latest
-#    container_name: keycloak
-#    command: [ "start-dev" ]
-#    environment:
-#      - KEYCLOAK_ADMIN=admin
-#      - KEYCLOAK_ADMIN_PASSWORD=admin
-#      - KC_PROXY=edge
-#      - KC_HTTP_ENABLED=true  # Allow HTTP
-#      - KC_HOSTNAME=keycloak.tiemac.com  # Set hostname for Keycloak
-#      - KC_HOSTNAME_STRICT=false  # Allow HTTP
-#      - KC_DB=postgres
-#      - KC_DB_URL=jdbc:postgresql://keycloak-db:5432/keycloak
-#      - KC_DB_USERNAME=keycloak
-#      - KC_DB_PASSWORD=keycloakpassword
-#    ports:
-#      - "8080:8080"
-#    depends_on:
-#      - keycloak-db
-#
-#  keycloak-db:
-#    image: postgres:15
-#    container_name: keycloak-db
-#    environment:
-#      POSTGRES_DB: keycloak
-#      POSTGRES_USER: keycloak
-#      POSTGRES_PASSWORD: keycloakpassword
-#    volumes:
-#      - keycloak_data:/var/lib/postgresql/data
-#    restart: always
+
 
   # AAS Environment
   aas-env:
@@ -139,6 +110,11 @@ services:
     volumes:
       - ./aas:/application/aas
       - ./basyx/aas-env.properties:/application/application.properties
+    environment:
+      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
+      - CLIENT_ID=basyx-client
+      - CLIENT_SECRET=your-client-secret
+      - AAS_REGISTRY_URL=http://aas-registry:8080
     ports:
       - '8081:8081'
     restart: always
@@ -241,7 +217,18 @@ services:
       - "443:443"
 
     restart: always
-#volumes:
-#  keycloak_data:
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:latest
+    container_name: keycloak
+    environment:
+      - KEYCLOAK_ADMIN=admin
+      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - DB_VENDOR=H2
+    ports:
+      - "8080:8080"
+    restart: always
+
+
 
 
