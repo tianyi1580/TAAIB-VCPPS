@@ -224,7 +224,7 @@ services:
     environment:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
-      - KC_HOSTNAME=keycloak.tiemac.com
+      - KC_HOSTNAME=https://keycloak.tiemac.com
       - KC_PROXY=edge
       - KC_HOSTNAME_STRICT_HTTPS=true
       - KC_HTTP_ENABLED=false
