@@ -207,7 +207,7 @@
               class="flex items-center space-x-3 hover:bg-[#9d6843] rounded-lg p-2"
           >
             <UserCircleIcon class="h-8 w-8 text-gray-300"/>
-            <span class="hidden lg:block text-gray-300"> {{ state.user?.name }}</span>
+<!--            <span class="hidden lg:block text-gray-300"> {{ state.user?.name }}</span>-->
           </MenuButton>
 
           <transition
@@ -281,7 +281,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import {state} from "../../config/msalConfig.ts";
+//import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
 
