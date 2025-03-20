@@ -224,9 +224,10 @@ services:
     environment:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
-      - DB_VENDOR=H2
+      - DB_VENDOR=h2  # Use 'postgres' or 'mysql' in production
     ports:
       - "8080:8080"
+    command: start-dev  # ✅ This starts Keycloak correctly
     restart: always
 
 
