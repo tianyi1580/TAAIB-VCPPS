@@ -111,9 +111,9 @@ services:
       - ./aas:/application/aas
       - ./basyx/aas-env.properties:/application/application.properties
     environment:
-      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
-      - CLIENT_ID=basyx-client
-      - CLIENT_SECRET=your-client-secret
+#      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
+#      - CLIENT_ID=basyx-client
+#      - CLIENT_SECRET=your-client-secret
       - AAS_REGISTRY_URL=http://aas-registry:8080
     ports:
       - '8081:8081'
