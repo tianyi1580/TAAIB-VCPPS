@@ -279,12 +279,13 @@ import {
   CircleStackIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/vue/24/outline'
-import {computed, ref} from 'vue'
+import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {state} from "../../config/msalConfig.ts";
-import {msalService} from "@/config/useAuth.ts";
+//import {msalService} from "@/config/useAuth.ts";
+const keycloak = inject("$keycloak") as any;
 
-const {logout} = msalService()
+//const {logout} = msalService()
 const router = useRouter()
 
 
@@ -295,7 +296,19 @@ const isDatabaseOpen = ref(false)
 const isSidebarVisible = ref(true)
 
 const handleLogout = () => {
-  logout()
+  //logout()
+  handleKeyCloakLogout();
+}
+
+const handleKeyCloakLogout=()=>{
+  keycloak.logout({
+    redirectUri: "http://localhost"  // Redirect user to home after logout
+  }).then(() => {
+    console.log("✅ Logged out successfully!");
+    router.push("/");  // Ensure user is redirected to home page
+  }).catch((error:any) => {
+    console.error("🚨 Logout failed", error);
+  });
 }
 
 const toggleSubmenu = () => {
