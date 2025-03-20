@@ -224,6 +224,13 @@ services:
     environment:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_HOSTNAME=keycloak.tiemac.com
+      - KC_PROXY=edge
+      - KC_HOSTNAME_STRICT_HTTPS=true
+      - KC_HTTP_ENABLED=false
+      - KC_HTTPS_PORT=443
+      - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
+      - KC_LOG_LEVEL=INFO
     ports:
       - "8080:8080"
     command: start-dev
