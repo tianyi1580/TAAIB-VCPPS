@@ -224,12 +224,16 @@ services:
     environment:
       - KEYCLOAK_ADMIN=admin
       - KEYCLOAK_ADMIN_PASSWORD=admin
-      - DB_VENDOR=h2  # Use 'postgres' or 'mysql' in production
+      - KC_HOSTNAME=keycloak.tiemac.com
+      - KC_PROXY=edge
+      - KC_HTTP_ENABLED=true
+      - KC_HTTP_RELATIVE_PATH=/auth
+      - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
+      - KC_HTTP_HEADERS=X-Frame-Options:ALLOWALL
     ports:
       - "8080:8080"
-    command: start-dev  # ✅ This starts Keycloak correctly
+    command: start-dev
     restart: always
-
 
 
 
