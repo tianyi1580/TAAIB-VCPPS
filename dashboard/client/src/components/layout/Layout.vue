@@ -302,7 +302,7 @@ const handleLogout = () => {
 
 const handleKeyCloakLogout=()=>{
   keycloak.logout({
-    redirectUri: "http://localhost"  // Redirect user to home after logout
+    redirectUri: "https://client.tiemac.com"  // Redirect user to home after logout
   }).then(() => {
     console.log("✅ Logged out successfully!");
     router.push("/");  // Ensure user is redirected to home page
