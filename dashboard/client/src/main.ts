@@ -9,7 +9,7 @@ import keycloak from './auth/keycloak.ts';
 // Initialize Keycloak and wait for authentication
 keycloak
     .init({
-        onLoad: "login-required",  // Ensures the login page loads
+        onLoad: 'check-sso', // 👈 Don’t auto-login unless session exists
         checkLoginIframe: false,   // Fix iframe login issue
         responseMode: "query",     // Ensures Keycloak returns tokens correctly
     })
