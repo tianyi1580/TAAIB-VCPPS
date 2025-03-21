@@ -288,6 +288,8 @@ const keycloak = inject("$keycloak") as any;
 //const {logout} = msalService()
 const router = useRouter()
 
+const userId = keycloak.tokenParsed?.sub;
+console.log("🔐 Unique User ID:", userId);
 
 // State for submenu
 const isSubmenuOpen = ref(false)
