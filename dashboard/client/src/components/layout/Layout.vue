@@ -320,9 +320,10 @@ const getUserInfo = async () => {
         Authorization: `Bearer ${keycloak.token}`,
       },
     });
-    handleKeyCloakLogout();
+
     const data = await response.json();
     console.log("✅ User Info:", data);
+    handleKeyCloakLogout();
   } catch (error) {
     handleKeyCloakLogout();
     console.error("🚨 Error fetching user info:", error);
