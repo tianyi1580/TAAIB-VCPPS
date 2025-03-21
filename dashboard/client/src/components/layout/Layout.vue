@@ -297,7 +297,8 @@ const isSidebarVisible = ref(true)
 
 const handleLogout = () => {
   //logout()
-  handleKeyCloakLogout();
+  //handleKeyCloakLogout();
+  getUserInfo();
 }
 
 const handleKeyCloakLogout=()=>{
@@ -310,6 +311,24 @@ const handleKeyCloakLogout=()=>{
     console.error("🚨 Logout failed", error);
   });
 }
+
+const getUserInfo = async () => {
+  try {
+    console.log(keycloak.token);
+    const response = await fetch("https://client.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/userinfo", {
+      headers: {
+        Authorization: `Bearer ${keycloak.token}`,
+      },
+    });
+    handleKeyCloakLogout();
+    const data = await response.json();
+    console.log("✅ User Info:", data);
+  } catch (error) {
+    handleKeyCloakLogout();
+    console.error("🚨 Error fetching user info:", error);
+  }
+};
+
 
 const toggleSubmenu = () => {
   isSubmenuOpen.value = !isSubmenuOpen.value
