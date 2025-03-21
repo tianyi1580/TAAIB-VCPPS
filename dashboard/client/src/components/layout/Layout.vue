@@ -279,11 +279,11 @@ import {
   CircleStackIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/vue/24/outline'
-import {computed, ref} from 'vue'
+import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
-//const keycloak = inject("$keycloak") as any;
+const keycloak = inject("$keycloak") as any;
 
 //const {logout} = msalService()
 const router = useRouter()
@@ -306,23 +306,9 @@ const handleKeyCloakLogout=()=>{
  // keycloak.clearToken();
 
   // Step 2: Redirect to Azure logout manually
- // const redirectAfter = encodeURIComponent('https://client.tiemac.com');
- // const azureLogout = `https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri=${redirectAfter}`;
-
-  const cookies = document.cookie.split(";");
-
-  for (let cookie of cookies) {
-    const eqPos = cookie.indexOf("=");
-    const name = eqPos > -1 ? cookie.substr(0, eqPos).trim() : cookie.trim();
-
-    // Try deleting the cookie with different path options
-    document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;";
-    document.cookie = name + "=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;domain=" + location.hostname + ";";
-  }
-
-  setTimeout(()=>{
-    window.location.href = 'https://client.tiemac.com' ;
-  },5000)
+  keycloak.logout({
+    redirectUri: 'https://client.tiemac.com/logged-out'
+  });
 
 /*
   keycloak.logout({

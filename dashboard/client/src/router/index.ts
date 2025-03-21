@@ -16,6 +16,12 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: '/logged-out',
+      name: 'LoggedOut',
+      component: () => import('../views/LoggedOut.vue'),
+      meta: { requiresAuth: false }
+    },
+    {
       path: '/',
       name: 'Future of Smart Manufacturing with TAAIB ',
       component: Home
