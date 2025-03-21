@@ -279,7 +279,7 @@ import {
   CircleStackIcon,
   WrenchScrewdriverIcon,
 } from '@heroicons/vue/24/outline'
-import {computed, inject, ref} from 'vue'
+import {computed, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
