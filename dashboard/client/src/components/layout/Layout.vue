@@ -307,7 +307,7 @@ const handleKeyCloakLogout=()=>{
 
   // Step 2: Redirect to Azure logout manually
   const redirectAfter = encodeURIComponent('https://client.tiemac.com');
-  const azureLogout = `https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri=${redirectAfter}`;
+ // const azureLogout = `https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri=${redirectAfter}`;
 
   document.cookie.split(";").forEach(cookie => {
     const name = cookie.split("=")[0].trim();
