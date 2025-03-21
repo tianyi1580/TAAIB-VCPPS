@@ -25,8 +25,9 @@ services:
     environment:
       - PORT=4000
       - MONGO_URI=mongodb://mongoAdmin:mongoPassword@52.255.207.41:27017/vcpps?authSource=admin
-    volumes:
-      - ./dashboard/server:/app
+    # 🔥 REMOVE THIS LINE:
+    # volumes:
+    #   - ./dashboard/server:/app
     restart: unless-stopped
 
 
