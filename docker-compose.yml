@@ -17,6 +17,18 @@ services:
       timeout: 5s
       retries: 5
 
+  server:
+    build:
+      context: ./dashboard/server
+    ports:
+      - '3000:3000'
+    environment:
+      - PORT=3000
+      - MONGO_URI=mongodb://mongoAdmin:mongoPassword@52.255.207.41:27017/vcpps?authSource=admin
+    volumes:
+      - .:/usr/src/app
+    restart: unless-stopped
+
   # MongoDB Express
   mongo-express:
     image: mongo-express:0.54.0
