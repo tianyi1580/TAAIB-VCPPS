@@ -1326,10 +1326,10 @@ import {
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, reactive, ref, toRaw} from "vue";
+import {computed, inject, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
-
+const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
 const skuTypes: SKU[] = reactive( [
@@ -4017,10 +4017,14 @@ const handleSubmit = async (event) => {
 
 async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string) {
   // Handle form submission
+
+  const userId = keycloak.tokenParsed?.sub;
+  console.log("🔐 Unique User ID:", userId);
+
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
   const content = {
-    "userID":"c3f31240-bfb5-470f-9e27-298c9e677a69",
+    "userID":userId,
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
