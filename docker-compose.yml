@@ -26,7 +26,7 @@ services:
       - PORT=4000
       - MONGO_URI=mongodb://mongoAdmin:mongoPassword@52.255.207.41:27017/vcpps?authSource=admin
     volumes:
-      - .:/usr/src/app
+      - ./server:/app       # 👈 mount correct code folder
     restart: unless-stopped
 
   # MongoDB Express
