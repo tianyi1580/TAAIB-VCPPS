@@ -303,7 +303,7 @@ const handleLogout = () => {
 
 const handleKeyCloakLogout=()=>{
 
-  keycloak.clearToken();
+ // keycloak.clearToken();
 
   // Step 2: Redirect to Azure logout manually
  // const redirectAfter = encodeURIComponent('https://client.tiemac.com');
@@ -314,8 +314,8 @@ const handleKeyCloakLogout=()=>{
     document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
   });
 
-
-
+  window.location.href = 'https://client.tiemac.com' ;
+/*
   keycloak.logout({
     redirectUri: 'https://client.tiemac.com'  // Redirect user to home after logout
   }).then(() => {
@@ -323,7 +323,7 @@ const handleKeyCloakLogout=()=>{
     router.push("/");  // Ensure user is redirected to home page
   }).catch((error:any) => {
     console.error("🚨 Logout failed", error);
-  });
+  });*/
 }
 
 // const getUserInfo = async () => {
