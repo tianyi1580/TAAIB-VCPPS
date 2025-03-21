@@ -309,6 +309,11 @@ const handleKeyCloakLogout=()=>{
   const redirectAfter = encodeURIComponent('https://client.tiemac.com');
   const azureLogout = `https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri=${redirectAfter}`;
 
+  document.cookie.split(";").forEach(cookie => {
+    const name = cookie.split("=")[0].trim();
+    document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
+  });
+
 
 
   keycloak.logout({
