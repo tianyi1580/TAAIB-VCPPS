@@ -314,7 +314,10 @@ const handleKeyCloakLogout=()=>{
     document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
   });
 
-  window.location.href = 'https://client.tiemac.com' ;
+  setTimeout(()=>{
+    window.location.href = 'https://client.tiemac.com' ;
+  },5000)
+
 /*
   keycloak.logout({
     redirectUri: 'https://client.tiemac.com'  // Redirect user to home after logout
