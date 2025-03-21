@@ -283,7 +283,7 @@ import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
-const keycloak = inject("$keycloak") as any;
+//const keycloak = inject("$keycloak") as any;
 
 //const {logout} = msalService()
 const router = useRouter()
