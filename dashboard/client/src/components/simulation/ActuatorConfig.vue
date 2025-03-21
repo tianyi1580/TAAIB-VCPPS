@@ -27,7 +27,7 @@
                   <Gauge class="h-4 w-4 text-blue-400" />
                   {{ actuator.name }}
                   <p class="text-sm text-gray-400 italic">
-                    {{ actuator.type }} - {{ actuator.unit }}
+                    {{ actuator.type }} - {{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }}
                   </p>
                 </h4>
 
@@ -105,7 +105,7 @@
               </div>
               <div class="grid grid-cols-2 gap-4">
                 <div class="form-group  gap-4">
-                  <label  class="text-sm text-gray-400">Start Value ({{ actuator.unit }})</label>
+                  <label  class="text-sm text-gray-400">Start Value ({{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }})</label>
                   <div class="relative mt-2">
                     <input
                     placeholder="Enter value"
@@ -117,13 +117,13 @@
                       @input="updateValue"
                     />
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      {{ actuator.unit }}
+                      {{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }}
                     </span>
                   </div>
                 </div>
 
                 <div class="form-group">
-                  <label  class="text-sm text-gray-400">End Value ({{ actuator.unit }})</label>
+                  <label  class="text-sm text-gray-400">End Value ({{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }})</label>
                   <div class="relative mt-2">
                     <input
                     placeholder="Enter value"
@@ -134,7 +134,7 @@
                       class="w-full text-white rounded-lg p-2 border  input-field focus:ring focus:ring-orange no-spinner"
                     />
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                      {{ actuator.unit }}
+                    {{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }}
                     </span>
                   </div>
                 </div>

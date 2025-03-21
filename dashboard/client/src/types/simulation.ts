@@ -5,6 +5,7 @@ export interface SKU {
   time?:number;
   dailyVolume: number;
   defaultPercentage: number;
+  maximumSimulationVolume:number;
   productionAreas: ProductionArea[];
 }
 
@@ -12,6 +13,7 @@ export interface Sensor {
   id: string;
   name: string;
   type: string;
+  customUnit:string;
   unit: string;
   range: [number, number];
   frequency: number;
@@ -34,6 +36,7 @@ export interface Actuator {
   id: string;
   name: string;
   unit: string;
+  customUnit:string;
   range: [number, number];
   frequency: number;
   process?:string;

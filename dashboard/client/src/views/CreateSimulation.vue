@@ -3,13 +3,13 @@
   <div class="flex items-start gap-6 lg:h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
     <div
         class="flex items-center flex-row lg:flex-col gap-2 cards rounded-lg shadow-lg overflow-auto w-[100%] lg:w-[60px] pt-4 px-4 pb-0 lg:py-4 lg:pt-0 lg:px-0 lg:pb-0">
-      <button @click="isSKUModalOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
+      <button @click="addSKUButton" class="w-[50px] h-[50px] flex items-center justify-center">
         <TagIcon class="w-6 h-6"/>
       </button>
-      <button @click="isProcessAreaOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
+      <button @click="addProcessAreaButton" class="w-[50px] h-[50px] flex items-center justify-center">
         <AdjustmentsHorizontalIcon class="w-6 h-6"/>
       </button>
-      <button @click="isPLCOpen = true" class="w-[50px] h-[50px] flex items-center justify-center">
+      <button @click="addPLCButton" class="w-[50px] h-[50px] flex items-center justify-center">
         <Cog6ToothIcon class="w-6 h-6"/>
       </button>
 
@@ -71,9 +71,12 @@
                 <option value="" disabled selected hidden>
                   Select an option
                 </option>
-                <option v-for="day in 5" :key="day" :value="day">
+                <option v-for="day in 31" :key="day" :value="day">
                   {{ day }} {{ day === 1 ? "Day" : "Days" }}
                 </option>
+
+                <option key="60" value="60">60 Days</option>
+                <option key="90" value="90">90 Days</option>
               </select>
             </div>
 
@@ -108,6 +111,24 @@
             <span v-if="v$.multiplier.$error" class="text-sm text-red-500 mt-1">
               {{ v$.multiplier.$errors[0].$message }}
             </span>
+          </div>
+
+          <div class="form-group flex-1">
+            <label for="productionTarget" class="text-sm font-medium text-gray-300"
+            > Total Simulation Production Target</label
+            >
+            <div class="relative mt-1">
+              <input
+                  type="text"
+                  id="productionTarget"
+                  v-model="formData.productionTarget"
+                  required
+                  placeholder=""
+                  class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+
+              />
+            </div>
+
           </div>
         </div>
       </div>
@@ -239,31 +260,47 @@
             <th>SKU Type</th>
             <th>Percentage</th>
             <th>Calculated Target</th>
+            <th>Maximum Simulation Volume</th>
             <!-- <th>Calculated Time consumed</th> -->
           </tr>
           </thead>
           <tbody>
           <tr v-for="sku,i in skuTypes">
-            <td>{{ sku.name }}</td>
+            <td>{{sku.id+":"+ sku.name }}</td>
             <td>
               <input
                   style="color:black"
-                  v-model="sku.defaultPercentage"
+                  :value="sku.volume / formData.productionTime"
+                  disabled
                   type="number"
                   class="mr-2 rounded p-1 pl-2"
               />%
             </td>
             <!--            <td>{{ sku.id }}</td>-->
             <td>{{ sku.time * targets[sku.id] }}</td>
+            <td>
+              <input
+                  style="color:black"
+                  v-model="sku.maximumSimulationVolume"
+
+                  type="number"
+                  class="mr-2 rounded p-1 pl-2"
+              />
+            </td>
           </tr>
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
             <th style="background-color: rgb(80,60,120);">
-              {{ skuTypes.reduce((sum, item) => sum + Number(item.defaultPercentage || 0), 0) }}%
+              {{ skuTypes.reduce((sum, item) => sum + Number((item.volume / formData.productionTime) || 0), 0) }}%
 
             </th>
             <th style="background-color: rgb(80,60,120);">
               {{ skuTypes.reduce((sum, item) => sum + Number(item.time * targets[item.id] || 0), 0) }}
+            </th>
+
+            <th style="background-color: rgb(80,60,120);">
+              {{ totalMaximumSimulationVolume }}
+
             </th>
           </tr>
           </tbody>
@@ -271,6 +308,7 @@
           <tr>
             <td></td>
             <td></td>
+            <td>&nbsp;</td>
             <td style="display:flex;justify-content: end;">
               <button
                   @click="recalculateTargets"
@@ -279,6 +317,7 @@
                 Recalculate
               </button>
             </td>
+
           </tr>
           </tfoot>
         </table>
@@ -293,6 +332,10 @@
                 class="text-xl flex gap-2 font-medium text-white py-4"
                 v-html="`Process Area ${index + 1}: ${areaConfig.name}`"
             ></h3>
+            <button @click="editProcessArea(areaConfig, index)"
+                    class="w-[50px] h-[50px] flex items-center justify-center">
+              <PencilIcon class="w-6 h-6"/>
+            </button>
           </div>
           <div class="space-y-6 mb-8">
             <div class="bg-black-card pl-4 pr-4 pb-8 rounded-lg shadow-md">
@@ -350,7 +393,7 @@
             <PlayIcon
                 class="h-5 w-5 mr-2 transition-transform group-active:translate-x-1"
             />
-            Run Simulation
+            Create Simulation
           </div>
           <div v-else>Next</div>
         </button>
@@ -377,14 +420,18 @@
           <label for="name" class="text-sm font-medium text-gray-300"
           >Name: </label
           >
-          <div class="relative mt-1">
+          <div
+              class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
+            <div class="inline-block">
+              SKU{{ steps.length - 2 }}:
+            </div>
             <input
                 type="text"
                 id="name"
                 v-model="sku.name"
                 required
                 placeholder="Enter SKU name"
-                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                class="input-field-sub"
             />
           </div>
 
@@ -392,7 +439,7 @@
 
         <div class="form-group flex-1 mt-3">
           <label for="volume" class="text-sm font-medium text-gray-300"
-          >Volume: </label
+          >Minimum Simulation Volume: </label
           >
           <div class="relative mt-1">
             <input
@@ -409,14 +456,15 @@
 
         <div class="form-group flex-1 mt-3">
           <label for="dailyVolume" class="text-sm font-medium text-gray-300"
-          >Daily Volume: </label
+          >Daily Minimum Simulation Volume: </label
           >
           <div class="relative mt-1">
             <input
                 type="number"
                 id="dailyVolume"
-                v-model="sku.dailyVolume"
-                required
+
+                disabled
+                :value="sku.volume / formData.productionTime"
                 placeholder="Enter Daily Volume"
                 class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
             />
@@ -426,7 +474,7 @@
 
         <div class="form-group flex-1 mt-3">
           <label for="defaultPercentage" class="text-sm font-medium text-gray-300"
-          >Daily Percentage: </label
+          >Daily Minimum Simulation Volume Percentage %: </label
           >
           <div class="relative mt-1">
             <input
@@ -442,7 +490,7 @@
         </div>
         <div class="form-group flex-1 mt-3">
           <label for="time" class="text-sm font-medium text-gray-300"
-          >Time per SKU:</label
+          >Time per SKU Unit:</label
           >
           <div class="relative mt-1">
             <input
@@ -618,14 +666,20 @@
           <label for="name" class="text-sm font-medium text-gray-300"
           >Name: </label
           >
-          <div class="relative mt-1">
+          <div
+              class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
+            <div class="inline-block">
+              P{{
+                skuTypes[steps.length - 4].productionAreas ? skuTypes[steps.length - 4].productionAreas.length + 1 : 1
+              }}:
+            </div>
             <input
                 type="text"
                 id="name"
                 v-model="productionArea.name"
                 required
                 placeholder="Enter Process Area"
-                class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                class="input-field-sub"
             />
           </div>
 
@@ -671,20 +725,24 @@
               <label for="name" class="text-sm font-medium text-gray-300"
               >Name: </label
               >
-              <div class="relative mt-1">
+              <div
+                  class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
+                <div class="inline-block">
+                  M{{ index + 1 }}:
+                </div>
                 <input
                     type="text"
                     id="name"
                     v-model="machinary.name"
                     required
-                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                    class="input-field-sub"
                 />
               </div>
 
             </div>
             <div class="form-group mt-3">
               <label for="type" class="text-sm font-medium text-gray-300"
-              >Capacity: </label
+              >{{ "M" + (index + 1) + ":" + machinary.name }} Per Hour Capacity: </label
               >
               <div class="relative mt-1">
                 <input
@@ -841,9 +899,25 @@
                     Pass/Fail
                   </option>
                   <option value="°C">°C</option>
+                  <option value="Custom">Custom</option>
                 </select>
               </div>
 
+            </div>
+
+            <div v-show="sensor.unit=='Custom'" class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Custom Unit: </label>
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="type"
+                    v-model="sensor.customUnit"
+                    required
+
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
             </div>
             <div class="form-group mt-3">
 
@@ -973,6 +1047,7 @@
                 <option value="6">Heating Elements</option>
                 <option value="7">Cooling Systems</option>
                 <option value="8">Ventilation System Actuators</option>
+                <option value="C">Custom Actuator</option>
               </select>
 
             </div>
@@ -1080,9 +1155,24 @@
                   <option value="Pass/Fail">
                     Pass/Fail
                   </option>
+                  <option value="Custom">Custom</option>
                 </select>
               </div>
 
+            </div>
+            <div v-show="actuator.unit=='Custom'" class="form-group mt-3">
+              <label for="type" class="text-sm font-medium text-gray-300"
+              >Custom Unit: </label>
+              <div class="relative mt-1">
+                <input
+                    type="text"
+                    id="type"
+                    v-model="actuator.customUnit"
+                    required
+
+                    class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
+                />
+              </div>
             </div>
             <div class="form-group mt-3">
               <label class="text-sm  font-medium text-gray-300"
@@ -1231,7 +1321,8 @@ import {
   ArrowPathIcon,
   PlayIcon,
   TrashIcon,
-  Cog6ToothIcon
+  Cog6ToothIcon,
+  PencilIcon
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
@@ -1241,7 +1332,7 @@ import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 
 const $toast = useToast();
 
-const skuTypes: SKU[] = [
+const skuTypes: SKU[] = reactive( [
   /*{
     id: 'SKU1',
     name: 'Passenger Tire',
@@ -1580,7 +1671,7 @@ const skuTypes: SKU[] = [
       }
     ]
   },*/
-]
+]);
 let plcs = ref<any[]>([]); // Now it's reactive
 
 
@@ -1593,6 +1684,7 @@ let sku = reactive<SKU>({
   dailyVolume: 0,
   time: 0,
   defaultPercentage: 0,
+  maximumSimulationVolume:0,
   productionAreas: []
 
 })
@@ -1615,6 +1707,7 @@ function clearSKU() {
   sku.time = 0;
   sku.dailyVolume = 0;
   sku.defaultPercentage = 0;
+  sku.maximumSimulationVolume=0;
   sku.productionAreas = [];
 }
 
@@ -1630,6 +1723,60 @@ function clearPLC() {
 
 
 }
+const addSKUButton = () => {
+
+  isSKUModalOpen.value=true;
+}
+const addProcessAreaButton=()=>{
+
+  if(skuTypes[currentStep.value - 1] && skuTypes[currentStep.value - 1].productionAreas){
+    isProcessAreaOpen.value = true
+  }else{
+    $toast.error("Please select SKU first.", {
+      duration: 5000,
+      dismissible: true,
+    });
+  }
+}
+
+const totalMaximumSimulationVolume = computed(() => {
+  return skuTypes.reduce(
+      (sum, item) => sum + Number(item.maximumSimulationVolume || 0),
+      0
+  );
+});
+
+const addPLCButton=()=>{
+
+  if(steps.length>3) {
+    isPLCOpen.value = true
+  }else{
+    $toast.error("Please add SKU first.", {
+      duration: 5000,
+      dismissible: true,
+    });
+  }
+}
+const editProcessArea = (areaConfig, index) => {
+  console.log("Editing Process Area:", areaConfig, "Index:", index);
+
+  productionArea.id = areaConfig.id;
+  productionArea.name = areaConfig.name;
+  productionArea.description = areaConfig.description || "";
+  productionArea.icon = areaConfig.icon || "BeakerIcon";
+  productionArea.sensors = areaConfig.sensors ? [...areaConfig.sensors] : [];
+  productionArea.actuators = areaConfig.actuators ? [...areaConfig.actuators] : [];
+  productionArea.machinaries = areaConfig.machinaries ? [...areaConfig.machinaries] : [];
+
+  sensors.value = areaConfig.sensors ? [...areaConfig.sensors] : [];
+  actuators.value = areaConfig.actuators ? [...areaConfig.actuators] : [];
+  machinaries.value = areaConfig.machinaries ? [...areaConfig.machinaries] : [];
+
+  console.log(productionArea);
+  isProcessAreaOpen.value = true;
+
+  // Add your edit logic here
+};
 
 let productionArea = reactive<ProductionArea>({
   id: '',
@@ -1637,7 +1784,9 @@ let productionArea = reactive<ProductionArea>({
   description: '',
   icon: 'BeakerIcon',
   sensors: [],
-  actuators: []
+  actuators: [],
+  machinaries: []
+
 });
 
 let machinary = reactive<any>({
@@ -1714,10 +1863,9 @@ const processSensor = () => {
           mode: sensor.mode,
           process: sensor.process,
           multiqty: sensor.multiqty,
-          unit: sensor.unit,
+          unit: sensor.unit == "Custom" ? sensor.customUnit : sensor.unit,
           name: sensor.name,
           machine:sensor.machine
-
         };
 
         if (!sensorMap[sensorId]) {
@@ -1754,7 +1902,7 @@ const processActuator = () => {
           start: sensor.start,
           end: sensor.end,
           process: sensor.process,
-          unit: sensor.unit,
+          unit: sensor.unit == "Custom" ? sensor.customUnit : sensor.unit,
           name: sensor.name,
           machine:sensor.machine,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
@@ -1792,7 +1940,7 @@ const processMachinary = () => {
           sku: skuName,
           capacity: machinary.capacity,
           process: machinary.process,
-          name: machinary.name
+          name: machinary.id + ":" + machinary.name
 
         };
 
@@ -1814,14 +1962,22 @@ const processMachinary = () => {
 
 function createProductionArea() {
 
-  let processCounter = 0;
-  for (var i = 0; i < skuTypes[currentStep.value - 1].productionAreas.length; i++) {
-    ++processCounter;
+
+  let edit = false;
+  if (productionArea.id == "") {
+    let processCounter = 0;
+    for (var i = 0; i < skuTypes[currentStep.value - 1].productionAreas.length; i++) {
+      ++processCounter;
+    }
+
+
+    productionArea.id = "P" + (processCounter + 1);
+  } else {
+    edit = true
   }
-
-
-  productionArea.id = "P" + (processCounter + 1);
   console.log("SENSORS");
+
+  // productionArea.name = "P" + (processCounter + 1)+":"+productionArea.name;
 
   const normalActuatorsArray = [...actuators.value];
   const normalSensorsArray = [...sensors.value];
@@ -1847,8 +2003,10 @@ function createProductionArea() {
   }
 
   for (var i = 0; i < normalSensorsArray.length; i++) {
-    normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
-    normalSensorsArray[i].process = productionArea.id;
+    if (!edit) {
+      normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
+    }
+    normalSensorsArray[i].process = productionArea.name.toLowerCase();
     normalSensorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
@@ -1865,8 +2023,10 @@ function createProductionArea() {
   productionArea.sensors = normalSensorsArray;
 
   for (var i = 0; i < normalActuatorsArray.length; i++) {
-    normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
-    normalActuatorsArray[i].process = productionArea.id;
+    if (!edit) {
+      normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
+    }
+    normalActuatorsArray[i].process = productionArea.name.toLowerCase();
     normalActuatorsArray[i].default.push({
       skuID: "SKU" + skuTypes[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
@@ -1878,8 +2038,10 @@ function createProductionArea() {
   productionArea.actuators = normalActuatorsArray;
 
   for (var i = 0; i < normalMachinaryArray.length; i++) {
-    normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
-    normalMachinaryArray[i].process = productionArea.id;
+    if (!edit) {
+      normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
+    }
+    normalMachinaryArray[i].process = productionArea.name.toLowerCase();
 
   }
 
@@ -1891,8 +2053,16 @@ function createProductionArea() {
   console.log(skuTypes);
   console.log(currentStep.value);
 
+  if (edit) {
+    const index = skuTypes[currentStep.value - 1].productionAreas.findIndex(item => item.id == productionArea.id);
 
-  skuTypes[currentStep.value - 1].productionAreas.push({...productionArea});
+    if (index > -1) {
+      skuTypes[currentStep.value - 1].productionAreas[index] = {...productionArea};
+    }
+
+  } else {
+    skuTypes[currentStep.value - 1].productionAreas.push({...productionArea});
+  }
 
   isProcessAreaOpen.value = false;
 
@@ -1907,7 +2077,8 @@ function createProductionArea() {
     description: '',
     icon: 'BeakerIcon',
     sensors: [],
-    actuators: []
+    actuators: [],
+    machinaries: []
   });
   currentSensor = ref("");
   currentActuator = ref("");
@@ -1926,13 +2097,26 @@ function createProductionArea() {
 
   console.log(JSON.stringify(skuTypes));
 
-  for (let i = 0; i < skuTypes.length; i++) {
-    for (let j = 0; j < skuTypes[i].productionAreas.length; j++) {
+  if (edit) {
 
-      const exists = processAreas.some(item => item.id == skuTypes[i].productionAreas[j].id);
 
-      if (!exists) {
-        processAreas.push(skuTypes[i].productionAreas[j]);
+    const index = processAreas.findIndex(item => item.id == productionArea.id);
+    if (index > -1) {
+      processAreas[index] = {...productionArea};
+    }
+
+
+  } else {
+
+
+    for (let i = 0; i < skuTypes.length; i++) {
+      for (let j = 0; j < skuTypes[i].productionAreas.length; j++) {
+
+        const exists = processAreas.some(item => item.id == skuTypes[i].productionAreas[j].id);
+
+        if (!exists) {
+          processAreas.push(skuTypes[i].productionAreas[j]);
+        }
       }
     }
   }
@@ -1946,10 +2130,11 @@ function createSensor(sensorName, type) {
     name: sensorName,
     type: "",
     unit: "",
+    customUnit: "",
     range: [0, 1000],
     frequency: 0,
     icon: 'BeakerIcon',
-    machine:'',
+    machine: '',
     value: 0,
     minRange: 0,
     maxRange: 0,
@@ -1972,9 +2157,10 @@ function createActuator(actuatorName, type) {
     name: actuatorName,
     type: "",
     unit: "",
+    customUnit: "",
     range: [0, 1000],
     frequency: 0,
-    machine:"",
+    machine: "",
     icon: "TagIcon",
     start: 0,
     end: 0,
@@ -2456,14 +2642,15 @@ const isPLCOpen = ref(false);
 let isSKUModalOpen = ref(false);
 let isMachineOpen = ref(false);
 
-const steps = ["Configure Simulation", 'PLCs', 'Review & Run'];
+const steps = ["Configure Simulation", 'PLCs', 'Review & Create'];
 
 // Form Data with Validation
 const formData = ref<SimulationFormData>({
   processName: "",
   skuType: "",
   target: null,
-  productionTime: null,
+  productionTime: 0,
+  productionTarget: null,
   selectedAreas: [], // Change to an array
   sensorValues: [],
   actuatorValues: [],
@@ -2488,8 +2675,10 @@ const v$ = useVuelidate(rules, formData);
 function createSKU() {
 
   sku.id = "SKU" + (steps.length - 2);
+  // sku.name = sku.id + ":" + sku.name;
 
-  steps.splice(steps.length - 2, 0, sku.name);
+  sku.dailyVolume = sku.volume / formData.productionTime;
+  steps.splice(steps.length - 2, 0, sku.id + ":" + sku.name);
   if (steps.length > 4) {
     // console.log(steps);
     // console.log(skuTypes);
@@ -2507,7 +2696,7 @@ function createSKU() {
     for (var i = 0; i < normalArray.length; i++) {
 
       var productionArray: any = {
-        id: normalArray[i].id ,
+        id: normalArray[i].id + 1,
         name: normalArray[i].name,
         description: normalArray[i].description,
         icon: 'BeakerIcon',
@@ -2525,6 +2714,7 @@ function createSKU() {
           name: normalArray[i].sensors[j].name,
           type: normalArray[i].sensors[j].type,
           unit: normalArray[i].sensors[j].unit,
+          customUnit: normalArray[i].sensors[j].customUnit,
           range: [0, 1000],
           frequency: normalArray[i].sensors[j].frequency,
           icon: 'BeakerIcon',
@@ -2549,7 +2739,8 @@ function createSKU() {
           id: normalArray[i].actuators[j].id,
           name: normalArray[i].actuators[j].name,
           type: normalArray[i].actuators[j].type,
-          unit: normalArray[i].actuators[j].name,
+          unit: normalArray[i].actuators[j].unit,
+          customUnit: normalArray[i].actuators[j].customUnit,
           process: normalArray[i].actuators[j].process,
           machine: normalArray[i].actuators[j].machine,
           range: [0, 1000],
@@ -2706,7 +2897,7 @@ function createPLCCollection(p: any) {
 
 //  var data: any  = [];
 
- // data.push(createPLCSKUCollection(p));
+  // data.push(createPLCSKUCollection(p));
 
 
   let plc = {

@@ -26,7 +26,7 @@
               <h4 class="text-gray-300 font-medium flex items-center gap-2">
                 <Gauge class="h-4 w-4 text-blue-400" />
                 {{ sensor.name }}
-                <p class="text-sm text-gray-400 italic">({{ sensor.type }})
+                <p class="text-sm text-gray-400 italic">({{ sensor.unit=='Custom' ?  sensor.customUnit:sensor.unit }})
                   <!-- - {{ sensor.unit }} -->
                 </p>
               </h4>
@@ -68,7 +68,7 @@
                     <span
                       class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
                     >
-                      {{ sensor.unit }}
+                      {{ sensor.unit=='Custom' ?  sensor.customUnit:sensor.unit }}
                     </span>
                   </div>
                 </div>
@@ -92,7 +92,7 @@
                     <span
                       class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
                     >
-                      {{ sensor.unit }}
+                      {{ sensor.unit=='Custom' ?  sensor.customUnit:sensor.unit }}
                     </span>
                   </div>
                 </div>

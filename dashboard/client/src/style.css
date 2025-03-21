@@ -123,6 +123,12 @@ header,
   @apply bg-[#9d6843] hover:border-[#FF720DFF] focus:border-[#FF720DFF];
 }
 
+.input-field-sub {
+  @apply bg-[#9d6843] hover:border-[none]  focus:border-[none];
+}
+
+
+
 .bg-light-orange-button {
   @apply hover:bg-[#9d6843];
 }
