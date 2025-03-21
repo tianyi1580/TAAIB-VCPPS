@@ -21,9 +21,9 @@ services:
     build:
       context: ./dashboard/server
     ports:
-      - '3000:3000'
+      - '4000:4000'
     environment:
-      - PORT=3000
+      - PORT=4000
       - MONGO_URI=mongodb://mongoAdmin:mongoPassword@52.255.207.41:27017/vcpps?authSource=admin
     volumes:
       - .:/usr/src/app
