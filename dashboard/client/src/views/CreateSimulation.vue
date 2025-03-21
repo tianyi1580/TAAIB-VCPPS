@@ -4020,6 +4020,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
   const content = {
+    "userID":"c3f31240-bfb5-470f-9e27-298c9e677a69",
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
