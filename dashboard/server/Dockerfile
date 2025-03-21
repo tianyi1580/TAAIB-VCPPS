@@ -1,14 +1,16 @@
 # Base image
 FROM node:18
 
-# Create app directory
+# Set working directory
 WORKDIR /usr/src/app
 
-# Copy package files and install
+# Copy only the package files first
 COPY package*.json ./
+
+# Install dependencies
 RUN npm install
 
-# Copy source files
+# Copy everything else
 COPY . .
 
 # Expose port
