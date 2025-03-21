@@ -302,8 +302,17 @@ const handleLogout = () => {
 }
 
 const handleKeyCloakLogout=()=>{
+
+  keycloak.clearToken();
+
+  // Step 2: Redirect to Azure logout manually
+  const redirectAfter = encodeURIComponent('https://client.tiemac.com');
+  const azureLogout = `https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri=${redirectAfter}`;
+
+
+
   keycloak.logout({
-    redirectUri: "https://client.tiemac.com"  // Redirect user to home after logout
+    redirectUri: azureLogout  // Redirect user to home after logout
   }).then(() => {
     console.log("✅ Logged out successfully!");
     router.push("/");  // Ensure user is redirected to home page
