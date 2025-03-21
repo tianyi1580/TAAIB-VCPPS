@@ -297,8 +297,8 @@ const isSidebarVisible = ref(true)
 
 const handleLogout = () => {
   //logout()
-  //handleKeyCloakLogout();
-  getUserInfo();
+  handleKeyCloakLogout();
+  //getUserInfo();
 }
 
 const handleKeyCloakLogout=()=>{
