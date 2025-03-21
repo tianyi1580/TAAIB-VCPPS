@@ -321,23 +321,23 @@ const handleKeyCloakLogout=()=>{
   });
 }
 
-const getUserInfo = async () => {
-  try {
-    console.log(keycloak.token);
-    const response = await fetch("https://client.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/userinfo", {
-      headers: {
-        Authorization: `Bearer ${keycloak.token}`,
-      },
-    });
-
-    const data = await response.json();
-    console.log("✅ User Info:", data);
-    handleKeyCloakLogout();
-  } catch (error) {
-    handleKeyCloakLogout();
-    console.error("🚨 Error fetching user info:", error);
-  }
-};
+// const getUserInfo = async () => {
+//   try {
+//     console.log(keycloak.token);
+//     const response = await fetch("https://client.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/userinfo", {
+//       headers: {
+//         Authorization: `Bearer ${keycloak.token}`,
+//       },
+//     });
+//
+//     const data = await response.json();
+//     console.log("✅ User Info:", data);
+//     handleKeyCloakLogout();
+//   } catch (error) {
+//     handleKeyCloakLogout();
+//     console.error("🚨 Error fetching user info:", error);
+//   }
+// };
 
 
 const toggleSubmenu = () => {
