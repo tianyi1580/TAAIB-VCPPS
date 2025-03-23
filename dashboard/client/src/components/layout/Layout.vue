@@ -307,6 +307,7 @@ const handleKeyCloakLogout=()=>{
  // keycloak.clearToken();
 
   // Step 2: Redirect to Azure logout manually
+  localStorage.clear();
   keycloak.logout({
     redirectUri: 'https://client.tiemac.com/logged-out'
   });
