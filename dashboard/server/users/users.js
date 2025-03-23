@@ -31,18 +31,18 @@ const verifyuser = async (req, res) => {
             const user = new Users({user_email:email,company_id:company._id});
             await user.save();
 
-            return res.status(200).json({status: true, message: 'Company not found'});
+            return res.status(200).json({status: true, company: company});
 
-            return res.status(200).json({status: true, message: 'Company not found'});
+
         } else {
             const user = await Users.findOne({user_email: email});
 
             if (user) {
-                return res.status(200).json({status: true, message: 'Company not found'});
+                return res.status(200).json({status: true, company: company});
             } else {
                 const user = new Users({user_email:email,company_id:company._id});
                 await user.save();
-                return res.status(200).json({status: true, message: 'Company not found'});
+                return res.status(200).json({status: true, company: company});
             }
         }
 
