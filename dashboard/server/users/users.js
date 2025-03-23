@@ -1,6 +1,6 @@
 const Companies = require('../models/Companies');
 
-export const verifyuser = async (req, res) => {
+const verifyuser = async (req, res) => {
 
     const getBaseDomain = (email) => {
         if (!email.includes('@')) return null;
@@ -33,3 +33,4 @@ export const verifyuser = async (req, res) => {
     }
 
 }
+module.exports = { verifyuser };
