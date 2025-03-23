@@ -44,6 +44,14 @@ keycloak
             app.config.globalProperties.$keycloak = keycloak;
             app.mount('#app');
 
+            if (response.status === 200) {
+               if(response.data.company){
+                   localStorage.setItem("companyID",response.data.company._id)
+               }
+            } else {
+                console.log('⚠️ Not 200:', response.status);
+            }
+
 
 
         } else {
