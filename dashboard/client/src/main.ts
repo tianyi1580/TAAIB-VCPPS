@@ -5,6 +5,7 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';
+import axios from "axios";
 
 // Initialize Keycloak and wait for authentication
 keycloak
@@ -13,8 +14,28 @@ keycloak
         checkLoginIframe: false,   // Fix iframe login issue
         responseMode: "query",     // Ensures Keycloak returns tokens correctly
     })
-    .then(authenticated => {
+    .then(async(authenticated) => {
         if (authenticated) {
+
+            const email = keycloak.tokenParsed?.email;
+            const userId = keycloak.tokenParsed?.sub;
+
+
+            const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
+                email,
+                userId,
+            }, {
+                headers: {
+                    Authorization: `Bearer ${keycloak.token}`,
+                },
+            });
+
+          //  const isValid = response.data?.valid;
+
+
+            console.log(response);
+
+
             const app = createApp(App);
             app.use(router);
             app.use(ToastPlugin);
@@ -22,6 +43,9 @@ keycloak
 
             app.config.globalProperties.$keycloak = keycloak;
             app.mount('#app');
+
+
+
         } else {
             console.warn("User is not authenticated");
         }
