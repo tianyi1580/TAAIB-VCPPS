@@ -10,19 +10,19 @@ const PORT = process.env.PORT || 3000;
 app.use(express.json());
 
 // Routes
-app.get('/', (req, res) => {
-    res.send('Hello from Node.js with MongoDB!');
-});
+
 
 app.get('/api', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
 
-app.post('/api/verifyuser', (req, res) => {
+app.post('/api/verifyuser', async (req, res) => {
 
-    verifyuser(req, res);
+    await verifyuser(req, res);
 });
-
+app.get('/', (req, res) => {
+    res.send('Hello from Node.js with MongoDB!');
+});
 // Start
 connectDB(process.env.MONGO_URI).then(() => {
     app.listen(PORT, () => {
