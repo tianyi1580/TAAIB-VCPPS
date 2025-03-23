@@ -16,7 +16,7 @@ app.get('/api', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
 
-app.post('/api/verifyuser', async (req, res) => {
+app.post('/verifyuser', async (req, res) => {
 
     await verifyuser(req, res);
 });
