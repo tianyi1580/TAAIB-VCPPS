@@ -13,6 +13,10 @@ app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
 
+app.get('/api', (req, res) => {
+    res.send('Hello from Node.js with MongoDB!');
+});
+
 // Start
 connectDB(process.env.MONGO_URI).then(() => {
     app.listen(PORT, () => {
