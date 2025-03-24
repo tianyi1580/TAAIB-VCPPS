@@ -4025,6 +4025,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const headers = {"Content-Type": "application/json"};
   const content = {
     "userID":userId,
+    "companyID":localStorage.getItem("companyID"),
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
