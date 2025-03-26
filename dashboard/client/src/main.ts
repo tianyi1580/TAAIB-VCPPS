@@ -47,6 +47,7 @@ keycloak
             if (response.status === 200) {
                if(response.data.company){
                    localStorage.setItem("companyID",response.data.company._id)
+                   localStorage.setItem("companyName",response.data.company.company_name)
                }
             } else {
                 console.log('⚠️ Not 200:', response.status);

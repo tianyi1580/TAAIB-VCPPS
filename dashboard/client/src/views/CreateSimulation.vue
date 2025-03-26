@@ -3558,9 +3558,48 @@ const handleSubmit = async (event) => {
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
 
 
+  const companyIdentifier= generateRandomIdentifier();
   // create empty AAS first
   let aasPackage = {
     "assetAdministrationShells": [
+      {
+        "idShort": sanitizeString(localStorage.getItem("companyName")),
+        "displayName": [
+          {
+            "language": "en",
+            "text": localStorage.getItem("companyName")
+          }
+        ],
+        "administration": {
+          "version": "1",
+          "revision": "0",
+          "creator": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "Tiemac"
+              }
+            ]
+          }
+        },
+        "id": "https://tiemaccorporation.com/ids/Company/"+companyIdentifier,
+        "assetInformation": {
+          "assetKind": "Instance",
+          "globalAssetId": "https://tiemaccorporation.com/ids/assets/company/" + companyIdentifier,
+        },
+        "submodels": [
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile"
+              }
+            ]
+          }
+        ]
+      },
       {
         "idShort": sanitizeString(formData.value.processName),
         "displayName": [
@@ -3637,7 +3676,27 @@ const handleSubmit = async (event) => {
         "modelType": "AssetAdministrationShell"
       }
     ],
-    "submodels": [],
+    "submodels": [
+      {
+        "idShort": "CompanyProfile",
+        "id": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile",
+        "modelType": "Submodel",
+        "kind": "Instance",
+        "submodelElements": [
+          {
+            "idShort": "companyID",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": localStorage.getItem("companyID")
+          },
+          {
+            "idShort": "name",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": localStorage.getItem("companyName")
+          }
+        ]
+      }],
     "conceptDescriptions": [
       {
         "idShort": "percentage",
