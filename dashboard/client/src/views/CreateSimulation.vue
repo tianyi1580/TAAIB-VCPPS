@@ -3640,11 +3640,13 @@ const handleSubmit = async (event) => {
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const processAreaIdentifier =  generateRandomIdentifier();
+  const childASRReference =  generateRandomIdentifier();
 
 
   const macIdentifier = generateRandomIdentifier();
-  const companyIdentifier = localStorage.getItem("companyID");
-  const userIdentifier = keycloak.tokenParsed?.sub;
+  const companyIdentifier = generateRandomIdentifier();
+  const userIdentifier = generateRandomIdentifier();
+  const userID = keycloak.tokenParsed?.sub;
   const fullName = keycloak.tokenParsed?.name;
 
   // create empty AAS first
@@ -3659,15 +3661,7 @@ const handleSubmit = async (event) => {
           "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Company/" + companyIdentifier
         },
         "submodels": [
-          {
-            "type": "ModelReference",
-            "keys": [
-              {
-                "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/ChildAASReferences"
-              }
-            ]
-          },
+
           {
             "type": "ModelReference",
             "keys": [
@@ -3858,7 +3852,7 @@ const handleSubmit = async (event) => {
             "idShort": "userID",
             "modelType": "Property",
             "valueType": "xs:string",
-            "value": userIdentifier
+            "value": userID
           },
           {
             "idShort": "userName",
