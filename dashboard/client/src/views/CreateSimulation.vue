@@ -3759,7 +3759,7 @@ const handleSubmit = async (event) => {
             "keys": [
               {
                 "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/MachineryReferences"
+                "value": machinaryIdentifier
               }
             ]
           }
@@ -3813,15 +3813,7 @@ const handleSubmit = async (event) => {
               }
             ]
           },
-          {
-            "type": "ModelReference",
-            "keys": [
-              {
-                "type": "Submodel",
-                "value": machinaryIdentifier
-              }
-            ]
-          },
+
           {
             "type": "ModelReference",
             "keys": [
