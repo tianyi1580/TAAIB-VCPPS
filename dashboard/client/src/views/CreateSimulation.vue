@@ -1925,7 +1925,7 @@ const processActuator = () => {
 
 };
 
-const processAreas = () => {
+const processProcessAreas = () => {
 
 
   const sensorMap = {};
@@ -1934,6 +1934,19 @@ const processAreas = () => {
     const skuName = item.name;
 
     item.productionAreas.forEach((area) => {
+
+      const sensorId = area.id;
+
+      const sensorData = {
+        name: area.name
+
+      };
+
+      if (!sensorMap[sensorId]) {
+        sensorMap[sensorId] = [];
+      }
+
+      sensorMap[sensorId].push(sensorData);
 
 
     });
@@ -4017,7 +4030,7 @@ const handleSubmit = async (event) => {
   }
 
 
-  var pm: any = processAreas();
+  var pm: any = processProcessAreas();
   var finalPM: any = []
 
 
