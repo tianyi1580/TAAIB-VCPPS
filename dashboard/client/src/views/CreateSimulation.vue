@@ -266,7 +266,7 @@
           </thead>
           <tbody>
           <tr v-for="sku,i in skuTypes">
-            <td>{{sku.id+":"+ sku.name }}</td>
+            <td>{{ sku.id + ":" + sku.name }}</td>
             <td>
               <input
                   style="color:black"
@@ -1329,10 +1329,11 @@ import {required} from "@vuelidate/validators";
 import {computed, inject, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
+
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-const skuTypes: SKU[] = reactive( [
+const skuTypes: SKU[] = reactive([
   /*{
     id: 'SKU1',
     name: 'Passenger Tire',
@@ -1684,7 +1685,7 @@ let sku = reactive<SKU>({
   dailyVolume: 0,
   time: 0,
   defaultPercentage: 0,
-  maximumSimulationVolume:0,
+  maximumSimulationVolume: 0,
   productionAreas: []
 
 })
@@ -1707,7 +1708,7 @@ function clearSKU() {
   sku.time = 0;
   sku.dailyVolume = 0;
   sku.defaultPercentage = 0;
-  sku.maximumSimulationVolume=0;
+  sku.maximumSimulationVolume = 0;
   sku.productionAreas = [];
 }
 
@@ -1723,15 +1724,16 @@ function clearPLC() {
 
 
 }
+
 const addSKUButton = () => {
 
-  isSKUModalOpen.value=true;
+  isSKUModalOpen.value = true;
 }
-const addProcessAreaButton=()=>{
+const addProcessAreaButton = () => {
 
-  if(skuTypes[currentStep.value - 1] && skuTypes[currentStep.value - 1].productionAreas){
+  if (skuTypes[currentStep.value - 1] && skuTypes[currentStep.value - 1].productionAreas) {
     isProcessAreaOpen.value = true
-  }else{
+  } else {
     $toast.error("Please select SKU first.", {
       duration: 5000,
       dismissible: true,
@@ -1746,11 +1748,11 @@ const totalMaximumSimulationVolume = computed(() => {
   );
 });
 
-const addPLCButton=()=>{
+const addPLCButton = () => {
 
-  if(steps.length>3) {
+  if (steps.length > 3) {
     isPLCOpen.value = true
-  }else{
+  } else {
     $toast.error("Please add SKU first.", {
       duration: 5000,
       dismissible: true,
@@ -1865,7 +1867,7 @@ const processSensor = () => {
           multiqty: sensor.multiqty,
           unit: sensor.unit == "Custom" ? sensor.customUnit : sensor.unit,
           name: sensor.name,
-          machine:sensor.machine
+          machine: sensor.machine
         };
 
         if (!sensorMap[sensorId]) {
@@ -1904,7 +1906,7 @@ const processActuator = () => {
           process: sensor.process,
           unit: sensor.unit == "Custom" ? sensor.customUnit : sensor.unit,
           name: sensor.name,
-          machine:sensor.machine,
+          machine: sensor.machine,
           triggerType: sensor.triggers ? sensor.triggers.join(",") : ""
         };
 
@@ -1923,6 +1925,26 @@ const processActuator = () => {
 
 };
 
+const processAreas = () => {
+
+
+  const sensorMap = {};
+
+  skuTypes.forEach((item) => {
+    const skuName = item.name;
+
+    item.productionAreas.forEach((area) => {
+
+
+    });
+  });
+
+
+  // Convert object to array format
+  return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
+
+
+};
 
 const processMachinary = () => {
 
@@ -1952,6 +1974,7 @@ const processMachinary = () => {
       });
     });
   });
+
 
   // Convert object to array format
   return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
@@ -2842,7 +2865,7 @@ function createSensorCollection(senr: any) {
   for (let i = 0; i < senr.data.length; i++) {
     data.push(createSensorSKUCollection(senr.data[i].sku, senr.data[i].start, senr.data[i].end, senr.data[i].randomness, senr.data[i].errorRate, senr.data[i].location,
         senr.data[i].mode,
-        senr.data[i].multiqty, senr.data[i].process, senr.data[i].unit, senr.data[i].name,senr.data[i].machine));
+        senr.data[i].multiqty, senr.data[i].process, senr.data[i].unit, senr.data[i].name, senr.data[i].machine));
   }
   var s: any = {
     "idShort": senr.id,
@@ -2860,7 +2883,7 @@ function createActuatorCollection(act: any) {
   var data: any = []
 
   for (let i = 0; i < act.data.length; i++) {
-    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process, act.data[i].unit, act.data[i].name,act.data[i].machine));
+    data.push(createActuatorSKUCollection(act.data[i].sku, act.data[i].start, act.data[i].end, act.data[i].triggerType, act.data[i].process, act.data[i].unit, act.data[i].name, act.data[i].machine));
   }
 
   let actuator = {
@@ -2871,6 +2894,24 @@ function createActuatorCollection(act: any) {
   return actuator;
 }
 
+function createProcessAreaCollection(mac: any) {
+
+  console.log("Process Area DATA");
+  console.log(mac);
+
+  var data: any = []
+
+  for (let i = 0; i < mac.data.length; i++) {
+    data.push(createProcessAreaSKUCollection(mac.data[i].name));
+  }
+
+  let machinary = {
+    "idShort": mac.id,
+    "value": data,
+    "modelType": "SubmodelElementCollection"
+  }
+  return machinary;
+}
 function createMachinaryCollection(mac: any) {
 
   console.log("Machinary DATA");
@@ -2992,7 +3033,7 @@ function createPLCCollection(p: any) {
   return plc;
 }
 
-function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string, unit: string, name: string,machine:string) {
+function createSensorSKUCollection(idShort: string, from: number, to: number, randomness: number, errorRate: number, location: string, mode: string, qty: number, process: string, unit: string, name: string, machine: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -3189,7 +3230,7 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
   return sku;
 }
 
-function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string, unit: string, name: string,machine:string) {
+function createActuatorSKUCollection(idShort: string, from: number, to: number, triggerType: string, process: string, unit: string, name: string, machine: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -3342,6 +3383,35 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
         "valueType": "xs:string",
         "modelType": "Property"
       }
+    ],
+    "modelType": "SubmodelElementCollection"
+  }
+  return sku;
+}
+
+function createProcessAreaSKUCollection(idShort: string,name: string) {
+  let sku = {
+    "idShort": idShort,
+    "description": [
+      {
+        "language": "en",
+        "text": "Process Area configuration for" + idShort
+      }
+    ],
+    "value": [
+      {
+        "idShort": "name",
+        "description": [
+          {
+            "language": "en",
+            "text": "Process Area Name"
+          }
+        ],
+        "value": name,
+        "valueType": "xs:string",
+        "modelType": "Property"
+      },
+
     ],
     "modelType": "SubmodelElementCollection"
   }
@@ -3556,39 +3626,35 @@ const handleSubmit = async (event) => {
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
+  const processAreaIdentifier =  generateRandomIdentifier();
 
 
-  const companyIdentifier= generateRandomIdentifier();
+  const macIdentifier = generateRandomIdentifier();
+  const companyIdentifier = localStorage.getItem("companyID");
+  const userIdentifier = keycloak.tokenParsed?.sub;
+  const fullName = keycloak.tokenParsed?.name;
+
   // create empty AAS first
   let aasPackage = {
     "assetAdministrationShells": [
       {
         "idShort": sanitizeString(localStorage.getItem("companyName")),
-        "displayName": [
-          {
-            "language": "en",
-            "text": localStorage.getItem("companyName")
-          }
-        ],
-        "administration": {
-          "version": "1",
-          "revision": "0",
-          "creator": {
-            "type": "ExternalReference",
-            "keys": [
-              {
-                "type": "GlobalReference",
-                "value": "Tiemac"
-              }
-            ]
-          }
-        },
-        "id": "https://tiemaccorporation.com/ids/Company/"+companyIdentifier,
+        "id": "https://tiemaccorporation.com/ids/CompanyAAS/" + companyIdentifier,
+        "modelType": "AssetAdministrationShell",
         "assetInformation": {
           "assetKind": "Instance",
-          "globalAssetId": "https://tiemaccorporation.com/ids/assets/company/" + companyIdentifier,
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Company/" + companyIdentifier
         },
         "submodels": [
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://tiemaccorporation.com/ids/Submodel/ChildAASReferences"
+              }
+            ]
+          },
           {
             "type": "ModelReference",
             "keys": [
@@ -3599,6 +3665,24 @@ const handleSubmit = async (event) => {
             ]
           }
         ]
+      },
+      {
+        "idShort": "UsersAAS",
+        "id": "https://tiemaccorporation.com/ids/UsersAAS/" + userIdentifier,
+        "modelType": "AssetAdministrationShell",
+        "assetInformation": {
+          "assetKind": "Instance",
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Users/" + userIdentifier
+        },
+        "submodels": [{
+          "type": "ModelReference",
+          "keys": [
+            {
+              "type": "Submodel",
+              "value": "https://tiemaccorporation.com/ids/Submodel/UserProfile",
+            }
+          ]
+        }]
       },
       {
         "idShort": sanitizeString(formData.value.processName),
@@ -3625,6 +3709,68 @@ const handleSubmit = async (event) => {
         "assetInformation": {
           "assetKind": "Instance",
           "globalAssetId": "https://tiemaccorporation.com/ids/SimulationProcess/" + assetIdentifier,
+        },
+        "submodels": [
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": simulationIdentifier
+              }
+            ]
+          },
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://tiemaccorporation.com/ids/Submodel/ProcessAreaReferences"
+              }
+            ]
+          }
+        ],
+        "modelType": "AssetAdministrationShell"
+      },
+      {
+        "idShort": "ProcessAreaAAS",
+        "id": "https://tiemaccorporation.com/ids/ProcessAreaAAS/"+processAreaIdentifier,
+        "modelType": "AssetAdministrationShell",
+        "assetInformation": {
+          "assetKind": "Instance",
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/ProcessArea/"+processAreaIdentifier
+        },
+        "submodels": [
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://tiemaccorporation.com/ids/Submodel/MachineryReferences"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "idShort": "MachinaryAAS",
+        "administration": {
+          "version": "1",
+          "revision": "0",
+          "creator": {
+            "type": "ExternalReference",
+            "keys": [
+              {
+                "type": "GlobalReference",
+                "value": "Tiemac"
+              }
+            ]
+          }
+        },
+        "id": "https://tiemaccorporation.com/ids/Machinary/" + macIdentifier,
+        "assetInformation": {
+          "assetKind": "Instance",
+          "globalAssetId": "https://tiemaccorporation.com/ids/Machinary/" + macIdentifier,
         },
         "submodels": [
           {
@@ -3690,10 +3836,30 @@ const handleSubmit = async (event) => {
             "value": localStorage.getItem("companyID")
           },
           {
-            "idShort": "name",
+            "idShort": "companyName",
             "modelType": "Property",
             "valueType": "xs:string",
             "value": localStorage.getItem("companyName")
+          }
+        ]
+      },
+      {
+        "idShort": "Users",
+        "id": "https://tiemaccorporation.com/ids/Submodel/UserProfile",
+        "modelType": "Submodel",
+        "kind": "Instance",
+        "submodelElements": [
+          {
+            "idShort": "userID",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": userIdentifier
+          },
+          {
+            "idShort": "userName",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": fullName
           }
         ]
       }],
@@ -3847,6 +4013,44 @@ const handleSubmit = async (event) => {
       ]
     },
     "submodelElements": finalAct,
+    "modelType": "Submodel"
+  }
+
+
+  var pm: any = processAreas();
+  var finalPM: any = []
+
+
+  console.log(JSON.stringify(pm));
+  console.log(pm.length);
+  for (var i = 0; i < pm.length; i++) {
+
+    console.log("SEN " + i);
+    finalPM.push(createProcessAreaCollection(pm[i]))
+
+  }
+
+  // create sensor submodel
+  let processAreaSubmodel = {
+    "idShort": "ProcessAreas",
+    "description": [
+      {
+        "language": "en",
+        "text": "Submodel containing Process Areas mock configurations"
+      }
+    ],
+    "id": "https://tiemaccorporation.com/ids/Submodel/ProcessAreaReferences",
+    "kind": "Instance",
+    "semanticId": {
+      "type": "ModelReference",
+      "keys": [
+        {
+          "type": "Submodel",
+          "value": "https://tiemaccorporation.com/process-area-config"
+        }
+      ]
+    },
+    "submodelElements": finalPM,
     "modelType": "Submodel"
   }
 
@@ -4030,6 +4234,7 @@ const handleSubmit = async (event) => {
   }
 
   // add submodels to aasPackage
+  aasPackage.submodels.push(processAreaSubmodel);
   aasPackage.submodels.push(sensorSubmodel);
   aasPackage.submodels.push(actuatorSubmodel);
   aasPackage.submodels.push(machinarySubmodel);
@@ -4059,7 +4264,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier,plcIdentifier);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -4083,8 +4288,8 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
   const content = {
-    "userID":userId,
-    "companyID":localStorage.getItem("companyID"),
+    "userID": userId,
+    "companyID": localStorage.getItem("companyID"),
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
