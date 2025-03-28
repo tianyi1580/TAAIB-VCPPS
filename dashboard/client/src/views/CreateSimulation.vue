@@ -4268,7 +4268,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier,companyIdentifier,processAreaIdentifier,machinaryIdentifier);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -4283,7 +4283,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string,companySMID:string,processAreaSMID:string,machinarySMID:string) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -4297,7 +4297,10 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
+    "companySMID":base64UrlEncode(companySMID),
     "plcSMID": base64UrlEncode(plcSMID),
+    "processAreaSMID": base64UrlEncode(processAreaSMID),
+    "machinarySMID":base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
   }
   const body = JSON.stringify(content);
