@@ -4297,9 +4297,9 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
-    "companySMID":base64UrlEncode(companySMID),
+    "companySMID":base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/"+companySMID),
     "plcSMID": base64UrlEncode(plcSMID),
-    "processAreaSMID": base64UrlEncode(processAreaSMID),
+    "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/"+processAreaSMID),
     "machinarySMID":base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
   }
