@@ -2918,7 +2918,7 @@ function createProcessAreaCollection(mac: any) {
   var data: any = []
 
   for (let i = 0; i < mac.data.length; i++) {
-    data.push(createProcessAreaSKUCollection(mac.data[i].name));
+    data.push(createProcessAreaSKUCollection(mac.id,mac.data[i].name));
   }
 
   let machinary = {
@@ -4041,7 +4041,7 @@ const handleSubmit = async (event) => {
         "text": "Submodel containing Process Areas mock configurations"
       }
     ],
-    "id": "https://tiemaccorporation.com/ids/Submodel/ProcessAreaReferences",
+    "id": "https://tiemaccorporation.com/ids/Submodel/"+processAreaIdentifier,
     "kind": "Instance",
     "semanticId": {
       "type": "ModelReference",
