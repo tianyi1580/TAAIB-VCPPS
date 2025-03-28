@@ -4250,15 +4250,15 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(aasPackage));
 
-  const file = new Blob([JSON.stringify({
+  const sample = JSON.stringify({
     "assetAdministrationShells": [
       {
         "idShort": "tcomt",
-        "id": "https://tiemaccorporation.com/ids/CompanyAAS/6761_4317_4255_1297",
+        "id": "https://tiemaccorporation.com/ids/CompanyAAS/"+companyIdentifier,
         "modelType": "AssetAdministrationShell",
         "assetInformation": {
           "assetKind": "Instance",
-          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Company/6761_4317_4255_1297"
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Company/"+companyIdentifier
         },
         "submodels": [
           {
@@ -4367,7 +4367,11 @@ const handleSubmit = async (event) => {
         "modelType": "ConceptDescription"
       }
     ]
-  })], {type: "application/json"});
+  });
+
+  console.log(sample);
+
+  const file = new Blob([sample], {type: "application/json"});
   const body = new FormData();
   body.append("file", file);
 
