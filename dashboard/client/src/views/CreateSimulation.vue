@@ -4250,7 +4250,124 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(aasPackage));
 
-  const file = new Blob([JSON.stringify(aasPackage)], {type: "application/json"});
+  const file = new Blob([JSON.stringify({
+    "assetAdministrationShells": [
+      {
+        "idShort": "tcomt",
+        "id": "https://tiemaccorporation.com/ids/CompanyAAS/6761_4317_4255_1297",
+        "modelType": "AssetAdministrationShell",
+        "assetInformation": {
+          "assetKind": "Instance",
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/Company/6761_4317_4255_1297"
+        },
+        "submodels": [
+          {
+            "type": "ModelReference",
+            "keys": [
+              {
+                "type": "Submodel",
+                "value": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "submodels": [
+      {
+        "idShort": "CompanyProfile",
+        "id": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile",
+        "modelType": "Submodel",
+        "kind": "Instance",
+        "submodelElements": [
+          {
+            "idShort": "companyID",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": "67dfe14f4b9feac79a7aff11"
+          },
+          {
+            "idShort": "companyName",
+            "modelType": "Property",
+            "valueType": "xs:string",
+            "value": "tcomt"
+          }
+        ]
+      },
+
+    ],
+    "conceptDescriptions": [
+      {
+        "idShort": "percentage",
+        "id": "https://tiemaccorporation.com/ids/ConceptDescription/4915_7788_4328_9798",
+        "embeddedDataSpecifications": [
+          {
+            "dataSpecification": {
+              "type": "ExternalReference",
+              "keys": [
+                {
+                  "type": "GlobalReference",
+                  "value": "http://admin-shell.io/DataSpecificationTemplates/DataSpecificationIEC61360/3/0"
+                }
+              ]
+            },
+            "dataSpecificationContent": {
+              "preferredName": [
+                {
+                  "language": "en",
+                  "text": "Percentage"
+                }
+              ],
+              "unit": "%",
+              "dataType": "REAL_MEASURE",
+              "definition": [
+                {
+                  "language": "en",
+                  "text": "Dimensionless ratio expressed as a fraction of 100, representing a part of a whole in terms of hundredths"
+                }
+              ],
+              "modelType": "DataSpecificationIec61360"
+            }
+          }
+        ],
+        "modelType": "ConceptDescription"
+      },
+      {
+        "idShort": "textValue",
+        "id": "https://tiemaccorporation.com/ids/ConceptDescription/1234_5678_9101_1121",
+        "embeddedDataSpecifications": [
+          {
+            "dataSpecification": {
+              "type": "ExternalReference",
+              "keys": [
+                {
+                  "type": "GlobalReference",
+                  "value": "http://admin-shell.io/DataSpecificationTemplates/DataSpecificationIEC61360/3/0"
+                }
+              ]
+            },
+            "dataSpecificationContent": {
+              "preferredName": [
+                {
+                  "language": "en",
+                  "text": "Text Value"
+                }
+              ],
+              "dataType": "STRING",
+              "definition": [
+                {
+                  "language": "en",
+                  "text": "A general-purpose textual value that can store arbitrary alphanumeric information."
+                }
+              ],
+              "modelType": "DataSpecificationIec61360"
+            }
+          }
+        ],
+        "modelType": "ConceptDescription"
+      }
+    ]
+  })], {type: "application/json"});
   const body = new FormData();
   body.append("file", file);
 
