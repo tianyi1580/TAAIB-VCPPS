@@ -1952,6 +1952,9 @@ const processProcessAreas = () => {
     });
   });
 
+  console.log("SENSOR");
+  console.log(sensorMap);
+
 
   // Convert object to array format
   return Object.entries(sensorMap).map(([id, data]) => ({id, data}));
@@ -3667,7 +3670,7 @@ const handleSubmit = async (event) => {
             "keys": [
               {
                 "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile"
+                "value": "https://tiemaccorporation.com/ids/Submodel/"+companyIdentifier
               }
             ]
           }
@@ -3686,7 +3689,7 @@ const handleSubmit = async (event) => {
           "keys": [
             {
               "type": "Submodel",
-              "value": "https://tiemaccorporation.com/ids/Submodel/UserProfile",
+              "value": "https://tiemaccorporation.com/ids/Submodel/"+userIdentifier,
             }
           ]
         }]
@@ -3732,7 +3735,7 @@ const handleSubmit = async (event) => {
             "keys": [
               {
                 "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/ProcessAreaReferences"
+                "value": "https://tiemaccorporation.com/ids/Submodel/"+processAreaIdentifier
               }
             ]
           }
@@ -3824,7 +3827,7 @@ const handleSubmit = async (event) => {
     "submodels": [
       {
         "idShort": "CompanyProfile",
-        "id": "https://tiemaccorporation.com/ids/Submodel/CompanyProfile",
+        "id": "https://tiemaccorporation.com/ids/Submodel/"+companyIdentifier,
         "modelType": "Submodel",
         "kind": "Instance",
         "submodelElements": [
@@ -3844,7 +3847,7 @@ const handleSubmit = async (event) => {
       },
       {
         "idShort": "Users",
-        "id": "https://tiemaccorporation.com/ids/Submodel/UserProfile",
+        "id": "https://tiemaccorporation.com/ids/Submodel/"+userIdentifier,
         "modelType": "Submodel",
         "kind": "Instance",
         "submodelElements": [
