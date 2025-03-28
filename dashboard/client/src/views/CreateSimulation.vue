@@ -1329,6 +1329,7 @@ import {required} from "@vuelidate/validators";
 import {computed, inject, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
+import axios from "axios";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -4316,6 +4317,16 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
         duration: 5000,
         dismissible: true,
       });
+
+      const response:any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
+        headers: {
+          Authorization: `Bearer ${keycloak.token}`,
+        },
+      });
+
+
+
+
     } else {
       $toast.error("Failed to start simulation.", {
         duration: 5000,

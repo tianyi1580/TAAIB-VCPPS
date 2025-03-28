@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const connectDB = require('./db');
-const {verifyuser} = require("./users/users");
+const {verifyuser,savesimulation} = require("./users/users");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,6 +19,12 @@ app.get('/api', (req, res) => {
 app.post('/verifyuser', async (req, res) => {
 
     await verifyuser(req, res);
+});
+
+app.post('/savesimulation', async (req, res) => {
+
+    await savesimulation(req, res);
+
 });
 app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');

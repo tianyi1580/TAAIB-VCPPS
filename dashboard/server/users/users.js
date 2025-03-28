@@ -1,5 +1,6 @@
 const Companies = require('../models/Companies');
 const Users = require('../models/Users');
+const SimulationHistory = require('../models/SimulationHistory');
 
 const verifyuser = async (req, res) => {
 
@@ -28,7 +29,7 @@ const verifyuser = async (req, res) => {
             const company = new Companies({company_name});
             await company.save();
 
-            const user = new Users({user_email:email,company_id:company._id});
+            const user = new Users({user_email: email, company_id: company._id});
             await user.save();
 
             return res.status(200).json({status: true, company: company});
@@ -40,7 +41,7 @@ const verifyuser = async (req, res) => {
             if (user) {
                 return res.status(200).json({status: true, company: company});
             } else {
-                const user = new Users({user_email:email,company_id:company._id});
+                const user = new Users({user_email: email, company_id: company._id});
                 await user.save();
                 return res.status(200).json({status: true, company: company});
             }
@@ -52,4 +53,16 @@ const verifyuser = async (req, res) => {
     }
 
 }
-module.exports = {verifyuser};
+
+const savesimulation = async (req, res) => {
+
+    try {
+        const saveSimulation = new SimulationHistory(req.body);
+        await saveSimulation.save();
+        res.status(200).json({status: true});
+    } catch (error) {
+        res.status(500).json({status: false, message: err.message});
+    }
+
+}
+module.exports = {verifyuser, savesimulation};

@@ -1,0 +1,16 @@
+// models/SimulationMapping.js
+const mongoose = require('mongoose');
+
+const simulationHistorySchema = new mongoose.Schema({
+    userID: { type: String, required: true },
+    companyID: { type: String, required: true },
+    sensorSMID: { type: String, required: true },
+    actuatorSMID: { type: String, required: true },
+    simulationSMID: { type: String, required: true },
+    companySMID: { type: String, required: true },
+    plcSMID: { type: String, required: true },
+    processAreaSMID: { type: String, required: true },
+    machinarySMID: { type: String, required: true }
+});
+
+module.exports = mongoose.model('SimulationHistory', simulationHistorySchema);
