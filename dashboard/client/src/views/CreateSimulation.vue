@@ -4325,7 +4325,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
       });
 
 
-      window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationid=' + content.simulationSMID, '_blank');
+      window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
 
 
     } else {
