@@ -2919,7 +2919,7 @@ function createProcessAreaCollection(mac: any) {
   var data: any = []
 
   for (let i = 0; i < mac.data.length; i++) {
-    data.push(createProcessAreaSKUCollection(mac.id,mac.data[i].name));
+    data.push(createProcessAreaSKUCollection(mac.id, mac.data[i].name));
   }
 
   let machinary = {
@@ -2929,6 +2929,7 @@ function createProcessAreaCollection(mac: any) {
   }
   return machinary;
 }
+
 function createMachinaryCollection(mac: any) {
 
   console.log("Machinary DATA");
@@ -3406,7 +3407,7 @@ function createMachinarySKUCollection(idShort: string, capacity: number, process
   return sku;
 }
 
-function createProcessAreaSKUCollection(idShort: string,name: string) {
+function createProcessAreaSKUCollection(idShort: string, name: string) {
   let sku = {
     "idShort": idShort,
     "description": [
@@ -3643,8 +3644,8 @@ const handleSubmit = async (event) => {
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
-  const processAreaIdentifier =  generateRandomIdentifier();
-  const childASRReference =  generateRandomIdentifier();
+  const processAreaIdentifier = generateRandomIdentifier();
+  const childASRReference = generateRandomIdentifier();
 
 
   const macIdentifier = generateRandomIdentifier();
@@ -3671,7 +3672,7 @@ const handleSubmit = async (event) => {
             "keys": [
               {
                 "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/"+companyIdentifier
+                "value": "https://tiemaccorporation.com/ids/Submodel/" + companyIdentifier
               }
             ]
           }
@@ -3690,7 +3691,7 @@ const handleSubmit = async (event) => {
           "keys": [
             {
               "type": "Submodel",
-              "value": "https://tiemaccorporation.com/ids/Submodel/"+userIdentifier,
+              "value": "https://tiemaccorporation.com/ids/Submodel/" + userIdentifier,
             }
           ]
         }]
@@ -3736,7 +3737,7 @@ const handleSubmit = async (event) => {
             "keys": [
               {
                 "type": "Submodel",
-                "value": "https://tiemaccorporation.com/ids/Submodel/"+processAreaIdentifier
+                "value": "https://tiemaccorporation.com/ids/Submodel/" + processAreaIdentifier
               }
             ]
           }
@@ -3745,11 +3746,11 @@ const handleSubmit = async (event) => {
       },
       {
         "idShort": "ProcessAreaAAS",
-        "id": "https://tiemaccorporation.com/ids/ProcessAreaAAS/"+processAreaIdentifier,
+        "id": "https://tiemaccorporation.com/ids/ProcessAreaAAS/" + processAreaIdentifier,
         "modelType": "AssetAdministrationShell",
         "assetInformation": {
           "assetKind": "Instance",
-          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/ProcessArea/"+processAreaIdentifier
+          "globalAssetId": "https://tiemaccorporation.com/ids/Asset/ProcessArea/" + processAreaIdentifier
         },
         "submodels": [
           {
@@ -3828,7 +3829,7 @@ const handleSubmit = async (event) => {
     "submodels": [
       {
         "idShort": "CompanyProfile",
-        "id": "https://tiemaccorporation.com/ids/Submodel/"+companyIdentifier,
+        "id": "https://tiemaccorporation.com/ids/Submodel/" + companyIdentifier,
         "modelType": "Submodel",
         "kind": "Instance",
         "submodelElements": [
@@ -3848,7 +3849,7 @@ const handleSubmit = async (event) => {
       },
       {
         "idShort": "Users",
-        "id": "https://tiemaccorporation.com/ids/Submodel/"+userIdentifier,
+        "id": "https://tiemaccorporation.com/ids/Submodel/" + userIdentifier,
         "modelType": "Submodel",
         "kind": "Instance",
         "submodelElements": [
@@ -4042,7 +4043,7 @@ const handleSubmit = async (event) => {
         "text": "Submodel containing Process Areas mock configurations"
       }
     ],
-    "id": "https://tiemaccorporation.com/ids/Submodel/"+processAreaIdentifier,
+    "id": "https://tiemaccorporation.com/ids/Submodel/" + processAreaIdentifier,
     "kind": "Instance",
     "semanticId": {
       "type": "ModelReference",
@@ -4255,7 +4256,6 @@ const handleSubmit = async (event) => {
   console.log(JSON.stringify(aasPackage));
 
 
-
   const file = new Blob([JSON.stringify(aasPackage)], {type: "application/json"});
   const body = new FormData();
   body.append("file", file);
@@ -4269,7 +4269,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier,companyIdentifier,processAreaIdentifier,machinaryIdentifier);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -4284,7 +4284,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string,companySMID:string,processAreaSMID:string,machinarySMID:string) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -4298,10 +4298,10 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
     "simulationSMID": base64UrlEncode(simulationSMID),
-    "companySMID":base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/"+companySMID),
+    "companySMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + companySMID),
     "plcSMID": base64UrlEncode(plcSMID),
-    "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/"+processAreaSMID),
-    "machinarySMID":base64UrlEncode(machinarySMID),
+    "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
+    "machinarySMID": base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
   }
   const body = JSON.stringify(content);
@@ -4318,13 +4318,14 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
         dismissible: true,
       });
 
-      const response:any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
+      const response: any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
         headers: {
           Authorization: `Bearer ${keycloak.token}`,
         },
       });
 
 
+      window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationid=' + content.simulationSMID, '_blank');
 
 
     } else {
