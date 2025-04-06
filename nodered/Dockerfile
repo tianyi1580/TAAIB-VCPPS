@@ -4,7 +4,7 @@ RUN npm install node-red-contrib-opcua
 RUN npm install node-red-contrib-timer
 RUN npm install node-red-contrib-uibuilder
 RUN npm install node-red-contrib-simple-gate
-
+RUN npm install node-red-mongodb
 
 # Copy flows and settings
 COPY flows.json /data/flows.json
