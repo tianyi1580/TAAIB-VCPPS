@@ -129,8 +129,6 @@ services:
 #      - CLIENT_ID=basyx-client
 #      - CLIENT_SECRET=your-client-secret
        - AAS_REGISTRY_URL=http://aas-registry:8080
-       - SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE=500MB
-       - SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE=500MB
     ports:
       - '8081:8081'
     restart: always
