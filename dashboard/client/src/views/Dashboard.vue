@@ -1,6 +1,8 @@
 <template>
   <div class="space-y-6">
     <!-- Stats Section -->
+    <div v-if="isLoading" class="text-white">Loading...</div>
+    <div v-else-if="error" class="text-red-400">{{ error }}</div>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
       <div v-for="stat in stats" :key="stat.name" class="card cards">
         <div class="flex items-center">
@@ -74,6 +76,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, onMounted } from 'vue';
+import axios from 'axios';
 import {
   ArrowPathIcon,
   BuildingOffice2Icon,
@@ -84,66 +88,72 @@ import {
   XCircleIcon
 } from '@heroicons/vue/24/outline';
 
-const stats = [
-  {
-    name: 'Total Simulations',
-    value: '12',
-    detail: 'Total simulations across all production areas',
-    icon: CogIcon
-  },
-  {
-    name: 'Ongoing Simulations',
-    value: '5',
-    detail: 'Currently active simulations across all types',
-    icon: CubeIcon
-  },
-  {
-    name: 'Finished Simulations',
-    value: '156',
-    detail: 'Total simulations completed with 98% operational success',
-    icon: BuildingOffice2Icon
-  },
-  {
-    name: 'Total Simulated Hours',
-    value: '150',
-    detail: 'Total hours of simulation across all production areas',
-    icon: ChartBarIcon
-  }
-]
+// Simulated stats data (will be updated later)
+const stats = ref([
+  { name: 'Total Simulations', value: '0', icon: CogIcon },
+  { name: 'Ongoing Simulations', value: '0', icon: CubeIcon },
+  { name: 'Finished Simulations', value: '0', icon: BuildingOffice2Icon },
+  { name: 'Total Simulated Hours', value: '0', icon: ChartBarIcon }
+]);
 
-const recentSimulations = [
-  {
-    id: 1,
-    name: 'Passenger Tire Sim',
-    skuType: 'SKU1',
-    startTime: '2024-02-20 09:00',
-    endTime: '2024-02-21 09:00',
-    runningHours: '24',
-    throughput: '4,000/day',
-    status: 'running',
-    icon: ArrowPathIcon
-  },
-  {
-    id: 2,
-    name: 'Truck Tire Sim',
-    skuType: 'SKU2',
-    startTime: '2024-02-19 10:00',
-    endTime: '2024-02-20 10:00',
-    runningHours: '24',
-    throughput: '6,000/day',
-    status: 'completed',
-    icon: CheckCircleIcon
-  },
-  {
-    id: 3,
-    name: 'Off-Road Tire Sim',
-    skuType: 'SKU3',
-    startTime: '2024-02-18 08:00',
-    endTime: '2024-02-19 08:00',
-    runningHours: '24',
-    throughput: '3,000/day',
-    status: 'stopped',
-    icon: XCircleIcon
+// Replace with dynamic simulations from API
+const recentSimulations = ref([]);
+
+const userID = 'your_user_id_here'; // Replace with actual logged-in user ID
+const isLoading = ref(true);
+const error = ref(null);
+
+// API call
+const fetchSimulationHistory = async () => {
+  try {
+    const res = await axios.post('/api/simulation-history', { userID });
+
+    const simulations = res.data.records || [];
+
+    // Optional: calculate derived stats (adjust if API gives stats directly)
+    const totalSimulations = simulations.length;
+    const ongoing = simulations.filter(s => s.status === 'running').length;
+    const completed = simulations.filter(s => s.status === 'completed').length;
+    const totalHours = simulations.reduce((acc, s) => acc + parseFloat(s.runningHours || 0), 0);
+
+    stats.value = [
+      { name: 'Total Simulations', value: totalSimulations.toString(), icon: CogIcon },
+      { name: 'Ongoing Simulations', value: ongoing.toString(), icon: CubeIcon },
+      { name: 'Finished Simulations', value: completed.toString(), icon: BuildingOffice2Icon },
+      { name: 'Total Simulated Hours', value: totalHours.toFixed(1), icon: ChartBarIcon }
+    ];
+
+    // Assuming your backend gives the following keys:
+    // name, skuType, startTime, endTime, runningHours, throughput, status
+    recentSimulations.value = simulations.map((s, index) => ({
+      id: s._id || index,
+      name: s.name || 'Unnamed Simulation',
+      skuType: s.skuType || 'N/A',
+      startTime: s.startTime || 'N/A',
+      endTime: s.endTime || 'N/A',
+      runningHours: s.runningHours || '0',
+      throughput: s.throughput || '0/day',
+      status: s.status || 'stopped',
+      icon: getStatusIcon(s.status)
+    }));
+  } catch (err) {
+    error.value = 'Failed to load simulation data';
+    console.error(err);
+  } finally {
+    isLoading.value = false;
   }
-]
+};
+
+// Utility: Choose icon based on status
+const getStatusIcon = (status: string) => {
+  switch (status) {
+    case 'running': return ArrowPathIcon;
+    case 'completed': return CheckCircleIcon;
+    case 'stopped': return XCircleIcon;
+    default: return XCircleIcon;
+  }
+};
+
+onMounted(fetchSimulationHistory);
+
 </script>

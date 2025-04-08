@@ -65,4 +65,18 @@ const savesimulation = async (req, res) => {
     }
 
 }
-module.exports = {verifyuser, savesimulation};
+
+const getsimulations = async(req,res)=>{
+    try {
+        const userID = req.body.userID;
+
+        const records = SimulationHistory.find({ userID }).
+
+        res.status(200).json(records);
+    } catch (error) {
+        console.error('Error fetching simulation history:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+}
+
+module.exports = {verifyuser, savesimulation,getsimulations};
