@@ -70,7 +70,7 @@ const getsimulations = async(req,res)=>{
     try {
         const userID = req.body.userID;
 
-        const records = SimulationHistory.find({ userID }).
+        const records = await SimulationHistory.find({userID: userID});
 
         res.status(200).json(records);
     } catch (error) {
