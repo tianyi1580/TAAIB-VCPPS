@@ -89,7 +89,7 @@ import {
 } from '@heroicons/vue/24/outline';
 
 // Simulated stats data (will be updated later)
-const stats = ref([
+const stats:any = ref([
   { name: 'Total Simulations', value: '0', icon: CogIcon },
   { name: 'Ongoing Simulations', value: '0', icon: CubeIcon },
   { name: 'Finished Simulations', value: '0', icon: BuildingOffice2Icon },
@@ -97,7 +97,7 @@ const stats = ref([
 ]);
 
 // Replace with dynamic simulations from API
-const recentSimulations = ref([]);
+const recentSimulations:any = ref([]);
 
 const userID = 'your_user_id_here'; // Replace with actual logged-in user ID
 const isLoading = ref(true);
@@ -108,13 +108,13 @@ const fetchSimulationHistory = async () => {
   try {
     const res = await axios.post('/api/simulation-history', { userID });
 
-    const simulations = res.data.records || [];
+    const simulations:any = res.data.records || [];
 
     // Optional: calculate derived stats (adjust if API gives stats directly)
     const totalSimulations = simulations.length;
-    const ongoing = simulations.filter(s => s.status === 'running').length;
-    const completed = simulations.filter(s => s.status === 'completed').length;
-    const totalHours = simulations.reduce((acc, s) => acc + parseFloat(s.runningHours || 0), 0);
+    const ongoing = simulations.filter((s:any) => s.status === 'running').length;
+    const completed = simulations.filter((s:any) => s.status === 'completed').length;
+    const totalHours = simulations.reduce((acc:any, s:any) => acc + parseFloat(s.runningHours || 0), 0);
 
     stats.value = [
       { name: 'Total Simulations', value: totalSimulations.toString(), icon: CogIcon },
@@ -125,7 +125,7 @@ const fetchSimulationHistory = async () => {
 
     // Assuming your backend gives the following keys:
     // name, skuType, startTime, endTime, runningHours, throughput, status
-    recentSimulations.value = simulations.map((s, index) => ({
+    recentSimulations.value = simulations.map((s:any, index:any) => ({
       id: s._id || index,
       name: s.name || 'Unnamed Simulation',
       skuType: s.skuType || 'N/A',
@@ -137,7 +137,7 @@ const fetchSimulationHistory = async () => {
       icon: getStatusIcon(s.status)
     }));
   } catch (err) {
-    error.value = 'Failed to load simulation data';
+
     console.error(err);
   } finally {
     isLoading.value = false;
