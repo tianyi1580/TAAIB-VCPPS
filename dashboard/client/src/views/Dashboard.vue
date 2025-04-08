@@ -137,7 +137,7 @@ const fetchSimulationHistory = async () => {
       endTime: s.endTime || 'N/A',
       runningHours: s.runningHours || '0',
       throughput: s.throughput || '0/day',
-      status: s.status || '-',
+      status: s.status || 'running',
       icon: getStatusIcon("running")
     }));
   } catch (err) {
