@@ -99,7 +99,7 @@ const stats:any = ref([
 // Replace with dynamic simulations from API
 const recentSimulations:any = ref([]);
 
-const userID = 'your_user_id_here'; // Replace with actual logged-in user ID
+
 const isLoading = ref(true);
 const error = ref(null);
 
