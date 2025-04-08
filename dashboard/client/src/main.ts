@@ -20,7 +20,6 @@ keycloak
             const email = keycloak.tokenParsed?.email;
             const userId = keycloak.tokenParsed?.sub;
 
-
             const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
                 email,
                 userId,
