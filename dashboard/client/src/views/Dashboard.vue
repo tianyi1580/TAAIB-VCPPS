@@ -106,6 +106,8 @@ const error = ref(null);
 // API call
 const fetchSimulationHistory = async () => {
   try {
+
+    const userID = "83ccd217-43a0-43f9-b688-58e956fcad86";
     const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
 
     const simulations:any = res.data.records || [];
