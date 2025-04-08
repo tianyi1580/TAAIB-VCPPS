@@ -4292,6 +4292,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
 
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
+  console.log("PROCESS NAME",formData.processName);
   const content = {
     "userID": userId,
     "companyID": localStorage.getItem("companyID"),
