@@ -76,7 +76,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import {ref, onMounted, inject} from 'vue';
 import axios from 'axios';
 import {
   ArrowPathIcon,
@@ -87,7 +87,7 @@ import {
   CubeIcon,
   XCircleIcon
 } from '@heroicons/vue/24/outline';
-
+const keycloak = inject("$keycloak") as any;
 // Simulated stats data (will be updated later)
 const stats:any = ref([
   { name: 'Total Simulations', value: '0', icon: CogIcon },
@@ -107,7 +107,8 @@ const error = ref(null);
 const fetchSimulationHistory = async () => {
   try {
 
-    const userID = "83ccd217-43a0-43f9-b688-58e956fcad86";
+
+    const userID = keycloak.tokenParsed?.sub;
     const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
 
     const simulations:any = res.data || [];
