@@ -110,35 +110,35 @@ const fetchSimulationHistory = async () => {
     const userID = "83ccd217-43a0-43f9-b688-58e956fcad86";
     const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
 
-    const simulations:any = res.data.records || [];
+    const simulations:any = res.data || [];
 
     console.log(res.data);
 
     // Optional: calculate derived stats (adjust if API gives stats directly)
     const totalSimulations = simulations.length;
-    const ongoing = simulations.filter((s:any) => s.status === 'running').length;
-    const completed = simulations.filter((s:any) => s.status === 'completed').length;
-    const totalHours = simulations.reduce((acc:any, s:any) => acc + parseFloat(s.runningHours || 0), 0);
+  //  const ongoing = simulations.filter((s:any) => s.status === 'running').length;
+  //  const completed = simulations.filter((s:any) => s.status === 'completed').length;
+  //  const totalHours = simulations.reduce((acc:any, s:any) => acc + parseFloat(s.runningHours || 0), 0);
 
     stats.value = [
       { name: 'Total Simulations', value: totalSimulations.toString(), icon: CogIcon },
-      { name: 'Ongoing Simulations', value: ongoing.toString(), icon: CubeIcon },
-      { name: 'Finished Simulations', value: completed.toString(), icon: BuildingOffice2Icon },
-      { name: 'Total Simulated Hours', value: totalHours.toFixed(1), icon: ChartBarIcon }
+      { name: 'Ongoing Simulations', value: "-", icon: CubeIcon },
+      { name: 'Finished Simulations', value:"-", icon: BuildingOffice2Icon },
+      { name: 'Total Simulated Hours', value: "-", icon: ChartBarIcon }
     ];
 
     // Assuming your backend gives the following keys:
     // name, skuType, startTime, endTime, runningHours, throughput, status
     recentSimulations.value = simulations.map((s:any, index:any) => ({
-      id: s._id || index,
-      name: s.name || 'Unnamed Simulation',
+      id:  index,
+      name: s.simulationName || 'Unnamed Simulation',
       skuType: s.skuType || 'N/A',
       startTime: s.startTime || 'N/A',
       endTime: s.endTime || 'N/A',
       runningHours: s.runningHours || '0',
       throughput: s.throughput || '0/day',
-      status: s.status || 'stopped',
-      icon: getStatusIcon(s.status)
+      status: s.status || '-',
+      icon: getStatusIcon("running")
     }));
   } catch (err) {
 
