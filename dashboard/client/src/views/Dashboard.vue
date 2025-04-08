@@ -112,6 +112,8 @@ const fetchSimulationHistory = async () => {
 
     const simulations:any = res.data.records || [];
 
+    console.log(res.data);
+
     // Optional: calculate derived stats (adjust if API gives stats directly)
     const totalSimulations = simulations.length;
     const ongoing = simulations.filter((s:any) => s.status === 'running').length;
