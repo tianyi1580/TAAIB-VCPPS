@@ -19,6 +19,7 @@
     "autoprefixer": "^10.4.17",
     "axios": "^1.7.9",
     "chart.js": "^4.4.1",
+    "country-state-city": "^3.2.1",
     "keycloak-js": "^26.1.4",
     "lucide-vue-next": "^0.454.0",
     "pinia": "^2.2.5",
