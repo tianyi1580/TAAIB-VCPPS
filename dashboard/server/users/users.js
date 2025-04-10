@@ -105,7 +105,7 @@ const saveuser = async (req, res) => {
         }
 
         // 3. Now save the user with company._id
-        const newUser = new User({
+        const newUser = new Users({
             user_email: userEmail,
             company_id: company._id,
             user_username: useruserName,
