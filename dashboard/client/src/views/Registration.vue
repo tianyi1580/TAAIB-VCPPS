@@ -144,6 +144,9 @@ const handleSubmit = async () => {
 
     if(res.data.company){
 
+      localStorage.setItem("firstLogin","false");
+
+
       localStorage.setItem("companyID",res.data.company._id)
       localStorage.setItem("companyName",res.data.company.company_name)
     }
