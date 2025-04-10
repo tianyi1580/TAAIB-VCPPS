@@ -149,6 +149,8 @@ const handleSubmit = async () => {
 
       localStorage.setItem("companyID",res.data.company._id)
       localStorage.setItem("companyName",res.data.company.company_name)
+
+      window.location.reload() // Refresh page after successful registration
     }
   } catch (error) {
     console.error('❌ Error submitting form:', error)
