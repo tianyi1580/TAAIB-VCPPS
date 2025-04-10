@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen bg-black">
-    <FirstLoginPage v-if="firstLogin" />
+    <Registration v-if="firstLogin" />
     <Layout v-else>
       <router-view />
     </Layout>
@@ -13,7 +13,7 @@
 </template>
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import FirstLoginPage from './views/FirstLoginPage.vue'
+import Registration from './views/Registration.vue'
 import Layout from './components/layout/Layout.vue'
 
 const firstLogin = ref(false)

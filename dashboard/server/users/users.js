@@ -54,6 +54,30 @@ const verifyuser = async (req, res) => {
 
 }
 
+const verifyusernew = async (req, res) => {
+    const {email} = req.body;
+
+    if (!email) return res.status(500).json({status: false, message: 'Email is required'});
+
+    try {
+
+        const user = await Users.findOne({user_email: email});
+
+        if (user) {
+            const company = await Companies.findOne({company_id:user.company_id});
+
+            return res.status(200).json({status: true, company: company});
+        } else {
+
+            return res.status(200).json({status: false});
+        }
+
+    } catch (err) {
+        res.status(500).json({status: false, message: err.message});
+    }
+
+}
+
 const savesimulation = async (req, res) => {
 
     try {
@@ -66,7 +90,7 @@ const savesimulation = async (req, res) => {
 
 }
 
-const getsimulations = async(req,res)=>{
+const getsimulations = async (req, res) => {
     try {
         const userID = req.body.userID;
 
@@ -75,8 +99,8 @@ const getsimulations = async(req,res)=>{
         res.status(200).json(records);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
-        res.status(500).json({ error: 'Internal server error' });
+        res.status(500).json({error: 'Internal server error'});
     }
 }
 
-module.exports = {verifyuser, savesimulation,getsimulations};
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew};

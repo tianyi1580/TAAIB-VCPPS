@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const connectDB = require('./db');
-const {verifyuser,savesimulation,getsimulations} = require("./users/users");
+const {verifyuser,savesimulation,getsimulations,verifyusernew} = require("./users/users");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -18,7 +18,7 @@ app.get('/api', (req, res) => {
 
 app.post('/verifyuser', async (req, res) => {
 
-    await verifyuser(req, res);
+    await verifyusernew(req, res);
 });
 
 app.post('/savesimulation', async (req, res) => {

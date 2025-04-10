@@ -14,7 +14,7 @@ keycloak
         checkLoginIframe: false,   // Fix iframe login issue
         responseMode: "query",     // Ensures Keycloak returns tokens correctly
     })
-    .then(async(authenticated) => {
+    .then(async(authenticated:boolean) => {
         if (authenticated) {
 
             const email = keycloak.tokenParsed?.email;
@@ -32,6 +32,16 @@ keycloak
           //  const isValid = response.data?.valid;
 
 
+            if(!response.data.status){
+                localStorage.set("")
+            }else{
+                if(response.data.company){
+
+                    localStorage.setItem("companyID",response.data.company._id)
+                    localStorage.setItem("companyName",response.data.company.company_name)
+                }
+            }
+
             console.log(response);
 
 
@@ -43,14 +53,7 @@ keycloak
             app.config.globalProperties.$keycloak = keycloak;
             app.mount('#app');
 
-            if (response.status === 200) {
-               if(response.data.company){
-                   localStorage.setItem("companyID",response.data.company._id)
-                   localStorage.setItem("companyName",response.data.company.company_name)
-               }
-            } else {
-                console.log('⚠️ Not 200:', response.status);
-            }
+
 
 
 
@@ -58,4 +61,4 @@ keycloak
             console.warn("User is not authenticated");
         }
     })
-    .catch(error => console.error("Keycloak initialization failed", error));
+    .catch((error:any) => console.error("Keycloak initialization failed", error));
