@@ -64,7 +64,7 @@ const verifyusernew = async (req, res) => {
         const user = await Users.findOne({user_email: email});
 
         if (user) {
-            const company = await Companies.findOne({company_id:user.company_id});
+            const company = await Companies.findOne({company_id: user.company_id});
 
             return res.status(200).json({status: true, company: company});
         } else {
@@ -74,6 +74,59 @@ const verifyusernew = async (req, res) => {
 
     } catch (err) {
         res.status(500).json({status: false, message: err.message});
+    }
+
+}
+const saveuser = async (req, res) => {
+    try {
+        const {
+            userEmail,
+            userID,
+            userName,
+            useruserName,
+            companyName,
+            addressLine1,
+            addressLine2,
+            country,
+            state,
+            zipCode,
+            phone,
+            website,
+            notes,
+        } = req.body
+
+        // Save the data
+        let company = await Companies.findOne({company_name: companyName})
+
+        // 2. If not, create it
+        if (!company) {
+            company = new Companies({company_name: companyName})
+            await company.save()
+        }
+
+        // 3. Now save the user with company._id
+        const newUser = new User({
+            user_email: userEmail,
+            company_id: company._id,
+            user_username: useruserName,
+            user_id: userID,
+            user_name: userName,
+            user_address1: addressLine1,
+            user_address2: addressLine2,
+            user_country: country,
+            user_state: state,
+            user_zipcode: zipCode,
+            user_phone: phone,
+            user_website: website,
+            user_notes: notes,
+        })
+
+        await newUser.save()
+
+        return res.status(200).json({status: true, message: 'User registered successfully', user: newUser,company:company})
+    } catch (error) {
+        console.error('Error saving user:', error)
+        return res.status(500).json({error: 'Internal Server Error'})
     }
 
 }
@@ -103,4 +156,4 @@ const getsimulations = async (req, res) => {
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew};
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser};

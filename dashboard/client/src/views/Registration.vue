@@ -141,6 +141,12 @@ const handleSubmit = async () => {
     const res = await axios.post('https://jsonplaceholder.typicode.com/posts', formData.value)
     console.log('✅ Form submitted successfully:', res.data)
     alert('Form submitted successfully!')
+
+    if(res.data.company){
+
+      localStorage.setItem("companyID",res.data.company._id)
+      localStorage.setItem("companyName",res.data.company.company_name)
+    }
   } catch (error) {
     console.error('❌ Error submitting form:', error)
     alert('Form submission failed.')
