@@ -1,7 +1,7 @@
 const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
-
+const jwt = require("jsonwebtoken");
 const verifyuser = async (req, res) => {
 
     const getBaseDomain = (email) => {
@@ -55,7 +55,14 @@ const verifyuser = async (req, res) => {
 }
 
 const verifyusernew = async (req, res) => {
-    const {email} = req.body;
+    const {email, azureToken} = req.body;
+
+
+    let decoded = "";
+    if (azureToken && azureToken != "") {
+        decoded = jwt.decode(azureToken);
+        console.log(decoded); //
+    }
 
     if (!email) return res.status(500).json({status: false, message: 'Email is required'});
 
@@ -66,7 +73,7 @@ const verifyusernew = async (req, res) => {
         if (user) {
             const company = await Companies.findOne({company_id: user.company_id});
 
-            return res.status(200).json({status: true, company: company});
+            return res.status(200).json({status: true, company: company, decoded});
         } else {
 
             return res.status(200).json({status: false});
@@ -123,7 +130,12 @@ const saveuser = async (req, res) => {
 
         await newUser.save()
 
-        return res.status(200).json({status: true, message: 'User registered successfully', user: newUser,company:company})
+        return res.status(200).json({
+            status: true,
+            message: 'User registered successfully',
+            user: newUser,
+            company: company
+        })
     } catch (error) {
         console.error('Error saving user:', error)
         return res.status(500).json({error: 'Internal Server Error'})
