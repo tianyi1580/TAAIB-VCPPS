@@ -7,6 +7,15 @@ import router from './router'
 import keycloak from './auth/keycloak.ts';
 import axios from "axios";
 
+const urlParams = new URLSearchParams(window.location.search);
+const azureToken = urlParams.get('token');
+
+console.log(azureToken);
+// Optional: clean URL (remove token param from address bar)
+if (azureToken) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+}
+
 // Initialize Keycloak and wait for authentication
 keycloak
     .init({
@@ -23,6 +32,7 @@ keycloak
             const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
                 email,
                 userId,
+                azureToken
             }, {
                 headers: {
                     Authorization: `Bearer ${keycloak.token}`,
