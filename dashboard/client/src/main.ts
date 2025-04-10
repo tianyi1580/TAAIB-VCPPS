@@ -33,8 +33,9 @@ keycloak
 
 
             if(!response.data.status){
-                localStorage.set("")
+                localStorage.setItem("firstLogin","true");
             }else{
+                localStorage.setItem("firstLogin","false");
                 if(response.data.company){
 
                     localStorage.setItem("companyID",response.data.company._id)
