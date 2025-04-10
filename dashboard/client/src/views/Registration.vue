@@ -7,16 +7,6 @@
 
           <form class="space-y-5">
             <!-- Name Fields -->
-            <div class="flex gap-4">
-              <div class="w-1/2">
-                <label class="form-label">First Name</label>
-                <input v-model="formData.firstName" type="text" placeholder="Enter first name" class="input" />
-              </div>
-              <div class="w-1/2">
-                <label class="form-label">Last Name</label>
-                <input v-model="formData.lastName" type="text" placeholder="Enter last name" class="input" />
-              </div>
-            </div>
 
             <!-- Company Info -->
             <div>
@@ -100,10 +90,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import {inject, ref} from 'vue'
 import { Country, State } from 'country-state-city'
 import axios from 'axios'
-
+const keycloak = inject("$keycloak") as any;
 // List of countries and states
 const countries = ref(Country.getAllCountries())
 const states = ref<any[]>([])
@@ -113,8 +103,6 @@ const selectedState = ref('')
 
 // Form data
 const formData = ref({
-  firstName: '',
-  lastName: '',
   companyName: '',
   addressLine1: '',
   addressLine2: '',
@@ -138,7 +126,18 @@ const handleCountryChange = () => {
 const handleSubmit = async () => {
   formData.value.state = selectedState.value
 
+  const userID = keycloak.tokenParsed?.sub;
+  const userName = keycloak.tokenParsed?.name;
+  const userEmail = keycloak.tokenParsed.email;
+  const useruserName = keycloak.tokenParsed.preferred_username;
+
   try {
+    const params:any = formData.value;
+    params.userID= userID;
+    params.userName= userName;
+    params.userEmail = userEmail;
+    params.useruserName = useruserName;
+
     const res = await axios.post('https://jsonplaceholder.typicode.com/posts', formData.value)
     console.log('✅ Form submitted successfully:', res.data)
     alert('Form submitted successfully!')
