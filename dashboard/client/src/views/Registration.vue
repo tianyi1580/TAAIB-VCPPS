@@ -10,8 +10,17 @@
 
             <!-- Company Info -->
             <div>
-              <label class="form-label">Company Name</label>
-              <input v-model="formData.companyName" type="text" placeholder="Enter company name" class="input" />
+              <label class="form-label">Company Name*</label>
+              <input
+                  v-model="formData.companyName"
+                  type="text"
+                  placeholder="Enter company name"
+                  class="input"
+                  :class="{ 'border-red-500': errors.companyName }"
+              />
+              <p v-if="errors.companyName" class="text-red-500 text-sm mt-1">
+                {{ errors.companyName }}
+              </p>
             </div>
 
             <div>
@@ -94,12 +103,19 @@ import {inject, ref} from 'vue'
 import { Country, State } from 'country-state-city'
 import axios from 'axios'
 import { useRouter } from 'vue-router'
+import {useToast} from "vue-toast-notification";
 
+
+const $toast = useToast();
 const router = useRouter()
 const keycloak = inject("$keycloak") as any;
 // List of countries and states
 const countries = ref(Country.getAllCountries())
 const states = ref<any[]>([])
+
+const errors = ref({
+  companyName: '',
+})
 
 const selectedCountry = ref('')
 const selectedState = ref('')
@@ -129,6 +145,15 @@ const handleCountryChange = () => {
 const handleSubmit = async () => {
   formData.value.state = selectedState.value
 
+  errors.value.companyName = ''
+
+  // Validation
+  if (!formData.value.companyName.trim()) {
+    errors.value.companyName = 'Company Name is required'
+    return
+  }
+
+
   const userID = keycloak.tokenParsed?.sub;
   const userName = keycloak.tokenParsed?.name;
   const userEmail = keycloak.tokenParsed.email;
@@ -144,6 +169,11 @@ const handleSubmit = async () => {
     const res = await axios.post('https://client.tiemac.com/api/saveuser', formData.value)
     console.log('✅ Form submitted successfully:', res.data)
     alert('Form submitted successfully!')
+
+    $toast.success("User registered successfully.", {
+      duration: 5000,
+      dismissible: true,
+    });
 
     if(res.data.company){
 
