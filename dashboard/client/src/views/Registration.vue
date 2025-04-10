@@ -93,6 +93,9 @@
 import {inject, ref} from 'vue'
 import { Country, State } from 'country-state-city'
 import axios from 'axios'
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
 const keycloak = inject("$keycloak") as any;
 // List of countries and states
 const countries = ref(Country.getAllCountries())
@@ -150,7 +153,8 @@ const handleSubmit = async () => {
       localStorage.setItem("companyID",res.data.company._id)
       localStorage.setItem("companyName",res.data.company.company_name)
 
-      window.location.reload() // Refresh page after successful registration
+      router.go(0)
+
     }
   } catch (error) {
     console.error('❌ Error submitting form:', error)
