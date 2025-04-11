@@ -1,11 +1,11 @@
-import { createApp } from 'vue'
-import ToastPlugin from 'vue-toast-notification'
+// import { createApp } from 'vue'
+// import ToastPlugin from 'vue-toast-notification'
 import 'vue-toast-notification/dist/theme-bootstrap.css';
 import './style.css'
-import App from './App.vue'
+/*import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';
-import axios from "axios";
+import axios from "axios";*/
 
 const urlParams = new URLSearchParams(window.location.search);
 const azureToken:any = urlParams.get('token');
@@ -18,6 +18,7 @@ if (azureToken) {
 }
 
 // Initialize Keycloak and wait for authentication
+/*
 keycloak
     .init({
         onLoad: "login-required",  // Ensures the login page loads
@@ -74,3 +75,4 @@ keycloak
         }
     })
     .catch((error:any) => console.error("Keycloak initialization failed", error));
+*/
