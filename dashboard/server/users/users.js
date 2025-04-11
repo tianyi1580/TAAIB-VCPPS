@@ -58,10 +58,12 @@ const verifyusernew = async (req, res) => {
     const {email, azureToken} = req.body;
     let decoded = "";
 
+    let subID="";
     if (azureToken && azureToken != "") {
         const raw = Buffer.from(azureToken, 'base64').toString('utf-8');
         const [subscriptionId, timestamp, jwtToken] = raw.split(',');
 
+        subID=subscriptionId;
         console.log('Subscription ID:', subscriptionId);
         console.log('Timestamp:', timestamp);
         console.log('JWT Token:', jwtToken);
@@ -88,7 +90,7 @@ const verifyusernew = async (req, res) => {
         if (user) {
             const company = await Companies.findOne({company_id: user.company_id});
 
-            return res.status(200).json({status: true, company: company, decoded});
+            return res.status(200).json({status: true, company: company, decoded,planid:subID});
         } else {
 
             return res.status(200).json({status: false});
