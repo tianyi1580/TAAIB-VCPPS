@@ -10,7 +10,7 @@ import axios from "axios";
 const urlParams = new URLSearchParams(window.location.search);
 const azureToken:any = urlParams.get('token');
 console.log("TOKEN");
-localStorage.setItem("token",azureToken);
+alert(azureToken);
 console.log(azureToken);
 // Optional: clean URL (remove token param from address bar)
 if (azureToken) {
