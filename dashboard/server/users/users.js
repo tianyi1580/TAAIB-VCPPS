@@ -56,15 +56,22 @@ const verifyuser = async (req, res) => {
 
 const verifyusernew = async (req, res) => {
     const {email, azureToken} = req.body;
-
-    const jwtToken = Buffer.from(azureToken, 'base64').toString('utf-8');
-    console.log('Decoded JWT Token string:', jwtToken);
-
     let decoded = "";
+
     if (azureToken && azureToken != "") {
+        const raw = Buffer.from(azureToken, 'base64').toString('utf-8');
+        const [subscriptionId, timestamp, jwtToken] = raw.split(',');
+
+        console.log('Subscription ID:', subscriptionId);
+        console.log('Timestamp:', timestamp);
+        console.log('JWT Token:', jwtToken);
+
+// Step 3: Now decode the JWT part only
+
         decoded = jwt.decode(jwtToken);
-        console.log(decoded); //
+        console.log('Decoded JWT:', decoded);
     }
+
 
     if (!email) return res.status(500).json({status: false, message: 'Email is required'});
 
