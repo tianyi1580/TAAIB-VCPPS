@@ -68,8 +68,14 @@ const verifyusernew = async (req, res) => {
 
 // Step 3: Now decode the JWT part only
 
-        decoded = jwt.decode(jwtToken);
-        console.log('Decoded JWT:', decoded);
+        const token = decodeURIComponent(jwtToken);
+
+// Step 4: Decode JWT payload
+        decoded = jwt.decode(token);
+
+        console.log('✅ Subscription ID:', subscriptionId);
+        console.log('✅ Decoded JWT:', decoded);
+
     }
 
 
