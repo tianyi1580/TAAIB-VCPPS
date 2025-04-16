@@ -4305,7 +4305,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "machinarySMID": base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "simulationName":formData.value.processName,
-    "metadata":aaspackage
+    "metadata":aasPackage
   }
   const body = JSON.stringify(content);
 
