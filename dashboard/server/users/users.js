@@ -89,10 +89,10 @@ const verifyusernew = async (req, res) => {
 
         console.log(user);
         if (user) {
-            const company = await Companies.findOne({company_id: user.company_id});
+            const company = await Companies.find({company_id: user.company_id});
             console.log(company);
 
-            return res.status(200).json({status: true, company:company, decoded,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
+            return res.status(200).json({status: true, company:company,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
         } else {
 
             return res.status(200).json({status: false});
