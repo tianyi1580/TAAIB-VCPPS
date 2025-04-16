@@ -25,11 +25,11 @@
 
             <div>
               <label class="form-label">Company Address (Line 1)</label>
-              <input v-model="formData.addressLine1" type="text" placeholder="Address Line 1" class="input" />
+              <input v-model="formData.addressLine1" type="text" placeholder="Address Line 1" class="input"/>
             </div>
             <div>
               <label class="form-label">Company Address (Line 2)</label>
-              <input v-model="formData.addressLine2" type="text" placeholder="Address Line 2" class="input" />
+              <input v-model="formData.addressLine2" type="text" placeholder="Address Line 2" class="input"/>
             </div>
 
             <!-- Country and State -->
@@ -58,19 +58,27 @@
             <!-- Zip, Phone, Website -->
             <div class="flex gap-4">
               <div class="w-1/3">
+                <label class="form-label">City</label>
+                <input v-model="formData.city" type="text" placeholder="Zip Code" class="input"/>
+              </div>
+              <div class="w-1/3">
                 <label class="form-label">Zip Code</label>
-                <input v-model="formData.zipCode" type="text" placeholder="Zip Code" class="input" />
+                <input v-model="formData.zipCode" type="text" placeholder="Zip Code" class="input"/>
               </div>
               <div class="w-1/3">
                 <label class="form-label">Telephone Number</label>
-                <input v-model="formData.phone" type="text" placeholder="Phone" class="input" />
+                <input v-model="formData.phone" type="text" placeholder="Phone" class="input"/>
               </div>
-              <div class="w-1/3">
-                <label class="form-label">Web Address</label>
-                <input v-model="formData.website" type="text" placeholder="https://..." class="input" />
-              </div>
+
+
             </div>
 
+            <div>
+
+              <label class="form-label">Web Address</label>
+              <input v-model="formData.website" type="text" placeholder="https://..." class="input"/>
+
+            </div>
             <!-- Notes -->
             <div>
               <label class="form-label">Notes</label>
@@ -100,9 +108,9 @@
 
 <script setup lang="ts">
 import {inject, ref} from 'vue'
-import { Country, State } from 'country-state-city'
+import {Country, State} from 'country-state-city'
 import axios from 'axios'
-import { useRouter } from 'vue-router'
+import {useRouter} from 'vue-router'
 import {useToast} from "vue-toast-notification";
 
 
@@ -127,6 +135,7 @@ const formData = ref({
   addressLine2: '',
   country: '',
   state: '',
+  city:'',
   zipCode: '',
   phone: '',
   website: '',
@@ -160,9 +169,9 @@ const handleSubmit = async () => {
   const useruserName = keycloak.tokenParsed.preferred_username;
 
   try {
-    const params:any = formData.value;
-    params.userID= userID;
-    params.userName= userName;
+    const params: any = formData.value;
+    params.userID = userID;
+    params.userName = userName;
     params.userEmail = userEmail;
     params.useruserName = useruserName;
 
@@ -175,13 +184,12 @@ const handleSubmit = async () => {
       dismissible: true,
     });
 
-    if(res.data.company){
+    if (res.data.company) {
 
-      localStorage.setItem("firstLogin","false");
+      localStorage.setItem("firstLogin", "false");
 
-
-      localStorage.setItem("companyID",res.data.company._id)
-      localStorage.setItem("companyName",res.data.company.company_name)
+      localStorage.setItem("companyID", res.data.company._id)
+      localStorage.setItem("companyName", res.data.company.company_name)
 
       router.go(0)
 
@@ -197,6 +205,7 @@ const handleSubmit = async () => {
 .input {
   @apply w-full pl-4 py-2 rounded-md bg-gray-800 text-white focus:ring focus:ring-orange border border-gray-700;
 }
+
 .form-label {
   @apply text-sm font-medium text-gray-300 block mb-1;
 }
