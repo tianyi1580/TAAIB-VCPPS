@@ -56,7 +56,7 @@ const verifyuser = async (req, res) => {
 
 const verifyusernew = async (req, res) => {
     const {email, azureToken} = req.body;
-    let decoded = "";
+   /* let decoded = "";
 
     let subID="";
     if (azureToken && azureToken != "") {
@@ -78,7 +78,7 @@ const verifyusernew = async (req, res) => {
         console.log('✅ Subscription ID:', subscriptionId);
         console.log('✅ Decoded JWT:', decoded);
 
-    }
+    }*/
 
 
     if (!email) return res.status(500).json({status: false, message: 'Email is required'});
@@ -87,10 +87,12 @@ const verifyusernew = async (req, res) => {
 
         const user = await Users.findOne({user_email: email});
 
+        console.log(user);
         if (user) {
             const company = await Companies.findOne({company_id: user.company_id});
+            console.log(company);
 
-            return res.status(200).json({status: true, company: "TCOMT", decoded,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
+            return res.status(200).json({status: true, company:company, decoded,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
         } else {
 
             return res.status(200).json({status: false});
