@@ -4304,8 +4304,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
     "machinarySMID": base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
-    "simulationName":formData.value.processName,
-    "metadata":aasPackage
+    "simulationName":formData.value.processName
   }
   const body = JSON.stringify(content);
 
