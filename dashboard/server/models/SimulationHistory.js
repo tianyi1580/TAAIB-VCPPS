@@ -11,7 +11,8 @@ const simulationHistorySchema = new mongoose.Schema({
     plcSMID: { type: String, required: true },
     processAreaSMID: { type: String, required: true },
     machinarySMID: { type: String, required: true },
-    simulationName: { type: String, required: true }
+    simulationName: { type: String, required: true },
+    metadata: { type: Object }
 });
 
 module.exports = mongoose.model('SimulationHistory', simulationHistorySchema);
