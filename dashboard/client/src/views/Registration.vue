@@ -59,7 +59,7 @@
             <div class="flex gap-4">
               <div class="w-1/3">
                 <label class="form-label">City</label>
-                <input v-model="formData.city" type="text" placeholder="Zip Code" class="input"/>
+                <input v-model="formData.city" type="text" placeholder="City" class="input"/>
               </div>
               <div class="w-1/3">
                 <label class="form-label">Zip Code</label>
