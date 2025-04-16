@@ -14,6 +14,8 @@ console.log("TOKEN");
 console.log(azureToken);
 // Optional: clean URL (remove token param from address bar)
 if (azureToken) {
+
+    localStorage.setItem("aztoken",azureToken);
     window.history.replaceState({}, document.title, window.location.pathname);
 }
 
