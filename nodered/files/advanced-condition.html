@@ -1,0 +1,15 @@
+<script type="text/javascript">
+    RED.nodes.registerType('advanced-condition', {
+        category: 'Tiemac',
+        color: '#E2D96E',
+        defaults: {
+            name: { value: "" }
+        },
+        inputs: 1,
+        outputs: 1,
+        icon: "function.png",
+        label: function () {
+            return this.name || "advanced-condition";
+        }
+    });
+</script>

@@ -59,7 +59,9 @@ module.exports = {
     /** Node-RED scans the `nodes` directory in the userDir to find local node files.
      * The following property can be used to specify an additional directory to scan.
      */
-    //nodesDir: '/home/nol/.node-red/nodes',
+    //nodesDir: '/home/nol/.node-red/
+    nodesDir: '/data/nodes',
+
 
 /*******************************************************************************
  * Security
