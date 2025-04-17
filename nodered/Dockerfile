@@ -12,18 +12,3 @@ COPY settings.js /data/settings.js
 #Work in Progress
 #RUN mkdir -p /data/uibuilder
 #COPY plclogic /data/uibuilder/plclogic
-
-RUN ls -R /data
-
-# Ensure folders exist
-RUN mkdir -p /data/uibuilder/preprocessing/assets
-RUN mkdir -p /data/nodes
-
-RUN ls -R /data
-
-# Copy only the files, not the folders
-COPY images/logo.png /data/uibuilder/preprocessing/assets/
-COPY images/taaib_landing_page_image.png /data/uibuilder/preprocessing/assets/
-
-COPY files/advanced-condition.html /data/nodes/
-COPY files/advanced-condition.js /data/nodes/
