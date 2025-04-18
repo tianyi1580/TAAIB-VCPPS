@@ -2,7 +2,7 @@ const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
 const jwt = require("jsonwebtoken");
-
+const axios = require('axios');
 const KEYCLOAK_URL = 'https://keycloak.tiemac.com';
 const REALM = 'TAAIBRealm';
 const ADMIN_USERNAME = 'admin';
