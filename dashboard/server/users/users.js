@@ -177,50 +177,55 @@ const saveuser = async (req, res) => {
 
         const roleName="level0";
 
-        const tokenRes = await axios.post(
-            TOKEN_URL,
-            new URLSearchParams({
-                username: ADMIN_USERNAME,
-                password: ADMIN_PASSWORD,
-                grant_type: 'password',
-                client_id: CLIENT_ID,
-            }),
-            {
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            }
-        );
-        const accessToken = tokenRes.data.access_token;
+         try {
+             const tokenRes = await axios.post(
+                 TOKEN_URL,
+                 new URLSearchParams({
+                     username: ADMIN_USERNAME,
+                     password: ADMIN_PASSWORD,
+                     grant_type: 'password',
+                     client_id: CLIENT_ID,
+                 }),
+                 {
+                     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                 }
+             );
+             const accessToken = tokenRes.data.access_token;
 
-        console.log(tokenRes.data);
-        // 2. Get all realm roles and find the one matching roleName
-        const rolesRes = await axios.get(
-            `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
-            {
-                headers: { Authorization: `Bearer ${accessToken}` },
-            }
-        );
+             console.log(tokenRes.data);
+             // 2. Get all realm roles and find the one matching roleName
+             const rolesRes = await axios.get(
+                 `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
+                 {
+                     headers: {Authorization: `Bearer ${accessToken}`},
+                 }
+             );
 
-        console.log(rolesRes);
+             console.log(rolesRes);
 
-        const role = rolesRes.data.find((r) => r.name === roleName);
-        if (!role) {
-         console.log(`Role "${roleName}" not found`);
-        }
-        console.log(role);
+             const role = rolesRes.data.find((r) => r.name === roleName);
+             if (!role) {
+                 console.log(`Role "${roleName}" not found`);
+             }
+             console.log(role);
 
-        // 3. Assign the role to the user
-        const assign=await axios.post(
-            `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
-            [role],
-            {
-                headers: {
-                    Authorization: `Bearer ${accessToken}`,
-                    'Content-Type': 'application/json',
-                },
-            }
-        );
+             // 3. Assign the role to the user
+             const assign = await axios.post(
+                 `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
+                 [role],
+                 {
+                     headers: {
+                         Authorization: `Bearer ${accessToken}`,
+                         'Content-Type': 'application/json',
+                     },
+                 }
+             );
 
-        console.log(assign);
+             console.log(assign);
+         }catch(error){
+             console.log(error);
+         }
+
 
     } catch (error) {
         console.error('Error saving user:', error)
