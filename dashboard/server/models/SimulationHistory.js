@@ -12,6 +12,7 @@ const simulationHistorySchema = new mongoose.Schema({
     processAreaSMID: { type: String, required: true },
     machinarySMID: { type: String, required: true },
     simulationName: { type: String, required: true },
+    multiplier:{type:String , required:false},
     metadata: { type: Object }
 });
 
