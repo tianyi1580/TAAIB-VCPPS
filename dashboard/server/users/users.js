@@ -2,6 +2,16 @@ const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
 const jwt = require("jsonwebtoken");
+
+const KEYCLOAK_URL = 'https://keycloak.tiemac.com';
+const REALM = 'TAAIBRealm';
+const ADMIN_USERNAME = 'admin';
+const ADMIN_PASSWORD = 'admin'; // <-- replace with actual admin password
+const CLIENT_ID = 'admin-cli';
+
+const TOKEN_URL = `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`;
+
+
 const verifyuser = async (req, res) => {
 
     const getBaseDomain = (email) => {
@@ -92,6 +102,7 @@ const verifyusernew = async (req, res) => {
             const company = await Companies.findOne({ _id: user.company_id });
 
 
+
             console.log(company);
 
             return res.status(200).json({status: true, company:company,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
@@ -151,7 +162,11 @@ const saveuser = async (req, res) => {
             user_notes: notes,
         })
 
-        await newUser.save()
+        await newUser.save();
+
+
+
+
 
         return res.status(200).json({
             status: true,
@@ -159,6 +174,48 @@ const saveuser = async (req, res) => {
             user: newUser,
             company: company
         })
+
+        const roleName="level0";
+
+        const tokenRes = await axios.post(
+            TOKEN_URL,
+            new URLSearchParams({
+                username: ADMIN_USERNAME,
+                password: ADMIN_PASSWORD,
+                grant_type: 'password',
+                client_id: CLIENT_ID,
+            }),
+            {
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            }
+        );
+        const accessToken = tokenRes.data.access_token;
+
+        // 2. Get all realm roles and find the one matching roleName
+        const rolesRes = await axios.get(
+            `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
+            {
+                headers: { Authorization: `Bearer ${accessToken}` },
+            }
+        );
+
+        const role = rolesRes.data.find((r) => r.name === roleName);
+        if (!role) {
+         console.log(`Role "${roleName}" not found`);
+        }
+
+        // 3. Assign the role to the user
+        await axios.post(
+            `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
+            [role],
+            {
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                },
+            }
+        );
+
     } catch (error) {
         console.error('Error saving user:', error)
         return res.status(500).json({error: 'Internal Server Error'})
