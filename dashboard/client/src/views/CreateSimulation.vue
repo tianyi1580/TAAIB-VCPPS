@@ -4269,7 +4269,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -4284,7 +4284,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -4305,7 +4305,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "machinarySMID": base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "simulationName":formData.value.processName,
-    "metadata":{}
+    "metadata":aasPackage
   }
   const body = JSON.stringify(content);
 
