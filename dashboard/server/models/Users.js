@@ -15,6 +15,7 @@ const userSchema = new mongoose.Schema({
     user_zipcode: {type: String, required: false},
     user_phone: {type: String, required: false},
     user_website: {type: String, required: false},
+    user_plan: {type: String, required: false},
     user_notes: {type: String, required: false},
 });
 

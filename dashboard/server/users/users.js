@@ -1,6 +1,7 @@
 const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
+const CurrentPlan = require('../models/CurrentPlan');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
 const KEYCLOAK_URL = 'https://keycloak.tiemac.com';
@@ -144,6 +145,17 @@ const saveuser = async (req, res) => {
             await company.save()
         }
 
+
+        const plan = await CurrentPlan.find();
+
+
+        let roleName='level0';
+
+        if(plan && plan.length>0){
+            roleName=plan[0].plan_name;
+        }
+
+
         // 3. Now save the user with company._id
         const newUser = new Users({
             user_email: userEmail,
@@ -158,6 +170,7 @@ const saveuser = async (req, res) => {
             user_state: state,
             user_zipcode: zipCode,
             user_phone: phone,
+            user_plan:roleName,
             user_website: website,
             user_notes: notes,
         })
@@ -175,7 +188,6 @@ const saveuser = async (req, res) => {
             company: company
         })
 
-        const roleName="level0";
 
          try {
              const tokenRes = await axios.post(
