@@ -163,7 +163,6 @@ const formData = ref({
   website: '',
   notes: ''
 })
-
 // When country changes
 const handleCountryChange = () => {
   states.value = State.getStatesOfCountry(selectedCountry.value)
