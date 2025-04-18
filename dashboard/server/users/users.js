@@ -168,7 +168,7 @@ const saveuser = async (req, res) => {
 
 
 
-        return res.status(200).json({
+         res.status(200).json({
             status: true,
             message: 'User registered successfully',
             user: newUser,
