@@ -9,6 +9,7 @@ import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
 const azureToken:any = urlParams.get('token');
+const subscriptionId = urlParams.get("subscriptionId");
 console.log("TOKEN");
 
 console.log(azureToken);
@@ -16,6 +17,7 @@ console.log(azureToken);
 if (azureToken) {
 
     localStorage.setItem("aztoken",azureToken);
+    localStorage.setItem("subscriptionId",subscriptionId);
     window.history.replaceState({}, document.title, window.location.pathname);
 }
 
