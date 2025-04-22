@@ -4,6 +4,7 @@ const SimulationHistory = require('../models/SimulationHistory');
 const CurrentPlan = require('../models/CurrentPlan');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
+const {decode} = require("jsonwebtoken");
 const KEYCLOAK_URL = 'https://keycloak.tiemac.com';
 const REALM = 'TAAIBRealm';
 const ADMIN_USERNAME = 'admin';
@@ -271,4 +272,30 @@ const getsimulations = async (req, res) => {
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser};
+const decodetoken = async(req,res)=>{
+    const { token } = req.body;
+    const decoded = decode(token);
+    const [subscriptionId] = decoded.split(",");
+
+    try {
+        const response = await axios.get(
+            `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
+            {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    "x-ms-marketplace-token": token,
+                    "Content-Type": "application/json"
+                }
+            }
+        );
+
+        console.log(response.data);
+
+        res.status(200).json(response.data);
+    } catch (err) {
+        console.error(err.response?.data || err.message);
+        res.status(500).json({ error: "Failed to retrieve subscription." });
+    }
+}
+
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser,decodetoken};

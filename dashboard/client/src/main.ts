@@ -9,12 +9,29 @@ import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
 const azureToken:any = urlParams.get('token');
-const subscriptionId = urlParams.get("subscriptionId");
+const subscriptionId:any = urlParams.get("subscriptionId");
 console.log("TOKEN");
 
 console.log(azureToken);
 // Optional: clean URL (remove token param from address bar)
 if (azureToken) {
+
+    fetch('https://client.tiemac.com/api/decode', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ azureToken })
+    })
+        .then((res) => res.json())
+        .then((data) => {
+            console.log('SaaS Subscription Info:', data);
+            // Proceed with provisioning logic
+        })
+        .catch((err) => {
+            console.error('Error fetching subscription:', err);
+        });
+
 
     localStorage.setItem("aztoken",azureToken);
     localStorage.setItem("subscriptionId",subscriptionId);
