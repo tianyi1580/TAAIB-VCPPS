@@ -21,7 +21,7 @@ if (azureToken) {
         headers: {
             'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ azureToken })
+        body: JSON.stringify({ token:azureToken })
     })
         .then((res) => res.json())
         .then((data) => {
