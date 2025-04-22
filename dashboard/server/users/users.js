@@ -282,6 +282,7 @@ const decodetoken = async(req,res)=>{
     console.log("DECODED "+decoded);
     const [subscriptionId] = decoded.split(",");
 
+    console.log("SUBSCRIPTION ID"+subscriptionId);
     try {
         const response = await axios.get(
             `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
