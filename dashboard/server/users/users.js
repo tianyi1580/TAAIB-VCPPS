@@ -146,7 +146,6 @@ const saveuser = async (req, res) => {
             await company.save()
         }
 
-
         const plan = await CurrentPlan.find();
 
 
