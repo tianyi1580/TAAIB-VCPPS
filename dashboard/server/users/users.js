@@ -273,7 +273,13 @@ const getsimulations = async (req, res) => {
 
 const decodetoken = async(req,res)=>{
     const { token } = req.body;
-    const decoded = decode(token);
+    const base64 = decodeURIComponent(token);
+
+    console.log("URL DECODED "+ base64);
+// Step 2: Base64 decode
+    const decoded = Buffer.from(base64, 'base64').toString('utf-8');
+
+    console.log("DECODED "+decoded);
     const [subscriptionId] = decoded.split(",");
 
     try {
