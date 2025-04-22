@@ -284,7 +284,8 @@ const decodetoken = async(req,res)=>{
 
     console.log("SUBSCRIPTION ID"+subscriptionId);
     try {
-        const response = await axios.get(
+       /* const response = await axios.get(
+
             `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
             {
                 headers: {
@@ -293,7 +294,17 @@ const decodetoken = async(req,res)=>{
                     "Content-Type": "application/json"
                 }
             }
-        );
+        );*/
+
+        const resolveUrl = 'https://marketplaceapi.microsoft.com/api/saas/subscriptions/resolve?api-version=2018-08-31';
+
+        const response = await axios.post(resolveUrl, null, {
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${base64}`, // during landing use token in Authorization
+                'x-ms-marketplace-token': base64
+            },
+        });
 
         console.log(response.data);
 
