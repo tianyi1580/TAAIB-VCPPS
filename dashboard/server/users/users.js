@@ -288,8 +288,8 @@ const decodetoken = async(req,res)=>{
             `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
             {
                 headers: {
-                    Authorization: `Bearer ${token}`,
-                    "x-ms-marketplace-token": token,
+                    Authorization: `Bearer ${base64}`,
+                    "x-ms-marketplace-token": base64,
                     "Content-Type": "application/json"
                 }
             }
