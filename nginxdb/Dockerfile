@@ -11,7 +11,6 @@ RUN addgroup -g 1000 -S mygroup && \
 # Copy the dist folder from the build stage to the production stage
 # Replace the default Nginx configuration file with a custom one
 COPY nginx.conf /etc/nginx/nginx.conf.template
-
 COPY ssl/myip.crt /etc/nginx/myip.crt
 COPY ssl/myip.key /etc/nginx/myip.key
 # Copy the entrypoint script and make it executable
