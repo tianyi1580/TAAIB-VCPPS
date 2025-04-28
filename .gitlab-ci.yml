@@ -5,9 +5,10 @@ deploy-database:
   stage: deploy
   tags:
     - database
+    - databasenew
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb
+    - docker-compose -f docker-compose.yml -f overrides/database/docker-compose.override.yml build mongo mongo-express influxdb
   only:
     - main
 
