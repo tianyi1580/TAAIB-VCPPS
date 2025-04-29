@@ -13,7 +13,10 @@ const simulationHistorySchema = new mongoose.Schema({
     machinarySMID: { type: String, required: true },
     simulationName: { type: String, required: true },
     multiplier:{type:String , required:false},
-    metadata: { type: Object }
+    metadata: { type: Object },
+
+    //sensorSMID: [{ type: mongoose.Schema.Types.Mixed }]
+
 });
 
 module.exports = mongoose.model('SimulationHistory', simulationHistorySchema);
