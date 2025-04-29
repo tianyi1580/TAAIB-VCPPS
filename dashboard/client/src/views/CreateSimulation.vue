@@ -4293,6 +4293,10 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
   console.log("PROCESS NAME",formData.value.processName);
+
+
+  const plainSkuTypes: SKU[] = [...skuTypes];
+
   const content = {
     "userID": userId,
     "companyID": localStorage.getItem("companyID"),
@@ -4305,7 +4309,8 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "machinarySMID": base64UrlEncode(machinarySMID),
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "simulationName":formData.value.processName,
-    "metadata":aasPackage
+    "metadata":aasPackage,
+    "simulationData":plainSkuTypes
   }
   const body = JSON.stringify(content);
 
