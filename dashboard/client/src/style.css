@@ -88,7 +88,7 @@ header,
 .body-bg {
   /*@apply bg-[#0E0803];*/
 
-  @apply bg-[url('./assets/bg1.jpg')] h-screen bg-opacity-20 bg-blend-overlay bg-[#ffffff52];
+  @apply bg-[url('./assets/bg1.png')] h-screen bg-opacity-20 bg-blend-overlay bg-[#ffffff52];
 }
 
 
