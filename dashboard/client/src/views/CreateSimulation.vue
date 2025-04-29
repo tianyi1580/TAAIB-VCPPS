@@ -4298,7 +4298,6 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const plainSkuTypes: SKU[] = [...skuTypes];
 
   const content = {
-
     "userID": userId,
     "companyID": localStorage.getItem("companyID"),
     "sensorSMID": base64UrlEncode(sensorSMID),
