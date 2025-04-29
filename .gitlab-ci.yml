@@ -4,7 +4,6 @@ variables:
 deploy-database:
   stage: deploy
   tags:
-    - database
     - databasenew
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
@@ -16,7 +15,6 @@ deploy-database:
 deploy-application:
   stage: deploy
   tags:
-    - application
     - applicationnew
   script:
     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
