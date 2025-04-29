@@ -35,12 +35,35 @@ services:
   mongo-express:
     image: mongo-express:0.54.0
     container_name: mongo-express
-    ports:
-      - '8085:8081'
     environment:
       ME_CONFIG_MONGODB_SERVER: mongo
       ME_CONFIG_MONGODB_ADMINUSERNAME: mongoAdmin
       ME_CONFIG_MONGODB_ADMINPASSWORD: mongoPassword
+    expose:
+      - "8081"
+    restart: always
+
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-proxy
+    environment:
+      - OAUTH2_PROXY_PROVIDER=oidc
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
+      - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
+      - OAUTH2_PROXY_CLIENT_SECRET=jHqVFhkBx1bt7Rql6ouaXpWUwR0ZFeHf
+      - OAUTH2_PROXY_REDIRECT_URL=https://mongonew.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_UPSTREAMS=http://mongo-express:8081/
+      - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_LOG_LEVEL=debug
+
+
+    ports:
+      - "8085:4180"
     restart: always
 
   influxdb:
@@ -57,8 +80,7 @@ services:
       - DOCKER_INFLUXDB_INIT_PASSWORD=influxpassword
       - DOCKER_INFLUXDB_INIT_ORG=basyx
       - DOCKER_INFLUXDB_INIT_BUCKET=basyx
-      - >-
-        DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
     restart: always
 
     # Grafana
@@ -125,10 +147,10 @@ services:
       - ./aas:/application/aas
       - ./basyx/aas-env.properties:/application/application.properties
     environment:
-#      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
-#      - CLIENT_ID=basyx-client
-#      - CLIENT_SECRET=your-client-secret
-       - AAS_REGISTRY_URL=http://aas-registry:8080
+      #      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
+      #      - CLIENT_ID=basyx-client
+      #      - CLIENT_SECRET=your-client-secret
+      - AAS_REGISTRY_URL=http://aas-registry:8080
     ports:
       - '8081:8081'
     restart: always
