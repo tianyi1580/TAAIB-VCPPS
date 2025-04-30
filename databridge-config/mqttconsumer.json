@@ -1,43 +1,43 @@
 [
     {
         "uniqueId": "PLC1",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "PLC1"
     },
     {
         "uniqueId": "PLC2",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "PLC2"
     },
     {
         "uniqueId": "PLC3",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "PLC3"
     },
     {
         "uniqueId": "PLC4",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "PLC4"
     },
     {
         "uniqueId": "PLC5",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "PLC5"
     },
     {
         "uniqueId": "activeSKU",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "ActiveSKU"
     },
     {
         "uniqueId": "ProducedTires",
-        "serverUrl": "172.172.185.44",
+        "serverUrl": "172.190.106.1",
         "serverPort": 1883,
         "topic": "producedTires"
     }
