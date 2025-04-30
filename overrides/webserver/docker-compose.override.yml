@@ -26,3 +26,6 @@ services:
   server:
     deploy:
       replicas: 1
+  oauth2-aas:
+    deploy:
+      replicas: 1
