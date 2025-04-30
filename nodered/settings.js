@@ -198,6 +198,12 @@ module.exports = {
     //    origin: "*",
     //    methods: "GET,PUT,POST,DELETE"
     //},
+    httpNodeCors: {
+        origin: "*", // Or use: origin: "https://client.tiemac.com"
+        methods: "GET,PUT,POST,DELETE,OPTIONS",
+        allowedHeaders: "Content-Type,Authorization",
+        credentials: true
+    },
 
     /** If you need to set an http proxy please set an environment variable
      * called http_proxy (or HTTP_PROXY) outside of Node-RED in the operating system.
