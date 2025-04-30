@@ -1334,6 +1334,11 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
+import { useRoute } from 'vue-router';
+
+const route = useRoute();
+const smid = route.query.smid;
+
 const skuTypes: SKU[] = reactive([
   /*{
     id: 'SKU1',
@@ -1742,6 +1747,11 @@ const addProcessAreaButton = () => {
   }
 }
 
+
+if(smid){
+  const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
+
+}
 const totalMaximumSimulationVolume = computed(() => {
   return skuTypes.reduce(
       (sum, item) => sum + Number(item.maximumSimulationVolume || 0),

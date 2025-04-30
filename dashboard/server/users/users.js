@@ -279,6 +279,22 @@ const getsimulations = async (req, res) => {
     }
 }
 
+const getsimulation = async (req, res) => {
+    try {
+        const smid = req.body.smid;
+
+        console.log(smid);
+
+        let records = await SimulationHistory.find({ 'simulationSMID': smid });
+
+
+        res.status(200).json(records);
+    } catch (error) {
+        console.error('Error fetching simulation history:', error);
+        res.status(500).json({error: 'Internal server error'});
+    }
+}
+
 const decodetoken = async(req,res)=>{
     const { token } = req.body;
     const base64 = decodeURIComponent(token);
@@ -323,4 +339,4 @@ const decodetoken = async(req,res)=>{
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser,decodetoken};
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser,decodetoken,getsimulation};
