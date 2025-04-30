@@ -107,7 +107,7 @@ services:
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=dfDudhbW6rN9XNtDZCHvOUlM5jAGnE61
-      - OAUTH2_PROXY_REDIRECT_URL=https://streamsheetsnew.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_REDIRECT_URL=https://streamsheets.tiemac.com/oauth2/callback
       - OAUTH2_PROXY_UPSTREAMS=http://streamsheets:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4181
