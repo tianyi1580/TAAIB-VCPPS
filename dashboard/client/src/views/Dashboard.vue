@@ -132,9 +132,9 @@ const fetchSimulationHistory = async () => {
     // name, skuType, startTime, endTime, runningHours, throughput, status
     recentSimulations.value = simulations.map((s:any, index:any) => ({
       id:  index,
-      name: s.simulationName || 'Unnamed Simulation',
+      name: s.userFriendlyName || 'Unnamed Simulation',
       skuType: s.skuType || 'N/A',
-      startTime: s.startTime || 'N/A',
+      startTime: s.createdAt || 'N/A',
       endTime: s.endTime || 'N/A',
       runningHours: s.runningHours || '0',
       throughput: s.throughput || '0/day',

@@ -265,6 +265,8 @@ const getsimulations = async (req, res) => {
 
         let records = await Vcpps.find({ 'payload.userId': userID });
 
+        // console.log(userID);
+        // console.log(records);
 
         records = records.map((record)=>record.payload);
 
