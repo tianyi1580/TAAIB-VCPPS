@@ -87,6 +87,8 @@ import {
   CubeIcon,
   XCircleIcon
 } from '@heroicons/vue/24/outline';
+import moment from 'moment-timezone';
+
 const keycloak = inject("$keycloak") as any;
 // Simulated stats data (will be updated later)
 const stats:any = ref([
@@ -117,14 +119,14 @@ const fetchSimulationHistory = async () => {
 
     // Optional: calculate derived stats (adjust if API gives stats directly)
     const totalSimulations = simulations.length;
-  //  const ongoing = simulations.filter((s:any) => s.status === 'running').length;
-  //  const completed = simulations.filter((s:any) => s.status === 'completed').length;
+    const ongoing = simulations.filter((s:any) => s.status === 'running').length;
+    const completed = simulations.filter((s:any) => s.status === 'completed').length;
   //  const totalHours = simulations.reduce((acc:any, s:any) => acc + parseFloat(s.runningHours || 0), 0);
 
     stats.value = [
       { name: 'Total Simulations', value: totalSimulations.toString(), icon: CogIcon },
-      { name: 'Ongoing Simulations', value: "-", icon: CubeIcon },
-      { name: 'Finished Simulations', value:"-", icon: BuildingOffice2Icon },
+      { name: 'Ongoing Simulations', value: ongoing, icon: CubeIcon },
+      { name: 'Finished Simulations', value: completed, icon: BuildingOffice2Icon },
       { name: 'Total Simulated Hours', value: "-", icon: ChartBarIcon }
     ];
 
@@ -134,7 +136,7 @@ const fetchSimulationHistory = async () => {
       id:  index,
       name: s.userFriendlyName || 'Unnamed Simulation',
       skuType: s.skuType || 'N/A',
-      startTime: s.createdAt || 'N/A',
+      startTime: moment(s.createdAt).format("MM/DD/YYYY h:mm A") || 'N/A',
       endTime: s.endTime || 'N/A',
       runningHours: s.runningHours || '0',
       throughput: s.throughput || '0/day',

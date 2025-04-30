@@ -22,6 +22,7 @@
     "country-state-city": "^3.2.1",
     "keycloak-js": "^26.1.4",
     "lucide-vue-next": "^0.454.0",
+    "moment-timezone": "^0.5.48",
     "pinia": "^2.2.5",
     "postcss": "^8.4.35",
     "tailwindcss": "^3.4.1",
