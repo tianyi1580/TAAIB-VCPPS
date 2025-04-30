@@ -1751,8 +1751,8 @@ const addProcessAreaButton = () => {
 if(smid){
   const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
 
-  if (Array.isArray(res.data)) {
-    skuTypes.splice(0, skuTypes.length, ...res.data); // ✅ mutate the array reactively
+  if (Array.isArray(res.data.simulationData)) {
+    skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
   }
 }
 const totalMaximumSimulationVolume = computed(() => {
