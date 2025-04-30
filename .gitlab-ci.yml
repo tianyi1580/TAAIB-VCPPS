@@ -18,7 +18,7 @@ deploy-application:
     - applicationnew
   script:
     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered
+    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered
   only:
     - main
 
