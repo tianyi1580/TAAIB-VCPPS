@@ -14,3 +14,9 @@ services:
   nodered:
     deploy:
       replicas: 1
+  oauth2-nodered:
+    deploy:
+      replicas: 1
+  oauth2-streamsheets:
+    deploy:
+      replicas: 1
