@@ -108,7 +108,7 @@ services:
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=jHqVFhkBx1bt7Rql6ouaXpWUwR0ZFeHf
       - OAUTH2_PROXY_REDIRECT_URL=https://streamsheetsnew.tiemac.com/oauth2/callback
-      - OAUTH2_PROXY_UPSTREAMS=http://streamsheets:1881/
+      - OAUTH2_PROXY_UPSTREAMS=http://streamsheets:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4181
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
@@ -124,7 +124,7 @@ services:
     image: cedalo/streamsheets:2.5-milestone
     container_name: streamsheets
     ports:
-      - '1881'
+      - '1881:8081'
     volumes:
       - ./tmp/db:/var/lib/mongodb
       - ./streamsheet:/usr/local/streamsheets/data
