@@ -51,7 +51,7 @@ services:
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=jHqVFhkBx1bt7Rql6ouaXpWUwR0ZFeHf
-      - OAUTH2_PROXY_REDIRECT_URL=https://mongonew.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_REDIRECT_URL=https://mongo.tiemac.com/oauth2/callback
       - OAUTH2_PROXY_UPSTREAMS=http://mongo-express:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
@@ -153,7 +153,7 @@ services:
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=jHqVFhkBx1bt7Rql6ouaXpWUwR0ZFeHf
-      - OAUTH2_PROXY_REDIRECT_URL=https://noderednew.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_REDIRECT_URL=https://nodered.tiemac.com/oauth2/callback
       - OAUTH2_PROXY_UPSTREAMS=http://nodered:1880/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
