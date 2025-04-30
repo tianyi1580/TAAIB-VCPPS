@@ -306,11 +306,6 @@ services:
       - KC_HTTPS_PORT=443
       - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
       - KC_LOG_LEVEL=INFO
-    volumes:
-      - ./keycloak-data/data:/opt/keycloak/data
-      - ./keycloak-data/themes:/opt/keycloak/themes
-      - ./keycloak-data/providers:/opt/keycloak/providers
-      - ./keycloak-data/conf:/opt/keycloak/conf
     ports:
       - "8080:8080"
     command: start-dev
