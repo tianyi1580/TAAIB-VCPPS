@@ -14,8 +14,7 @@ const simulationHistorySchema = new mongoose.Schema({
     simulationName: { type: String, required: true },
     multiplier:{type:String , required:false},
     metadata: { type: Object },
-
-    //sensorSMID: [{ type: mongoose.Schema.Types.Mixed }]
+    simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }]
 
 });
 
