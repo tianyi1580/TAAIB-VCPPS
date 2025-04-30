@@ -38,7 +38,13 @@
             </tr>
           </thead>
           <tbody class="divide-y table-container">
-            <tr v-for="simulation in recentSimulations" :key="simulation.id">
+          <tr
+              v-for="simulation in recentSimulations"
+              :key="simulation.id"
+              @click="goToSimulation(simulation.smid)"
+              class="cursor-pointer hover:bg-gray-100 transition"
+          >
+
               <td class="flex items-center">
                 <component
                   :is="simulation.icon"
@@ -88,6 +94,9 @@ import {
   XCircleIcon
 } from '@heroicons/vue/24/outline';
 import moment from 'moment-timezone';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
 
 const keycloak = inject("$keycloak") as any;
 // Simulated stats data (will be updated later)
@@ -97,6 +106,10 @@ const stats:any = ref([
   { name: 'Finished Simulations', value: '0', icon: BuildingOffice2Icon },
   { name: 'Total Simulated Hours', value: '0', icon: ChartBarIcon }
 ]);
+
+const goToSimulation = (smid:any) => {
+  router.push({ path: '/create-simulation', query: { smid } });
+};
 
 // Replace with dynamic simulations from API
 const recentSimulations:any = ref([]);
@@ -141,7 +154,8 @@ const fetchSimulationHistory = async () => {
       runningHours: s.runningHours || '0',
       throughput: s.throughput || '0/day',
       status: s.status || 'running',
-      icon: getStatusIcon("running")
+      icon: getStatusIcon("running"),
+      smid:s.simulationSMID || ''
     }));
   } catch (err) {
 
