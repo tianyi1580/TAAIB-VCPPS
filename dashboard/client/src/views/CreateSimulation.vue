@@ -1338,6 +1338,7 @@ import { useRoute } from 'vue-router';
 
 const route = useRoute();
 const smid = route.query.smid;
+console.log(smid);
 
 const skuTypes: SKU[] = reactive([
   /*{
@@ -1748,13 +1749,13 @@ const addProcessAreaButton = () => {
 }
 
 
-if(smid){
+/*if(smid){
   const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
 
   if (Array.isArray(res.data.simulationData)) {
     skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
   }
-}
+}*/
 const totalMaximumSimulationVolume = computed(() => {
   return skuTypes.reduce(
       (sum, item) => sum + Number(item.maximumSimulationVolume || 0),
