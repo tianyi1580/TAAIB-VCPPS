@@ -1,6 +1,7 @@
 const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
+const Vcpps  = require('../models/Vcpps');
 const CurrentPlan = require('../models/CurrentPlan');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
@@ -262,7 +263,12 @@ const getsimulations = async (req, res) => {
     try {
         const userID = req.body.userID;
 
-        const records = await SimulationHistory.find({userID: userID});
+        let records = await Vcpps.find({ 'payload.userId': userID });
+
+
+        records = records.map((record)=>record.payload);
+
+    //    const records = await SimulationHistory.find({userID: userID});
 
         res.status(200).json(records);
     } catch (error) {
