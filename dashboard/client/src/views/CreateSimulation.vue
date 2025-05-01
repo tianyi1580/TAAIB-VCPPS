@@ -1759,7 +1759,7 @@ onMounted(async () => {
       console.log(res);
       if(res.data && res.data.length>0) {
         if (Array.isArray(res.data[0].simulationData)) {
-          skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
+          skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
 
           console.log(skuTypes);
         }
