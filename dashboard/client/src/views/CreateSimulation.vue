@@ -1758,8 +1758,9 @@ onMounted(async () => {
       console.log("SKUTYPES");
       console.log(res);
       if(res.data && res.data.length>0) {
-        if (Array.isArray(res.data[0].simulationData)) {
-          skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
+        if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length>0) {
+        //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
+          Object.assign(skuTypes, res.data[0].simulationData);
 
           console.log(skuTypes);
         }
