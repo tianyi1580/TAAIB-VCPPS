@@ -1755,9 +1755,11 @@ onMounted(async () => {
   if (smid) {
     try {
       const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
+      console.log("SKUTYPES");
+      console.log(res.data.simulationData);
       if (Array.isArray(res.data.simulationData)) {
         skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
-        console.log("SKUTYPES");
+
         console.log(skuTypes);
       }
     } catch (err) {
