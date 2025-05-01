@@ -1757,6 +1757,8 @@ onMounted(async () => {
       const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
       if (Array.isArray(res.data.simulationData)) {
         skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
+        console.log("SKUTYPES");
+        console.log(skuTypes);
       }
     } catch (err) {
       console.error('Error fetching simulation data:', err);
