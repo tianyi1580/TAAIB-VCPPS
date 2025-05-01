@@ -1326,7 +1326,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, inject, reactive, ref, toRaw} from "vue";
+import {computed, inject, onMounted, reactive, ref, toRaw} from "vue";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
@@ -1336,8 +1336,10 @@ const $toast = useToast();
 
 import { useRoute } from 'vue-router';
 
+
 const route = useRoute();
-const smid = route.query.smid;
+const smid = route.query.smid as string;
+
 console.log(smid);
 
 const skuTypes: SKU[] = reactive([
@@ -1748,6 +1750,19 @@ const addProcessAreaButton = () => {
   }
 }
 
+
+onMounted(async () => {
+  if (smid) {
+    try {
+      const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
+      if (Array.isArray(res.data.simulationData)) {
+        skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
+      }
+    } catch (err) {
+      console.error('Error fetching simulation data:', err);
+    }
+  }
+});
 
 /*if(smid){
   const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
