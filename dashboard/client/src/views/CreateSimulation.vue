@@ -573,6 +573,7 @@
                      :id="'sku-' + sku.id + '-' + i"/>
               <label class="form-check-label" :for="'sku-' + sku.id + '-' + i">
                 {{ sku.id + " - " + sku.name }}
+
               </label>
             </div>
 
