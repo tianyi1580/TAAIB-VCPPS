@@ -123,8 +123,8 @@ services:
   streamsheets:
     image: cedalo/streamsheets:2.5-milestone
     container_name: streamsheets
-    ports:
-      - '1881:8081'
+    expose:
+      - "8081" # No longer exposing to host
     volumes:
       - ./tmp/db:/var/lib/mongodb
       - ./streamsheet:/usr/local/streamsheets/data
