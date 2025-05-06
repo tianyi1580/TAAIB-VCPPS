@@ -170,8 +170,8 @@ services:
   nodered:
     build: ./nodered
     container_name: nodered
-    ports:
-      - "1880:1880"    # No longer exposing to host
+    expose:
+      - "1880" # No longer exposing to host
     volumes:
       - ./nodered:/data
     restart: unless-stopped
