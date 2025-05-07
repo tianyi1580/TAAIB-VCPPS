@@ -7,3 +7,4 @@ mosquitto/log/
 
 #streamsheets
 tmp/
+/influxdb/data/engine/data/
