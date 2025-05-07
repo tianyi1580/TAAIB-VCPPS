@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAAIB - vCPPS Platform Preprocessing</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="/uibuilder/uibuilder.iife.min.js"></script>
+    <!-- <script type="application/javascript" src="../uibuilderfe.min.js"></script> -->
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <div id="app">
+        <div class="landing-page" :style="{ backgroundImage: 'url(' + backgroundImage + ')' }">
+            <header class="header">
+                <span class="platform-title">TAAIB - vCPPS Platform</span>
+                <span class="user-info">User id: {{ userId }} | Company id: {{ companyId }} | Simulation SMID: {{ simulationSMID }}</span>
+                <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
+                <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" />
+            </header>
+            <main>
+                <h1 style="color: black;">Welcome to TAAIB - vCPPS Platform Smart Manufacturing Module</h1>
+                <div class="actions">
+                    <div class="vcpps-list">
+                        <h2 style="color: black;">Previous vCPPS</h2>
+                        <input v-model="searchQuery" placeholder="Search by user-friendly name" />
+                        <ul>
+                            <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
+                                {{ vcpps.userFriendlyName }} ({{ vcpps.vcppsId }}) - Created: {{ vcpps.createdAt }}
+                                <button @click="loadVcpps(vcpps.vcppsId)">Load</button>
+                            </li>
+                        </ul>
+                    </div>
+                    <button @click="createNewVcpps">Create New vCPPS</button>
+                    <input type="file" id="logo-upload" @change="uploadLogo" style="display: none;" />
+                    <button class="upload-logo" @click="triggerLogoUpload">Upload Logo</button>
+                </div>
+            </main>
+            <footer class="footer">
+                <!-- <img src="https://tiemaccorporation.com/logo.png" alt="Tiemac Logo" class="footer-logo" /> -->
+                <img src="logo.png" alt="Tiemac Logo" class="footer-logo" />
+                <span class="footer-text">@ TCOMT Corporation, dba, Tiemac: TAAIB - vCPPS Platform Smart Manufacturing Module Version 1</span>
+            </footer>
+        </div>
+    </div>
+    <script src="index.js"></script>
+</body>
+</html>

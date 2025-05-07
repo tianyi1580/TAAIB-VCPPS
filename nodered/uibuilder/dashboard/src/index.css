@@ -1,0 +1,171 @@
+/* TAAIB - vCPPS Platform Smart Manufacturing Module Version 1 CSS */
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f4f4;
+}
+
+.dashboard-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.header {
+    background-color: #003087;
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.platform-title {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.user-info, .session-time {
+    font-size: 0.9em;
+}
+
+.user-logo {
+    height: 40px;
+}
+
+.tiemac-divider {
+    border: 1px solid #00a1d6;
+    margin: 10px 0;
+}
+
+main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
+    padding: 20px;
+}
+
+.vcpps-info, .timeseries-graph, .actuator-states, .production-counts, .wip-bin-counts, .execution-logs {
+    background-color: white;
+    border-radius: 5px;
+    padding: 20px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+.timeseries-graph canvas {
+    width: 100% !important;
+    height: 200px !important;
+    margin: 10px 0;
+}
+
+.execution-logs {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.log-entry {
+    padding: 8px;
+    border-bottom: 1px solid #eee;
+}
+
+.log-timestamp {
+    color: #666;
+    margin-right: 10px;
+    font-size: 0.9em;
+}
+
+.sku-production {
+    background-color: white;
+    border-radius: 5px;
+    padding: 20px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    margin-bottom: 20px;
+}
+
+.sku-stats {
+    border-bottom: 1px solid #eee;
+    padding: 10px 0;
+}
+
+.sku-stats:last-child {
+    border-bottom: none;
+}
+
+.sku-stats h3 {
+    color: #003087;
+    margin-bottom: 10px;
+}
+
+.active-sku {
+    font-weight: bold;
+    color: #00a1d6;
+    font-size: 1.1em;
+    margin-top: 10px;
+}
+
+.footer {
+    background-color: #003087;
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.footer-logo {
+    height: 40px;
+}
+
+.footer-text {
+    font-size: 0.9em;
+}
+
+h2 {
+    color: #003087;
+    border-bottom: 2px solid #00a1d6;
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+
+h3, h4 {
+    color: #003087;
+    margin: 10px 0;
+}
+
+p {
+    margin: 5px 0;
+    color: #444;
+}
+
+.value-changed {
+    animation: highlight 1s ease-out;
+}
+
+@keyframes highlight {
+    0% {
+        background-color: rgba(0, 161, 214, 0.2);
+    }
+    100% {
+        background-color: transparent;
+    }
+}
+
+button {
+    padding: 10px 20px;
+    background-color: #00a1d6;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #003087;
+}

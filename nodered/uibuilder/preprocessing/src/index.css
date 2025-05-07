@@ -1,0 +1,99 @@
+.landing-page {
+    min-height: 100vh;
+    background-size: cover;
+    background-position: center;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    background: #8B0000;
+    padding: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.platform-title {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.user-info {
+    font-size: 1em;
+}
+
+.session-time {
+    font-size: 1em;
+}
+
+.user-logo {
+    max-height: 50px;
+}
+
+main {
+    flex: 1;
+    padding: 20px;
+    text-align: center;
+}
+
+.actions {
+    margin-top: 20px;
+}
+
+.vcpps-list {
+    margin-bottom: 20px;
+}
+
+.vcpps-list input {
+    padding: 5px;
+    margin-bottom: 10px;
+}
+
+.vcpps-list ul {
+    list-style: none;
+    padding: 0;
+}
+
+.vcpps-list li {
+    background: rgba(0, 0, 0, 0.5);
+    padding: 10px;
+    margin: 5px 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+button {
+    padding: 10px 20px;
+    background: #FFD700;
+    border: none;
+    cursor: pointer;
+    margin: 5px;
+}
+
+.upload-logo {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    font-size: 0.8em;
+    padding: 5px 10px;
+}
+
+footer {
+    background: #8B0000;
+    padding: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.footer-logo {
+    max-height: 40px;
+}
+
+.footer-text {
+    font-size: 0.9em;
+}

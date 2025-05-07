@@ -1,0 +1,157 @@
+/* TAAIB - vCPPS Platform Smart Manufacturing Module Version 1 CSS */
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f4f4;
+}
+
+.plc-logic-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.header {
+    background-color: #003087; /* Tiemac primary color */
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.platform-title {
+    font-size: 1.5em;
+    font-weight: bold;
+}
+
+.user-info, .session-time {
+    font-size: 0.9em;
+}
+
+.user-logo {
+    height: 40px;
+}
+
+.tiemac-divider {
+    border: 1px solid #00a1d6; /* Tiemac secondary color */
+    margin: 10px 0;
+}
+
+.main-content {
+    display: flex;
+    flex: 1;
+    padding: 20px;
+}
+
+.left-panel, .right-panel {
+    padding: 20px;
+    background-color: white;
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+.left-panel {
+    width: 40%;
+    margin-right: 20px;
+    overflow-y: auto;
+}
+
+.right-panel {
+    width: 60%;
+    overflow-y: auto;
+}
+
+.section, .sub-section {
+    margin-bottom: 20px;
+}
+
+.section h3, .sub-section h4 {
+    color: #003087;
+}
+
+.tabs {
+    display: flex;
+    margin-bottom: 20px;
+}
+
+.tabs button {
+    padding: 10px 20px;
+    margin-right: 5px;
+    border: none;
+    background-color: #e0e0e0;
+    cursor: pointer;
+}
+
+.tabs button.active {
+    background-color: #00a1d6;
+    color: white;
+}
+
+.tab-content {
+    padding: 20px;
+    background-color: #f9f9f9;
+    border-radius: 5px;
+}
+
+.rule-form label {
+    display: block;
+    margin: 10px 0 5px;
+}
+
+.rule-form input, .rule-form select {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+
+.rule-group, .actuator-actions {
+    border: 1px solid #ccc;
+    padding: 10px;
+    margin-bottom: 20px;
+    border-radius: 4px;
+}
+
+.condition, .action {
+    border-bottom: 1px solid #eee;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
+
+button {
+    padding: 10px 20px;
+    background-color: #00a1d6;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #003087;
+}
+
+.footer {
+    background-color: #003087;
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.footer-logo {
+    height: 40px;
+}
+
+.footer-text {
+    font-size: 0.9em;
+}

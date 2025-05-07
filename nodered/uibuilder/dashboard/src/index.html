@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAAIB - vCPPS Platform Dashboard</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="/uibuilder/uibuilder.iife.min.js"></script>
+    <!-- <script src="../uibuilderfe.min.js"></script> -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <div id="app">
+        <div class="dashboard-page">
+            <header class="header">
+                <div class="header-top">
+                    <span class="platform-title">TAAIB - vCPPS Platform - Dashboard</span>
+                    <span class="user-info">{{ userId }} | {{ companyId }} | {{ simulationSMID }}</span>
+                    <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
+                    <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" alt="User Logo" />
+                </div>
+                <div class="tiemac-divider"></div>
+            </header>
+            <main>
+                <h1>Dashboard for vCPPS: {{ vcppsId }}</h1>
+                <div class="vcpps-info">
+                    <h2>vCPPS Information</h2>
+                    <p>Production Time: {{ productionTime }} days</p>
+                    <p>Simulation Speed Multiplier: {{ simulationSpeedMultiplier }}x</p>
+                    <p>Last Updated: {{ lastUpdated }}</p>
+                    <p>Running Duration: {{ formattedVcppsDuration }}</p>
+                    <p class="active-sku">Currently Active SKU: {{ activeSku }}</p>
+                </div>
+                <div class="sku-production">
+                    <h2>SKU Production Information</h2>
+                    <div v-if="Object.keys(skuProduction).length > 0">
+                        <div v-for="(data, skuName) in skuProduction" :key="skuName" class="sku-stats">
+                            <h3>{{ skuName }}</h3>
+                            <p>Total Production: {{ data.total }}</p>
+                            <p>Daily Production: {{ data.dailyTotal }}</p>
+                            <p>Daily Volume Target: {{ data.dailyVolume }}</p>
+                            <p>Maximum Volume: {{ data.maximumSimulationVolume }}</p>
+                        </div>
+                    </div>
+                    <p v-else>No SKU production data available.</p>
+                </div>
+                <div class="timeseries-graph">
+                    <h2>Sensor Data</h2>
+                    <div v-if="sensorData">
+                        <div v-for="(process, processName) in sensorData" :key="processName">
+                            <h3>{{ processName }}</h3>
+                            <div v-for="(machine, machineName) in process" :key="machineName">
+                                <h4>{{ machineName }}</h4>
+                                <div v-for="(sensor, sensorName) in machine" :key="sensorName">
+                                    <p>{{ sensorName }}: {{ sensor.currentValue }}</p>
+                                    <canvas :id="'chart-' + processName + '-' + machineName + '-' + sensorName"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p v-else>No sensor data available.</p>
+                </div>
+                <div class="actuator-states">
+                    <h2>Actuator States</h2>
+                    <div v-if="Object.keys(actuatorStates).length > 0">
+                        <div v-for="(process, processName) in actuatorStates" :key="processName">
+                            <h3>{{ processName }}</h3>
+                            <div v-for="(machine, machineName) in process" :key="machineName">
+                                <h4>{{ machineName }}</h4>
+                                <div v-for="(actuator, actuatorName) in machine" :key="actuatorName">
+                                    <p>{{ actuatorName }}: {{ actuator.currentValue ? 'ON' : 'OFF' }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p v-else>No actuator states available.</p>
+                </div>
+                <div class="production-counts">
+                    <h2>Production Counts</h2>
+                    <div v-if="Object.keys(productionCounts).length > 0">
+                        <div v-for="(process, processName) in productionCounts" :key="processName">
+                            <h3>{{ processName }}</h3>
+                            <div v-for="(machine, machineName) in process" :key="machineName">
+                                <h4>{{ machineName }}</h4>
+                                <div v-for="(count, sku) in machine" :key="sku">
+                                    <p>{{ sku }}: {{ count.currentValue }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <p v-else>No production counts available.</p>
+                </div>
+                <div class="wip-bin-counts">
+                    <h2>WIP Bin Counts</h2>
+                    <div v-if="Object.keys(wipBinStatus).length > 0">
+                        <div v-for="(bin, processName) in wipBinStatus" :key="processName">
+                            <p>{{ processName }}: {{ bin.currentValue }}</p>
+                        </div>
+                    </div>
+                    <p v-else>No WIP bin counts available.</p>
+                </div>
+                <div class="execution-logs">
+                    <h2>Execution Logs</h2>
+                    <div class="log-entries">
+                        <div v-for="log in executionLogs" :key="log.id" class="log-entry">
+                            <span class="log-timestamp">{{ log.timestamp }}</span>
+                            <span class="log-message">{{ log.message }}</span>
+                        </div>
+                    </div>
+                </div>
+            </main>
+            <footer class="footer">
+                <img :src="logo" alt="Tiemac Logo" class="footer-logo" onerror="this.style.display='none'" />
+                <span class="footer-text">@ TCOMT Corporation, dba, Tiemac: TAAIB - vCPPS Platform Smart Manufacturing Module Version 1</span>
+            </footer>
+        </div>
+    </div>
+    <script src="index.js"></script>
+</body>
+</html>

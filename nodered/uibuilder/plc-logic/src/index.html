@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TAAIB - vCPPS Platform Smart Manufacturing Module</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <script src="/uibuilder/uibuilder.iife.min.js"></script>
+    <link rel="stylesheet" href="index.css">
+</head>
+<body>
+    <div id="app" class="plc-logic-page">
+        <!-- Header with Tiemac Branding -->
+        <header class="header">
+            <div class="header-top">
+                <span class="platform-title">TAAIB - vCPPS Platform</span>
+                <span class="user-info">User ID: {{ vcppsData.vcppsDetails.userId }} | Company ID: {{ vcppsData.vcppsDetails.companyId }}</span>
+                <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
+                <img v-if="logo" :src="logo" class="user-logo" alt="User Logo" />
+            </div>
+            <hr class="tiemac-divider" />
+        </header>
+        <div class="main-content">
+            <!-- Left Panel: vCPPS Hierarchy -->
+            <div class="left-panel">
+                <h2>vCPPS Hierarchy (ID: {{ vcppsId }})</h2>
+                <div v-if="vcppsData">
+                    <!-- Section A: vCPPS Details -->
+                    <div class="section">
+                        <h3>vCPPS Details</h3>
+                        <p>Company ID: {{ companyId }}</p>
+                        <p>User ID: {{ userId }}</p>
+                        <p>Simulation ID: {{ simulationSMID }}</p>
+                        <p>vCPPS ID: {{ vcppsId }}</p>
+                        <p>Production Time: {{ vcppsData.vcppsDetails.productionTime }} days</p>
+                        <p>Simulation Speed Multiplier: {{ vcppsData.vcppsDetails.simulationSpeedMultiplier }}</p>
+                        <p>Total Production Target: {{ vcppsData.vcppsDetails.totalProductionTarget }}</p>
+                    </div>
+                    <!-- Section B: Available Components -->
+                    <div class="section">
+                        <h3>Available Components</h3>
+                        <div v-for="processArea in vcppsData.availableComponents" :key="processArea.name">
+                            <h4>{{ processArea.name }}</h4>
+                            <div class="sub-section">
+                                <h5>Machineries</h5>
+                                <ul>
+                                    <li v-for="machinery in processArea.machineries" :key="machinery.name">
+                                        {{ machinery.name }}
+                                        <ul>
+                                            <li v-for="sensor in machinery.sensors" :key="sensor.name">
+                                                Sensor: {{ sensor.name }} (Range: {{ sensor.from }} to {{ sensor.to }}, Randomness: {{ sensor.randomness }}%, Error Rate: {{ sensor.errorRate }}%)
+                                            </li>
+                                            <li v-for="actuator in machinery.actuators" :key="actuator.name">
+                                                Actuator: {{ actuator.name }}
+                                            </li>
+                                        </ul>
+                                    </li>
+                                </ul>
+                            </div>
+                            <div class="sub-section">
+                                <h5>SKUs</h5>
+                                <ul>
+                                    <li v-for="sku in processArea.skus" :key="sku.name">
+                                        {{ sku.name }} (Min Simulation Volume: {{ sku.minSimulationVolume }}, Daily Min Volume: {{ sku.dailyMinSimulationVolume }})
+                                    </li>
+                                </ul>
+                            </div>
+                            <p><strong>Randomness:</strong> {{ processArea.randomness }}%</p>
+                            <p><strong>Error Rate:</strong> {{ processArea.errorRate }}%</p>
+                        </div>
+                    </div>
+                    <!-- Section C: Communication Protocol -->
+                    <div class="section">
+                        <h3>Communication Protocol</h3>
+                        <p>{{ vcppsData.communicationProtocol || 'Not yet selected' }}</p>
+                    </div>
+                    <!-- Section D: Other Information -->
+                    <div class="section">
+                        <h3>Other Information</h3>
+                        <p>Created At: {{ vcppsData.otherInformation.createdAt }}</p>
+                        <p>Updated At: {{ vcppsData.otherInformation.updatedAt }}</p>
+                        <p>Mode: {{ vcppsData.otherInformation.mode }}</p>
+                        <p v-for="(value, key) in vcppsData.otherInformation.additionalInfo" :key="key">
+                            {{ key }}: {{ value }}
+                        </p>
+                    </div>
+                </div>
+                <p v-else>Loading vCPPS data...</p>
+            </div>
+            <!-- Right Panel: PLC Logic Editor -->
+            <div class="right-panel">
+                <h2>PLC Logic Editor</h2>
+                <div class="rule-editor">
+                    <!-- Tabs for Configuration Flow -->
+                    <div class="tabs">
+                        <button :class="{ active: currentTab === 'skus' }" @click="currentTab = 'skus'">SKUs</button>
+                        <button :class="{ active: currentTab === 'processAreas' }" @click="currentTab = 'processAreas'" :disabled="!skusConfigured">Process Areas</button>
+                        <button :class="{ active: currentTab === 'rules' }" @click="currentTab = 'rules'" :disabled="!processAreasConfigured">Rules</button>
+                        <button :class="{ active: currentTab === 'protocol' }" @click="currentTab = 'protocol'" :disabled="!rulesConfigured">Protocol</button>
+                        <button :class="{ active: currentTab === 'review' }" @click="currentTab = 'review'" :disabled="!protocolConfigured">Review & Edit</button>
+                    </div>
+                    <!-- Tab 1: SKUs -->
+                    <div v-if="currentTab === 'skus'" class="tab-content">
+                        <h3>Configure SKUs</h3>
+                        <div v-if="vcppsData?.availableComponents?.[0]?.skus">
+                            <div v-for="(sku, index) in vcppsData.availableComponents[0].skus" :key="index">
+                                <p>{{ sku.name }}</p>
+                                <label>Minimum Simulation Volume:</label>
+                                <input v-model.number="sku.minSimulationVolume" type="number" min="0" />
+                                <label>Daily Minimum Simulation Volume:</label>
+                                <input v-model.number="sku.dailyMinSimulationVolume" type="number" min="0" />
+                            </div>
+                        </div>
+                        <p v-else>Loading SKU data...</p>
+                        <button @click="nextTab('skus')">Next</button>
+                    </div>
+                    <!-- Tab 2: Process Areas -->
+                    <div v-if="currentTab === 'processAreas'" class="tab-content">
+                        <h3>Configure Process Areas</h3>
+                        <div v-for="(processArea, paIndex) in vcppsData.availableComponents" :key="paIndex">
+                            <h4>{{ processArea.name }}</h4>
+                            <div v-for="(machine, mIndex) in processArea.machineries" :key="mIndex">
+                                <h5>{{ machine.name }}</h5>
+                                <label>Randomness (%):</label>
+                                <input v-model.number="machine.randomness" type="number" min="0" max="100" />
+                                <label>Error Rate (%):</label>
+                                <input v-model.number="machine.errorRate" type="number" min="0" max="100" />
+                                <label>Does this machinery perform the same function?</label>
+                                <input type="checkbox" v-model="machine.isGrouped" @change="updateMachineGroup(paIndex, mIndex)" />
+                                <div v-if="machine.isGrouped">
+                                    <label>Group with:</label>
+                                    <select v-model="machine.groupWith">
+                                        <option v-for="otherMachine in getOtherMachines(paIndex, mIndex)" :key="otherMachine.name" :value="otherMachine.name">
+                                            {{ otherMachine.name }}
+                                        </option>
+                                    </select>
+                                    <label>Batch Size:</label>
+                                    <input v-model.number="machine.batchSize" type="number" min="1" />
+                                </div>
+                            </div>
+                            <label>Output Type:</label>
+                            <label><input type="radio" v-model="processArea.outputType" value="discrete" @change="updateWipBin(paIndex)" /> Discrete</label>
+                            <label><input type="radio" v-model="processArea.outputType" value="continuous" @change="updateWipBin(paIndex)" /> Continuous</label>
+                            <div class="wip-bin">
+                                <h5>Work in Progress BIN</h5>
+                                <label>Capacity ({{ processArea.outputType === 'discrete' ? 'Quantity' : 'Volume' }}):</label>
+                                <input v-model.number="processArea.wipBinCapacity" type="number" min="1" />
+                            </div>
+                        </div>
+                        <button @click="prevTab('processAreas')">Back</button>
+                        <button @click="nextTab('processAreas')">Next</button>
+                    </div>
+                    <!-- Tab 3: Rules -->
+                    <div v-if="currentTab === 'rules'" class="tab-content">
+                        <h3>Add PLC Logic Rule</h3>
+                        <div class="rule-form">
+                            <!-- Rule Group for Nested Conditions -->
+                            <div class="rule-group">
+                                <h4>Condition Group</h4>
+                                <label>Group Logic:</label>
+                                <select v-model="newRule.groupLogic">
+                                    <option value="AND">AND</option>
+                                    <option value="OR">OR</option>
+                                </select>
+                                <div v-for="(condition, cIndex) in newRule.conditions" :key="cIndex" class="condition">
+                                    <label>Process Area:</label>
+                                    <select v-model="condition.processArea" @change="clearConditionFields(cIndex)">
+                                        <option v-for="processArea in vcppsData.availableComponents" :key="processArea.name" :value="processArea.name">
+                                            {{ processArea.name }}
+                                        </option>
+                                    </select>
+                                    <label>Machine:</label>
+                                    <select v-model="condition.machine" :disabled="!condition.processArea" @change="clearConditionFields(cIndex, 'machine')">
+                                        <option v-for="machine in machinesForProcessArea(condition.processArea)" :key="machine.name" :value="machine.name">
+                                            {{ machine.name }}
+                                        </option>
+                                    </select>
+                                    <label>Sensor:</label>
+                                    <select v-model="condition.sensor" :disabled="!condition.machine">
+                                        <option v-for="sensor in sensorsForMachine(condition.processArea, condition.machine)" :key="sensor.name" :value="sensor.name">
+                                            {{ sensor.name }}
+                                        </option>
+                                    </select>
+                                    <label>Comparison:</label>
+                                    <select v-model="condition.comparison">
+                                        <option value="gt">Greater Than</option>
+                                        <option value="lt">Less Than</option>
+                                        <option value="eq">Equal To</option>
+                                        <option value="ne">Not Equal To</option>
+                                        <option value="gte">Greater Than or Equal To</option>
+                                        <option value="lte">Less Than or Equal To</option>
+                                    </select>
+                                    <label>Value:</label>
+                                    <input v-model.number="condition.value" type="number" />
+                                    <label>Evaluation Mode:</label>
+                                    <select v-model="condition.evaluationMode">
+                                        <option value="real-time">Real-Time</option>
+                                        <option value="event-driven">Event-Driven</option>
+                                        <option value="time-based">Time-Based</option>
+                                        <option value="sequential">Sequential</option>
+                                    </select>
+                                    <label v-if="condition.evaluationMode === 'time-based'">Duration (seconds):</label>
+                                    <input v-if="condition.evaluationMode === 'time-based'" v-model.number="condition.duration" type="number" min="0" />
+                                    <label>Hysteresis:</label>
+                                    <input v-model.number="condition.hysteresis" type="number" min="0" />
+                                    <label>Fuzzy Threshold (0-1):</label>
+                                    <input v-model.number="condition.fuzzyThreshold" type="number" min="0" max="1" step="0.01" />
+                                    <label>SPC Rule:</label>
+                                    <select v-model="condition.spcRule">
+                                        <option value="none">None</option>
+                                        <option value="outlier">Outlier Detection</option>
+                                        <option value="trend">Trend Detection</option>
+                                        <option value="shift">Shift Detection</option>
+                                    </select>
+                                    <button @click="removeCondition(cIndex)">Remove Condition</button>
+                                </div>
+                                <button @click="addCondition">Add Condition</button>
+                            </div>
+                            <!-- Actuator Actions -->
+                            <div class="actuator-actions">
+                                <h4>Actuator Actions</h4>
+                                <div v-for="(action, aIndex) in newRule.actions" :key="aIndex" class="action">
+                                    <label>Process Area:</label>
+                                    <select v-model="action.processArea" @change="clearActionFields(aIndex)">
+                                        <option v-for="processArea in vcppsData.availableComponents" :key="processArea.name" :value="processArea.name">
+                                            {{ processArea.name }}
+                                        </option>
+                                    </select>
+                                    <label>Machine:</label>
+                                    <select v-model="action.machine" :disabled="!action.processArea" @change="clearActionFields(aIndex, 'machine')">
+                                        <option v-for="machine in machinesForProcessArea(action.processArea)" :key="machine.name" :value="machine.name">
+                                            {{ machine.name }}
+                                        </option>
+                                    </select>
+                                    <label>Actuator:</label>
+                                    <select v-model="action.actuator" :disabled="!action.machine">
+                                        <option v-for="actuator in actuatorsForMachine(action.processArea, action.machine)" :key="actuator.name" :value="actuator.name">
+                                            {{ actuator.name }}
+                                        </option>
+                                    </select>
+                                    <label>Action:</label>
+                                    <select v-model="action.command">
+                                        <option value="true">Turn ON</option>
+                                        <option value="false">Turn OFF</option>
+                                        <option value="pulse">Pulse</option>
+                                    </select>
+                                    <label v-if="action.command === 'pulse'">Pulse Duration (ms):</label>
+                                    <input v-if="action.command === 'pulse'" v-model.number="action.pulseDuration" type="number" min="0" />
+                                    <label>Safety Interlock:</label>
+                                    <select v-model="action.safetyInterlock">
+                                        <option value="none">None</option>
+                                        <option value="lock">Lock Actuator</option>
+                                        <option value="fail-safe">Fail-Safe Mode</option>
+                                    </select>
+                                    <button @click="removeAction(aIndex)">Remove Action</button>
+                                </div>
+                                <button @click="addAction">Add Action</button>
+                            </div>
+                            <!-- Rule Metadata -->
+                            <label>SKU (Optional):</label>
+                            <select v-model="newRule.sku">
+                                <option value="">None</option>
+                                <option v-for="sku in vcppsData.availableComponents[0].skus" :key="sku.name" :value="sku.name">
+                                    {{ sku.name }}
+                                </option>
+                            </select>
+                            <label>Rule Priority:</label>
+                            <input v-model.number="newRule.priority" type="number" min="1" />
+                            <label>Comment:</label>
+                            <input v-model="newRule.comment" placeholder="Describe this rule" />
+                            <label>Output Type:</label>
+                            <label><input type="checkbox" :checked="newRule.isContinuous" @change="toggleContinuous($event, true)"> Continuous</label>
+                            <label><input type="checkbox" :checked="!newRule.isContinuous" @change="toggleContinuous($event, false)"> Discrete</label>
+                            <label>WIP Bin Capacity:</label>
+                            <input type="number" v-model.number="newRule.wipBinCapacity" :placeholder="newRule.isContinuous ? 'Volume' : 'Quantity'" min="0">
+                            <label>Rule Template:</label>
+                            <select v-model="newRule.template" @change="applyRuleTemplate">
+                                <option value="">None</option>
+                                <option value="threshold">Threshold-Based</option>
+                                <option value="sequence">Sequential Operation</option>
+                                <option value="safety">Safety Interlock</option>
+                            </select>
+                            <button @click="addRule">Add Rule</button>
+                        </div>
+                        <h3>Current Rules</h3>
+                        <ul>
+                            <li v-for="(rule, index) in plcLogic" :key="index">
+                                If {{ rule.groupLogic }} (
+                                <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
+                                    {{ condition.processArea }}/{{ condition.machine }}/{{ condition.sensor }}
+                                    {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
+                                    (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
+                                    <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
+                                </span>
+                                )
+                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>,
+                                then:
+                                <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
+                                    set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
+                                    {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
+                                    <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
+                                    <span v-if="aIndex < rule.actions.length - 1">, </span>
+                                </span>
+                                <span v-if="rule.comment"> - {{ rule.comment }}</span>
+                                <span v-if="rule.isContinuous"> - Continuous (WIP: {{ rule.wipBinCapacity }})</span>
+                                <span v-else> - Discrete (WIP: {{ rule.wipBinCapacity }})</span>
+                                <button @click="removeRule(index)">Remove</button>
+                            </li>
+                        </ul>
+                        <h3>Real-Time Monitoring</h3>
+                        <div v-if="monitoringData">
+                            <p v-for="(value, key) in monitoringData" :key="key">
+                                {{ key }}: {{ value }}
+                            </p>
+                            <p>Parts Count: {{ partsCount }} ({{ vcppsData.availableComponents[0].outputType === 'discrete' ? 'Units' : 'Volume' }})</p>
+                            <p>WIP Bin Status: {{ wipBinStatus }}</p>
+                        </div>
+                        <p v-else>No monitoring data available.</p>
+                        <h3>Execution Logs</h3>
+                        <div v-if="executionLogs.length">
+                            <p v-for="log in executionLogs" :key="log.id">
+                                [{{ log.timestamp }}] {{ log.message }}
+                            </p>
+                        </div>
+                        <p v-else>No execution logs available.</p>
+                        <button @click="prevTab('rules')">Back</button>
+                        <button @click="nextTab('rules')">Next</button>
+                    </div>
+                    <!-- Tab 4: Protocol Selection -->
+                    <div v-if="currentTab === 'protocol'" class="tab-content">
+                        <h3>Select PLC-to-PLC Communication Protocol</h3>
+                        <label v-for="protocol in ['MQTT', 'OPC-UA', 'Modbus TCP/RTU', 'EtherNet/IP']" :key="protocol">
+                            <input type="radio" v-model="vcppsData.communicationProtocol" :value="protocol" />
+                            {{ protocol }}
+                        </label>
+                        <button @click="prevTab('protocol')">Back</button>
+                        <button @click="nextTab('protocol')">Next</button>
+                    </div>
+                    <!-- Tab 5: Review & Edit -->
+                    <div v-if="currentTab === 'review'" class="tab-content">
+                        <h3>Review & Edit</h3>
+                        <h4>SKUs</h4>
+                        <ul v-if="vcppsData?.availableComponents?.[0]?.skus">
+                            <li v-for="sku in vcppsData.availableComponents[0].skus" :key="sku.name">
+                                {{ sku.name }} (Min Simulation Volume: {{ sku.minSimulationVolume }}, Daily Min: {{ sku.dailyMinSimulationVolume }})
+                            </li>
+                        </ul>
+                        <p v-else>No SKU data available</p>
+                        <h4>Process Areas</h4>
+                        <div v-for="processArea in vcppsData.availableComponents" :key="processArea.name">
+                            <h5>{{ processArea.name }}</h5>
+                            <p>Output Type: {{ processArea.outputType }}</p>
+                            <p>WIP Bin Capacity: {{ processArea.wipBinCapacity }} ({{ processArea.outputType === 'discrete' ? 'Quantity' : 'Volume' }})</p>
+                            <h6>Machineries:</h6>
+                            <ul>
+                                <li v-for="machine in processArea.machineries" :key="machine.name">
+                                    {{ machine.name }} (Randomness: {{ machine.randomness }}%, Error Rate: {{ machine.errorRate }}%)
+                                    <span v-if="machine.isGrouped"> - Grouped with {{ machine.groupWith }} (Batch Size: {{ machine.batchSize }})</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <h4>PLC Logic Rules</h4>
+                        <ul>
+                            <li v-for="rule in plcLogic" :key="rule.id">
+                                If {{ rule.groupLogic }} (
+                                <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
+                                    {{ condition.processArea }}/{{ condition.machine }}/{{ condition.sensor }}
+                                    {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
+                                    (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
+                                    <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
+                                </span>
+                                )
+                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>,
+                                then:
+                                <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
+                                    set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
+                                    {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
+                                    <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
+                                    <span v-if="aIndex < rule.actions.length - 1">, </span>
+                                </span>
+                                <span v-if="rule.comment"> - {{ rule.comment }}</span>
+                                <span v-if="rule.isContinuous"> - Continuous (WIP: {{ rule.wipBinCapacity }})</span>
+                                <span v-else> - Discrete (WIP: {{ rule.wipBinCapacity }})</span>
+                            </li>
+                        </ul>
+                        <h4>Communication Protocol</h4>
+                        <p>{{ vcppsData.communicationProtocol }}</p>
+                        <button @click="prevTab('review')">Back</button>
+                        <button @click="commitAndSave">Commit and Save vCPPS</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- Footer with Tiemac Branding -->
+        <footer class="footer">
+            <hr class="tiemac-divider" />
+            <img :src="logo" alt="Tiemac Logo" class="footer-logo" onerror="this.style.display='none'" />
+            <span class="footer-text">@ TCOMT Corporation, dba, Tiemac: TAAIB - vCPPS Platform Smart Manufacturing Module Version 1</span>
+        </footer>
+    </div>
+    <script src="index.js"></script>
+</body>
+</html>
