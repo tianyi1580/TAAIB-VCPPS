@@ -2947,6 +2947,7 @@ const handleSubmit = async (event) => {
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
+  const simulationIdentifierNew= "https://tiemaccorporation.com/ids/Simulation/" + aasIdentifier;
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const processAreaIdentifier = generateRandomIdentifier();
   const childASRReference = generateRandomIdentifier();
@@ -3573,7 +3574,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage,simulationIdentifierNew);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -3588,7 +3589,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any,simulationSMIDNew:any) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -3606,7 +3607,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "companyID": localStorage.getItem("companyID"),
     "sensorSMID": base64UrlEncode(sensorSMID),
     "actuatorSMID": base64UrlEncode(actuatorSMID),
-    "simulationSMID": base64UrlEncode(simulationSMID),
+    "simulationSMID": base64UrlEncode(simulationSMIDNew),
     "companySMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + companySMID),
     "plcSMID": base64UrlEncode(plcSMID),
     "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
