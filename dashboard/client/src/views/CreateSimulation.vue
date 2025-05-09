@@ -1414,21 +1414,154 @@ const addProcessAreaButton = () => {
 
 
 onMounted(async () => {
+  //smid = "aHR0cHM6Ly90aWVtYWNjb3Jwb3JhdGlvbi5jb20vaWRzL1N1Ym1vZGVsLzY3MTdfODE1MV83OTgwXzM4ODI";
   if (smid) {
     try {
+
       const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
-      console.log("SKUTYPES");
-      console.log(res);
+
       if(res.data && res.data.length>0) {
         if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length>0) {
-        //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
-       //   Object.assign(skuTypes, res.data[0].simulationData);
-          skuTypes.value = res.data[0].simulationData
+
+          console.log("Hello");
+
+
+          formData.value.processName = res.data[0].simulationName;
+          formData.value.multiplier=res.data[0].multiplier;
+
+
+          formData.value.productionTime=res.data[0].productionTime;
+          formData.value.target=res.data[0].target;
+          formData.value.productionTarget=res.data[0].productionTarget;
+
+
+          for(var x=0;x<res.data[0].simulationData.length;x++) {
+
+            const mainSku=res.data[0].simulationData[x];
+
+            sku.id = mainSku.id;
+            sku.name =  mainSku.name;
+
+            sku.dailyVolume = mainSku.volume / mainSku.time;
+            steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
+
+            // console.log(steps);
+            // console.log(skuTypes);
+
+            const normalArray =mainSku.productionAreas;
+
+            console.log(normalArray)
+
+
+            var prodArea = [];
+
+            console.log("NORMAL ARRAY");
+            console.log(normalArray);
+
+            for (var i = 0; i < normalArray.length; i++) {
+
+              var productionArray: any = {
+                id: normalArray[i].id + 1,
+                name: normalArray[i].name,
+                description: normalArray[i].description,
+                icon: 'BeakerIcon',
+                sensors: [],
+                actuators: [],
+                machinaries: []
+              };
+
+
+              for (var j = 0; j < normalArray[i].sensors.length; j++) {
+
+                console.log(normalArray[i].sensors[j]);
+                productionArray.sensors.push({
+                  id: normalArray[i].sensors[j].id,
+                  name: normalArray[i].sensors[j].name,
+                  type: normalArray[i].sensors[j].type,
+                  unit: normalArray[i].sensors[j].unit,
+                  customUnit: normalArray[i].sensors[j].customUnit,
+                  range: [0, 1000],
+                  frequency: normalArray[i].sensors[j].frequency,
+                  icon: 'BeakerIcon',
+                  value: normalArray[i].sensors[j].value,
+                  machine: normalArray[i].sensors[j].machine,
+                  minRange: normalArray[i].sensors[j].minRange,
+                  maxRange: normalArray[i].sensors[j].maxRange,
+                  process: normalArray[i].sensors[j].process,
+                  randomness: normalArray[i].sensors[j].randomness,
+                  errorRate: normalArray[i].sensors[j].errorRate,
+                  role: normalArray[i].sensors[j].role,
+                  default: normalArray[i].sensors[j].default,
+                  types: normalArray[i].sensors[j].typees,
+                  location: normalArray[i].sensors[j].location,
+                  mode: normalArray[i].sensors[j].mode,
+                  multiqty: normalArray[i].sensors[j].multiqty,
+                });
+              }
+
+              for (var j = 0; j < normalArray[i].actuators.length; j++) {
+                productionArray.actuators.push({
+                  id: normalArray[i].actuators[j].id,
+                  name: normalArray[i].actuators[j].name,
+                  type: normalArray[i].actuators[j].type,
+                  unit: normalArray[i].actuators[j].unit,
+                  customUnit: normalArray[i].actuators[j].customUnit,
+                  process: normalArray[i].actuators[j].process,
+                  machine: normalArray[i].actuators[j].machine,
+                  range: [0, 1000],
+                  frequency: 0,
+                  icon: "TagIcon",
+                  start: normalArray[i].actuators[j].start,
+                  end: normalArray[i].actuators[j].end,
+                  role: normalArray[i].actuators[j].role,
+                  default: normalArray[i].actuators[j].default,
+                  types: normalArray[i].actuators[j].types,
+                  triggers: normalArray[i].actuators[j].triggers
+                });
+              }
+
+              for (var j = 0; j < normalArray[i].machinaries.length; j++) {
+                productionArray.machinaries.push({
+                  id: normalArray[i].machinaries[j].id,
+                  name: normalArray[i].machinaries[j].name,
+                  process: normalArray[i].machinaries[j].process,
+                  capacity: normalArray[i].machinaries[j].capacity
+                });
+              }
+              prodArea.push(productionArray);
+
+            }
+
+
+            console.log(prodArea);
+            sku.productionAreas = prodArea;
+
+            skuTypes.value.push({...sku});
+            // console.log(steps);
+            console.log(skuTypes.value);
+            isSKUModalOpen.value = false;
+            clearSKU();
+          }
+
+          //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
+          //   Object.assign(skuTypes, res.data[0].simulationData);
+          //    skuTypes.value = res.data[0].simulationData
+          //   skuTypes.value = JSON.parse(JSON.stringify(res.data[0].simulationData));
+          //   skuTypes.value = [...res.data[0].simulationData]; // clone to keep reactivity
+
+          // skuTypes.value = res.data[0].simulationData.map(item => reactive({ ...item }));
+          //  skuTypes.value = [...res.data[0].simulationData];
+          //
+          //
+          //
+          //  const newSteps = res.data[0].simulationData.map(item => item.name);
+          //  steps.splice(1, 0, ...newSteps);
+          //  steps = [...steps];
 
 
 
+          console.log(getSteps());
 
-          console.log(skuTypes);
         }
       }
     } catch (err) {
