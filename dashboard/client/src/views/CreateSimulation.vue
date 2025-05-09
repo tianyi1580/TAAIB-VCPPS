@@ -1543,6 +1543,8 @@ onMounted(async () => {
             clearSKU();
           }
 
+          plcs.value= res.data[0].plcs;
+
           //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
           //   Object.assign(skuTypes, res.data[0].simulationData);
           //    skuTypes.value = res.data[0].simulationData
