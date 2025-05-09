@@ -1430,9 +1430,9 @@ onMounted(async () => {
           formData.value.multiplier=res.data[0].multiplier;
 
 
-          formData.value.productionTime=res.data[0].productionTime;
-          formData.value.target=res.data[0].target;
-          formData.value.productionTarget=res.data[0].productionTarget;
+          formData.value.productionTime=parseInt(res.data[0].productionTime??"0");
+          formData.value.target=parseInt(res.data[0].target??"0");
+          formData.value.productionTarget=parseInt(res.data[0].productionTarget??"0");
 
 
           for(var x=0;x<res.data[0].simulationData.length;x++) {
