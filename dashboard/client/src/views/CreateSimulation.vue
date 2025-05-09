@@ -187,8 +187,8 @@
                   >SKUs: </label>
                   <div class="form-check mt-1" v-for="(sku, i) in skuTypes" :key="sku.id">
                     <input class="form-check-input mr-2" type="checkbox" :value="sku.id" v-model="plc1.skus"
-                           :id="'skus-' + sku.id + '-' + i"/>
-                    <label class="form-check-label" :for="'skus-' + sku.id + '-' + i">
+                           :id="plc1.id+'-skus-' + sku.id + '-' + i"/>
+                    <label class="form-check-label" :for="plc1.id+'-skus-' + sku.id + '-' + i">
                       {{ sku.id + " - " + sku.name }}
                     </label>
                   </div>
