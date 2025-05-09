@@ -14,7 +14,10 @@ const simulationHistorySchema = new mongoose.Schema({
     simulationName: { type: String, required: true },
     multiplier:{type:String , required:false},
     metadata: { type: Object },
-    simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }]
+    simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }],
+    productionTime:{type:String , required:false},
+    target:{type:String , required:false},
+    productionTarget:{type:String , required:false},
 
 });
 

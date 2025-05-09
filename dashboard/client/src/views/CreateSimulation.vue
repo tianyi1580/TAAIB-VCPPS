@@ -3615,7 +3615,10 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "simulationName":formData.value.processName,
     "metadata":aasPackage,
-    "simulationData":plainSkuTypes
+    "simulationData":plainSkuTypes,
+    "productionTime":formData.value.productionTime,
+    "target":formData.value.target,
+    "productionTarget":formData.value.productionTarget
   }
   const body = JSON.stringify(content);
 
