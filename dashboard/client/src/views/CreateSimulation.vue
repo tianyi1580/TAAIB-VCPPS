@@ -3751,7 +3751,8 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "simulationData":plainSkuTypes,
     "productionTime":formData.value.productionTime,
     "target":formData.value.target,
-    "productionTarget":formData.value.productionTarget
+    "productionTarget":formData.value.productionTarget,
+    "plcs":plcs.value
   }
   const body = JSON.stringify(content);
 

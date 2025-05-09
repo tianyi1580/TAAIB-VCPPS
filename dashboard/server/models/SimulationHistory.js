@@ -18,6 +18,7 @@ const simulationHistorySchema = new mongoose.Schema({
     productionTime:{type:String , required:false},
     target:{type:String , required:false},
     productionTarget:{type:String , required:false},
+    plcs:  [{ type: mongoose.Schema.Types.Mixed,required:false }],
 
 });
 
