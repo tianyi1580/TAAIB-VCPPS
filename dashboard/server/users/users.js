@@ -209,20 +209,39 @@ const saveuser = async (req, res) => {
              console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`);
              console.log(accessToken);
 
+             const usersRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
+                 headers: { Authorization: `Bearer ${accessToken}` },
+                 params: { username: useruserName }
+             });
 
-             const verifiedUser = await axios.post(
-                 `${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`,
-                 { emailVerified: true },
-                 {
-                     headers: {
-                         Authorization: `Bearer ${accessToken}`,
-                         'Content-Type': 'application/json',
-                     },
+
+             console.log(usersRes.data);
+             if (usersRes.data.length === 0) {
+                 console.error(`❌ User ${useruserName} not found`);
+
+             }
+             const userId = usersRes.data[0].id;
+
+             // Step 3: Get full user object
+             const userRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, {
+                 headers: { Authorization: `Bearer ${accessToken}` }
+             });
+             const user = userRes.data;
+
+             // Step 4: Update emailVerified to true
+             user.emailVerified = true;
+
+             // Step 5: Send updated user object
+             await axios.put(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, user, {
+                 headers: {
+                     Authorization: `Bearer ${accessToken}`,
+                     'Content-Type': 'application/json'
                  }
-             );
+             });
 
-             console.log(verifiedUser.data)
-             console.log(tokenRes.data);
+             console.log(`✅ User ${useruserName} marked as verified`);
+
+
              // 2. Get all realm roles and find the one matching roleName
              const rolesRes = await axios.get(
                  `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
