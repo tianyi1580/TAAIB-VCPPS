@@ -250,7 +250,7 @@ const saveuser = async (req, res) => {
                  }
              );
 
-             console.log(rolesRes);
+             console.log(rolesRes.data);
 
              const role = rolesRes.data.find((r) => r.name === roleName);
              if (!role) {
@@ -270,7 +270,7 @@ const saveuser = async (req, res) => {
                  }
              );
 
-             console.log(assign);
+             console.log(assign.data);
          }catch(error){
              console.log(error);
          }
