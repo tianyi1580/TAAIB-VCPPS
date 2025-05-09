@@ -205,6 +205,21 @@ const saveuser = async (req, res) => {
              );
              const accessToken = tokenRes.data.access_token;
 
+
+
+
+             const verifiedUser = await axios.post(
+                 `${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`,
+                 { emailVerified: true },
+                 {
+                     headers: {
+                         Authorization: `Bearer ${accessToken}`,
+                         'Content-Type': 'application/json',
+                     },
+                 }
+             );
+
+             console.log(verifiedUser.data)
              console.log(tokenRes.data);
              // 2. Get all realm roles and find the one matching roleName
              const rolesRes = await axios.get(
