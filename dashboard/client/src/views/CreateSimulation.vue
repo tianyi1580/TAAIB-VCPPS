@@ -1586,7 +1586,7 @@ const totalMaximumSimulationVolume = computed(() => {
 
 const addPLCButton = () => {
 
-  if (steps.length > 3) {
+  if (steps.value.length > 3) {
     isPLCOpen.value = true
   } else {
     $toast.error("Please add SKU first.", {
@@ -2119,7 +2119,7 @@ const isPLCOpen = ref(false);
 let isSKUModalOpen = ref(false);
 let isMachineOpen = ref(false);
 
-const steps = ["Configure Simulation", 'PLCs', 'Review & Create'];
+const steps = ref(["Configure Simulation", 'PLCs', 'Review & Create']);
 
 // Form Data with Validation
 const formData = ref<SimulationFormData>({
@@ -2151,16 +2151,16 @@ const v$ = useVuelidate(rules, formData);
 
 function createSKU() {
 
-  sku.id = "SKU" + (steps.length - 2);
+  sku.id = "SKU" + (steps.value.length - 2);
   // sku.name = sku.id + ":" + sku.name;
 
   sku.dailyVolume = sku.volume / formData.productionTime;
-  steps.splice(steps.length - 2, 0, sku.id + ":" + sku.name);
-  if (steps.length > 4) {
+  steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
+  if (steps.value.length > 4) {
     // console.log(steps);
     // console.log(skuTypes);
 
-    const normalArray = [...skuTypes.value[steps.length - 5].productionAreas];
+    const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
 
     console.log(normalArray)
 
@@ -3800,7 +3800,7 @@ function base64UrlEncode(input: string): string {
 
 function getSteps() {
 
-  return steps;
+  return steps.value;
 }
 
 async function changeStep(newStep: number) {
