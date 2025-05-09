@@ -206,6 +206,8 @@ const saveuser = async (req, res) => {
              const accessToken = tokenRes.data.access_token;
 
 
+             console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`);
+             console.log(accessToken);
 
 
              const verifiedUser = await axios.post(
