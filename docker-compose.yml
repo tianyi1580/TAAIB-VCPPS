@@ -251,7 +251,7 @@ services:
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
-      - OAUTH2_PROXY_CLIENT_SECRET=dfDudhbW6rN9XNtDZCHvOUlM5jAGnE61
+      - OAUTH2_PROXY_CLIENT_SECRET=U1d43t4pSzpByeDJboQ1mYDXFvHdcwgr
       - OAUTH2_PROXY_REDIRECT_URL=https://aas.tiemac.com/oauth2/callback
       - OAUTH2_PROXY_UPSTREAMS=http://aas-web-ui:3000/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
