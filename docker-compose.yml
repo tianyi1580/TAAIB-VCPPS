@@ -261,8 +261,6 @@ services:
       - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
       - OAUTH2_PROXY_LOG_LEVEL=debug
-      - OAUTH2_PROXY_ALLOWED_GROUPS=Full Scale,level3,level4,level5
-      - OAUTH2_PROXY_OIDC_GROUPS_CLAIM=realm_access.roles
     ports:
       - "4180"
     restart: always
