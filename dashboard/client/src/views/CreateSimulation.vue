@@ -3078,7 +3078,8 @@ const handleSubmit = async (event) => {
 
   const aasIdentifier = generateRandomIdentifier();
   const assetIdentifier = generateRandomIdentifier();
-  const machinaryIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
+  const macIdentifier = generateRandomIdentifier();
+  const machinaryIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + macIdentifier;
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
@@ -3088,7 +3089,7 @@ const handleSubmit = async (event) => {
   const childASRReference = generateRandomIdentifier();
 
 
-  const macIdentifier = generateRandomIdentifier();
+
   const companyIdentifier = generateRandomIdentifier();
   const userIdentifier = generateRandomIdentifier();
   const userID = keycloak.tokenParsed?.sub;
@@ -3205,7 +3206,7 @@ const handleSubmit = async (event) => {
         ]
       },
       {
-        "idShort": "MachinaryAAS1",
+        "idShort": "MachinaryAAS2",
         "administration": {
           "version": "1",
           "revision": "0",
