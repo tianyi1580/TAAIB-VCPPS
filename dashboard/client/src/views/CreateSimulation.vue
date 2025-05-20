@@ -3080,6 +3080,7 @@ const handleSubmit = async (event) => {
   const assetIdentifier = generateRandomIdentifier();
   const macIdentifier = generateRandomIdentifier();
   const machinaryIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + macIdentifier;
+  const machinaryIdentifierNew = "https://tiemaccorporation.com/ids/Machinary/" + macIdentifier;
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
@@ -3710,7 +3711,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage,simulationIdentifierNew);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage,simulationIdentifierNew,machinaryIdentifierNew);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -3725,7 +3726,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any,simulationSMIDNew:any) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any,simulationSMIDNew:any,machinarySMIDNew:any) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -3747,7 +3748,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "companySMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + companySMID),
     "plcSMID": base64UrlEncode(plcSMID),
     "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
-    "machinarySMID": base64UrlEncode(machinarySMID),
+    "machinarySMID": base64UrlEncode(machinarySMIDNew),
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "simulationName":formData.value.processName,
     "metadata":aasPackage,
