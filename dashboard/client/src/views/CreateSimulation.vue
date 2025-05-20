@@ -3207,7 +3207,7 @@ const handleSubmit = async (event) => {
         ]
       },
       {
-        "idShort": "MachinaryAAS2",
+        "idShort": "MachinaryAAS",
         "administration": {
           "version": "1",
           "revision": "0",
