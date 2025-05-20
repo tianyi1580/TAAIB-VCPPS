@@ -16,7 +16,7 @@
             <header class="header">
                 <div class="header-top">
                     <span class="platform-title">TAAIB - vCPPS Platform - Dashboard</span>
-                    <span class="user-info">{{ userId }} | {{ companyId }} | {{ simulationSMID }}</span>
+                    <span class="user-info">User ID: {{ userId }}</span>
                     <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
                     <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" alt="User Logo" />
                 </div>
@@ -111,7 +111,8 @@
                 </div>
             </main>
             <footer class="footer">
-                <img :src="logo" alt="Tiemac Logo" class="footer-logo" onerror="this.style.display='none'" />
+                <!-- <img src="https://tiemaccorporation.com/logo.png" alt="Tiemac Logo" class="footer-logo" /> -->
+                <img src="logo.png" alt="Tiemac Logo" class="footer-logo" />
                 <span class="footer-text">@ TCOMT Corporation, dba, Tiemac: TAAIB - vCPPS Platform Smart Manufacturing Module Version 1</span>
             </footer>
         </div>

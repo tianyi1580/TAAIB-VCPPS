@@ -13,7 +13,7 @@ body {
 }
 
 .header {
-    background-color: #003087; /* Tiemac primary color */
+    background: #8B0000;
     color: white;
     padding: 10px 20px;
     display: flex;
@@ -40,7 +40,7 @@ body {
 }
 
 .tiemac-divider {
-    border: 1px solid #00a1d6; /* Tiemac secondary color */
+    border: 1px solid #FFD700;
     margin: 10px 0;
 }
 
@@ -73,7 +73,8 @@ body {
 }
 
 .section h3, .sub-section h4 {
-    color: #003087;
+    color: #8B0000;
+    font-weight: bold;
 }
 
 .tabs {
@@ -85,19 +86,37 @@ body {
     padding: 10px 20px;
     margin-right: 5px;
     border: none;
-    background-color: #e0e0e0;
+    background-color: rgba(255, 215, 0, 0.3);
     cursor: pointer;
+    color: #1C2526;
+    transition: all 0.3s ease;
 }
 
 .tabs button.active {
-    background-color: #00a1d6;
-    color: white;
+    background: #FFD700;
+    color: #1C2526;
+    font-weight: bold;
+}
+
+.tabs button:disabled {
+    background-color: #e0e0e0;
+    color: #888888;
+    cursor: not-allowed;
+    box-shadow: none;
 }
 
 .tab-content {
     padding: 20px;
     background-color: #f9f9f9;
     border-radius: 5px;
+}
+
+.button-container {
+    display: flex;
+    gap: 10px;
+    margin: 15px 0;
+    align-items: center;
+    flex-wrap: wrap;
 }
 
 .rule-form label {
@@ -115,32 +134,47 @@ body {
 
 .rule-group, .actuator-actions {
     border: 1px solid #ccc;
-    padding: 10px;
+    padding: 15px;
     margin-bottom: 20px;
     border-radius: 4px;
 }
 
 .condition, .action {
     border-bottom: 1px solid #eee;
-    padding-bottom: 10px;
-    margin-bottom: 10px;
+    padding-bottom: 15px;
+    margin-bottom: 15px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
 }
 
 button {
     padding: 10px 20px;
-    background-color: #00a1d6;
-    color: white;
+    background: #FFD700;
+    color: #1C2526;
     border: none;
-    border-radius: 4px;
+    border-radius: 5px;
     cursor: pointer;
+    margin: 5px;
+    min-width: 100px;
+    font-weight: bold;
+    transition: all 0.3s ease;
 }
 
 button:hover {
-    background-color: #003087;
+    background-color: #DAA520;
+}
+
+button:disabled {
+    background: #e0e0e0;
+    color: #888888;
+    cursor: not-allowed;
+    box-shadow: none;
 }
 
 .footer {
-    background-color: #003087;
+    background: #8B0000;
     color: white;
     padding: 10px 20px;
     display: flex;

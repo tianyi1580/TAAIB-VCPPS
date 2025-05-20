@@ -13,7 +13,7 @@
         <!-- Header with Tiemac Branding -->
         <header class="header">
             <div class="header-top">
-                <span class="platform-title">TAAIB - vCPPS Platform</span>
+                <span class="platform-title">TAAIB - vCPPS Platform - PLC Logic</span>
                 <span class="user-info">User ID: {{ vcppsData.vcppsDetails.userId }} | Company ID: {{ vcppsData.vcppsDetails.companyId }}</span>
                 <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
                 <img v-if="logo" :src="logo" class="user-logo" alt="User Logo" />
@@ -28,6 +28,7 @@
                     <!-- Section A: vCPPS Details -->
                     <div class="section">
                         <h3>vCPPS Details</h3>
+                        <p>User Friendly Name: {{ userFriendlyName }}</p>
                         <p>Company ID: {{ companyId }}</p>
                         <p>User ID: {{ userId }}</p>
                         <p>Simulation ID: {{ simulationSMID }}</p>
@@ -106,9 +107,9 @@
                             <div v-for="(sku, index) in vcppsData.availableComponents[0].skus" :key="index">
                                 <p>{{ sku.name }}</p>
                                 <label>Minimum Simulation Volume:</label>
-                                <input v-model.number="sku.minSimulationVolume" type="number" min="0" />
+                                <input v-model.number="sku.minSimulationVolume" type="number" min="0" :value="sku.minSimulationVolume" />
                                 <label>Daily Minimum Simulation Volume:</label>
-                                <input v-model.number="sku.dailyMinSimulationVolume" type="number" min="0" />
+                                <input v-model.number="sku.dailyMinSimulationVolume" type="number" min="0" :value="sku.dailyMinSimulationVolume" />
                             </div>
                         </div>
                         <p v-else>Loading SKU data...</p>
@@ -264,6 +265,13 @@
                                     {{ sku.name }}
                                 </option>
                             </select>
+                            <label>PLC (Optional):</label>
+                            <select v-model="newRule.plc">
+                                <option value="">None</option>
+                                <option v-for="plc in vcppsData.plcs" :key="plc.id" :value="plc.id">
+                                    {{ plc.id }} ({{ plc.type }}) - {{ plc.protocol }}
+                                </option>
+                            </select>
                             <label>Rule Priority:</label>
                             <input v-model.number="newRule.priority" type="number" min="1" />
                             <label>Comment:</label>
@@ -293,7 +301,8 @@
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
                                 </span>
                                 )
-                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>,
+                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>
+                                <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
                                     set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
@@ -370,7 +379,8 @@
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
                                 </span>
                                 )
-                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>,
+                                <span v-if="rule.sku">(SKU: {{ rule.sku }})</span>
+                                <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
                                     set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
@@ -393,8 +403,8 @@
         </div>
         <!-- Footer with Tiemac Branding -->
         <footer class="footer">
-            <hr class="tiemac-divider" />
-            <img :src="logo" alt="Tiemac Logo" class="footer-logo" onerror="this.style.display='none'" />
+            <!--  <img :src="logo" alt="Tiemac Logo" class="footer-logo" onerror="this.style.display='none'" /> -->
+            <img src="logo.png" alt="Tiemac Logo" class="footer-logo" />
             <span class="footer-text">@ TCOMT Corporation, dba, Tiemac: TAAIB - vCPPS Platform Smart Manufacturing Module Version 1</span>
         </footer>
     </div>

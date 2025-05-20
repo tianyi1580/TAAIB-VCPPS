@@ -2,7 +2,7 @@
 // Frontend logic for no-code PLC logic configuration using Vue.js and UIBuilder
 // Handles advanced rule creation, state tracking, SKU switching, and integration with Node-RED, MongoDB, InfluxDB, and BaSyx
 
-const { createApp, ref, computed, onMounted } = Vue;
+const { createApp, ref, computed, onMounted, watch } = Vue;
 
 const app = createApp({
     setup() {
@@ -13,12 +13,13 @@ const app = createApp({
         const vcppsId = ref('N/A');
         const sessionTime = ref(0);
         const logo = ref(null);
-
+        const userFriendlyName = ref(''); // Add this line
         // vCPPS configuration data
         const vcppsData = ref({
             vcppsDetails: { productionTime: 0, simulationSpeedMultiplier: 1, totalProductionTarget: 0 },
             availableComponents: [],
             communicationProtocol: '',
+            plcs: [],
             otherInformation: { createdAt: '', updatedAt: '', mode: 'operations', additionalInfo: {} }
         });
 
@@ -61,6 +62,7 @@ const app = createApp({
                 safetyInterlock: 'none'
             }],
             sku: '',
+            plc: '',
             priority: 1,
             comment: '',
             isContinuous: false,
@@ -264,6 +266,17 @@ const app = createApp({
             }
         };
 
+        // Watch for SKU changes and sync across all process areas
+        watch(() => vcppsData.value?.availableComponents?.[0]?.skus, (newSkus) => {
+            if (newSkus) {
+                vcppsData.value.availableComponents.forEach((pa, index) => {
+                    if (index > 0) { // Skip first process area since it's the source
+                        pa.skus = newSkus.map(sku => ({...sku}));
+                    }
+                });
+            }
+        }, { deep: true });
+
         // Tab navigation with validation
         const nextTab = (tab) => {
             if (tab === 'skus') {
@@ -272,6 +285,11 @@ const app = createApp({
                     typeof sku.minSimulationVolume === 'number' && sku.minSimulationVolume >= 0 && 
                     typeof sku.dailyMinSimulationVolume === 'number' && sku.dailyMinSimulationVolume >= 0
                 )) {
+                    // Update SKU values across all process areas to maintain consistency
+                    const updatedSkus = firstProcessArea.skus;
+                    vcppsData.value.availableComponents.forEach(pa => {
+                        pa.skus = updatedSkus.map(sku => ({...sku}));
+                    });
                     skusConfigured.value = true;
                     currentTab.value = 'processAreas';
                 } else {
@@ -357,6 +375,7 @@ const app = createApp({
                     safetyInterlock: 'none'
                 }],
                 sku: '',
+                plc: '',
                 priority: 1,
                 comment: '',
                 isContinuous: false,
@@ -380,36 +399,51 @@ const app = createApp({
                 timestamp: new Date().toISOString(),
                 message: `Removed rule with priority ${rule.priority}`
             });
-        };
-
-        // Commit and save vCPPS
+        };        // Commit and save vCPPS
         const commitAndSave = () => {
-            const userFriendlyName = prompt('Enter a user-friendly name for this vCPPS (max 50 characters):');
-            if (!userFriendlyName || userFriendlyName.length > 50) {
-                alert('User-friendly name must be 50 characters or less and cannot be empty.');
+            const existingName = userFriendlyName.value || '';
+            const userFriendlyNameInput = prompt('Enter a descriptive name for this vCPPS (max 50 characters). You can keep the same name. This name helps identify your vCPPS in the list:', existingName);
+            if (!userFriendlyNameInput || userFriendlyNameInput.length > 50) {
+                alert('Please provide a name that is 50 characters or less.');
                 return;
             }
             const userLocalDateTime = new Date().toISOString();
+            
+            // Map SKU data back to MongoDB format
+            const mappedSkuProduction = {};
+            vcppsData.value.availableComponents[0].skus.forEach(sku => {
+                mappedSkuProduction[sku.name] = {
+                    total: sku.total || 0,
+                    dailyTotal: sku.dailyTotal || 0,
+                    lastDayChecked: sku.lastDayChecked || 0,
+                    volume: sku.minSimulationVolume,
+                    dailyVolume: sku.dailyMinSimulationVolume,
+                    defaultPercentage: sku.defaultPercentage || 50,
+                    maximumSimulationVolume: sku.maximumSimulationVolume || sku.minSimulationVolume
+                };
+            });
+
             const payload = {
                 topic: 'submit-logic',
                 payload: {
                     userId: userId.value,
                     companyId: companyId.value,
                     vcppsId: vcppsId.value,
-                    userFriendlyName: userFriendlyName,
+                    userFriendlyName: userFriendlyNameInput,
                     simulationSMID: simulationSMID.value,
                     status: vcppsData.value.status || 'created',
                     activeSku: vcppsData.value.activeSku || 'SKU1',
                     actualTime: vcppsData.value.actualTime || 0,
-                    skuProduction: vcppsData.value.skuProduction || {},
+                    skuProduction: mappedSkuProduction,
                     data: {
                         processAreas: vcppsData.value.availableComponents,
                         productionTime: vcppsData.value.vcppsDetails.productionTime,
                         simulationSpeedMultiplier: vcppsData.value.vcppsDetails.simulationSpeedMultiplier,
                         totalProductionTarget: vcppsData.value.vcppsDetails.totalProductionTarget,
-                        communicationProtocol: vcppsData.value.communicationProtocol
+                        communicationProtocol: vcppsData.value.communicationProtocol,
+                        plcs: vcppsData.value.plcs || []  // Preserve PLCs array in the data object
                     },
-                    plcLogic: plcLogic.value,  // Use plcLogic.value directly instead of vcppsData.value.otherInformation.plcLogic
+                    plcLogic: plcLogic.value,
                     createdAt: vcppsData.value.createdAt || userLocalDateTime,
                     updatedAt: userLocalDateTime,
                     mode: vcppsData.value.otherInformation.mode || 'operations'
@@ -464,8 +498,7 @@ const app = createApp({
                 if (msg.topic === 'logo-data') {
                     logo.value = msg.payload.logo ? `data:image/png;base64,${msg.payload.logo}` : null;
                 } else if (msg.topic === 'hierarchy') {
-                    console.log('Hierarchy data received:', msg.payload);
-                    // Preserve all existing data while merging new data
+                    console.log('Hierarchy data received:', msg.payload);                    // Preserve all existing data while merging new data
                     vcppsData.value = {
                         ...vcppsData.value,
                         vcppsDetails: msg.payload.vcppsDetails || vcppsData.value.vcppsDetails,
@@ -477,7 +510,8 @@ const app = createApp({
                         actualTime: msg.payload.actualTime || vcppsData.value.actualTime,
                         skuProduction: msg.payload.skuProduction || vcppsData.value.skuProduction,
                         createdAt: msg.payload.createdAt || vcppsData.value.createdAt,
-                        updatedAt: msg.payload.updatedAt || vcppsData.value.updatedAt
+                        updatedAt: msg.payload.updatedAt || vcppsData.value.updatedAt,
+                        plcs: msg.payload.plcs || vcppsData.value.plcs || []
                     };
                     // Initialize plcLogic from hierarchy data if available
                     plcLogic.value = msg.payload.plcLogic || msg.payload.otherInformation?.plcLogic || [];
@@ -493,11 +527,23 @@ const app = createApp({
                             if (!m.groupWith) m.groupWith = '';
                             if (!m.batchSize) m.batchSize = 1;
                         });
-                    });
-                    // Update the IDs from vcppsDetails
+                    });                    // Update the IDs from vcppsDetails
                     userId.value = msg.payload.vcppsDetails.userId;
                     companyId.value = msg.payload.vcppsDetails.companyId;
-                    simulationSMID.value = msg.payload.vcppsDetails.simulationId;
+                    userFriendlyName.value = msg.payload.otherInformation?.userFriendlyName || '';
+                    simulationSMID.value = msg.payload.vcppsDetails.simulationId;} else if (msg.topic === 'vcpps-data' && msg.payload) {
+                    vcppsData.value = {
+                        ...msg.payload,
+                        availableComponents: msg.payload.availableComponents.map(pa => ({
+                            ...pa,
+                            skus: pa.skus.map(sku => ({
+                                ...sku,
+                                minSimulationVolume: sku.minSimulationVolume || 0,
+                                dailyMinSimulationVolume: sku.dailyMinSimulationVolume || 0
+                            }))
+                        })),
+                        plcs: msg.payload.plcs || []
+                    };
                 } else if (msg.topic === 'monitoring-data') {
                     monitoringData.value = msg.payload.data;
                     partsCount.value = msg.payload.partsCount || 0;
@@ -516,9 +562,7 @@ const app = createApp({
                 console.error('Error processing message:', error);
                 alert('An error occurred while processing data. Please try again.');
             }
-        });
-
-        return {
+        });        return {
             userId,
             companyId,
             simulationSMID,
@@ -526,6 +570,7 @@ const app = createApp({
             sessionTime,
             formattedSessionTime,
             logo,
+            userFriendlyName,
             vcppsData,
             plcLogic,
             monitoringData,

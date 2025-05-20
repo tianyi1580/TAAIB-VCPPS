@@ -29,6 +29,22 @@
         "env": []
     },
     {
+        "id": "2c94a66101a0c861",
+        "type": "tab",
+        "label": "Testing",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "475257d7757b0605",
+        "type": "tab",
+        "label": "testing multiple workers",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
         "id": "09991ca5f027a207",
         "type": "mqtt-broker",
         "name": "Mosquitto",
@@ -93,15 +109,17 @@
     {
         "id": "4bd806b7887895c6",
         "type": "influxdb",
-        "hostname": "influxdb",
+        "hostname": "20.121.123.197",
         "port": "8086",
         "protocol": "http",
-        "database": "vcpps_data",
+        "database": "basyx",
         "name": "vCPPS InfluxDB",
         "usetls": false,
         "tls": "",
-        "influxdbVersion": "1.x",
-        "url": "http://influxdb:8086"
+        "influxdbVersion": "2.0",
+        "url": "https://influxdb.tiemac.com",
+        "timeout": "",
+        "rejectUnauthorized": false
     },
     {
         "id": "4759114d103f6e97",
@@ -181,6 +199,100 @@
         "willMsg": {},
         "userProps": "",
         "sessionExpiry": ""
+    },
+    {
+        "id": "01a1fd3406be50af",
+        "type": "influxdb",
+        "hostname": "127.0.0.1",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "test host",
+        "usetls": false,
+        "tls": "",
+        "influxdbVersion": "2.0",
+        "url": "https://us-east-1-1.aws.cloud2.influxdata.com",
+        "timeout": "10",
+        "rejectUnauthorized": true
+    },
+    {
+        "id": "eeb221fb.ab27f",
+        "type": "influxdb",
+        "hostname": "127.0.0.1",
+        "port": "8086",
+        "protocol": "http",
+        "database": "test",
+        "name": "test",
+        "usetls": true,
+        "tls": "d50d0c9f.31e858",
+        "influxdbVersion": "1.x",
+        "url": "http://localhost:8086",
+        "rejectUnauthorized": true
+    },
+    {
+        "id": "d50d0c9f.31e858",
+        "type": "tls-config",
+        "name": "",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "servername": "",
+        "verifyservercert": false
+    },
+    {
+        "id": "af6f78b5af7c8b98",
+        "type": "influxdb",
+        "hostname": "127.0.0.1",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "test 1.8 flux",
+        "usetls": false,
+        "tls": "d50d0c9f.31e858",
+        "influxdbVersion": "1.8-flux",
+        "url": "https://localhost:8086",
+        "rejectUnauthorized": false
+    },
+    {
+        "id": "e44fb7a774a55ec2",
+        "type": "influxdb",
+        "hostname": "127.0.0.1",
+        "port": "8086",
+        "protocol": "http",
+        "database": "database",
+        "name": "",
+        "usetls": false,
+        "tls": "d50d0c9f.31e858",
+        "influxdbVersion": "2.0",
+        "url": "https://localhost:9999",
+        "rejectUnauthorized": false
+    },
+    {
+        "id": "6ca8bde.9eb2f44",
+        "type": "influxdb",
+        "hostname": "localhost",
+        "port": "8086",
+        "protocol": "https",
+        "database": "new_db",
+        "name": "",
+        "usetls": true,
+        "tls": "f7f39f4e.896ae",
+        "influxdbVersion": "1.x"
+    },
+    {
+        "id": "f7f39f4e.896ae",
+        "type": "tls-config",
+        "name": "local-tls",
+        "cert": "",
+        "key": "",
+        "ca": "",
+        "certname": "",
+        "keyname": "",
+        "caname": "",
+        "verifyservercert": false
     },
     {
         "id": "31a1a71fb9e4675c",
@@ -444,24 +556,6 @@
                 "aca1e59313560d4c",
                 "342c8a93051446b5"
             ]
-        ]
-    },
-    {
-        "id": "30322d13789e38ed",
-        "type": "function",
-        "z": "dc5310010cdcee0b",
-        "name": "Create Search String for New vCPPS",
-        "func": "const userId = msg.payload.userId;\nflow.set(\"userId\", msg.payload.userId);\nflow.set(\"userFriendlyName\", msg.payload.userFriendlyName)\nflow.set(\"simulationSMID\", msg.payload.simulationSMID)\nconst regex = `^VCPPS-${userId}-`;\nmsg.payload = { 'payload.vcppsId': { $regex: regex } };\nreturn msg;",
-        "outputs": 1,
-        "timeout": "",
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 530,
-        "y": 1380,
-        "wires": [
-            []
         ]
     },
     {
@@ -941,8 +1035,8 @@
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 440,
-        "y": 200,
+        "x": 480,
+        "y": 280,
         "wires": []
     },
     {
@@ -982,7 +1076,7 @@
         "type": "function",
         "z": "dc5310010cdcee0b",
         "name": "Create vCPPS",
-        "func": "const userId = flow.get(\"userId\") || 'user1';\nconst companyId = flow.get(\"companyId\") || 'N/A';\nconst simulationSMID = flow.get(\"simulationSMID\") || '0000';\nconst userFriendlyName = flow.get(\"userFriendlyName\") || 'New vCPPS';\n\nlet vcppsId = 'VCPPS-' + userId + '-' + Date.now();\n\n// Ensure unique vcppsId if existing records found\nif (msg.payload.length > 0) {\n    vcppsId = 'VCPPS-' + userId + '-' + (Date.now() + 1);\n}\n\nconst simulationData = msg.payload.length > 0 ? msg.payload[0] : null;\n\nif (!simulationData) {\n    node.error(\"No simulation data found for userId: \" + userId + \", simulationSMID: \" + simulationSMID);\n    return null;\n}\n\n// Initialize skuProduction based on simulationData\nconst skuProduction = {};\nif (simulationData.simulationData) {\n    simulationData.simulationData.forEach(sku => {\n        skuProduction[sku.id] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: 0,\n            volume: sku.volume || 0,\n            dailyVolume: sku.dailyVolume || Math.floor(sku.volume / sku.time) || 0,\n            defaultPercentage: sku.defaultPercentage || 100,\n            maximumSimulationVolume: sku.maximumSimulationVolume || sku.volume || 0\n        };\n    });\n}\n\n// Extract process areas, machineries, sensors, actuators, and SKUs\nconst processAreas = simulationData.metadata.submodels\n    .find(submodel => submodel.idShort === 'ProcessAreas')\n    ?.submodelElements\n    ?.map(pa => {\n        const paName = pa.value[0].value.find(v => v.idShort === 'name')?.value || pa.idShort;\n        const machinerySubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Machinary');\n        const sensorSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Sensors');\n        const actuatorSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Actuators');\n        const simConfig = simulationData.metadata.submodels.find(sub => sub.idShort === 'SimulationConfig');\n\n        // Find machineries for this process area\n        const machineries = machinerySubmodel?.submodelElements\n            ?.filter(m => m.value.some(v => v.value.find(vv => vv.idShort === 'process' && vv.value.toLowerCase() === paName.toLowerCase())))\n            ?.map(m => {\n                const machData = m.value.find(v => v.idShort === simulationData.simulationName) || m.value[0];\n                const machName = machData.value.find(v => v.idShort === 'name')?.value || m.idShort;\n\n                // Find sensors for this machinery\n                const sensors = sensorSubmodel?.submodelElements\n                    ?.filter(s => s.value.some(v => v.value.find(vv => vv.idShort === 'machine' && vv.value === machName.split(':')[1])))\n                    ?.map(s => {\n                        const sensorData = s.value.find(v => v.idShort === simulationData.simulationName) || s.value[0];\n                        return {\n                            name: sensorData.value.find(v => v.idShort === 'name')?.value || s.idShort,\n                            from: parseFloat(sensorData.value.find(v => v.idShort === 'from')?.value || 0),\n                            to: parseFloat(sensorData.value.find(v => v.idShort === 'to')?.value || 100),\n                            randomness: parseFloat(sensorData.value.find(v => v.idShort === 'randomness')?.value || 5),\n                            errorRate: parseFloat(sensorData.value.find(v => v.idShort === 'errorRate')?.value || 2)\n                        };\n                    }) || [];\n\n                // Find actuators for this machinery\n                const actuators = actuatorSubmodel?.submodelElements\n                    ?.filter(a => a.value.some(v => v.value.find(vv => vv.idShort === 'machine' && vv.value === machName.split(':')[1])))\n                    ?.map(a => {\n                        const actuatorData = a.value.find(v => v.idShort === simulationData.simulationName) || a.value[0];\n                        return {\n                            name: actuatorData.value.find(v => v.idShort === 'name')?.value || a.idShort\n                        };\n                    }) || [];\n\n                return {\n                    name: machName,\n                    sensors: sensors,\n                    actuators: actuators\n                };\n            }) || [];\n\n        // Find SKUs from SimulationConfig\n        const skus = simConfig?.submodelElements\n            ?.find(elem => elem.idShort === 'SKUPercentages')\n            ?.value\n            ?.map(sku => ({\n                name: sku.idShort,\n                minSimulationVolume: parseInt(sku.value * (simConfig.submodelElements.find(e => e.idShort === 'Target')?.value || 100) / 100),\n                dailyMinSimulationVolume: parseInt(sku.value * (simConfig.submodelElements.find(e => e.idShort === 'Target')?.value || 100) / 100 / (simConfig.submodelElements.find(e => e.idShort === 'ProductionTime')?.value || 1))\n            })) || [];\n\n        return {\n            name: paName,\n            machineries: machineries,\n            skus: skus,\n            randomness: parseFloat(machinerySubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'randomness')?.value || 5), // Default from machinery\n            errorRate: parseFloat(machinerySubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'errorRate')?.value || 2) // Default from machinery\n        };\n    }) || [];\n\nconst simConfig = simulationData.metadata.submodels.find(sub => sub.idShort === 'SimulationConfig');\nconst plcSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'PLC');\n\nconst vcppsData = {\n    userId: userId,\n    companyId: companyId,\n    vcppsId: vcppsId,\n    userFriendlyName: userFriendlyName,\n    simulationSMID: simulationSMID,\n    status: 'created',\n    activeSku: simulationData.simulationData?.[0]?.id || 'SKU1', // Set first SKU as active\n    actualTime: 0,\n    skuProduction: skuProduction,\n    data: {\n        processAreas: processAreas,\n        productionTime: parseFloat(simConfig?.submodelElements.find(e => e.idShort === 'ProductionTime')?.value || 1),\n        simulationSpeedMultiplier: 1, // Default, not explicitly in simulationhistories\n        totalProductionTarget: parseInt(simConfig?.submodelElements.find(e => e.idShort === 'Target')?.value || 1000),\n        communicationProtocol: plcSubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'protocol')?.value || 'MQTT'\n    },\n    plcLogic: [],\n    createdAt: new Date(),\n    updatedAt: new Date(),\n    // Initialize historical tracking fields\n    skuHistory: {\n        currentSku: simulationData.simulationData?.[0]?.id || 'SKU1',\n        timestamp: new Date().toISOString(),\n        dailyStats: {\n            lastReset: 0,\n            skuSwitches: skuProduction\n        }\n    },\n    processingMetadata: {\n        lastProcessed: new Date().toISOString(),\n        processingTime: 0,\n        workerStatus: 'idle'\n    },\n    verificationData: {\n        timestamp: new Date().toISOString(),\n        rulesProcessed: 0,\n        successfulRules: 0,\n        failedRules: 0,\n        performance: {\n            executionTime: 0,\n            lastChecked: new Date().toISOString()\n        }\n    },\n    executionHistory: [] // Initialize empty history array\n};\n\nmsg.payload = vcppsData;\nreturn msg;\n",
+        "func": "const userId = flow.get(\"userId\") || 'user1';\nconst companyId = flow.get(\"companyId\") || 'N/A';\nconst simulationSMID = flow.get(\"simulationSMID\") || '0000';\nconst userFriendlyName = flow.get(\"userFriendlyName\") || 'New vCPPS';\n\nlet vcppsId = 'VCPPS-' + userId + '-' + Date.now();\n\n// Ensure unique vcppsId if existing records found\nif (msg.payload.length > 0) {\n    vcppsId = 'VCPPS-' + userId + '-' + (Date.now() + 1);\n}\n\nconst simulationData = msg.payload.length > 0 ? msg.payload[0] : null;\n\nif (!simulationData) {\n    node.error(\"No simulation data found for userId: \" + userId + \", simulationSMID: \" + simulationSMID);\n    return null;\n}\n\n// Initialize skuProduction based on simulationData\nconst skuProduction = {};\nif (simulationData.simulationData) {\n    simulationData.simulationData.forEach(sku => {\n        skuProduction[sku.id] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: 0,\n            volume: sku.volume || 0,\n            dailyVolume: sku.dailyVolume || Math.floor(sku.volume / sku.time) || 0,\n            defaultPercentage: sku.defaultPercentage || 100,\n            maximumSimulationVolume: sku.maximumSimulationVolume || sku.volume || 0\n        };\n    });\n}\n\n// Extract process areas, machineries, sensors, actuators, and SKUs\nconst processAreas = simulationData.metadata.submodels\n    .find(submodel => submodel.idShort === 'ProcessAreas')\n    ?.submodelElements\n    ?.map(pa => {\n        const paName = pa.value[0].value.find(v => v.idShort === 'name')?.value || pa.idShort;\n        const machinerySubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Machinary');\n        const sensorSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Sensors');\n        const actuatorSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'Actuators');\n        const simConfig = simulationData.metadata.submodels.find(sub => sub.idShort === 'SimulationConfig');\n\n        // Find machineries for this process area\n        const machineries = machinerySubmodel?.submodelElements\n            ?.filter(m => m.value.some(v => v.value.find(vv => vv.idShort === 'process' && vv.value.toLowerCase() === paName.toLowerCase())))\n            ?.map(m => {\n                const machData = m.value.find(v => v.idShort === simulationData.simulationName) || m.value[0];\n                const machName = machData.value.find(v => v.idShort === 'name')?.value || m.idShort;\n\n                // Find sensors for this machinery\n                const sensors = sensorSubmodel?.submodelElements\n                    ?.filter(s => s.value.some(v => v.value.find(vv => vv.idShort === 'machine' && vv.value === machName.split(':')[1])))\n                    ?.map(s => {\n                        const sensorData = s.value.find(v => v.idShort === simulationData.simulationName) || s.value[0];\n                        return {\n                            name: sensorData.value.find(v => v.idShort === 'name')?.value || s.idShort,\n                            from: parseFloat(sensorData.value.find(v => v.idShort === 'from')?.value || 0),\n                            to: parseFloat(sensorData.value.find(v => v.idShort === 'to')?.value || 100),\n                            randomness: parseFloat(sensorData.value.find(v => v.idShort === 'randomness')?.value || 5),\n                            errorRate: parseFloat(sensorData.value.find(v => v.idShort === 'errorRate')?.value || 2)\n                        };\n                    }) || [];\n\n                // Find actuators for this machinery\n                const actuators = actuatorSubmodel?.submodelElements\n                    ?.filter(a => a.value.some(v => v.value.find(vv => vv.idShort === 'machine' && vv.value === machName.split(':')[1])))\n                    ?.map(a => {\n                        const actuatorData = a.value.find(v => v.idShort === simulationData.simulationName) || a.value[0];\n                        return {\n                            name: actuatorData.value.find(v => v.idShort === 'name')?.value || a.idShort\n                        };\n                    }) || [];\n\n                return {\n                    name: machName,\n                    sensors: sensors,\n                    actuators: actuators\n                };\n            }) || [];\n\n        // Find SKUs from SimulationConfig\n        const skus = simConfig?.submodelElements\n            ?.find(elem => elem.idShort === 'SKUPercentages')\n            ?.value\n            ?.map(sku => ({\n                name: sku.idShort,\n                minSimulationVolume: parseInt(sku.value * (simConfig.submodelElements.find(e => e.idShort === 'Target')?.value || 100) / 100),\n                dailyMinSimulationVolume: parseInt(sku.value * (simConfig.submodelElements.find(e => e.idShort === 'Target')?.value || 100) / 100 / (simConfig.submodelElements.find(e => e.idShort === 'ProductionTime')?.value || 1))\n            })) || [];\n\n        return {\n            name: paName,\n            machineries: machineries,\n            skus: skus,\n            randomness: parseFloat(machinerySubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'randomness')?.value || 5), // Default from machinery\n            errorRate: parseFloat(machinerySubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'errorRate')?.value || 2) // Default from machinery\n        };\n    }) || [];\n\nconst simConfig = simulationData.metadata.submodels.find(sub => sub.idShort === 'SimulationConfig');\nconst plcSubmodel = simulationData.metadata.submodels.find(sub => sub.idShort === 'PLC');\n\n// Extract PLCs from the PLC submodel\nconst plcs = plcSubmodel?.submodelElements?.map(plc => {\n    const plcData = plc.value.reduce((acc, item) => {\n        const idShort = item.idShort;\n        const value = item.value;\n        acc[idShort] = value;\n        return acc;\n    }, {});\n    \n    return {\n        id: plc.idShort,\n        type: plcData.manufacturer || 'Generic',\n        name: plcData.name || '',\n        productionAreas: [plcData.processarea].filter(Boolean),\n        skus: [plcData.skus].filter(Boolean),\n        protocol: plcData.protocol || 'MQTT',\n        templates: plcData.templates || ''\n    };\n}) || [];\n\nconst vcppsData = {\n    userId: userId,\n    companyId: companyId,\n    vcppsId: vcppsId,\n    userFriendlyName: userFriendlyName,\n    simulationSMID: simulationSMID,\n    status: 'created',\n    activeSku: simulationData.simulationData?.[0]?.id || 'SKU1', // Set first SKU as active\n    actualTime: 0,\n    skuProduction: skuProduction,\n    data: {        processAreas: processAreas,\n        productionTime: parseFloat(simConfig?.submodelElements.find(e => e.idShort === 'ProductionTime')?.value || 1),\n        simulationSpeedMultiplier: parseFloat(simulationData.multiplier || 1),\n        totalProductionTarget: parseInt(simConfig?.submodelElements.find(e => e.idShort === 'Target')?.value || 1000),\n        communicationProtocol: plcSubmodel?.submodelElements[0]?.value.find(v => v.idShort === 'protocol')?.value || 'MQTT',\n        plcs: plcs\n    },\n    plcLogic: [],\n    createdAt: new Date(),\n    updatedAt: new Date(),\n    // Initialize historical tracking fields\n    skuHistory: {\n        currentSku: simulationData.simulationData?.[0]?.id || 'SKU1',\n        timestamp: new Date().toISOString(),\n        dailyStats: {\n            lastReset: 0,\n            skuSwitches: skuProduction\n        }\n    },\n    processingMetadata: {\n        lastProcessed: new Date().toISOString(),\n        processingTime: 0,\n        workerStatus: 'idle'\n    },\n    verificationData: {\n        timestamp: new Date().toISOString(),\n        rulesProcessed: 0,\n        successfulRules: 0,\n        failedRules: 0,\n        performance: {\n            executionTime: 0,\n            lastChecked: new Date().toISOString()\n        }\n    },\n    executionHistory: [] // Initialize empty history array\n};\n\nmsg.payload = vcppsData;\nreturn msg;\n",
         "outputs": 1,
         "timeout": "",
         "noerr": 0,
@@ -1058,7 +1152,7 @@
         "title": "",
         "descr": "",
         "editurl": "vscode://vscode-remote/ssh-remote+nodered.tiemac.com/data/uibuilder/preprocessing/?windowId=_blank",
-        "x": 480,
+        "x": 440,
         "y": 720,
         "wires": [
             [
@@ -1104,7 +1198,6 @@
             ],
             [
                 "e221f7216c05a0ed",
-                "7307b16d8c924ec8",
                 "c2679817ae5e6b6c"
             ],
             [
@@ -1161,8 +1254,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1160,
-        "y": 340,
+        "x": 1100,
+        "y": 260,
         "wires": [
             [
                 "f63b95b8a7a6c3d8",
@@ -1178,8 +1271,8 @@
         "name": "Get vCPPS Data",
         "collection": "vcpps",
         "operation": "find",
-        "x": 1410,
-        "y": 340,
+        "x": 1390,
+        "y": 260,
         "wires": [
             [
                 "d317714818a8fe7d",
@@ -1192,7 +1285,7 @@
         "type": "function",
         "z": "1a8687e1ff3febd5",
         "name": "Format vCPPS Data",
-        "func": "if (msg.payload.length > 0) {\n    const vcpps = msg.payload[0].payload;\n    msg.payload = {\n        // Section A: vCPPS Details\n        vcppsDetails: {\n            companyId: vcpps.companyId || 'N/A',\n            userId: vcpps.userId,\n            simulationId: vcpps.simulationSMID || 'N/A',\n            vcppsId: vcpps.vcppsId,\n            productionTime: vcpps.data.productionTime || 1,\n            simulationSpeedMultiplier: vcpps.data.simulationSpeedMultiplier || 1,\n            totalProductionTarget: vcpps.data.totalProductionTarget || 1000\n        },\n        // Section B: Available Components\n        availableComponents: vcpps.data.processAreas.map(pa => ({\n            name: pa.name,\n            machineries: pa.machineries.map(m => ({\n                name: m.name,\n                sensors: m.sensors.map(s => ({\n                    name: s.name,\n                    from: s.from,\n                    to: s.to,\n                    randomness: s.randomness,\n                    errorRate: s.errorRate\n                })),\n                actuators: m.actuators.map(a => ({\n                    name: a.name\n                }))\n            })),\n            skus: pa.skus.map(sku => ({\n                name: sku.name,\n                minSimulationVolume: sku.minSimulationVolume,\n                dailyMinSimulationVolume: sku.dailyMinSimulationVolume\n            })),\n            randomness: pa.randomness,\n            errorRate: pa.errorRate\n        })),\n        // Section C: Communication Protocol\n        communicationProtocol: vcpps.data.communicationProtocol || 'MQTT',\n        // Section D: Other Information\n        otherInformation: {\n            plcLogic: vcpps.plcLogic || [],\n            createdAt: vcpps.createdAt,\n            updatedAt: vcpps.updatedAt,\n            mode: vcpps.mode || 'operations',\n            processAreaSettings: vcpps.data.processAreas.map(pa => ({\n                name: pa.name,\n                isContinuous: pa.isContinuous || false,\n                wipBinCapacity: pa.wipBinCapacity || 100\n            }))\n        },\n        // Production data\n        status: vcpps.status || 'created',\n        activeSku: vcpps.activeSku || 'SKU1',\n        actualTime: vcpps.actualTime || 0,\n        skuProduction: vcpps.skuProduction || vcpps.data.processAreas.reduce((skus, pa) => {\n            pa.skus.forEach(sku => {\n                if (!skus[sku.name]) {\n                    skus[sku.name] = {\n                        total: 0,\n                        dailyTotal: 0,\n                        lastDayChecked: 0,\n                        volume: sku.minSimulationVolume || 100,\n                        dailyVolume: sku.dailyMinSimulationVolume || 10,\n                        defaultPercentage: 50,\n                        maximumSimulationVolume: sku.minSimulationVolume || 100\n                    };\n                }\n            });\n            return skus;\n        }, {})\n    };\n    return msg;\n}\nreturn null;\n",
+        "func": "if (msg.payload.length > 0) {\n    const vcpps = msg.payload[0].payload;\n    \n    // Create SKU configuration map from skuProduction\n    const skuConfigs = Object.entries(vcpps.skuProduction || {}).map(([name, config]) => ({\n        name,\n        minSimulationVolume: config.volume,\n        dailyMinSimulationVolume: config.dailyVolume,\n        total: config.total,\n        dailyTotal: config.dailyTotal,\n        defaultPercentage: config.defaultPercentage,\n        maximumSimulationVolume: config.maximumSimulationVolume,\n        lastDayChecked: config.lastDayChecked\n    }));\n\n    // Get unique process areas while merging any duplicates\n    const uniqueProcessAreas = Array.from(\n        vcpps.data.processAreas.reduce((map, pa) => {\n            if (!map.has(pa.name)) {\n                // Add SKUs to each process area\n                pa.skus = skuConfigs;\n                map.set(pa.name, pa);\n            } else {\n                // Merge machineries if there are duplicates\n                const existing = map.get(pa.name);\n                pa.machineries.forEach(machine => {\n                    if (!existing.machineries.some(m => m.name === machine.name)) {\n                        existing.machineries.push(machine);\n                    }\n                });\n            }\n            return map;\n        }, new Map())\n        .values()\n    );\n\n    msg.payload = {\n        // Section A: vCPPS Details\n        vcppsDetails: {\n            companyId: vcpps.companyId || 'N/A',\n            userId: vcpps.userId,\n            simulationId: vcpps.simulationSMID || 'N/A',\n            vcppsId: vcpps.vcppsId,\n            productionTime: vcpps.data.productionTime || 1,\n            simulationSpeedMultiplier: vcpps.data.simulationSpeedMultiplier || 1,\n            totalProductionTarget: vcpps.data.totalProductionTarget || 1000\n        },\n        // Section B: Available Components - now with proper SKU associations\n        availableComponents: uniqueProcessAreas.map(pa => ({\n            name: pa.name,\n            machineries: pa.machineries.map(m => ({\n                name: m.name,\n                sensors: m.sensors.map(s => ({\n                    name: s.name,\n                    from: s.from,\n                    to: s.to,\n                    randomness: s.randomness,\n                    errorRate: s.errorRate\n                })),\n                actuators: m.actuators.map(a => ({\n                    name: a.name\n                }))\n            })),\n            skus: pa.skus || [],\n            randomness: pa.randomness,\n            errorRate: pa.errorRate,\n            isContinuous: pa.isContinuous || false,\n            wipBinCapacity: pa.wipBinCapacity || 100\n        })),\n        // Section C: Communication Protocol and PLCs\n        communicationProtocol: vcpps.data.communicationProtocol || 'MQTT',\n        // Section D: PLC Information\n        plcs: vcpps.data.plcs || [],\n        // Section E: Other Information\n        otherInformation: {\n            plcLogic: vcpps.plcLogic || [],\n            createdAt: vcpps.createdAt,\n            updatedAt: vcpps.updatedAt,\n            mode: vcpps.mode || 'operations',\n            userFriendlyName: vcpps.userFriendlyName || 'name'\n        },\n        // Production data\n        status: vcpps.status || 'created',\n        activeSku: vcpps.activeSku || skuConfigs[0]?.name || 'SKU1',\n        actualTime: vcpps.actualTime || 0,\n        skuProduction: vcpps.skuProduction || {}\n    };\n    return msg;\n}\nreturn null;\n",
         "outputs": 1,
         "timeout": "",
         "noerr": 0,
@@ -1200,7 +1293,7 @@
         "finalize": "",
         "libs": [],
         "x": 1680,
-        "y": 340,
+        "y": 260,
         "wires": [
             [
                 "7eec04b0fcab0d4c",
@@ -1220,8 +1313,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1930,
-        "y": 280,
+        "x": 1970,
+        "y": 260,
         "wires": [
             [
                 "dae3dd34263f89c7",
@@ -1240,8 +1333,8 @@
         "upsert": false,
         "multi": false,
         "operation": "update",
-        "x": 1700,
-        "y": 120,
+        "x": 1420,
+        "y": 420,
         "wires": []
     },
     {
@@ -1276,8 +1369,8 @@
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1160,
-        "y": 260,
+        "x": 1100,
+        "y": 140,
         "wires": []
     },
     {
@@ -1285,15 +1378,15 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 29",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1360,
-        "y": 420,
+        "x": 1280,
+        "y": 320,
         "wires": []
     },
     {
@@ -1301,7 +1394,7 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 30",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1309,7 +1402,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1600,
-        "y": 400,
+        "y": 320,
         "wires": []
     },
     {
@@ -1317,7 +1410,7 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 31",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1325,7 +1418,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 1900,
-        "y": 400,
+        "y": 320,
         "wires": []
     },
     {
@@ -1333,7 +1426,7 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 32",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1341,7 +1434,7 @@
         "statusVal": "",
         "statusType": "auto",
         "x": 2160,
-        "y": 280,
+        "y": 320,
         "wires": []
     },
     {
@@ -1349,15 +1442,15 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 35",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1160,
-        "y": 180,
+        "x": 1100,
+        "y": 100,
         "wires": []
     },
     {
@@ -1365,7 +1458,7 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 36",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1373,32 +1466,9 @@
         "targetType": "msg",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1360,
-        "y": 200,
+        "x": 1320,
+        "y": 580,
         "wires": []
-    },
-    {
-        "id": "7307b16d8c924ec8",
-        "type": "function",
-        "z": "1a8687e1ff3febd5",
-        "d": true,
-        "name": "Handle Commit vCPPS",
-        "func": "// Set query to find document by vcppsId \nmsg.query = { 'payload.vcppsId': msg.payload.payload.vcppsId };\n\n// Create a new message payload that creates a proper copy of the data\nmsg.payload = {\n    topic: 'update-plclogic-vcpps',\n    payload: JSON.parse(JSON.stringify(msg.payload.payload))  // Create a deep copy\n};\n\n// Ensure essential fields are preserved and properly initialized\nconst payload = msg.payload.payload;\nif (!payload.activeSku) {\n    payload.activeSku = payload.data?.processAreas?.[0]?.skus?.[0]?.name || 'SKU1';\n}\nif (!payload.status) {\n    payload.status = 'running';\n}\nif (!payload.actualTime) {\n    payload.actualTime = 0;\n}\nif (!payload.skuProduction) {\n    payload.skuProduction = {};\n    payload.data.processAreas[0].skus.forEach(sku => {\n        payload.skuProduction[sku.name] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: 0,\n            volume: sku.minSimulationVolume || 100,\n            dailyVolume: sku.dailyMinSimulationVolume || 10,\n            defaultPercentage: 50,\n            maximumSimulationVolume: sku.minSimulationVolume || 100\n        };\n    });\n}\n\n// Update timestamps\npayload.updatedAt = new Date();\nif (!payload.createdAt) {\n    payload.createdAt = new Date();\n}\n\n// Initialize historical tracking if not present\nif (!payload.skuHistory) {\n    payload.skuHistory = {\n        currentSku: payload.activeSku,\n        timestamp: new Date().toISOString(),\n        dailyStats: {\n            lastReset: 0,\n            skuSwitches: payload.skuProduction\n        }\n    };\n}\nif (!payload.processingMetadata) {\n    payload.processingMetadata = {\n        lastProcessed: new Date().toISOString(),\n        processingTime: 0,\n        workerStatus: 'idle'\n    };\n}\nif (!payload.verificationData) {\n    payload.verificationData = {\n        timestamp: new Date().toISOString(),\n        rulesProcessed: 0,\n        successfulRules: 0,\n        failedRules: 0,\n        performance: {\n            executionTime: 0,\n            lastChecked: new Date().toISOString()\n        }\n    };\n}\nif (!payload.executionHistory) {\n    payload.executionHistory = [];\n}\n\nreturn msg;",
-        "outputs": 1,
-        "timeout": "",
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 1190,
-        "y": 120,
-        "wires": [
-            [
-                "ecd1dae8c75a2767",
-                "f0cc4d70bdf005bc",
-                "5ba23b8d8161051e"
-            ]
-        ]
     },
     {
         "id": "f0cc4d70bdf005bc",
@@ -1412,8 +1482,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1635,
-        "y": 188,
+        "x": 1440,
+        "y": 500,
         "wires": [
             [
                 "aa6a581ff35a2e85",
@@ -1426,15 +1496,15 @@
         "type": "debug",
         "z": "1a8687e1ff3febd5",
         "name": "debug 42",
-        "active": false,
+        "active": true,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1850,
-        "y": 180,
+        "x": 1620,
+        "y": 580,
         "wires": []
     },
     {
@@ -1459,7 +1529,7 @@
         "title": "",
         "descr": "",
         "editurl": "vscode://vscode-remote/ssh-remote+nodered.tiemac.com/data/uibuilder/plc-logic/?windowId=_blank",
-        "x": 530,
+        "x": 570,
         "y": 120,
         "wires": [
             [
@@ -1473,15 +1543,15 @@
         "type": "function",
         "z": "1a8687e1ff3febd5",
         "name": "Handle Commit vCPPS",
-        "func": "// Set query to find document by vcppsId \nmsg.query = { 'payload.vcppsId': msg.payload.payload.vcppsId };\n\n// Create a new message payload that creates a proper copy of the data\nmsg.payload = {\n    topic: 'update-plclogic-vcpps',\n    payload: JSON.parse(JSON.stringify(msg.payload.payload))  // Create a deep copy\n};\n\n// Always set status to running when PLC logic is committed\nmsg.payload.payload.status = 'running';\n\n// Update timestamps\nmsg.payload.payload.updatedAt = new Date();\n\n// Ensure essential fields are initialized if missing\nconst payload = msg.payload.payload;\nif (!payload.activeSku) {\n    payload.activeSku = payload.data?.processAreas?.[0]?.skus?.[0]?.name || 'SKU1';\n}\nif (!payload.actualTime) {\n    payload.actualTime = 0;\n}\n\n// Initialize historical tracking if not present\nif (!payload.skuHistory) {\n    payload.skuHistory = {\n        currentSku: payload.activeSku,\n        timestamp: new Date().toISOString(),\n        dailyStats: {\n            lastReset: 0,\n            skuSwitches: {}\n        }\n    };\n}\nif (!payload.processingMetadata) {\n    payload.processingMetadata = {\n        lastProcessed: new Date().toISOString(),\n        processingTime: 0,\n        workerStatus: 'idle'\n    };\n}\nif (!payload.verificationData) {\n    payload.verificationData = {\n        timestamp: new Date().toISOString(),\n        rulesProcessed: 0,\n        successfulRules: 0,\n        failedRules: 0,\n        performance: {\n            executionTime: 0,\n            lastChecked: new Date().toISOString()\n        }\n    };\n}\nif (!payload.executionHistory) {\n    payload.executionHistory = [];\n}\n\nreturn msg;",
+        "func": "// Set query to find document by vcppsId \nmsg.query = { 'payload.vcppsId': msg.payload.payload.vcppsId };\n\n// Create a new message payload that creates a proper copy of the data\nmsg.payload = {\n    topic: 'update-plclogic-vcpps',\n    payload: JSON.parse(JSON.stringify(msg.payload.payload))  // Create a deep copy\n};\n\n// Ensure essential fields are preserved and properly initialized\nconst payload = msg.payload.payload;\n// Ensure PLC data is preserved\nif (!payload.data) {\n    payload.data = {};\n}\n// Keep existing PLCs if present, otherwise use the plcs array if available\nif (!payload.data.plcs) {\n    payload.data.plcs = Array.isArray(payload.plcs) ? payload.plcs : [];\n}\nif (!payload.activeSku) {\n    payload.activeSku = payload.data?.processAreas?.[0]?.skus?.[0]?.name || 'SKU1';\n}\n\npayload.status = 'running';\n\nif (!payload.actualTime) {\n    payload.actualTime = 0;\n}\nif (!payload.skuProduction) {\n    payload.skuProduction = {};\n    payload.data.processAreas[0].skus.forEach(sku => {\n        payload.skuProduction[sku.name] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: 0,\n            volume: sku.minSimulationVolume || 100,\n            dailyVolume: sku.dailyMinSimulationVolume || 10,\n            defaultPercentage: 50,\n            maximumSimulationVolume: sku.minSimulationVolume || 100\n        };\n    });\n}\n\n// Update timestamps\npayload.updatedAt = new Date();\nif (!payload.createdAt) {\n    payload.createdAt = new Date();\n}\n\n// Initialize historical tracking if not present\nif (!payload.skuHistory) {\n    payload.skuHistory = {\n        currentSku: payload.activeSku,\n        timestamp: new Date().toISOString(),\n        dailyStats: {\n            lastReset: 0,\n            skuSwitches: payload.skuProduction\n        }\n    };\n}\nif (!payload.processingMetadata) {\n    payload.processingMetadata = {\n        lastProcessed: new Date().toISOString(),\n        processingTime: 0,\n        workerStatus: 'idle'\n    };\n}\nif (!payload.verificationData) {\n    payload.verificationData = {\n        timestamp: new Date().toISOString(),\n        rulesProcessed: 0,\n        successfulRules: 0,\n        failedRules: 0,\n        performance: {\n            executionTime: 0,\n            lastChecked: new Date().toISOString()\n        }\n    };\n}\nif (!payload.executionHistory) {\n    payload.executionHistory = [];\n}\n\nreturn msg;",
         "outputs": 1,
         "timeout": "",
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 850,
-        "y": 400,
+        "x": 1110,
+        "y": 500,
         "wires": [
             [
                 "5ba23b8d8161051e",
@@ -1520,7 +1590,8 @@
             ],
             [
                 "3e4f5f9ee28b9ebf",
-                "d5bb4212ef388001"
+                "d5bb4212ef388001",
+                "27be7881fa79dcc7"
             ]
         ]
     },
@@ -1623,7 +1694,7 @@
         "type": "function",
         "z": "4d20f32a326238b4",
         "name": "Format States for Dashboard",
-        "func": "if (msg.payload && msg.payload.length > 0) {\n    const state = msg.payload[0];\n    \n    msg.topic = 'vcpps-states';\n    msg.payload = {\n        sensorStates: state.sensorStates || {},\n        actuatorStates: state.actuatorStates || {},\n        productionCounts: state.productionCounts || {},\n        defectStatus: state.defectStatus || {},\n        wipBinCounts: state.wipBinCounts || {},\n        activeSku: state.activeSku || 'None',\n        userFriendlyName: state.userFriendlyName || 'N/A',\n        companyId: state.companyId || 'N/A',\n        simulationSMID: state.simulationSMID || 'N/A',\n        lastUpdated: state.lastUpdated || new Date(),\n        createdAt: state.createdAt,\n        // Include current state values\n        status: state.status || 'running',\n        skuProduction: state.skuProduction || {}\n    };\n\n    // Format production counts for dashboard display\n    if (state.productionCounts) {\n        Object.keys(state.productionCounts).forEach(processArea => {\n            Object.keys(state.productionCounts[processArea]).forEach(machine => {\n                Object.keys(state.productionCounts[processArea][machine]).forEach(sku => {\n                    if (state.productionCounts[processArea][machine][sku]?.currentValue !== undefined) {\n                        msg.payload.productionCounts[processArea] = msg.payload.productionCounts[processArea] || {};\n                        msg.payload.productionCounts[processArea][machine] = msg.payload.productionCounts[processArea][machine] || {};\n                        msg.payload.productionCounts[processArea][machine][sku] = state.productionCounts[processArea][machine][sku].currentValue;\n                    }\n                });\n            });\n        });\n    }\n\n    // Format WIP bin counts for dashboard display\n    if (state.wipBinCounts) {\n        Object.keys(state.wipBinCounts).forEach(processArea => {\n            if (state.wipBinCounts[processArea]?.currentValue !== undefined) {\n                msg.payload.wipBinCounts[processArea] = state.wipBinCounts[processArea].currentValue;\n            }\n        });\n    }\n}\n\nreturn msg;",
+        "func": "if (msg.payload && msg.payload.length > 0) {\n    const state = msg.payload[0];\n    const messages = [];\n    \n    // Extract userId and vcppsId from the state\n    const userId = state.userId;\n    const vcppsId = state.vcppsId;\n\n    if (!userId || !vcppsId) {\n        node.error('Missing userId or vcppsId in state data');\n        return;\n    }\n    \n    // Prepare sensor states message\n    const sensorStatesMsg = {\n        topic: 'sensor-states',\n        payload: {},\n        sessionInfo: { userId, vcppsId }\n    };\n\n    // Format sensor states for dashboard display\n    if (state.sensorStates) {\n        Object.keys(state.sensorStates).forEach(processArea => {\n            Object.keys(state.sensorStates[processArea]).forEach(machine => {\n                Object.keys(state.sensorStates[processArea][machine]).forEach(sensor => {\n                    if (state.sensorStates[processArea][machine][sensor]) {\n                        sensorStatesMsg.payload[processArea] = sensorStatesMsg.payload[processArea] || {};\n                        sensorStatesMsg.payload[processArea][machine] = sensorStatesMsg.payload[processArea][machine] || {};\n                        sensorStatesMsg.payload[processArea][machine][sensor] = {\n                            currentValue: state.sensorStates[processArea][machine][sensor].currentValue,\n                            history: state.sensorStates[processArea][machine][sensor].history || []\n                        };\n                    }\n                });\n            });\n        });\n    }\n    messages.push(sensorStatesMsg);\n\n    // Prepare actuator states message\n    const actuatorStatesMsg = {\n        topic: 'actuator-states',\n        payload: {},\n        sessionInfo: { userId, vcppsId }\n    };\n\n    // Format actuator states for dashboard display\n    if (state.actuatorStates) {\n        Object.keys(state.actuatorStates).forEach(processArea => {\n            Object.keys(state.actuatorStates[processArea]).forEach(machine => {\n                Object.keys(state.actuatorStates[processArea][machine]).forEach(actuator => {\n                    if (state.actuatorStates[processArea][machine][actuator]) {\n                        actuatorStatesMsg.payload[processArea] = actuatorStatesMsg.payload[processArea] || {};\n                        actuatorStatesMsg.payload[processArea][machine] = actuatorStatesMsg.payload[processArea][machine] || {};\n                        actuatorStatesMsg.payload[processArea][machine][actuator] = {\n                            currentValue: state.actuatorStates[processArea][machine][actuator].currentValue,\n                            history: state.actuatorStates[processArea][machine][actuator].history || []\n                        };\n                    }\n                });\n            });\n        });\n    }\n    messages.push(actuatorStatesMsg);\n\n    // Prepare production counts message\n    const productionCountsMsg = {\n        topic: 'production-counts',\n        payload: {},\n        sessionInfo: { userId, vcppsId }\n    };\n\n    // Format production counts for dashboard display\n    if (state.productionCounts) {\n        Object.keys(state.productionCounts).forEach(processArea => {\n            Object.keys(state.productionCounts[processArea]).forEach(machine => {\n                Object.keys(state.productionCounts[processArea][machine]).forEach(sku => {\n                    if (state.productionCounts[processArea][machine][sku]?.currentValue !== undefined) {\n                        productionCountsMsg.payload[processArea] = productionCountsMsg.payload[processArea] || {};\n                        productionCountsMsg.payload[processArea][machine] = productionCountsMsg.payload[processArea][machine] || {};\n                        productionCountsMsg.payload[processArea][machine][sku] = {\n                            currentValue: state.productionCounts[processArea][machine][sku].currentValue,\n                            history: state.productionCounts[processArea][machine][sku].history || []\n                        };\n                    }\n                });\n            });\n        });\n    }\n    messages.push(productionCountsMsg);\n\n    // Prepare defect status message\n    const defectStatusMsg = {\n        topic: 'defect-status',\n        payload: {},\n        sessionInfo: { userId, vcppsId }\n    };\n\n    // Format defect status for dashboard display\n    if (state.defectStatus) {\n        Object.keys(state.defectStatus).forEach(processArea => {\n            Object.keys(state.defectStatus[processArea]).forEach(machine => {\n                Object.keys(state.defectStatus[processArea][machine]).forEach(sku => {\n                    if (state.defectStatus[processArea][machine][sku]?.currentValue !== undefined) {\n                        defectStatusMsg.payload[processArea] = defectStatusMsg.payload[processArea] || {};\n                        defectStatusMsg.payload[processArea][machine] = defectStatusMsg.payload[processArea][machine] || {};\n                        defectStatusMsg.payload[processArea][machine][sku] = state.defectStatus[processArea][machine][sku].currentValue;\n                    }\n                });\n            });\n        });\n    }\n    messages.push(defectStatusMsg);\n\n    // Prepare WIP bin counts message\n    const wipBinCountsMsg = {\n        topic: 'wip-counts',\n        payload: {},\n        sessionInfo: { userId, vcppsId }\n    };\n\n    // Format WIP bin counts for dashboard display\n    if (state.wipBinCounts) {\n        Object.keys(state.wipBinCounts).forEach(processArea => {\n            if (state.wipBinCounts[processArea]?.currentValue !== undefined) {\n                wipBinCountsMsg.payload[processArea] = {\n                    currentValue: state.wipBinCounts[processArea].currentValue,\n                    history: state.wipBinCounts[processArea].history || []\n                };\n            }\n        });\n    }\n    messages.push(wipBinCountsMsg);\n\n    return [messages];\n}",
         "outputs": 1,
         "timeout": "",
         "noerr": 0,
@@ -1667,7 +1738,7 @@
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1280,
+        "x": 1300,
         "y": 380,
         "wires": []
     },
@@ -1676,7 +1747,7 @@
         "type": "debug",
         "z": "4d20f32a326238b4",
         "name": "debug 45",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1709,7 +1780,7 @@
         "title": "",
         "descr": "",
         "editurl": "vscode://vscode-remote/ssh-remote+nodered.tiemac.com/data/uibuilder/dashboard/?windowId=_blank",
-        "x": 300,
+        "x": 320,
         "y": 320,
         "wires": [
             [
@@ -1740,7 +1811,7 @@
         "type": "debug",
         "z": "4d20f32a326238b4",
         "name": "debug 47",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1775,15 +1846,15 @@
         "id": "1513b81df6b5ac4d",
         "type": "function",
         "z": "4d20f32a326238b4",
-        "name": "function 1",
-        "func": "// Format states for dashboard display\nif (msg.payload && msg.payload.length > 0) {\n    const vcpps = msg.payload[0].payload;\n    const messages = [];\n\n    // Base message for vcpps info\n    messages.push({\n        topic: 'vcpps-info',\n        payload: {\n            userId: vcpps.userId,\n            vcppsId: vcpps.vcppsId,\n            activeSku: vcpps.activeSku || 'None',\n            status: vcpps.status || 'running',\n            lastUpdated: new Date().toISOString()\n        }\n    });\n\n    // SKU Production data\n    messages.push({\n        topic: 'sku-production',\n        payload: {\n            activeSku: vcpps.activeSku || 'None',\n            skuProduction: vcpps.skuProduction || {}\n        }\n    });\n\n    // Process area states\n    const stateData = {\n        sensorStates: {},\n        actuatorStates: {},\n        productionCounts: {},\n        defectStatus: {},\n        wipBinCounts: {}\n    };\n\n    // Process each process area to initialize data structures\n    vcpps.data.processAreas.forEach(pa => {\n        // Initialize containers for each process area\n        stateData.sensorStates[pa.name] = {};\n        stateData.actuatorStates[pa.name] = {};\n        stateData.productionCounts[pa.name] = {};\n        stateData.defectStatus[pa.name] = {};\n        stateData.wipBinCounts[pa.name] = 0;\n\n        // Initialize machinery data\n        pa.machineries.forEach(machine => {\n            stateData.sensorStates[pa.name][machine.name] = {};\n            stateData.actuatorStates[pa.name][machine.name] = {};\n            stateData.productionCounts[pa.name][machine.name] = {};\n            stateData.defectStatus[pa.name][machine.name] = {};\n\n            // Initialize sensors with default values\n            machine.sensors.forEach(sensor => {\n                stateData.sensorStates[pa.name][machine.name][sensor.name] = {\n                    currentValue: Math.random() * (sensor.to - sensor.from) + sensor.from,\n                    history: []\n                };\n            });\n\n            // Initialize actuators with default values\n            machine.actuators.forEach(actuator => {\n                stateData.actuatorStates[pa.name][machine.name][actuator.name] = {\n                    currentValue: false,\n                    history: []\n                };\n            });\n\n            // Initialize production counts for each SKU\n            pa.skus.forEach(sku => {\n                stateData.productionCounts[pa.name][machine.name][sku.name] = 0;\n                stateData.defectStatus[pa.name][machine.name][sku.name] = false;\n            });\n        });\n    });\n\n    // Add state data messages\n    messages.push({\n        topic: 'sensor-states',\n        payload: stateData.sensorStates\n    });\n\n    messages.push({\n        topic: 'actuator-states',\n        payload: stateData.actuatorStates\n    });\n\n    messages.push({\n        topic: 'production-counts',\n        payload: stateData.productionCounts\n    });\n\n    messages.push({\n        topic: 'defect-status',\n        payload: stateData.defectStatus\n    });\n\n    messages.push({\n        topic: 'wip-counts',\n        payload: stateData.wipBinCounts\n    });\n\n    return [messages];\n}",
+        "name": "Format states for dashboard display",
+        "func": "// Format states for dashboard display\nif (msg.payload && msg.payload.length > 0) {\n    const vcpps = msg.payload[0].payload;\n    const messages = [];\n\n    // Extract session info\n    const sessionInfo = {\n        userId: vcpps.userId,\n        vcppsId: vcpps.vcppsId\n    };\n\n    if (!sessionInfo.userId || !sessionInfo.vcppsId) {\n        node.error('Missing userId or vcppsId in vcpps data');\n        return;\n    }\n\n    // Base message for vcpps info\n    messages.push({\n        topic: 'vcpps-info',\n        sessionInfo,\n        payload: {\n            userId: vcpps.userId,\n            vcppsId: vcpps.vcppsId,\n            activeSku: vcpps.activeSku || 'None',\n            status: vcpps.status || 'running',\n            simulationSpeedMultiplier: parseFloat(vcpps.data?.simulationSpeedMultiplier) || 0.001,\n            lastUpdated: new Date().toISOString()\n        }\n    });\n\n    // SKU Production data\n    messages.push({\n        topic: 'sku-production',\n        sessionInfo,\n        payload: {\n            activeSku: vcpps.activeSku || 'None',\n            skuProduction: vcpps.skuProduction || {}\n        }\n    });\n\n    // Process area states\n    const stateData = {\n        productionCounts: {},\n        defectStatus: {},\n        wipBinCounts: {}\n    };\n\n    // Process each process area to initialize data structures\n    if (vcpps.data && vcpps.data.processAreas) {\n        vcpps.data.processAreas.forEach(pa => {\n            // Initialize containers for each process area\n            stateData.productionCounts[pa.name] = {};\n            stateData.defectStatus[pa.name] = {};\n            stateData.wipBinCounts[pa.name] = 0;\n\n            // Initialize machinery data\n            if (pa.machineries) {\n                pa.machineries.forEach(machine => {\n                    stateData.productionCounts[pa.name][machine.name] = {};\n                    stateData.defectStatus[pa.name][machine.name] = {};\n\n                    // Initialize production counts for each SKU\n                    if (pa.skus) {\n                        pa.skus.forEach(sku => {\n                            stateData.productionCounts[pa.name][machine.name][sku.name] = 0;\n                            stateData.defectStatus[pa.name][machine.name][sku.name] = false;\n                        });\n                    }\n                });\n            }\n        });\n    }\n\n    // Add state data messages with session info\n    messages.push({\n        topic: 'production-counts',\n        sessionInfo,\n        payload: stateData.productionCounts\n    });\n\n    messages.push({\n        topic: 'defect-status',\n        sessionInfo,\n        payload: stateData.defectStatus\n    });\n\n    messages.push({\n        topic: 'wip-counts',\n        sessionInfo,\n        payload: stateData.wipBinCounts\n    });\n\n    return [messages];\n}",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 1320,
+        "x": 1400,
         "y": 480,
         "wires": [
             [
@@ -1797,7 +1868,7 @@
         "type": "debug",
         "z": "4d20f32a326238b4",
         "name": "debug 48",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -1809,42 +1880,20 @@
         "wires": []
     },
     {
-        "id": "79edb2ad851237a1",
-        "type": "function",
-        "z": "3f8c20c7f9b5ee60",
-        "d": true,
-        "name": "Handle PLC Logic Cyclically",
-        "func": "const userId = msg.payload.userId || 'demo-user';\nconst vcppsId = msg.payload.vcppsId || 'VCPPS-' + userId + '-' + Date.now();\nconst logicRules = msg.payload.plcLogic || [];\nconst mode = msg.payload.mode || 'operations';\n\n// Get or initialize actualTime and production tracking\nlet actualTime = msg.payload.actualTime || 0;\nactualTime += 1; // Increment by 1 second each cycle (runs every 5 seconds)\n\n// Get SKU information from the first process area (all areas have same SKUs)\nconst skus = msg.payload.data.processAreas[0]?.skus || [];\nlet activeSku = msg.payload.activeSku || skus[0]?.name || 'SKU1';\n\n// Initialize or get production counts per SKU\nlet skuProduction = msg.payload.skuProduction || {};\nskus.forEach(sku => {\n    if (!skuProduction[sku.name]) {\n        skuProduction[sku.name] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: 0,\n            volume: sku.minSimulationVolume || 100,\n            dailyVolume: sku.dailyMinSimulationVolume || 10,\n            defaultPercentage: 50,\n            maximumSimulationVolume: sku.minSimulationVolume || 100\n        };\n    }\n});\n\n// Check if we need to switch SKU based on production volumes\nif (skus.length > 0) {\n    const currentSkuConfig = skus.find(s => s.name === activeSku);\n    const currentDay = Math.floor(actualTime / (24 * 60 * 60)); // Get current day number\n    \n    // Reset daily counts if we're in a new day\n    if (currentDay > skuProduction[activeSku].lastDayChecked) {\n        Object.keys(skuProduction).forEach(sku => {\n            skuProduction[sku].dailyTotal = 0;\n            skuProduction[sku].lastDayChecked = currentDay;\n        });\n    }\n    \n    // If we've met today's minimum production for current SKU, switch to next SKU\n    if (skuProduction[activeSku].dailyTotal >= (currentSkuConfig?.dailyMinSimulationVolume || 0)) {\n        const currentIndex = skus.findIndex(s => s.name === activeSku);\n        activeSku = skus[(currentIndex + 1) % skus.length]?.name || activeSku;\n    }\n}\n\nlet sensorStates = {};\nlet actuatorStates = {};\nlet productionCounts = {};\nlet defectStatus = {};\nlet wipBinCounts = {};\nlet machineryGroups = {};\n\nlet outputs = [null, null, null, null, null, null];  // 6 outputs total\n\n// Simulate sensor value based on configuration\nfunction simulateSensorValue(sensorName, processArea, machine) {\n    const sensorConfig = msg.payload.data.processAreas\n        .find(pa => pa.name === processArea)\n        ?.machineries.find(m => m.name === machine)\n        ?.sensors.find(s => s.name === sensorName);\n\n    if (!sensorConfig) return 0;\n\n    const minValue = parseFloat(sensorConfig.from || 0);\n    const maxValue = parseFloat(sensorConfig.to || 100);\n    const randomness = parseFloat(sensorConfig.randomness || 5) / 100;\n    const errorRate = parseFloat(sensorConfig.errorRate || 2) / 100;\n\n    if (Math.random() < errorRate) return 0;\n\n    const range = maxValue - minValue;\n    const randomFactor = (Math.random() * 2 - 1) * randomness * range;\n    const baseValue = minValue + Math.random() * range;\n    return parseFloat((baseValue + randomFactor).toFixed(2));\n}\n\n// Evaluate condition logic\nfunction evaluateCondition(value, comparison, target) {\n    switch (comparison) {\n        case 'eq': return value === target;\n        case 'ne': return value !== target;\n        case 'gt': return value > target;\n        case 'lt': return value < target;\n        case 'ge': return value >= target;\n        case 'le': return value <= target;\n        default: return false;\n    }\n}\n\n// Track which machines have produced in this cycle to avoid double counting\nconst producedThisCycle = new Set();\n\nlogicRules.forEach(rule => {\n    // Skip rules that don't match active SKU if SKU is specified\n    if (rule.sku && rule.sku !== activeSku) {\n        return;\n    }\n\n    const { conditions, actions, wipBinCapacity, groupLogic } = rule;\n    if (!conditions?.length || !actions?.length) {\n        return;\n    }\n\n    // Prepare state tracking for all affected elements\n    conditions.forEach(({ processArea, machine, sensor }) => {\n        if (!processArea || !machine || !sensor) return;\n        \n        sensorStates[processArea] = sensorStates[processArea] || {};\n        sensorStates[processArea][machine] = sensorStates[processArea][machine] || {};\n        actuatorStates[processArea] = actuatorStates[processArea] || {};\n        actuatorStates[processArea][machine] = actuatorStates[processArea][machine] || {};\n        productionCounts[processArea] = productionCounts[processArea] || {};\n        productionCounts[processArea][machine] = productionCounts[processArea][machine] || {};\n        defectStatus[processArea] = defectStatus[processArea] || {};\n        defectStatus[processArea][machine] = defectStatus[processArea][machine] || {};\n        wipBinCounts[processArea] = wipBinCounts[processArea] || 0;\n\n        const value = simulateSensorValue(sensor, processArea, machine);\n        sensorStates[processArea][machine][sensor] = value;\n    });\n\n    let allConditionsMet = (groupLogic === 'AND');\n\n    conditions.forEach(({ processArea, machine, sensor, comparison, value }) => {\n        if (!processArea || !machine || !sensor) return;\n        \n        const sensorVal = sensorStates[processArea]?.[machine]?.[sensor] || 0;\n        const target = parseFloat(value);\n        const isMet = evaluateCondition(sensorVal, comparison, target);\n\n        allConditionsMet = groupLogic === 'AND' ? (allConditionsMet && isMet) : (allConditionsMet || isMet);\n    });\n\n    if (allConditionsMet) {\n        actions.forEach(({ processArea, machine, actuator, command }) => {\n            if (!processArea || !machine || !actuator) return;\n\n            const state = command === 'true';\n            const machineKey = `${processArea}-${machine}`;\n\n            actuatorStates[processArea][machine] = actuatorStates[processArea][machine] || {};\n            actuatorStates[processArea][machine][actuator] = state;\n\n            // Only count production when:\n            // 1. Actuator is turned ON\n            // 2. Machine hasn't produced in this cycle\n            // 3. WIP bin has capacity\n            if (state && !producedThisCycle.has(machineKey) && wipBinCounts[processArea] < (wipBinCapacity || Infinity)) {\n                producedThisCycle.add(machineKey);\n                \n                // Update production counts\n                productionCounts[processArea][machine][activeSku] = (productionCounts[processArea][machine][activeSku] || 0) + 1;\n                \n                // Update SKU production tracking\n                skuProduction[activeSku].total++;\n                skuProduction[activeSku].dailyTotal++;\n\n                // Check for defects based on process area error rate\n                const processAreaConfig = msg.payload.data.processAreas.find(pa => pa.name === processArea);\n                defectStatus[processArea][machine][activeSku] = Math.random() < (processAreaConfig?.errorRate || 0.02);\n\n                // Update WIP bin\n                wipBinCounts[processArea]++;\n            }\n        });\n    }\n});\n\nmsg.payload = {\n    userId,\n    vcppsId,\n    sensorStates,\n    actuatorStates,\n    productionCounts,\n    defectStatus,\n    wipBinCounts,\n    machineryGroups,\n    data: msg.payload.data,\n    mode,\n    createdAt: msg.payload.createdAt || new Date(),\n    actualTime,\n    activeSku,\n    skuProduction\n};\n\nmsg.basyx = Object.keys(sensorStates).map(processArea => ({\n    aasId: `urn:taaib:vcpps:${vcppsId}`,\n    submodelId: 'SensorData',\n    data: {\n        idShort: processArea,\n        modelType: 'SubmodelElementCollection',\n        value: Object.keys(sensorStates[processArea]).map(machine => ({\n            idShort: machine,\n            modelType: 'SubmodelElementCollection',\n            value: Object.keys(sensorStates[processArea][machine]).map(sensor => ({\n                idShort: sensor,\n                modelType: 'Property',\n                valueType: 'xs:double',\n                value: sensorStates[processArea][machine][sensor].toString()\n            }))\n        }))\n    }\n}));\n\nconst comm = msg.payload.data?.communicationProtocol || 'MQTT';\nswitch (comm) {\n    case 'MQTT': outputs[0] = msg; break;\n    case 'OPC-UA': outputs[1] = msg; break;\n    case 'Modbus TCP/RTU': outputs[2] = msg; break;\n    case 'EtherNet/IP': outputs[3] = msg; break;\n}\n\n// Always send to Influx and BaSyx\noutputs[4] = msg;  // InfluxDB\noutputs[5] = msg;  // BaSyx\n\nreturn outputs;",
-        "outputs": 6,
-        "timeout": "",
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 640,
-        "y": 300,
-        "wires": [
-            [
-                "257dd630116528b9",
-                "3f28086a7b35510c",
-                "bab7c04e59a6e6fe"
-            ],
-            [
-                "02ea99319eaf47c9"
-            ],
-            [
-                "d86489e3416380fc"
-            ],
-            [
-                "f537fd6812acdeae"
-            ],
-            [
-                "da8b5070ef1aade0"
-            ],
-            [
-                "2bd015e59dbeeed6"
-            ]
-        ]
+        "id": "27be7881fa79dcc7",
+        "type": "debug",
+        "z": "4d20f32a326238b4",
+        "name": "debug 59",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 600,
+        "y": 640,
+        "wires": []
     },
     {
         "id": "8b2e30e5e93e7c69",
@@ -1874,8 +1923,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 960,
-        "y": 260,
+        "x": 940,
+        "y": 240,
         "wires": [
             [
                 "04435beedb3f316a"
@@ -1904,7 +1953,7 @@
         "keepsessionalive": false,
         "name": "Write to OPC-UA",
         "x": 1190,
-        "y": 260,
+        "y": 240,
         "wires": [
             [],
             [],
@@ -1924,8 +1973,8 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 960,
-        "y": 320,
+        "x": 940,
+        "y": 280,
         "wires": [
             []
         ]
@@ -1943,52 +1992,13 @@
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 970,
-        "y": 380,
+        "x": 950,
+        "y": 320,
         "wires": [
             [
                 "37ad03cf565d56a0"
             ]
         ]
-    },
-    {
-        "id": "da8b5070ef1aade0",
-        "type": "function",
-        "z": "3f8c20c7f9b5ee60",
-        "d": true,
-        "name": "Format InfluxDB Data",
-        "func": "const userId = msg.payload.userId;\nconst vcppsId = msg.payload.vcppsId;\nconst sensorStates = msg.payload.sensorStates || {};\nconst actuatorStates = msg.payload.actuatorStates || {};\n\nlet points = [];\n\n// Format sensor data\nObject.keys(sensorStates).forEach(processArea => {\n    Object.keys(sensorStates[processArea]).forEach(machine => {\n        Object.keys(sensorStates[processArea][machine]).forEach(sensor => {\n            points.push({\n                measurement: 'sensors',\n                tags: { userId, vcppsId, processArea, machine, sensor },\n                fields: { value: sensorStates[processArea][machine][sensor] },\n                timestamp: Date.now()\n            });\n        });\n    });\n});\n\n// Format actuator data\nObject.keys(actuatorStates).forEach(processArea => {\n    Object.keys(actuatorStates[processArea]).forEach(machine => {\n        Object.keys(actuatorStates[processArea][machine]).forEach(actuator => {\n            points.push({\n                measurement: 'actuators',\n                tags: { userId, vcppsId, processArea, machine, actuator },\n                fields: { state: actuatorStates[processArea][machine][actuator] ? 1 : 0 },\n                timestamp: Date.now()\n            });\n        });\n    });\n});\n\nmsg.payload = points;\nreturn msg;",
-        "outputs": 1,
-        "timeout": "",
-        "noerr": 0,
-        "initialize": "",
-        "finalize": "",
-        "libs": [],
-        "x": 960,
-        "y": 440,
-        "wires": [
-            [
-                "43e931eba30c1e8a"
-            ]
-        ]
-    },
-    {
-        "id": "43e931eba30c1e8a",
-        "type": "influxdb out",
-        "z": "3f8c20c7f9b5ee60",
-        "d": true,
-        "influxdb": "4bd806b7887895c6",
-        "name": "Write to InfluxDB",
-        "measurement": "vcpps_metrics",
-        "precision": "ms",
-        "retentionPolicy": "",
-        "database": "vcpps_data",
-        "retentionPolicyV18Flux": "",
-        "org": "",
-        "bucket": "",
-        "x": 1160,
-        "y": 440,
-        "wires": []
     },
     {
         "id": "2bd015e59dbeeed6",
@@ -2014,8 +2024,8 @@
                 "valueValue": ""
             }
         ],
-        "x": 960,
-        "y": 500,
+        "x": 950,
+        "y": 440,
         "wires": [
             [
                 "87cfd262c0f356ab"
@@ -2026,7 +2036,6 @@
         "id": "87cfd262c0f356ab",
         "type": "debug",
         "z": "3f8c20c7f9b5ee60",
-        "d": true,
         "name": "Log BaSyx Update",
         "active": true,
         "tosidebar": true,
@@ -2036,8 +2045,8 @@
         "targetType": "full",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1160,
-        "y": 500,
+        "x": 1170,
+        "y": 440,
         "wires": []
     },
     {
@@ -2049,8 +2058,8 @@
         "variable": "",
         "program": "",
         "name": "",
-        "x": 1170,
-        "y": 380,
+        "x": 1150,
+        "y": 320,
         "wires": []
     },
     {
@@ -2067,35 +2076,6 @@
             [
                 "e721e807fb21b627",
                 "7938fa3f9ad0f115"
-            ]
-        ]
-    },
-    {
-        "id": "1e719ba2c1e6da6c",
-        "type": "inject",
-        "z": "3f8c20c7f9b5ee60",
-        "name": "",
-        "props": [
-            {
-                "p": "payload"
-            },
-            {
-                "p": "topic",
-                "vt": "str"
-            }
-        ],
-        "repeat": "",
-        "crontab": "",
-        "once": false,
-        "onceDelay": 0.1,
-        "topic": "",
-        "payload": "",
-        "payloadType": "date",
-        "x": 140,
-        "y": 500,
-        "wires": [
-            [
-                "31e73d63132ca9ea"
             ]
         ]
     },
@@ -2132,7 +2112,6 @@
         "wires": [
             [
                 "8cdc82a14ce38cec",
-                "79edb2ad851237a1",
                 "1abd690e515bf9c7"
             ]
         ]
@@ -2158,7 +2137,7 @@
         "type": "debug",
         "z": "3f8c20c7f9b5ee60",
         "name": "debug 41",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
@@ -2259,14 +2238,14 @@
         "type": "debug",
         "z": "3f8c20c7f9b5ee60",
         "name": "debug 46",
-        "active": true,
+        "active": false,
         "tosidebar": true,
         "console": false,
         "tostatus": false,
         "complete": "false",
         "statusVal": "",
         "statusType": "auto",
-        "x": 1030,
+        "x": 1040,
         "y": 60,
         "wires": []
     },
@@ -2275,7 +2254,7 @@
         "type": "function",
         "z": "3f8c20c7f9b5ee60",
         "name": "Handle PLC Logic Cyclically (new)",
-        "func": "// Preserve critical fields from input\nconst userId = msg.payload.userId;\nconst vcppsId = msg.payload.vcppsId;\nconst logicRules = msg.payload.plcLogic || [];\nconst mode = msg.payload.mode || 'operations';\n\n// Initialize state variables\nlet sensorStates = msg.payload.sensorStates || {};\nlet actuatorStates = msg.payload.actuatorStates || {};\nlet productionCounts = msg.payload.productionCounts || {};\nlet defectStatus = msg.payload.defectStatus || {};\nlet wipBinCounts = msg.payload.wipBinCounts || {};\nlet machineryGroups = {};\n\n// Initialize outputs array for different protocols/databases\nlet outputs = [null, null, null, null, null, null];  // [MQTT, OPC-UA, Modbus, EtherNet/IP, InfluxDB, BaSyx]\n\n// Initialize state tracking map for hysteresis\nconst lastConditionStates = new Map();\n\n// Preserve actualTime and increment\nlet actualTime = msg.payload.actualTime || 0;\nactualTime += 1; // Increment by 1 second each cycle\n\n// Get SKU information and initialize production tracking\nconst skus = msg.payload.data.processAreas[0]?.skus || [];\nlet activeSku = msg.payload.activeSku || skus[0]?.name || 'SKU1';\n\n// CRITICAL: Preserve existing skuProduction state\nlet skuProduction = msg.payload.skuProduction || {};\nskus.forEach(sku => {\n    if (!skuProduction[sku.name]) {\n        skuProduction[sku.name] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: Math.floor(actualTime / (24 * 60 * 60)),\n            volume: sku.minSimulationVolume || 0,\n            dailyVolume: sku.dailyMinSimulationVolume || 0,\n            defaultPercentage: 50,\n            maximumSimulationVolume: sku.minSimulationVolume || 0\n        };\n    }\n});\n\n// Daily reset logic - check if we've moved to a new day\nconst currentDay = Math.floor(actualTime / (24 * 60 * 60));\nif (currentDay > skuProduction[activeSku].lastDayChecked) {\n    Object.keys(skuProduction).forEach(sku => {\n        skuProduction[sku].dailyTotal = 0;\n        skuProduction[sku].lastDayChecked = currentDay;\n    });\n    node.warn(`Reset daily totals for new day ${currentDay}`);\n}\n\n// Check if we need to switch SKUs based on daily target\nconst currentSkuConfig = skus.find(s => s.name === activeSku);\nif (currentSkuConfig && skuProduction[activeSku]) {\n    if (skuProduction[activeSku].dailyTotal >= (currentSkuConfig.dailyMinSimulationVolume || 0)) {\n        // Find next SKU in rotation\n        const currentIndex = skus.findIndex(s => s.name === activeSku);\n        activeSku = skus[(currentIndex + 1) % skus.length]?.name || skus[0]?.name;\n        node.warn(`Switching to next SKU: ${activeSku} after reaching daily target for current SKU`);\n    }\n}\n\n// Check for end of production based on total target\nconst totalTarget = msg.payload.data.totalProductionTarget;\nif (totalTarget) {\n    let totalProduction = 0;\n    \n    // Log each SKU's production separately\n    Object.entries(skuProduction).forEach(([skuName, skuData]) => {\n        node.warn(`SKU ${skuName} total production: ${skuData.total}`);\n        totalProduction += (skuData.total || 0);\n    });\n    \n    node.warn(`Total production: ${totalProduction}, Target: ${totalTarget}`);\n    \n    if (totalProduction >= totalTarget) {\n        node.warn('Total production target reached, setting status to completed');\n        msg.payload.status = 'completed';\n        \n        // Send final state and return early\n        const baseMsg = {\n            userId,\n            vcppsId,\n            status: 'completed',\n            activeSku,\n            actualTime,\n            skuProduction,\n            sensorStates,\n            actuatorStates,\n            productionCounts,\n            defectStatus,\n            wipBinCounts,\n            data: msg.payload.data,\n            updatedAt: new Date().toISOString()\n        };\n        \n        outputs[0] = { ...msg, payload: baseMsg };\n        node.send(outputs);\n        return;\n    }\n}\n\n// CRITICAL: Preserve existing state tracking with proper initialization\n\n// Initialize production counts for active process area and machine if not exists\nconst initializeStates = (processArea, machine) => {\n    productionCounts[processArea] = productionCounts[processArea] || {};\n    productionCounts[processArea][machine] = productionCounts[processArea][machine] || {};\n    productionCounts[processArea][machine][activeSku] = productionCounts[processArea][machine][activeSku] || 0;\n    \n    defectStatus[processArea] = defectStatus[processArea] || {};\n    defectStatus[processArea][machine] = defectStatus[processArea][machine] || {};\n    \n    wipBinCounts[processArea] = wipBinCounts[processArea] || 0;\n    \n    // Initialize batch tracking\n    if (!machineryGroups[processArea]) {\n        machineryGroups[processArea] = {};\n    }\n};\n\n// Clear producedThisCycle at the start of each second\nconst producedThisCycle = new Set();\n\n// Batch processing helper functions\nfunction handleBatchProcessing(processArea, machine, rule, activeSku) {\n    if (!rule.isGrouped || !rule.batchSize) {\n        return true; // Not a batch process, continue normally\n    }\n\n    if (!machineryGroups[processArea]) {\n        machineryGroups[processArea] = {};\n    }\n    \n    if (!machineryGroups[processArea][machine]) {\n        machineryGroups[processArea][machine] = {\n            items: [],\n            startTime: Date.now(),\n            status: 'collecting'\n        };\n    }\n\n    const batch = machineryGroups[processArea][machine];\n    \n    // Add to batch if not full\n    if (batch.items.length < rule.batchSize) {\n        batch.items.push({\n            sku: activeSku,\n            timestamp: Date.now()\n        });\n        \n        node.warn(`Added item to batch ${processArea}/${machine}: ${batch.items.length}/${rule.batchSize}`);\n        \n        if (batch.items.length === rule.batchSize) {\n            batch.status = 'ready';\n            node.warn(`Batch ${processArea}/${machine} complete and ready for processing`);\n        }\n        return false; // Wait for more items\n    }\n    \n    // Process and reset batch\n    if (batch.status === 'ready') {\n        const batchAge = Date.now() - batch.startTime;\n        node.warn(`Processing batch ${processArea}/${machine}, age: ${batchAge}ms`);\n        \n        // Reset batch\n        machineryGroups[processArea][machine] = {\n            items: [],\n            startTime: Date.now(),\n            status: 'collecting'\n        };\n        \n        return true; // Process this batch\n    }\n    \n    return false; // Still collecting or not ready\n}\n\n// Rule validation helper\nfunction validateRule(rule, node) {\n    if (!rule) {\n        throw new Error('Rule object is null or undefined');\n    }\n\n    // Validate basic structure\n    if (!Array.isArray(rule.conditions) || !Array.isArray(rule.actions)) {\n        throw new Error('Rule must have conditions and actions arrays');\n    }\n\n    // Validate conditions\n    rule.conditions.forEach((condition, index) => {\n        if (!condition.processArea || !condition.machine || !condition.sensor) {\n            throw new Error(`Invalid condition at index ${index}: missing required fields`);\n        }\n        if (condition.fuzzyThreshold && (condition.fuzzyThreshold < 0 || condition.fuzzyThreshold > 1)) {\n            throw new Error(`Invalid fuzzyThreshold ${condition.fuzzyThreshold} at condition ${index}`);\n        }\n        if (condition.hysteresis && condition.hysteresis < 0) {\n            throw new Error(`Invalid hysteresis value ${condition.hysteresis} at condition ${index}`);\n        }\n    });\n\n    // Validate actions\n    rule.actions.forEach((action, index) => {\n        if (!action.processArea || !action.machine || !action.actuator) {\n            throw new Error(`Invalid action at index ${index}: missing required fields`);\n        }\n    });\n\n    // Validate WIP bin and batch settings\n    if (rule.wipBinCapacity !== undefined && rule.wipBinCapacity < 0) {\n        throw new Error('WIP bin capacity cannot be negative');\n    }\n    if (rule.isGrouped && (!rule.batchSize || rule.batchSize < 1)) {\n        throw new Error('Grouped machines must have positive batch size');\n    }\n\n    return true;\n}\n\n// Process each rule with enhanced validation\nlogicRules.forEach((rule, ruleIndex) => {\n    try {\n        // Validate rule structure and data\n        validateRule(rule, node);\n\n        if (!rule.conditions?.length || !rule.actions?.length) {\n            node.warn(`Skipping invalid rule: ${JSON.stringify(rule)}`);\n            return;\n        }\n\n        // Skip rules that don't match active SKU\n        if (rule.sku && rule.sku !== activeSku) return;\n\n        const { conditions, actions, wipBinCapacity, groupLogic } = rule;\n\n        // Initialize state tracking for all machines in this rule\n        conditions.forEach(({ processArea, machine, sensor }) => {\n            if (!processArea || !machine || !sensor) {\n                throw new Error('Missing condition data');\n            }\n            \n            sensorStates[processArea] = sensorStates[processArea] || {};\n            sensorStates[processArea][machine] = sensorStates[processArea][machine] || {};\n            \n            // Simulate sensor value\n            const value = simulateSensorValue(sensor, processArea, machine);\n            sensorStates[processArea][machine][sensor] = value;\n            \n            // Initialize states\n            initializeStates(processArea, machine);\n        });\n\n        // For AND logic, start with true since all conditions must be met\n        // For OR logic, start with false since any condition can be sufficient\n        let allConditionsMet = groupLogic === 'AND';\n        let conditionResults = [];\n\n        // Evaluate conditions with fuzzy logic and hysteresis\n        conditions.forEach(({ processArea, machine, sensor, comparison, value: targetValue, fuzzyThreshold, hysteresis }) => {\n            if (!processArea || !machine || !sensor) return;\n            \n            const sensorVal = sensorStates[processArea]?.[machine]?.[sensor] || 0;\n            const target = parseFloat(targetValue);\n            \n            // First do basic evaluation for logging\n            const basicResult = evaluateCondition(sensorVal, comparison, target);\n            node.warn(`Basic condition evaluation: ${sensorVal} ${comparison} ${target} = ${basicResult}`);\n            \n            // Apply fuzzy logic if threshold is specified\n            let isMet = basicResult;\n            if (fuzzyThreshold) {\n                const fuzzyValue = fuzzyLogic(sensorVal, target, fuzzyThreshold, comparison);\n                isMet = fuzzyValue >= 0.5;\n                node.warn(`Fuzzy logic evaluation:\n                    - Value: ${sensorVal}\n                    - Target: ${target}\n                    - Threshold: ${fuzzyThreshold}\n                    - Fuzzy value: ${fuzzyValue}\n                    - Result: ${isMet}`);\n            }\n            \n            if (hysteresis && isMet) {\n                const stateKey = `${processArea}-${machine}-${sensor}`;\n                const lastState = lastConditionStates.get(stateKey);\n                isMet = applyHysteresis(sensorVal, lastState, target, hysteresis);\n                lastConditionStates.set(stateKey, isMet);\n                node.warn(`Applied hysteresis: final result = ${isMet}`);\n            }\n            \n            conditionResults.push(isMet);\n            node.warn(`Final condition check: ${processArea}/${machine}/${sensor} = ${sensorVal} ${comparison} ${target} -> isMet=${isMet}`);\n        });\n\n        // From Addendum 4: For AND logic use every(), for OR logic use some()\n        allConditionsMet = groupLogic === 'AND' \n            ? conditionResults.every(result => result)  // All conditions must be true\n            : conditionResults.some(result => result);  // Any condition can be true\n            \n        node.warn(`Final condition evaluation: ${groupLogic} logic -> allConditionsMet=${allConditionsMet}`);\n\n        // Execute actions if conditions are met\n        if (allConditionsMet) {\n            actions.forEach(({ processArea, machine, actuator, command }) => {\n                // ...existing validation code...\n\n                // Enhanced batch processing\n                const canProceed = handleBatchProcessing(processArea, machine, rule, activeSku);\n                if (!canProceed) {\n                    return; // Wait for batch to complete\n                }\n\n                // Initialize actuator states\n                actuatorStates[processArea] = actuatorStates[processArea] || {};\n                actuatorStates[processArea][machine] = actuatorStates[processArea][machine] || {};\n                actuatorStates[processArea][machine][actuator] = command === 'true';\n\n                // Handle production counting only when actuator is turned ON\n                if (command === 'true' && !producedThisCycle.has(`${processArea}-${machine}`)) {\n                    if (validateProduction(sensorStates, processArea, machine, activeSku, msg.payload.data)) {\n                        producedThisCycle.add(`${processArea}-${machine}`);\n                        \n                        // CRITICAL: Ensure proper incrementing and state preservation\n                        const increment = rule.isContinuous ? 0.1 : 1;\n                        \n                        // Update machine-specific counts\n                        productionCounts[processArea][machine][activeSku] += increment;\n                        \n                        // Update SKU totals\n                        skuProduction[activeSku].total += increment;\n                        skuProduction[activeSku].dailyTotal += increment;\n                        wipBinCounts[processArea] += increment;\n                        \n                        node.warn(`Incremented production for ${processArea}/${machine}/${activeSku} by ${increment}. New total: ${skuProduction[activeSku].total}`);\n                    }\n                }\n            });\n        }\n    } catch (error) {\n        node.error(`Rule ${ruleIndex} validation failed: ${error.message}`, msg);\n        node.warn(`Skipping invalid rule: ${JSON.stringify(rule)}`);\n    }\n});\n\n// CRITICAL: Include preserved state in base message\nconst baseMsg = {\n    userId,\n    vcppsId,\n    status: 'running',\n    activeSku,\n    actualTime,\n    skuProduction,\n    sensorStates,\n    actuatorStates,\n    productionCounts,\n    defectStatus,\n    wipBinCounts,\n    data: msg.payload.data,\n    updatedAt: new Date().toISOString()\n};\n\n// Format data for different protocols and databases\nconst comm = msg.payload.data?.communicationProtocol || 'MQTT';\nswitch (comm) {\n    case 'MQTT':\n        outputs[0] = { ...msg, payload: baseMsg };\n        break;\n    case 'OPC-UA':\n        outputs[1] = {\n            payload: formatOpcUaData(baseMsg),\n            endpoint: msg.payload.data?.opcuaEndpoint || 'opc.tcp://localhost:4840'\n        };\n        break;\n    case 'Modbus TCP/RTU':\n        outputs[2] = {\n            payload: formatModbusData(baseMsg),\n            unitId: msg.payload.data?.modbusUnitId || 1,\n            fc: 16 // Preset Multiple Registers\n        };\n        break;\n    case 'EtherNet/IP':\n        outputs[3] = {\n            payload: formatEtherNetIpData(baseMsg),\n            controller: msg.payload.data?.ethernetIpController || 'localhost'\n        };\n        break;\n}\n\n// Always format data for time-series and AAS\noutputs[4] = { \n    payload: formatInfluxDbData(baseMsg),\n    measurement: 'vcpps_data',\n    precision: 'ms'\n};\n\n// Format BaSyx data\noutputs[5] = {\n    ...msg,\n    payload: {\n        ...baseMsg,\n        basyx: formatBasyxData(baseMsg)\n    }\n};\n\nreturn outputs;\n\n// Helper functions\nfunction simulateSensorValue(sensorName, processArea, machine) {\n    const sensorConfig = msg.payload.data.processAreas\n        .find(pa => pa.name === processArea)\n        ?.machineries.find(m => m.name === machine)\n        ?.sensors.find(s => s.name === sensorName);\n\n    if (!sensorConfig) return 0;\n\n    const minValue = parseFloat(sensorConfig.from || 0);\n    const maxValue = parseFloat(sensorConfig.to || 100);\n    const randomness = parseFloat(sensorConfig.randomness || 5) / 100;\n    const errorRate = parseFloat(sensorConfig.errorRate || 2) / 100;\n\n    if (Math.random() < errorRate) return 0;\n\n    const range = maxValue - minValue;\n    const randomFactor = (Math.random() * 2 - 1) * randomness * range;\n    const baseValue = minValue + Math.random() * range;\n    return Math.max(minValue, Math.min(maxValue, baseValue + randomFactor));\n}\n\nfunction evaluateCondition(value, comparison, target) {\n    // Uses exactly the comparison operators from PLC logic\n    switch (comparison) {\n        case 'gt': return value > target;\n        case 'lt': return value < target;\n        case 'eq': return value === target;\n        case 'ne': return value !== target;\n        default: return false;\n    }\n}\n\nfunction fuzzyLogic(value, target, threshold, comparison) {\n    // Handle different comparison types with appropriate fuzzy membership functions\n    switch (comparison) {\n        case 'gt':\n            if (value >= target + threshold) return 1;\n            if (value <= target - threshold) return 0;\n            return (value - (target - threshold)) / (2 * threshold);\n            \n        case 'lt':\n            if (value <= target - threshold) return 1;\n            if (value >= target + threshold) return 0;\n            return (target + threshold - value) / (2 * threshold);\n            \n        case 'eq':\n            const diff = Math.abs(value - target);\n            if (diff <= threshold) return 1 - (diff / threshold);\n            return 0;\n            \n        case 'ne':\n            const diff2 = Math.abs(value - target);\n            if (diff2 >= threshold) return 1;\n            return diff2 / threshold;\n            \n        default:\n            return evaluateCondition(value, comparison, target) ? 1 : 0;\n    }\n}\n\nfunction applyHysteresis(value, lastValue, target, hysteresis) {\n    if (lastValue === undefined) return value > target;\n    if (lastValue) {\n        return value > (target - hysteresis);\n    } else {\n        return value > (target + hysteresis);\n    }\n}\n\nfunction validateProduction(sensorStates, processArea, machine, sku, data) {\n    try {\n        const processAreaConfig = data.processAreas.find(pa => pa.name === processArea);\n        if (!processAreaConfig) return false;\n\n        const machineryConfig = processAreaConfig.machineries.find(m => m.name === machine);\n        if (!machineryConfig) return false;\n\n        // Initialize defectStatus structure fully\n        defectStatus[processArea] = defectStatus[processArea] || {};\n        defectStatus[processArea][machine] = defectStatus[processArea][machine] || {};\n        defectStatus[processArea][machine][sku] = defectStatus[processArea][machine][sku] || false;\n\n        // Validate sensor readings against thresholds\n        for (const sensorConfig of machineryConfig.sensors) {\n            const sensorValue = sensorStates[processArea][machine][sensorConfig.name];\n            if (sensorValue < sensorConfig.from || sensorValue > sensorConfig.to) {\n                defectStatus[processArea][machine][sku] = true;\n                return false;\n            }\n        }\n\n        // Quality check based on error rate\n        const errorRate = (processAreaConfig.errorRate || 2) / 100;\n        const qualityCheck = Math.random() >= errorRate;\n        \n        defectStatus[processArea][machine][sku] = !qualityCheck;\n        return qualityCheck;\n    } catch (error) {\n        node.error(`Production validation failed: ${error.message}`);\n        return false;\n    }\n}\n\nfunction formatOpcUaData(msg) {\n    const opcuaData = [];\n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                opcuaData.push({\n                    nodeId: `ns=1;s=${pa}.${m}.${s}`,\n                    datatype: 'Double',\n                    value: v\n                });\n            });\n        });\n    });\n    return opcuaData;\n}\n\nfunction formatModbusData(msg) {\n    const registers = [];\n    let address = 0;\n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                // Convert float to two 16-bit registers\n                const buf = Buffer.alloc(4);\n                buf.writeFloatBE(v, 0);\n                registers.push({\n                    address: address++,\n                    value: buf.readUInt16BE(0)\n                }, {\n                    address: address++,\n                    value: buf.readUInt16BE(2)\n                });\n            });\n        });\n    });\n    return registers;\n}\n\nfunction formatEtherNetIpData(msg) {\n    return {\n        tag: 'ProcessData',\n        value: Object.fromEntries(\n            Object.entries(msg.sensorStates).map(([pa, machines]) => [\n                pa,\n                Object.fromEntries(Object.entries(machines))\n            ])\n        )\n    };\n}\n\nfunction formatInfluxDbData(msg) {\n    const points = [];\n    const timestamp = new Date();\n    \n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                points.push({\n                    measurement: 'sensor_readings',\n                    tags: {\n                        vcppsId: msg.vcppsId,\n                        userId: msg.userId,\n                        processArea: pa,\n                        machine: m,\n                        sensor: s\n                    },\n                    fields: {\n                        value: v\n                    },\n                    timestamp\n                });\n            });\n        });\n    });\n    \n    return points;\n}\n\nfunction formatBasyxData(msg) {\n    return Object.keys(msg.sensorStates).map(processArea => ({\n        aasId: `urn:taaib:vcpps:${msg.vcppsId}`,\n        submodelId: 'SensorData',\n        data: {\n            idShort: processArea,\n            modelType: 'SubmodelElementCollection',\n            value: Object.keys(msg.sensorStates[processArea]).map(machine => ({\n                idShort: machine,\n                modelType: 'SubmodelElementCollection',\n                value: Object.keys(msg.sensorStates[processArea][machine]).map(sensor => ({\n                    idShort: sensor,\n                    modelType: 'Property',\n                    valueType: 'xs:double',\n                    value: msg.sensorStates[processArea][machine][sensor].toString()\n                }))\n            }))\n        }\n    }));\n}",
+        "func": "// Preserve critical fields from input\nconst userId = msg.payload.userId;\nconst vcppsId = msg.payload.vcppsId;\nconst logicRules = msg.payload.plcLogic || [];\nconst mode = msg.payload.mode || 'operations';\n\n// Initialize state variables\nlet sensorStates = msg.payload.sensorStates || {};\nlet actuatorStates = msg.payload.actuatorStates || {};\nlet productionCounts = msg.payload.productionCounts || {};\nlet defectStatus = msg.payload.defectStatus || {};\nlet wipBinCounts = msg.payload.wipBinCounts || {};\nlet machineryGroups = {};\n\n// Initialize outputs array for different protocols/databases\nlet outputs = [null, null, null, null, null, null];  // [MQTT, OPC-UA, Modbus, EtherNet/IP, InfluxDB, BaSyx]\n\n// Initialize state tracking map for hysteresis\nconst lastConditionStates = new Map();\n\n// Get or initialize actualTime and production tracking\nlet actualTime = msg.payload.actualTime || 0;\nactualTime += 1; // Increment by 1 second each cycle (runs every 5 seconds)\n\n// Get SKU information from the first process area (all areas have same SKUs)\nconst skus = msg.payload.data.processAreas[0]?.skus || [];\nlet activeSku = msg.payload.activeSku || skus[0]?.name || 'SKU1';\n\n// Initialize or update production counts per SKU\nlet skuProduction = msg.payload.skuProduction || {};\nskus.forEach(sku => {\n    if (!skuProduction[sku.name]) {\n        skuProduction[sku.name] = {\n            total: 0,\n            dailyTotal: 0,\n            lastDayChecked: Math.floor(actualTime / (24 * 60 * 60)),\n            volume: sku.minSimulationVolume || sku.volume || 0,\n            dailyVolume: sku.dailyMinSimulationVolume || sku.dailyVolume || 0,\n            defaultPercentage: 50,\n            maximumSimulationVolume: sku.maximumSimulationVolume || sku.minSimulationVolume || sku.volume || 0\n        };\n    }\n});\n\n// Daily reset logic - check if we've moved to a new day\nconst currentDay = Math.floor(actualTime / (24 * 60 * 60));\nif (currentDay > skuProduction[activeSku].lastDayChecked) {\n    Object.keys(skuProduction).forEach(sku => {\n        skuProduction[sku].dailyTotal = 0;\n        skuProduction[sku].lastDayChecked = currentDay;\n    });\n    node.warn(`Reset daily totals for new day ${currentDay}`);\n}\n\n// Check if we need to switch SKUs based on daily target\nconst currentSkuConfig = skus.find(s => s.name === activeSku);\nif (currentSkuConfig && skuProduction[activeSku]) {\n    if (skuProduction[activeSku].dailyTotal >= (currentSkuConfig.dailyMinSimulationVolume || 0)) {\n        // Find next SKU in rotation\n        const currentIndex = skus.findIndex(s => s.name === activeSku);\n        activeSku = skus[(currentIndex + 1) % skus.length]?.name || skus[0]?.name;\n        node.warn(`Switching to next SKU: ${activeSku} after reaching daily target for current SKU`);\n    }\n}\n\n// Check for end of production based on total target\nconst totalTarget = msg.payload.data.totalProductionTarget;\nif (totalTarget) {\n    let totalProduction = 0;\n    \n    // Log each SKU's production separately\n    Object.entries(skuProduction).forEach(([skuName, skuData]) => {\n        node.warn(`SKU ${skuName} total production: ${skuData.total}`);\n        totalProduction += (skuData.total || 0);\n    });\n    \n    node.warn(`Total production: ${totalProduction}, Target: ${totalTarget}`);\n    \n    if (totalProduction >= totalTarget) {\n        node.warn('Total production target reached, setting status to completed');\n        msg.payload.status = 'completed';\n        \n        // Send final state and return early\n        const baseMsg = {\n            userId,\n            vcppsId,\n            status: 'completed',\n            activeSku,\n            actualTime,\n            skuProduction,\n            sensorStates,\n            actuatorStates,\n            productionCounts,\n            defectStatus,\n            wipBinCounts,\n            data: msg.payload.data,\n            updatedAt: new Date().toISOString()\n        };\n        \n        outputs[0] = { ...msg, payload: baseMsg };\n        node.send(outputs);\n        return;\n    }\n}\n\n// CRITICAL: Preserve existing state tracking with proper initialization\n\n// Initialize production counts for active process area and machine if not exists\nconst initializeStates = (processArea, machine) => {\n    productionCounts[processArea] = productionCounts[processArea] || {};\n    productionCounts[processArea][machine] = productionCounts[processArea][machine] || {};\n    productionCounts[processArea][machine][activeSku] = productionCounts[processArea][machine][activeSku] || 0;\n    \n    defectStatus[processArea] = defectStatus[processArea] || {};\n    defectStatus[processArea][machine] = defectStatus[processArea][machine] || {};\n    \n    wipBinCounts[processArea] = wipBinCounts[processArea] || 0;\n    \n    // Initialize batch tracking\n    if (!machineryGroups[processArea]) {\n        machineryGroups[processArea] = {};\n    }\n};\n\n// Clear producedThisCycle at the start of each second\nconst producedThisCycle = new Set();\n\n// Batch processing helper functions\nfunction handleBatchProcessing(processArea, machine, rule, activeSku) {\n    if (!rule.isGrouped || !rule.batchSize) {\n        return true; // Not a batch process, continue normally\n    }\n\n    if (!machineryGroups[processArea]) {\n        machineryGroups[processArea] = {};\n    }\n    \n    if (!machineryGroups[processArea][machine]) {\n        machineryGroups[processArea][machine] = {\n            items: [],\n            startTime: Date.now(),\n            status: 'collecting'\n        };\n    }\n\n    const batch = machineryGroups[processArea][machine];\n    \n    // Add to batch if not full\n    if (batch.items.length < rule.batchSize) {\n        batch.items.push({\n            sku: activeSku,\n            timestamp: Date.now()\n        });\n        \n        node.warn(`Added item to batch ${processArea}/${machine}: ${batch.items.length}/${rule.batchSize}`);\n        \n        if (batch.items.length === rule.batchSize) {\n            batch.status = 'ready';\n            node.warn(`Batch ${processArea}/${machine} complete and ready for processing`);\n        }\n        return false; // Wait for more items\n    }\n    \n    // Process and reset batch\n    if (batch.status === 'ready') {\n        const batchAge = Date.now() - batch.startTime;\n        node.warn(`Processing batch ${processArea}/${machine}, age: ${batchAge}ms`);\n        \n        // Reset batch\n        machineryGroups[processArea][machine] = {\n            items: [],\n            startTime: Date.now(),\n            status: 'collecting'\n        };\n        \n        return true; // Process this batch\n    }\n    \n    return false; // Still collecting or not ready\n}\n\n// Rule validation helper\nfunction validateRule(rule, node) {\n    if (!rule) {\n        throw new Error('Rule object is null or undefined');\n    }\n\n    // Validate basic structure\n    if (!Array.isArray(rule.conditions) || !Array.isArray(rule.actions)) {\n        throw new Error('Rule must have conditions and actions arrays');\n    }\n\n    // Validate conditions\n    rule.conditions.forEach((condition, index) => {\n        if (!condition.processArea || !condition.machine || !condition.sensor) {\n            throw new Error(`Invalid condition at index ${index}: missing required fields`);\n        }\n        if (condition.fuzzyThreshold && (condition.fuzzyThreshold < 0 || condition.fuzzyThreshold > 1)) {\n            throw new Error(`Invalid fuzzyThreshold ${condition.fuzzyThreshold} at condition ${index}`);\n        }\n        if (condition.hysteresis && condition.hysteresis < 0) {\n            throw new Error(`Invalid hysteresis value ${condition.hysteresis} at condition ${index}`);\n        }\n    });\n\n    // Validate actions\n    rule.actions.forEach((action, index) => {\n        if (!action.processArea || !action.machine || !action.actuator) {\n            throw new Error(`Invalid action at index ${index}: missing required fields`);\n        }\n    });\n\n    // Validate WIP bin and batch settings\n    if (rule.wipBinCapacity !== undefined && rule.wipBinCapacity < 0) {\n        throw new Error('WIP bin capacity cannot be negative');\n    }\n    if (rule.isGrouped && (!rule.batchSize || rule.batchSize < 1)) {\n        throw new Error('Grouped machines must have positive batch size');\n    }\n\n    return true;\n}\n\n// Process each rule with enhanced validation\nlogicRules.forEach((rule, ruleIndex) => {\n    try {\n        // Validate rule structure and data\n        validateRule(rule, node);\n\n        if (!rule.conditions?.length || !rule.actions?.length) {\n            node.warn(`Skipping invalid rule: ${JSON.stringify(rule)}`);\n            return;\n        }\n\n        // Skip rules that don't match active SKU\n        if (rule.sku && rule.sku !== activeSku) return;\n\n        const { conditions, actions, wipBinCapacity, groupLogic } = rule;\n\n        // Initialize state tracking for all machines in this rule\n        conditions.forEach(({ processArea, machine, sensor }) => {\n            if (!processArea || !machine || !sensor) {\n                throw new Error('Missing condition data');\n            }\n            \n            sensorStates[processArea] = sensorStates[processArea] || {};\n            sensorStates[processArea][machine] = sensorStates[processArea][machine] || {};\n            \n            // Simulate sensor value\n            const value = simulateSensorValue(sensor, processArea, machine);\n            sensorStates[processArea][machine][sensor] = value;\n            \n            // Initialize states\n            initializeStates(processArea, machine);\n        });\n\n        // For AND logic, start with true since all conditions must be met\n        // For OR logic, start with false since any condition can be sufficient\n        let allConditionsMet = groupLogic === 'AND';\n        let conditionResults = [];\n\n        // Evaluate conditions with fuzzy logic and hysteresis\n        conditions.forEach(({ processArea, machine, sensor, comparison, value: targetValue, fuzzyThreshold, hysteresis }) => {\n            if (!processArea || !machine || !sensor) return;\n            \n            const sensorVal = sensorStates[processArea]?.[machine]?.[sensor] || 0;\n            const target = parseFloat(targetValue);\n            \n            // First do basic evaluation for logging\n            const basicResult = evaluateCondition(sensorVal, comparison, target);\n            node.warn(`Basic condition evaluation: ${sensorVal} ${comparison} ${target} = ${basicResult}`);\n            \n            // Apply fuzzy logic if threshold is specified\n            let isMet = basicResult;\n            if (fuzzyThreshold) {\n                const fuzzyValue = fuzzyLogic(sensorVal, target, fuzzyThreshold, comparison);\n                isMet = fuzzyValue >= 0.5;\n                node.warn(`Fuzzy logic evaluation:\n                    - Value: ${sensorVal}\n                    - Target: ${target}\n                    - Threshold: ${fuzzyThreshold}\n                    - Fuzzy value: ${fuzzyValue}\n                    - Result: ${isMet}`);\n            }\n            \n            if (hysteresis && isMet) {\n                const stateKey = `${processArea}-${machine}-${sensor}`;\n                const lastState = lastConditionStates.get(stateKey);\n                isMet = applyHysteresis(sensorVal, lastState, target, hysteresis);\n                lastConditionStates.set(stateKey, isMet);\n                node.warn(`Applied hysteresis: final result = ${isMet}`);\n            }\n            \n            conditionResults.push(isMet);\n            node.warn(`Final condition check: ${processArea}/${machine}/${sensor} = ${sensorVal} ${comparison} ${target} -> isMet=${isMet}`);\n        });\n\n        // From Addendum 4: For AND logic use every(), for OR logic use some()\n        allConditionsMet = groupLogic === 'AND' \n            ? conditionResults.every(result => result)  // All conditions must be true\n            : conditionResults.some(result => result);  // Any condition can be true\n            \n        node.warn(`Final condition evaluation: ${groupLogic} logic -> allConditionsMet=${allConditionsMet}`);\n\n        // Execute actions if conditions are met\n        if (allConditionsMet) {\n            actions.forEach(({ processArea, machine, actuator, command }) => {\n                // ...existing validation code...\n\n                // Enhanced batch processing\n                const canProceed = handleBatchProcessing(processArea, machine, rule, activeSku);\n                if (!canProceed) {\n                    return; // Wait for batch to complete\n                }\n\n                // Initialize actuator states\n                actuatorStates[processArea] = actuatorStates[processArea] || {};\n                actuatorStates[processArea][machine] = actuatorStates[processArea][machine] || {};\n                actuatorStates[processArea][machine][actuator] = command === 'true';\n\n                // Handle production counting only when actuator is turned ON\n                if (command === 'true' && !producedThisCycle.has(`${processArea}-${machine}`)) {\n                    if (validateProduction(sensorStates, processArea, machine, activeSku, msg.payload.data)) {\n                        producedThisCycle.add(`${processArea}-${machine}`);\n                        \n                        // CRITICAL: Ensure proper incrementing and state preservation\n                        const increment = rule.isContinuous ? 0.1 : 1;\n                        \n                        // Update machine-specific counts\n                        productionCounts[processArea][machine][activeSku] += increment;\n                        \n                        // Update SKU totals\n                        skuProduction[activeSku].total += increment;\n                        skuProduction[activeSku].dailyTotal += increment;\n                        wipBinCounts[processArea] += increment;\n                        \n                        node.warn(`Incremented production for ${processArea}/${machine}/${activeSku} by ${increment}. New total: ${skuProduction[activeSku].total}`);\n                    }\n                }\n            });\n        }\n    } catch (error) {\n        node.error(`Rule ${ruleIndex} validation failed: ${error.message}`, msg);\n        node.warn(`Skipping invalid rule: ${JSON.stringify(rule)}`);\n    }\n});\n\n// CRITICAL: Include preserved state in base message\nconst baseMsg = {\n    userId,\n    vcppsId,\n    status: 'running',\n    activeSku,\n    actualTime,\n    skuProduction,\n    sensorStates,\n    actuatorStates,\n    productionCounts,\n    defectStatus,\n    wipBinCounts,\n    data: msg.payload.data,\n    updatedAt: new Date().toISOString()\n};\n\n// Format data for different protocols and databases\nconst comm = msg.payload.data?.communicationProtocol || 'MQTT';\nswitch (comm) {\n    case 'MQTT':\n        outputs[0] = { ...msg, payload: baseMsg };\n        break;\n    case 'OPC-UA':\n        outputs[1] = {\n            payload: formatOpcUaData(baseMsg),\n            endpoint: msg.payload.data?.opcuaEndpoint || 'opc.tcp://localhost:4840'\n        };\n        break;\n    case 'Modbus TCP/RTU':\n        outputs[2] = {\n            payload: formatModbusData(baseMsg),\n            unitId: msg.payload.data?.modbusUnitId || 1,\n            fc: 16 // Preset Multiple Registers\n        };\n        break;\n    case 'EtherNet/IP':\n        outputs[3] = {\n            payload: formatEtherNetIpData(baseMsg),\n            controller: msg.payload.data?.ethernetIpController || 'localhost'\n        };\n        break;\n}\n\n// Always format data for time-series and AAS\noutputs[4] = { \n    payload: formatInfluxDbData(baseMsg),\n    measurement: 'vcpps_data',\n    precision: 'ms'\n};\n\n// Format BaSyx data\noutputs[5] = {\n    ...msg,\n    payload: {\n        ...baseMsg,\n        basyx: formatBasyxData(baseMsg)\n    }\n};\n\nreturn outputs;\n\n// Helper functions\nfunction simulateSensorValue(sensorName, processArea, machine) {\n    const sensorConfig = msg.payload.data.processAreas\n        .find(pa => pa.name === processArea)\n        ?.machineries.find(m => m.name === machine)\n        ?.sensors.find(s => s.name === sensorName);\n\n    if (!sensorConfig) return 0;\n\n    const minValue = parseFloat(sensorConfig.from || 0);\n    const maxValue = parseFloat(sensorConfig.to || 100);\n    const randomness = parseFloat(sensorConfig.randomness || 5) / 100;\n    const errorRate = parseFloat(sensorConfig.errorRate || 2) / 100;\n\n    if (Math.random() < errorRate) return 0;\n\n    const range = maxValue - minValue;\n    const randomFactor = (Math.random() * 2 - 1) * randomness * range;\n    const baseValue = minValue + Math.random() * range;\n    return Math.max(minValue, Math.min(maxValue, baseValue + randomFactor));\n}\n\nfunction evaluateCondition(value, comparison, target) {\n    // Uses exactly the comparison operators from PLC logic\n    switch (comparison) {\n        case 'gt': return value > target;\n        case 'lt': return value < target;\n        case 'eq': return value === target;\n        case 'ne': return value !== target;\n        default: return false;\n    }\n}\n\nfunction fuzzyLogic(value, target, threshold, comparison) {\n    // Handle different comparison types with appropriate fuzzy membership functions\n    switch (comparison) {\n        case 'gt':\n            if (value >= target + threshold) return 1;\n            if (value <= target - threshold) return 0;\n            return (value - (target - threshold)) / (2 * threshold);\n            \n        case 'lt':\n            if (value <= target - threshold) return 1;\n            if (value >= target + threshold) return 0;\n            return (target + threshold - value) / (2 * threshold);\n            \n        case 'eq':\n            const diff = Math.abs(value - target);\n            if (diff <= threshold) return 1 - (diff / threshold);\n            return 0;\n            \n        case 'ne':\n            const diff2 = Math.abs(value - target);\n            if (diff2 >= threshold) return 1;\n            return diff2 / threshold;\n            \n        default:\n            return evaluateCondition(value, comparison, target) ? 1 : 0;\n    }\n}\n\nfunction applyHysteresis(value, lastValue, target, hysteresis) {\n    if (lastValue === undefined) return value > target;\n    if (lastValue) {\n        return value > (target - hysteresis);\n    } else {\n        return value > (target + hysteresis);\n    }\n}\n\nfunction validateProduction(sensorStates, processArea, machine, sku, data) {\n    try {\n        const processAreaConfig = data.processAreas.find(pa => pa.name === processArea);\n        if (!processAreaConfig) return false;\n\n        const machineryConfig = processAreaConfig.machineries.find(m => m.name === machine);\n        if (!machineryConfig) return false;\n\n        // Initialize defectStatus structure fully\n        defectStatus[processArea] = defectStatus[processArea] || {};\n        defectStatus[processArea][machine] = defectStatus[processArea][machine] || {};\n        defectStatus[processArea][machine][sku] = defectStatus[processArea][machine][sku] || false;\n\n        // Validate sensor readings against thresholds\n        for (const sensorConfig of machineryConfig.sensors) {\n            const sensorValue = sensorStates[processArea][machine][sensorConfig.name];\n            if (sensorValue < sensorConfig.from || sensorValue > sensorConfig.to) {\n                defectStatus[processArea][machine][sku] = true;\n                return false;\n            }\n        }\n\n        // Quality check based on error rate\n        const errorRate = (processAreaConfig.errorRate || 2) / 100;\n        const qualityCheck = Math.random() >= errorRate;\n        \n        defectStatus[processArea][machine][sku] = !qualityCheck;\n        return qualityCheck;\n    } catch (error) {\n        node.error(`Production validation failed: ${error.message}`);\n        return false;\n    }\n}\n\nfunction formatOpcUaData(msg) {\n    const opcuaData = [];\n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                opcuaData.push({\n                    nodeId: `ns=1;s=${pa}.${m}.${s}`,\n                    datatype: 'Double',\n                    value: v\n                });\n            });\n        });\n    });\n    return opcuaData;\n}\n\nfunction formatModbusData(msg) {\n    const registers = [];\n    let address = 0;\n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                // Convert float to two 16-bit registers\n                const buf = Buffer.alloc(4);\n                buf.writeFloatBE(v, 0);\n                registers.push({\n                    address: address++,\n                    value: buf.readUInt16BE(0)\n                }, {\n                    address: address++,\n                    value: buf.readUInt16BE(2)\n                });\n            });\n        });\n    });\n    return registers;\n}\n\nfunction formatEtherNetIpData(msg) {\n    return {\n        tag: 'ProcessData',\n        value: Object.fromEntries(\n            Object.entries(msg.sensorStates).map(([pa, machines]) => [\n                pa,\n                Object.fromEntries(Object.entries(machines))\n            ])\n        )\n    };\n}\n\nfunction formatInfluxDbData(msg) {\n    const points = [];\n    const timestamp = new Date();\n    \n    Object.entries(msg.sensorStates).forEach(([pa, machines]) => {\n        Object.entries(machines).forEach(([m, sensors]) => {\n            Object.entries(sensors).forEach(([s, v]) => {\n                points.push({\n                    measurement: 'sensor_readings',\n                    tags: {\n                        vcppsId: msg.vcppsId,\n                        userId: msg.userId,\n                        processArea: pa,\n                        machine: m,\n                        sensor: s\n                    },\n                    fields: {\n                        value: v\n                    },\n                    timestamp\n                });\n            });\n        });\n    });\n    \n    return points;\n}\n\nfunction formatBasyxData(msg) {\n    return Object.keys(msg.sensorStates).map(processArea => ({\n        aasId: `urn:taaib:vcpps:${msg.vcppsId}`,\n        submodelId: 'SensorData',\n        data: {\n            idShort: processArea,\n            modelType: 'SubmodelElementCollection',\n            value: Object.keys(msg.sensorStates[processArea]).map(machine => ({\n                idShort: machine,\n                modelType: 'SubmodelElementCollection',\n                value: Object.keys(msg.sensorStates[processArea][machine]).map(sensor => ({\n                    idShort: sensor,\n                    modelType: 'Property',\n                    valueType: 'xs:double',\n                    value: msg.sensorStates[processArea][machine][sensor].toString()\n                }))\n            }))\n        }\n    }));\n}",
         "outputs": 6,
         "timeout": "",
         "noerr": 0,
@@ -2290,47 +2269,588 @@
                 "3f28086a7b35510c",
                 "bab7c04e59a6e6fe"
             ],
-            [],
-            [],
-            [],
-            [],
-            []
+            [
+                "02ea99319eaf47c9"
+            ],
+            [
+                "d86489e3416380fc"
+            ],
+            [
+                "f537fd6812acdeae"
+            ],
+            [
+                "1909d0ba79b25ad7"
+            ],
+            [
+                "6b463bde76b955b3",
+                "2bd015e59dbeeed6"
+            ]
         ]
     },
     {
-        "id": "05e5fc4f29f7d57c",
+        "id": "basyx-vcpps-injector",
         "type": "function",
         "z": "3f8c20c7f9b5ee60",
-        "name": "Parallel PLC Process",
-        "func": "const { Worker } = require('worker_threads');\nconst path = require('path');\n\nmodule.exports = function(RED) {\n    function ParallelPLCProcessor(config) {\n        RED.nodes.createNode(this, config);\n        const node = this;\n        const maxWorkers = 4; // Configurable based on system resources\n        const activeWorkers = new Map();\n\n        // Process a single vCPPS instance using a worker thread\n        function processVcppsInstance(vcppsData) {\n            return new Promise((resolve, reject) => {\n                const workerPath = path.join(__dirname, 'plc-logic-worker.js');\n                const worker = new Worker(workerPath, { \n                    workerData: vcppsData \n                });\n\n                const workerId = vcppsData.vcppsId;\n                activeWorkers.set(workerId, worker);\n\n                worker.on('message', (result) => {\n                    activeWorkers.delete(workerId);\n                    worker.terminate();\n                    resolve(result);\n                });\n\n                worker.on('error', (error) => {\n                    activeWorkers.delete(workerId);\n                    worker.terminate();\n                    reject(error);\n                });\n\n                worker.on('exit', (code) => {\n                    if (code !== 0) {\n                        reject(new Error(`Worker stopped with exit code ${code}`));\n                    }\n                });\n            });\n        }\n\n        // Handle incoming messages\n        node.on('input', async function(msg, send, done) {\n            try {\n                const vcppsList = Array.isArray(msg.payload) ? msg.payload : [msg.payload];\n                \n                // Process vCPPS instances in batches based on maxWorkers\n                const results = [];\n                for (let i = 0; i < vcppsList.length; i += maxWorkers) {\n                    const batch = vcppsList.slice(i, i + maxWorkers);\n                    const batchPromises = batch.map(vcpps => processVcppsInstance(vcpps));\n                    const batchResults = await Promise.all(batchPromises);\n                    results.push(...batchResults);\n                }\n\n                msg.payload = results;\n                send(msg);\n                done();\n            } catch (error) {\n                done(error);\n            }\n        });\n\n        // Cleanup on close\n        node.on('close', async function(done) {\n            const terminationPromises = Array.from(activeWorkers.values())\n                .map(worker => worker.terminate());\n            \n            try {\n                await Promise.all(terminationPromises);\n                done();\n            } catch (error) {\n                node.error('Error terminating workers: ' + error.message);\n                done();\n            }\n        });\n    }\n\n    RED.nodes.registerType(\"parallel-plc-processor\", ParallelPLCProcessor);\n}",
+        "name": "Inject vCPPS to BaSyx",
+        "func": "const https = require('https');\n\n// BaSyx configuration\nconst basyxUrl = 'https://aas.tiemac.com';\nconst aasId = 'vcpps-aas-001'; // Unique identifier for the vCPPS AAS\nconst submodelId = 'vcpps-submodel'; // Submodel for vCPPS data\n\n// Function to format vCPPS data as a BaSyx submodel\nfunction formatToBasyxSubmodel(vcppsData) {\n    const { sensorStates, actuatorStates, productionCounts, actualTime } = vcppsData;\n    \n    // Create submodel elements for sensor states, actuator states, and production counts\n    const submodelElements = [];\n\n    // Sensor States\n    Object.entries(sensorStates).forEach(([processArea, machines]) => {\n        Object.entries(machines).forEach(([machine, sensors]) => {\n            Object.entries(sensors).forEach(([sensor, value]) => {\n                submodelElements.push({\n                    modelType: 'Property',\n                    idShort: `sensor_${processArea}_${machine}_${sensor}`,\n                    valueType: 'double',\n                    value: value.toString()\n                });\n            });\n        });\n    });\n\n    // Actuator States\n    Object.entries(actuatorStates).forEach(([processArea, machines]) => {\n        Object.entries(machines).forEach(([machine, actuators]) => {\n            Object.entries(actuators).forEach(([actuator, state]) => {\n                submodelElements.push({\n                    modelType: 'Property',\n                    idShort: `actuator_${processArea}_${machine}_${actuator}`,\n                    valueType: 'boolean',\n                    value: state.toString()\n                });\n            });\n        });\n    });\n\n    // Production Counts\n    Object.entries(productionCounts).forEach(([processArea, machines]) => {\n        Object.entries(machines).forEach(([machine, skus]) => {\n            Object.entries(skus).forEach(([sku, count]) => {\n                submodelElements.push({\n                    modelType: 'Property',\n                    idShort: `production_${processArea}_${machine}_${sku}`,\n                    valueType: 'integer',\n                    value: count.toString()\n                });\n            });\n        });\n    });\n\n    // Timestamp as a property\n    submodelElements.push({\n        modelType: 'Property',\n        idShort: 'lastUpdated',\n        valueType: 'double',\n        value: actualTime.toString()\n    });\n\n    return {\n        idShort: submodelId,\n        modelType: 'Submodel',\n        submodelElements: submodelElements\n    };\n}\n\n// Function to check if AAS exists\nasync function checkAasExists() {\n    const url = `${basyxUrl}/shells/${aasId}`;\n    const options = {\n        method: 'GET',\n        headers: { 'Content-Type': 'application/json' }\n    };\n\n    return new Promise((resolve, reject) => {\n        const req = https.request(url, options, res => {\n            if (res.statusCode === 200) resolve(true);\n            else resolve(false);\n        });\n        req.on('error', reject);\n        req.end();\n    });\n}\n\n// Function to create or update AAS\nasync function createOrUpdateAas(submodel) {\n    const aasExists = await checkAasExists();\n    const aasUrl = `${basyxUrl}/shells/${aasId}`;\n    const submodelUrl = `${basyxUrl}/shells/${aasId}/submodels/${submodelId}`;\n\n    if (!aasExists) {\n        // Create new AAS\n        const aasData = {\n            id: aasId,\n            idShort: 'vCPPS_AAS',\n            modelType: 'AssetAdministrationShell',\n            asset: {\n                idShort: 'vCPPS_Asset',\n                modelType: 'Asset'\n            },\n            submodels: [{ idShort: submodelId, modelType: 'Submodel' }]\n        };\n\n        const createOptions = {\n            method: 'POST',\n            headers: { 'Content-Type': 'application/json' }\n        };\n\n        await new Promise((resolve, reject) => {\n            const req = https.request(aasUrl, createOptions, res => {\n                if (res.statusCode === 201) resolve();\n                else reject(new Error(`Failed to create AAS: ${res.statusCode}`));\n            });\n            req.on('error', reject);\n            req.write(JSON.stringify(aasData));\n            req.end();\n        });\n    }\n\n    // Update or create submodel\n    const submodelOptions = {\n        method: 'PUT',\n        headers: { 'Content-Type': 'application/json' }\n    };\n\n    return new Promise((resolve, reject) => {\n        const req = https.request(submodelUrl, submodelOptions, res => {\n            if (res.statusCode === 200 || res.statusCode === 201) {\n                node.log('Successfully updated BaSyx AAS');\n                resolve();\n            } else {\n                reject(new Error(`Failed to update submodel: ${res.statusCode}`));\n            }\n        });\n        req.on('error', reject);\n        req.write(JSON.stringify(submodel));\n        req.end();\n    });\n}\n\n// Main logic to inject data\n(async () => {\n    try {\n        const submodel = formatToBasyxSubmodel(msg.payload);\n        await createOrUpdateAas(submodel);\n        node.send(msg); // Pass message to next node\n    } catch (err) {\n        node.error(`BaSyx injection failed: ${err.message}`, msg);\n    }\n})();",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 1080,
+        "y": 560,
+        "wires": [
+            [
+                "4af34f8b3b4df0f7"
+            ]
+        ]
+    },
+    {
+        "id": "4af34f8b3b4df0f7",
+        "type": "debug",
+        "z": "3f8c20c7f9b5ee60",
+        "name": "debug 52",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1260,
+        "y": 560,
+        "wires": []
+    },
+    {
+        "id": "40799450e9880739",
+        "type": "debug",
+        "z": "3f8c20c7f9b5ee60",
+        "name": "InfluxDB Input",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1180,
+        "y": 400,
+        "wires": []
+    },
+    {
+        "id": "6b463bde76b955b3",
+        "type": "function",
+        "z": "3f8c20c7f9b5ee60",
+        "d": true,
+        "name": "function 3",
+        "func": "const basyxUrl = 'https://aas.tiemac.com';\nconst aasId = 'vcpps-aas-001';\nconst submodelId = 'vcpps-submodel';\n\nfunction formatToBasyxSubmodel(vcppsData) {\n    const { sensorStates, actuatorStates, productionCounts, actualTime } = vcppsData;\n    const submodelElements = [];\n\n    if (sensorStates) {\n        Object.entries(sensorStates).forEach(([processArea, machines]) => {\n            Object.entries(machines).forEach(([machine, sensors]) => {\n                Object.entries(sensors).forEach(([sensor, value]) => {\n                    submodelElements.push({\n                        modelType: 'Property',\n                        idShort: `sensor_${processArea}_${machine}_${sensor}`,\n                        valueType: 'double',\n                        value: value.toString()\n                    });\n                });\n            });\n        });\n    }\n\n    if (actuatorStates) {\n        Object.entries(actuatorStates).forEach(([processArea, machines]) => {\n            Object.entries(machines).forEach(([machine, actuators]) => {\n                Object.entries(actuators).forEach(([actuator, state]) => {\n                    submodelElements.push({\n                        modelType: 'Property',\n                        idShort: `actuator_${processArea}_${machine}_${actuator}`,\n                        valueType: 'boolean',\n                        value: state.toString()\n                    });\n                });\n            });\n        });\n    }\n\n    if (productionCounts) {\n        Object.entries(productionCounts).forEach(([processArea, machines]) => {\n            Object.entries(machines).forEach(([machine, skus]) => {\n                Object.entries(skus).forEach(([sku, count]) => {\n                    submodelElements.push({\n                        modelType: 'Property',\n                        idShort: `production_${processArea}_${machine}_${sku}`,\n                        valueType: 'integer',\n                        value: count.toString()\n                    });\n                });\n            });\n        });\n    }\n\n    submodelElements.push({\n        modelType: 'Property',\n        idShort: 'lastUpdated',\n        valueType: 'double',\n        value: (vcppsData.actualTime || Date.now() / 1000).toString()\n    });\n\n    return {\n        idShort: submodelId,\n        modelType: 'Submodel',\n        submodelElements\n    };\n}\n\n// Prepare PUT request to update submodel\nconst submodel = formatToBasyxSubmodel(msg.payload);\n\nmsg.method = 'PUT';\nmsg.url = `${basyxUrl}/shells/${aasId}/submodels/${submodelId}`;\nmsg.headers = {\n    'Content-Type': 'application/json'\n};\nmsg.payload = submodel;\n\nreturn msg;\n",
         "outputs": 1,
         "timeout": 0,
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 200,
-        "y": 260,
+        "x": 1020,
+        "y": 520,
+        "wires": [
+            [
+                "26c46c00e2a6101e"
+            ]
+        ]
+    },
+    {
+        "id": "26c46c00e2a6101e",
+        "type": "http request",
+        "z": "3f8c20c7f9b5ee60",
+        "d": true,
+        "name": "",
+        "method": "GET",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1170,
+        "y": 520,
         "wires": [
             []
         ]
     },
     {
-        "id": "48197953713c510e",
+        "id": "ec06bc93c876a2e0",
+        "type": "influxdb batch",
+        "z": "3f8c20c7f9b5ee60",
+        "influxdb": "4bd806b7887895c6",
+        "precision": "",
+        "retentionPolicy": "",
+        "name": "Write to InfluxDB 2.0",
+        "database": "database",
+        "precisionV18FluxV20": "s",
+        "retentionPolicyV18Flux": "",
+        "org": "basyx",
+        "bucket": "vcpps_data",
+        "x": 1200,
+        "y": 360,
+        "wires": []
+    },
+    {
+        "id": "1909d0ba79b25ad7",
         "type": "function",
         "z": "3f8c20c7f9b5ee60",
-        "name": "PLC-Logic-Worker",
-        "func": "const { parentPort, workerData } = require('worker_threads');\n\n// Import existing PLC logic handling functionality\nconst { validateProduction, handleSkuSwitching } = require('./handle_plc_logic_cyclically');\n\nfunction processVcppsInstance(vcppsData) {\n    try {\n        const userId = vcppsData.userId;\n        const vcppsId = vcppsData.vcppsId;\n        \n        // Process PLC logic in isolation\n        const result = {\n            ...vcppsData,\n            processed: true,\n            processedAt: new Date().toISOString(),\n            threadId: require('worker_threads').threadId\n        };\n\n        // Send result back to main thread\n        return result;\n    } catch (error) {\n        return {\n            error: error.message,\n            vcppsId: vcppsData.vcppsId,\n            userId: vcppsData.userId\n        };\n    }\n}\n\n// Handle messages from main thread\nparentPort.on('message', (vcppsData) => {\n    const result = processVcppsInstance(vcppsData);\n    parentPort.postMessage(result);\n});",
+        "name": "Format InfluxDB Data",
+        "func": "if (Array.isArray(msg.payload)) {\n    // Validate and ensure timestamp is in correct format\n    msg.payload = msg.payload.map(point => {\n        // Convert to seconds since epoch\n        const timestampSec = Math.floor(Date.now() / 1000);\n\n        return {\n            measurement: point.measurement,\n            tags: point.tags,\n            fields: point.fields,\n            timestamp: timestampSec\n        };\n    });\n} else {\n    node.warn(\"Expected an array in msg.payload\");\n}\n\nreturn msg;",
         "outputs": 1,
-        "timeout": 0,
+        "timeout": "",
         "noerr": 0,
         "initialize": "",
         "finalize": "",
         "libs": [],
-        "x": 210,
+        "x": 940,
+        "y": 360,
+        "wires": [
+            [
+                "ec06bc93c876a2e0",
+                "40799450e9880739"
+            ]
+        ]
+    },
+    {
+        "id": "cf4af5afdc704aca",
+        "type": "function",
+        "z": "2c94a66101a0c861",
+        "name": "Format InfluxDB Data",
+        "func": "if (Array.isArray(msg.payload)) {\n    // Validate and ensure timestamp is in correct format\n    msg.payload = msg.payload.map(point => {\n        // Convert to seconds since epoch\n        const timestampSec = Math.floor(Date.now() / 1000);\n\n        return {\n            measurement: point.measurement,\n            tags: point.tags,\n            fields: point.fields,\n            timestamp: timestampSec\n        };\n    });\n} else {\n    node.warn(\"Expected an array in msg.payload\");\n}\n\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 380,
+        "y": 100,
+        "wires": [
+            [
+                "1b9d9cfaf739020e",
+                "b861157926b4cfaf",
+                "eba1360fb708b8ba"
+            ]
+        ]
+    },
+    {
+        "id": "320b228879ac58da",
+        "type": "inject",
+        "z": "2c94a66101a0c861",
+        "name": "",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "topic",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "payload": "[{\"measurement\":\"sensor_readings\",\"tags\":{\"vcppsId\":\"VCPPS-ecedc198-0eab-474a-b19b-20c66bfa116d-1746446539371\",\"userId\":\"2ac4fcfe-3e01-480d-a4d4-06b3038ea08b\",\"processArea\":\"mixing\",\"machine\":\"M1:machine1\",\"sensor\":\"Vision/Camera Sensors\"},\"fields\":{\"value\":1.7603920056715388},\"timestamp\":\"2025-05-07T06:17:46.384Z\"}]",
+        "payloadType": "json",
+        "x": 150,
+        "y": 100,
+        "wires": [
+            [
+                "cf4af5afdc704aca",
+                "c4a74ffc02351d8e"
+            ]
+        ]
+    },
+    {
+        "id": "1b9d9cfaf739020e",
+        "type": "debug",
+        "z": "2c94a66101a0c861",
+        "name": "debug 57",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 520,
+        "y": 240,
+        "wires": []
+    },
+    {
+        "id": "c4a74ffc02351d8e",
+        "type": "debug",
+        "z": "2c94a66101a0c861",
+        "name": "debug 58",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 280,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "4a271a88.499184",
+        "type": "function",
+        "z": "2c94a66101a0c861",
+        "name": "multiple measurement points",
+        "func": "msg.payload = [\n    {\n        measurement: \"weather_sensor\",\n        fields: {\n            temp: 5.5,\n            light: 678,\n            humidity: 51\n        },\n        tags:{\n            location:\"garden\"\n        },\n        timestamp: new Date()\n    },\n    {\n        measurement: \"alarm_sensor\",\n        fields: {\n            proximity: 999,\n            temp: 19.5\n        },\n        tags:{\n            location:\"home\"\n        },\n        timestamp: new Date()\n    }\n];\nreturn msg;",
+        "outputs": 1,
+        "timeout": "",
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
         "y": 320,
         "wires": [
+            [
+                "b861157926b4cfaf",
+                "eba1360fb708b8ba"
+            ]
+        ]
+    },
+    {
+        "id": "6493a442.1cdcbc",
+        "type": "inject",
+        "z": "2c94a66101a0c861",
+        "name": "",
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 180,
+        "y": 320,
+        "wires": [
+            [
+                "4a271a88.499184"
+            ]
+        ]
+    },
+    {
+        "id": "b861157926b4cfaf",
+        "type": "influxdb batch",
+        "z": "2c94a66101a0c861",
+        "d": true,
+        "influxdb": "01a1fd3406be50af",
+        "precision": "",
+        "retentionPolicy": "",
+        "name": "test",
+        "database": "database",
+        "precisionV18FluxV20": "s",
+        "retentionPolicyV18Flux": "",
+        "org": "organisation",
+        "bucket": "vcpps_data3",
+        "x": 630,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "eba1360fb708b8ba",
+        "type": "influxdb batch",
+        "z": "2c94a66101a0c861",
+        "influxdb": "4bd806b7887895c6",
+        "precision": "",
+        "retentionPolicy": "",
+        "name": "Write to InfluxDB 2.0",
+        "database": "database",
+        "precisionV18FluxV20": "s",
+        "retentionPolicyV18Flux": "",
+        "org": "basyx",
+        "bucket": "vcpps_data2",
+        "x": 780,
+        "y": 160,
+        "wires": []
+    },
+    {
+        "id": "test-inject",
+        "type": "inject",
+        "z": "475257d7757b0605",
+        "name": "Test Input",
+        "props": [
+            {
+                "p": "payload",
+                "v": "{\"data\":{\"processAreas\":[{\"name\":\"Area1\",\"machineries\":[{\"name\":\"Machine1\",\"sensors\":{\"temp\":25}}]},{\"name\":\"Area2\",\"machineries\":[{\"name\":\"Machine1\",\"sensors\":{\"temp\":30}}]}],\"logicRules\":[{\"conditions\":[{\"processArea\":\"Area1\",\"machine\":\"Machine1\",\"sensor\":\"temp\",\"comparison\":\">\",\"value\":20}],\"actions\":[{\"processArea\":\"Area1\",\"machine\":\"Machine1\",\"actuator\":\"valve\",\"command\":\"true\"}],\"groupLogic\":\"AND\"}]},\"sensorStates\":{},\"actuatorStates\":{},\"productionCounts\":{},\"wipBinCounts\":{},\"producedThisCycle\":[],\"activeSku\":\"SKU1\"}",
+                "vt": "str"
+            }
+        ],
+        "repeat": "",
+        "crontab": "",
+        "once": false,
+        "onceDelay": 0.1,
+        "topic": "",
+        "x": 120,
+        "y": 240,
+        "wires": [
+            [
+                "pre-process-areas"
+            ]
+        ]
+    },
+    {
+        "id": "batch-size-config",
+        "type": "function",
+        "z": "475257d7757b0605",
+        "name": "Batch Size Config",
+        "func": "// Default batch size of 10\ncontext.set('batchSize', 10);\nreturn msg;",
+        "outputs": 1,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 290,
+        "y": 160,
+        "wires": [
+            []
+        ],
+        "info": "Configuration node for batch size"
+    },
+    {
+        "id": "pre-process-areas",
+        "type": "function",
+        "z": "475257d7757b0605",
+        "name": "Pre-Process Process Areas",
+        "func": "const processAreas = msg.payload.data.processAreas || [];\n\n// Sort process areas by 'order' property (if present), fallback to name\n// This ensures dependency-aware sorting\nconst sortedAreas = processAreas.slice().sort((a, b) => {\n    const orderA = a.order !== undefined ? a.order : Infinity;\n    const orderB = b.order !== undefined ? b.order : Infinity;\n    if (orderA !== orderB) return orderA - orderB;\n    return a.name.localeCompare(b.name);\n});\n\nmsg.processAreas = sortedAreas;\n\n// Generate a unique correlation ID for this message to use with MongoDB\nconst correlationId = Date.now().toString() + Math.random().toString(36).substring(2);\nmsg.correlationId = correlationId;\n\nreturn msg;",
+        "outputs": 1,
+        "x": 320,
+        "y": 240,
+        "wires": [
+            [
+                "set-area-count"
+            ]
+        ]
+    },
+    {
+        "id": "set-area-count",
+        "type": "change",
+        "z": "475257d7757b0605",
+        "name": "Set Process Area Count",
+        "rules": [
+            {
+                "t": "set",
+                "p": "parts.count",
+                "pt": "msg",
+                "to": "processAreas.length",
+                "tot": "msg"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 570,
+        "y": 240,
+        "wires": [
+            [
+                "set-batch-size"
+            ]
+        ]
+    },
+    {
+        "id": "set-batch-size",
+        "type": "change",
+        "z": "475257d7757b0605",
+        "name": "Set Batch Size",
+        "rules": [
+            {
+                "t": "set",
+                "p": "batchSize",
+                "pt": "msg",
+                "to": "1",
+                "tot": "jsonata"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 740,
+        "y": 120,
+        "wires": [
+            [
+                "split-areas",
+                "debug-split"
+            ]
+        ]
+    },
+    {
+        "id": "split-areas",
+        "type": "split",
+        "z": "475257d7757b0605",
+        "name": "Split Areas",
+        "splt": "\\n",
+        "spltType": "str",
+        "arraySplt": "msg.batchSize",
+        "arraySpltType": "msg",
+        "stream": false,
+        "addname": "batch",
+        "x": 990,
+        "y": 240,
+        "wires": [
+            [
+                "process-batch-logic"
+            ]
+        ]
+    },
+    {
+        "id": "debug-split",
+        "type": "debug",
+        "z": "475257d7757b0605",
+        "name": "Debug After Split",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1010,
+        "y": 120,
+        "wires": []
+    },
+    {
+        "id": "process-batch-logic",
+        "type": "function",
+        "z": "475257d7757b0605",
+        "name": "Process Batch Logic",
+        "func": "try {\n    const batch = msg.batch;\n    const allData = msg.payload;\n    const logicRules = allData.data.logicRules || [];\n    const sensorStates = allData.sensorStates || {};\n    const actuatorStates = allData.actuatorStates || {};\n    const productionCounts = allData.productionCounts || {};\n    const wipBinCounts = allData.wipBinCounts || {};\n    const producedThisCycle = new Set(allData.producedThisCycle || []);\n    const activeSku = allData.activeSku;\n    const wipBinCapacity = allData.wipBinCapacity || Infinity;\n    const correlationId = msg.correlationId;\n\n    const mongodb = global.get('mongodb');\n    const db = mongodb.db('vcpps');\n    const collection = db.collection('stagedUpdates');\n    let stagedUpdates = (await collection.findOne({ correlationId: correlationId }))?.updates || [];\n\n    batch.forEach(processArea => {\n        const processAreaName = processArea.name;\n        const localActuatorStates = {};\n        const localProductionCounts = {};\n        const localWipUpdates = { count: 0 };\n        const localProducedThisCycle = new Set();\n        const relevantRules = logicRules.filter(rule => rule.conditions.some(c => c.processArea === processAreaName));\n\n        relevantRules.forEach(rule => {\n            let allConditionsMet = rule.groupLogic === 'AND';\n            const conditions = rule.conditions || [];\n            const actions = rule.actions || [];\n\n            conditions.forEach(({ processArea: condArea, machine, sensor, comparison, value }) => {\n                if (condArea !== processAreaName) return;\n                const sensorVal = sensorStates[condArea]?.[machine]?.[sensor] || 0;\n                const target = parseFloat(value);\n                const isMet = evaluateCondition(sensorVal, comparison, target);\n                allConditionsMet = rule.groupLogic === 'AND' ? (allConditionsMet && isMet) : (allConditionsMet || isMet);\n            });\n\n            if (allConditionsMet) {\n                actions.forEach(({ processArea: actionArea, machine, actuator, command }) => {\n                    if (actionArea !== processAreaName || !machine || !actuator) return;\n                    const state = command === 'true';\n                    const machineKey = `${actionArea}-${machine}`;\n                    localActuatorStates[actionArea] = localActuatorStates[actionArea] || {};\n                    localActuatorStates[actionArea][machine] = localActuatorStates[actionArea][machine] || {};\n                    localActuatorStates[actionArea][machine][actuator] = state;\n                    if (state && !localProducedThisCycle.has(machineKey) && (wipBinCounts[actionArea] + localWipUpdates.count) < wipBinCapacity) {\n                        localProducedThisCycle.add(machineKey);\n                        localProductionCounts[actionArea] = localProductionCounts[actionArea] || {};\n                        localProductionCounts[actionArea][machine] = localProductionCounts[actionArea][machine] || {};\n                        localProductionCounts[actionArea][machine][activeSku] = (localProductionCounts[actionArea][machine][activeSku] || 0) + 1;\n                        localWipUpdates.count += 1;\n                    }\n                });\n            }\n        });\n\n        stagedUpdates.push({\n            processArea: processArea,\n            localUpdates: {\n                actuatorStates: localActuatorStates,\n                productionCounts: localProductionCounts,\n                wipUpdates: localWipUpdates,\n                producedThisCycle: Array.from(localProducedThisCycle)\n            }\n        });\n    });\n\n    await collection.updateOne(\n        { correlationId: correlationId },\n        { $set: { updates: stagedUpdates } },\n        { upsert: true }\n    );\n\n    function evaluateCondition(value, comparison, target) {\n        switch (comparison) {\n            case '>': return value > target;\n            case '<': return value < target;\n            case '>=': return value >= target;\n            case '<=': return value <= target;\n            case '==': return value === target;\n            case '!=': return value !== target;\n            default: return false;\n        }\n    }\n\n    msg.stagedUpdatesKey = correlationId;\n    return msg;\n} catch (err) {\n    node.error(`Error in Process Batch Logic: ${err.message}`, msg);\n    return [];\n}",
+        "outputs": 1,
+        "x": 540,
+        "y": 360,
+        "wires": [
+            [
+                "join-areas",
+                "debug-before-join"
+            ]
+        ]
+    },
+    {
+        "id": "debug-before-join",
+        "type": "debug",
+        "z": "475257d7757b0605",
+        "name": "Debug Before Join",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 470,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "join-areas",
+        "type": "join",
+        "z": "475257d7757b0605",
+        "name": "Join Areas",
+        "mode": "manual",
+        "build": "array",
+        "property": "stagedUpdatesKey",
+        "propertyType": "msg",
+        "key": "parts.index",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "accumulate": false,
+        "timeout": "5",
+        "count": "",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "x": 790,
+        "y": 360,
+        "wires": [
+            [
+                "reconcile-state",
+                "cleanup-on-timeout"
+            ]
+        ]
+    },
+    {
+        "id": "cleanup-on-timeout",
+        "type": "function",
+        "z": "475257d7757b0605",
+        "name": "Cleanup on Timeout",
+        "func": "if (msg.parts && msg.parts.timedOut === true) {\n    const correlationId = msg.stagedUpdatesKey;\n    const mongodb = global.get('mongodb');\n    const db = mongodb.db('vcpps');\n    const collection = db.collection('stagedUpdates');\n    await collection.deleteOne({ correlationId: correlationId });\n    node.send({\n        topic: 'timeout',\n        payload: {\n            correlationId: correlationId,\n            message: `Timeout occurred for batch ${msg.parts.index}`\n        }\n    });\n    node.warn(`Timeout detected for correlationId ${correlationId}, cleaned up MongoDB entry`);\n}\nreturn null;",
+        "outputs": 1,
+        "x": 1060,
+        "y": 360,
+        "wires": [
             []
         ]
+    },
+    {
+        "id": "notify-timeout",
+        "type": "debug",
+        "z": "475257d7757b0605",
+        "name": "Notify Timeout",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1000,
+        "y": 580,
+        "wires": []
+    },
+    {
+        "id": "reconcile-state",
+        "type": "function",
+        "z": "475257d7757b0605",
+        "name": "Reconcile State",
+        "func": "try {\n    const correlationIds = msg.payload;\n    const firstMsg = msg.processAreas ? msg : msg.payload[0];\n    const allData = firstMsg;\n    const sensorStates = allData.sensorStates || {};\n    const actuatorStates = allData.actuatorStates || {};\n    const productionCounts = allData.productionCounts || {};\n    const wipBinCounts = allData.wipBinCounts || {};\n    const producedThisCycle = new Set(allData.producedThisCycle || []);\n    const skuProduction = allData.skuProduction || {};\n    const activeSku = allData.activeSku;\n    const processAreas = allData.processAreas || [];\n\n    const mongodb = global.get('mongodb');\n    const db = mongodb.db('vcpps');\n    const collection = db.collection('stagedUpdates');\n    let allUpdates = [];\n    for (const correlationId of correlationIds) {\n        const doc = await collection.findOne({ correlationId: correlationId });\n        if (doc) {\n            allUpdates = allUpdates.concat(doc.updates || []);\n        }\n    }\n\n    let totalUpdatesApplied = 0;\n    let skippedBranches = [];\n    processAreas.forEach((processArea, index) => {\n        const update = allUpdates.find(u => u.processArea.name === processArea.name);\n        if (!update) {\n            skippedBranches.push(processArea.name);\n            return;\n        }\n\n        const { actuatorStates: localActuatorStates, productionCounts: localProductionCounts, wipUpdates, producedThisCycle: localProduced } = update.localUpdates;\n\n        Object.entries(localActuatorStates).forEach(([pa, machines]) => {\n            actuatorStates[pa] = actuatorStates[pa] || {};\n            Object.entries(machines).forEach(([machine, actuators]) => {\n                actuatorStates[pa][machine] = actuatorStates[pa][machine] || {};\n                Object.assign(actuatorStates[pa][machine], actuators);\n            });\n        });\n\n        Object.entries(localProductionCounts).forEach(([pa, machines]) => {\n            productionCounts[pa] = productionCounts[pa] || {};\n            Object.entries(machines).forEach(([machine, skus]) => {\n                productionCounts[pa][machine] = productionCounts[pa][machine] || {};\n                Object.entries(skus).forEach(([sku, count]) => {\n                    productionCounts[pa][machine][sku] = (productionCounts[pa][machine][sku] || 0) + count;\n                    skuProduction[sku] = skuProduction[sku] || { total: 0, dailyTotal: 0 };\n                    skuProduction[sku].total += count;\n                    skuProduction[sku].dailyTotal += count;\n                    totalUpdatesApplied++;\n                });\n            });\n        });\n\n        wipBinCounts[processArea.name] = (wipBinCounts[processArea.name] || 0) + wipUpdates.count;\n        localProduced.forEach(machineKey => producedThisCycle.add(machineKey));\n    });\n\n    for (const correlationId of correlationIds) {\n        await collection.deleteOne({ correlationId: correlationId });\n    }\n\n    msg.payload.sensorStates = sensorStates;\n    msg.payload.actuatorStates = actuatorStates;\n    msg.payload.productionCounts = productionCounts;\n    msg.payload.wipBinCounts = wipBinCounts;\n    msg.payload.producedThisCycle = Array.from(producedThisCycle);\n    msg.payload.skuProduction = skuProduction;\n\n    node.send([msg, {\n        topic: 'parallel.cycle',\n        payload: {\n            totalUpdates: totalUpdatesApplied,\n            skippedBranches: skippedBranches.length,\n            skippedBranchNames: skippedBranches\n        }\n    }]);\n\n    node.log(`Reconciliation complete: ${totalUpdatesApplied} updates applied, ${skippedBranches.length} branches skipped: ${skippedBranches.join(', ')}`);\n\n    return [msg, null];\n} catch (err) {\n    node.error(`Error in Reconcile State: ${err.message}`, msg);\n    return [null, null];\n}",
+        "outputs": 2,
+        "x": 1000,
+        "y": 500,
+        "wires": [
+            [
+                "metrics"
+            ],
+            [
+                "metrics"
+            ]
+        ]
+    },
+    {
+        "id": "metrics",
+        "type": "debug",
+        "z": "475257d7757b0605",
+        "name": "Metrics",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "true",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1220,
+        "y": 500,
+        "wires": []
     }
 ]

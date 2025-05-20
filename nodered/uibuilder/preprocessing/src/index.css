@@ -1,19 +1,33 @@
+/* TAAIB - vCPPS Platform Smart Manufacturing Module Version 1 CSS */
+body {
+    font-family: Arial, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #f4f4f4;
+}
+
 .landing-page {
+    display: flex;
+    flex-direction: column;
     min-height: 100vh;
     background-size: cover;
     background-position: center;
     color: #fff;
-    font-family: Arial, sans-serif;
+}
+
+.header {
+    background: #8B0000;
+    color: white;
+    padding: 10px 20px;
     display: flex;
     flex-direction: column;
 }
 
-header {
-    background: #8B0000;
-    padding: 10px;
+.header-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
 }
 
 .platform-title {
@@ -22,15 +36,25 @@ header {
 }
 
 .user-info {
-    font-size: 1em;
+    font-size: 0.9em;
+    margin: 0 20px;
+    flex: 1;
+    text-align: center;
+    word-break: break-word;
 }
 
 .session-time {
-    font-size: 1em;
+    font-size: 0.9em;
+    white-space: nowrap;
 }
 
 .user-logo {
-    max-height: 50px;
+    height: 40px;
+}
+
+.tiemac-divider {
+    border: 1px solid #FFD700;
+    margin: 10px 0;
 }
 
 main {
@@ -39,8 +63,55 @@ main {
     text-align: center;
 }
 
+h1, h2 {
+    color: white;
+    margin-bottom: 20px;
+}
+
 .actions {
     margin-top: 20px;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    max-width: 800px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
+    position: relative;
+    padding-right: 10px;
+}
+
+.section-header h2 {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    white-space: nowrap;
+}
+
+.upload-logo {
+    margin-left: auto;
+    margin-right: 0;
+}
+
+.section-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+}
+
+.section-header h2 {
+    margin: 0;
+}
+
+.search-container {
+    max-width: 300px;
+    margin: 0 auto;
 }
 
 .vcpps-list {
@@ -50,6 +121,9 @@ main {
 .vcpps-list input {
     padding: 5px;
     margin-bottom: 10px;
+    background-color: rgba(255, 255, 255, 0.9);
+    border: 1px solid #ccc;
+    border-radius: 4px;
 }
 
 .vcpps-list ul {
@@ -64,34 +138,50 @@ main {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    border-radius: 4px;
+    color: white;
 }
 
 button {
     padding: 10px 20px;
     background: #FFD700;
+    color: #1C2526;
     border: none;
+    border-radius: 5px;
     cursor: pointer;
     margin: 5px;
+    min-width: 100px;
+    font-weight: bold;
+    transition: all 0.3s ease;
+}
+
+button:hover {
+    background-color: #DAA520;
+}
+
+button:disabled {
+    background: #e0e0e0;
+    color: #888888;
+    cursor: not-allowed;
+    box-shadow: none;
 }
 
 .upload-logo {
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
-    font-size: 0.8em;
-    padding: 5px 10px;
+    margin-top: 10px;
 }
 
-footer {
+.footer {
     background: #8B0000;
-    padding: 10px;
+    color: white;
+    padding: 10px 20px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
 }
 
 .footer-logo {
-    max-height: 40px;
+    height: 40px;
 }
 
 .footer-text {

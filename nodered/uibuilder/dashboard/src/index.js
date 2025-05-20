@@ -119,16 +119,29 @@ const app = createApp({
                 });
             }, 5000);
 
+            // Update message handling to check session info
             uibuilder.onChange('msg', (msg) => {
                 try {
+                    // Check if message belongs to current session
+                    if (msg.sessionInfo && 
+                        (msg.sessionInfo.userId !== userId.value || 
+                         msg.sessionInfo.vcppsId !== vcppsId.value)) {
+                        // Skip messages not meant for this session
+                        return;
+                    }
+
                     switch (msg.topic) {
                         case 'logo-data':
                             logo.value = msg.payload.logo ? msg.payload.logo : null;
                             break;
                         case 'vcpps-info':
                             lastUpdated.value = new Date(msg.payload.lastUpdated).toLocaleString();
-                            userId.value = msg.payload.userId;
-                            vcppsId.value = msg.payload.vcppsId;
+                            // Only update these if they match current session
+                            if (msg.payload.userId === userId.value && msg.payload.vcppsId === vcppsId.value) {
+                                if (msg.payload.simulationSpeedMultiplier) {
+                                    simulationSpeedMultiplier.value = msg.payload.simulationSpeedMultiplier;
+                                }
+                            }
                             break;
                         case 'sku-production':
                             activeSku.value = msg.payload.activeSku;
@@ -170,6 +183,18 @@ const app = createApp({
                     });
                 }
             });
+
+            // Set up heartbeat to maintain session
+            setInterval(() => {
+                uibuilder.send({
+                    topic: 'session-heartbeat',
+                    payload: {
+                        userId: userId.value,
+                        vcppsId: vcppsId.value,
+                        timestamp: new Date().toISOString()
+                    }
+                });
+            }, 30000); // Send heartbeat every 30 seconds
         });
 
         return {

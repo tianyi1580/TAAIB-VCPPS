@@ -7,6 +7,8 @@ RUN npm install node-red-contrib-simple-gate
 RUN npm install node-red-mongodb
 RUN npm install node-red-contrib-influxdb
 RUN npm install node-red-contrib-cip-ethernet-ip
+RUN npm install node-red-contrib-opcua
+RUN npm install node-red-contrib-modbus
 
 # Copy flows and settings
 COPY flows.json /data/flows.json

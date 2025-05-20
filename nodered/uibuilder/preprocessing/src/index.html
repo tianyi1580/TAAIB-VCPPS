@@ -11,18 +11,23 @@
 </head>
 <body>
     <div id="app">
-        <div class="landing-page" :style="{ backgroundImage: 'url(' + backgroundImage + ')' }">
-            <header class="header">
-                <span class="platform-title">TAAIB - vCPPS Platform</span>
-                <span class="user-info">User id: {{ userId }} | Company id: {{ companyId }} | Simulation SMID: {{ simulationSMID }}</span>
-                <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
-                <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" />
+        <div class="landing-page" :style="{ backgroundImage: 'url(' + backgroundImage + ')' }">            <header class="header">                <div class="header-top">
+                    <span class="platform-title">TAAIB - vCPPS Platform - Preprocessing</span>
+                    <div class="user-info">
+                        <div>User ID: {{ userId }} | Company ID: {{ companyId }} | Simulation SMID: {{ simulationSMID }}</div>
+                    </div>
+                    <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
+                    <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" alt="User Logo" />
+                </div>
+                <div class="tiemac-divider"></div>
             </header>
             <main>
-                <h1 style="color: black;">Welcome to TAAIB - vCPPS Platform Smart Manufacturing Module</h1>
-                <div class="actions">
-                    <div class="vcpps-list">
+                <h1 style="color: black;">Welcome to TAAIB - vCPPS Platform Smart Manufacturing Module</h1>                <div class="actions">                    <div class="section-header">
+                        <div></div>
                         <h2 style="color: black;">Previous vCPPS</h2>
+                        <button class="upload-logo" @click="triggerLogoUpload">Upload Logo</button>
+                    </div>
+                    <div class="vcpps-list">
                         <input v-model="searchQuery" placeholder="Search by user-friendly name" />
                         <ul>
                             <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
@@ -31,9 +36,8 @@
                             </li>
                         </ul>
                     </div>
-                    <button @click="createNewVcpps">Create New vCPPS</button>
                     <input type="file" id="logo-upload" @change="uploadLogo" style="display: none;" />
-                    <button class="upload-logo" @click="triggerLogoUpload">Upload Logo</button>
+                    <button @click="createNewVcpps">Create New vCPPS</button>
                 </div>
             </main>
             <footer class="footer">
