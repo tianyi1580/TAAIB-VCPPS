@@ -4,7 +4,7 @@ datasources:
   - name: InfluxDB
     type: influxdb
     access: proxy
-    url: http://influxdb:8086
+    url: https://influxdb.tiemac.com
     basicAuth: true
     basicAuthUser: admin
     secureJsonData:
