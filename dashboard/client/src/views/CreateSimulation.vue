@@ -2513,6 +2513,18 @@ function createSensorSKUCollection(idShort: string, from: number, to: number, ra
         "modelType": "Property"
       },
       {
+        "idShort": "currentValue",
+        "description": [
+          {
+            "language": "en",
+            "text": "Current value"
+          }
+        ],
+        "value": 0,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
         "idShort": "to",
         "description": [
           {
@@ -2706,6 +2718,18 @@ function createActuatorSKUCollection(idShort: string, from: number, to: number, 
           }
         ],
         "value": from,
+        "valueType": "xs:double",
+        "modelType": "Property"
+      },
+      {
+        "idShort": "currentValue",
+        "description": [
+          {
+            "language": "en",
+            "text": "Current value"
+          }
+        ],
+        "value": 0,
         "valueType": "xs:double",
         "modelType": "Property"
       },
