@@ -8,3 +8,4 @@ mosquitto/log/
 #streamsheets
 tmp/
 /influxdb/data/engine/data/
+/grafana/grafana.db
