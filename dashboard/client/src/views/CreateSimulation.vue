@@ -1874,7 +1874,9 @@ function createProductionArea() {
       ++actuatorsCounter;
     }
     for (var j = 0; j < skuTypes.value[currentStep.value - 1].productionAreas[i].machinaries.length; j++) {
-      ++machinaryCounter;
+      if(edit) {
+        ++machinaryCounter;
+      }
     }
 
   }
