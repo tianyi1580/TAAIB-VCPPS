@@ -270,7 +270,7 @@
             <td>
               <input
                   style="color:black"
-                  :value="sku.volume / formData.productionTime"
+                  :value="Number((((sku.volume / formData.productionTime)/formData.productionTarget) * 100).toFixed(2))"
                   disabled
                   type="number"
                   class="mr-2 rounded p-1 pl-2"
@@ -291,7 +291,7 @@
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
             <th style="background-color: rgb(80,60,120);">
-              {{ skuTypes.reduce((sum, item) => sum + Number((item.volume / formData.productionTime) || 0), 0) }}%
+              {{ skuTypes.reduce((sum, item) => sum + Number((Number(((item.volume / formData.productionTime)/formData.productionTarget) || 0)*100).toFixed(2)), 0) }}%
 
             </th>
             <th style="background-color: rgb(80,60,120);">
@@ -3005,6 +3005,8 @@ const targets: any = ref([]);
 // ... existing code ...
 
 function calculateTarget(timeLimit: number) {
+
+  console.log("TIMELIMIT : "+formData.value);
   // check if the sum of the percentages is equal to 100
   var totalPercentageSKU = 0;
 
@@ -3083,7 +3085,7 @@ const handleSubmit = async (event) => {
 
     if (currentStep.value == getSteps().length - 1) {
       //formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
-      // calculateTarget(skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage, formData.value.productionTime * 24 * 60);
+       calculateTarget( formData.value.productionTime * 24 * 60);
       return;
     }
     return;
