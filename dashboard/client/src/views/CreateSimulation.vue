@@ -1435,20 +1435,27 @@ onMounted(async () => {
           formData.value.productionTarget=parseInt(res.data[0].productionTarget??"0");
 
 
-          for(var x=0;x<res.data[0].simulationData.length;x++) {
+          for (var x = 0; x < res.data[0].simulationData.length; x++) {
+            let newSKU = reactive<SKU>({});
+            const mainSku = res.data[0].simulationData[x];
 
-            const mainSku=res.data[0].simulationData[x];
+            console.log("SKU");
+            console.log(mainSku);
+            newSKU.id = mainSku.id;
+            newSKU.name = mainSku.name;
 
-            sku.id = mainSku.id;
-            sku.name =  mainSku.name;
-
-            sku.dailyVolume = mainSku.volume / mainSku.time;
-            steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
+            newSKU.dailyVolume = mainSku.volume / mainSku.time;
+            newSKU.volume = mainSku.volume;
+            newSKU.time = mainSku.time;
+            newSKU.defaultPercentage = mainSku.defaultPercentage;
+            newSKU.time = mainSku.time;
+            newSKU.maximumSimulationVolume = mainSku.maximumSimulationVolume;
+            steps.value.splice(steps.value.length - 2, 0, newSKU.id + ":" + newSKU.name);
 
             // console.log(steps);
             // console.log(skuTypes);
 
-            const normalArray =mainSku.productionAreas;
+            const normalArray = mainSku.productionAreas;
 
             console.log(normalArray)
 
@@ -1533,14 +1540,16 @@ onMounted(async () => {
             }
 
 
-            console.log(prodArea);
-            sku.productionAreas = prodArea;
+            newSKU.productionAreas = prodArea;
 
-            skuTypes.value.push({...sku});
+            console.log("NEWSKU");
+            console.log(newSKU);
+            skuTypes.value.push({...newSKU});
             // console.log(steps);
+            console.log("SKUTYPES");
             console.log(skuTypes.value);
             isSKUModalOpen.value = false;
-            clearSKU();
+            // clearSKU();
           }
 
           plcs.value= res.data[0].plcs;
