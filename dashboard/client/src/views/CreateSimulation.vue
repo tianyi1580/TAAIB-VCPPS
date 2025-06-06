@@ -670,8 +670,8 @@
           <div
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
-              P{{
-                skuTypes[steps.length - 4].productionAreas ? skuTypes[steps.length - 4].productionAreas.length + 1 : 1
+              {{
+                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (skuTypes[steps.length - 4].productionAreas.length + 1) : 1
               }}:
             </div>
             <input
@@ -1914,9 +1914,15 @@ function createProductionArea() {
 
   productionArea.actuators = normalActuatorsArray;
 
+  console.log("NORMAL MACHINARY ARRAY");
+  console.log(normalMachinaryArray);
   for (var i = 0; i < normalMachinaryArray.length; i++) {
     if (!edit) {
       normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
+    } else {
+      if (normalMachinaryArray[i].id == "") {
+        normalMachinaryArray[i].id = "M" + (i + 1);
+      }
     }
     normalMachinaryArray[i].process = productionArea.name.toLowerCase();
 
