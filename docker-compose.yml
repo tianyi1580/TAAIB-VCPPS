@@ -164,6 +164,8 @@ services:
       - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
       - OAUTH2_PROXY_LOG_LEVEL=debug
+      - OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
     ports:
       - "4180"
     restart: always
