@@ -62,6 +62,8 @@ services:
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_EXTRA_HEADERS=X-Userinfo
+
     ports:
       - "8085:4180"
     restart: always
