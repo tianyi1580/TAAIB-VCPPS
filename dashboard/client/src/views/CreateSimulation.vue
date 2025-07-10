@@ -23,13 +23,22 @@
             v-for="step,i in getSteps()"
             style="cursor:pointer;user-select:none;"
         >
-          <p
-              @click="changeStep(i)"
-              class="text-gray-400 mt-2 bg-black-card px-4 py-2 rounded-lg"
-              :class="currentStep == i ? 'font-bold text-white': ''"
-          >
-            {{ step }}
-          </p>
+          <div class="text-gray-400 mt-2 bg-black-card bg-black-card-tabs px-4 py-2 rounded-lg" @click="changeStep(i)">
+            <p
+
+
+                :class="currentStep == i ? 'font-bold text-white': ''"
+            >
+              {{ step }}
+
+
+            </p>
+            <button v-if="i > 0 && i<getSteps().length-2" @click="editSKU(i)"
+                    class="w-[20px] h-[20px] ml-2 flex items-center btn-edit-sku  bg-black-card bg-black-card-tabs justify-center">
+              <PencilIcon class="w-5 h-5"/>
+            </button>
+          </div>
+
         </div>
       </div>
       <div class="mt-6" v-if="currentStep == 0">
@@ -191,6 +200,7 @@
                     <label class="form-check-label" :for="plc1.id+'-skus-' + sku.id + '-' + i">
                       {{ sku.id + " - " + sku.name }}
                     </label>
+
                   </div>
 
                 </div>
@@ -291,7 +301,9 @@
           <tr>
             <th style="background-color: rgb(80,60,120);">Sum</th>
             <th style="background-color: rgb(80,60,120);">
-              {{ skuTypes.reduce((sum, item) => sum + Number((Number(((item.volume / formData.productionTime)/formData.productionTarget) || 0)*100).toFixed(2)), 0) }}%
+              {{
+                skuTypes.reduce((sum, item) => sum + Number((Number(((item.volume / formData.productionTime) / formData.productionTarget) || 0) * 100).toFixed(2)), 0)
+              }}%
 
             </th>
             <th style="background-color: rgb(80,60,120);">
@@ -409,7 +421,7 @@
         <h1 class="text-xl font-bold text-gray-100">
           Add SKU
         </h1>
-        <button @click="isSKUModalOpen = false" class="text-gray-400 hover:text-gray-200">
+        <button @click="closeSKU()" class="text-gray-400 hover:text-gray-200">
           <span class="text-2xl">×</span>
         </button>
 
@@ -423,7 +435,11 @@
           <div
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
-              SKU{{ steps.length - 2 }}:
+
+
+              {{
+                sku.id != "" ? sku.id : "SKU" + (steps.length - 2)
+              }}:
             </div>
             <input
                 type="text"
@@ -1335,7 +1351,7 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-import { useRoute } from 'vue-router';
+import {useRoute} from 'vue-router';
 
 
 const route = useRoute();
@@ -1418,21 +1434,21 @@ onMounted(async () => {
   if (smid) {
     try {
 
-      const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
+      const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
 
-      if(res.data && res.data.length>0) {
-        if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length>0) {
+      if (res.data && res.data.length > 0) {
+        if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
 
           console.log("Hello");
 
 
           formData.value.processName = res.data[0].simulationName;
-          formData.value.multiplier=res.data[0].multiplier;
+          formData.value.multiplier = res.data[0].multiplier;
 
 
-          formData.value.productionTime=parseInt(res.data[0].productionTime??"0");
-          formData.value.target=parseInt(res.data[0].target??"0");
-          formData.value.productionTarget=parseInt(res.data[0].productionTarget??"0");
+          formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
+          formData.value.target = parseInt(res.data[0].target ?? "0");
+          formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
 
 
           for (var x = 0; x < res.data[0].simulationData.length; x++) {
@@ -1552,7 +1568,7 @@ onMounted(async () => {
             // clearSKU();
           }
 
-          plcs.value= res.data[0].plcs;
+          plcs.value = res.data[0].plcs;
 
           //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
           //   Object.assign(skuTypes, res.data[0].simulationData);
@@ -1568,7 +1584,6 @@ onMounted(async () => {
           //  const newSteps = res.data[0].simulationData.map(item => item.name);
           //  steps.splice(1, 0, ...newSteps);
           //  steps = [...steps];
-
 
 
           console.log(getSteps());
@@ -1623,6 +1638,40 @@ const editProcessArea = (areaConfig, index) => {
 
   console.log(productionArea);
   isProcessAreaOpen.value = true;
+
+  // Add your edit logic here
+};
+
+const editSKU = (index) => {
+  index = index - 1;
+  console.log("Editing SKU:", "Index:", index);
+
+  console.log(skuTypes.value[index]);
+  sku.id = skuTypes.value[index].id;
+  sku.name = skuTypes.value[index].name;
+  sku.volume = skuTypes.value[index].volume;
+  sku.dailyVolume = skuTypes.value[index].dailyVolume;
+  sku.time = skuTypes.value[index].time;
+  sku.defaultPercentage = skuTypes.value[index].defaultPercentage;
+  sku.maximumSimulationVolume = skuTypes.value[index].maximumSimulationVolume;
+  sku.productionAreas = skuTypes.value[index].productionAreas ? [...skuTypes.value[index].productionAreas] : [];
+  isSKUModalOpen.value = true;
+
+  /*
+    productionArea.id = areaConfig.id;
+    productionArea.name = areaConfig.name;
+    productionArea.description = areaConfig.description || "";
+    productionArea.icon = areaConfig.icon || "BeakerIcon";
+    productionArea.sensors = areaConfig.sensors ? [...areaConfig.sensors] : [];
+    productionArea.actuators = areaConfig.actuators ? [...areaConfig.actuators] : [];
+    productionArea.machinaries = areaConfig.machinaries ? [...areaConfig.machinaries] : [];
+
+    sensors.value = areaConfig.sensors ? [...areaConfig.sensors] : [];
+    actuators.value = areaConfig.actuators ? [...areaConfig.actuators] : [];
+    machinaries.value = areaConfig.machinaries ? [...areaConfig.machinaries] : [];
+
+    console.log(productionArea);
+    isProcessAreaOpen.value = true;*/
 
   // Add your edit logic here
 };
@@ -1883,7 +1932,7 @@ function createProductionArea() {
       ++actuatorsCounter;
     }
     for (var j = 0; j < skuTypes.value[currentStep.value - 1].productionAreas[i].machinaries.length; j++) {
-      if(edit) {
+      if (edit) {
         ++machinaryCounter;
       }
     }
@@ -2168,106 +2217,138 @@ const rules = {
 
 const v$ = useVuelidate(rules, formData);
 
+
+function closeSKU() {
+  isSKUModalOpen.value = false;
+  clearSKU();
+}
+
 function createSKU() {
 
-  sku.id = "SKU" + (steps.value.length - 2);
-  // sku.name = sku.id + ":" + sku.name;
+  let edit = false;
+  if (sku.id == "") {
+    sku.id = "SKU" + (steps.value.length - 2);
+  } else {
+    edit = true
+  }
 
   sku.dailyVolume = sku.volume / formData.productionTime;
-  steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
-  if (steps.value.length > 4) {
-    // console.log(steps);
-    // console.log(skuTypes);
+  if (edit) {
 
-    const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
+    const index = skuTypes.value.findIndex(item => item.id == sku.id);
 
-    console.log(normalArray)
+    steps.value[index + 1] = sku.id + ":" + sku.name;
 
-
-    var prodArea = [];
-
-    console.log("NORMAL ARRAY");
-    console.log(normalArray);
-
-    for (var i = 0; i < normalArray.length; i++) {
-
-      var productionArray: any = {
-        id: normalArray[i].id + 1,
-        name: normalArray[i].name,
-        description: normalArray[i].description,
-        icon: 'BeakerIcon',
-        sensors: [],
-        actuators: [],
-        machinaries: []
-      };
-
-
-      for (var j = 0; j < normalArray[i].sensors.length; j++) {
-
-        console.log(normalArray[i].sensors[j]);
-        productionArray.sensors.push({
-          id: normalArray[i].sensors[j].id,
-          name: normalArray[i].sensors[j].name,
-          type: normalArray[i].sensors[j].type,
-          unit: normalArray[i].sensors[j].unit,
-          customUnit: normalArray[i].sensors[j].customUnit,
-          range: [0, 1000],
-          frequency: normalArray[i].sensors[j].frequency,
-          icon: 'BeakerIcon',
-          value: normalArray[i].sensors[j].value,
-          machine: normalArray[i].sensors[j].machine,
-          minRange: normalArray[i].sensors[j].minRange,
-          maxRange: normalArray[i].sensors[j].maxRange,
-          process: normalArray[i].sensors[j].process,
-          randomness: normalArray[i].sensors[j].randomness,
-          errorRate: normalArray[i].sensors[j].errorRate,
-          role: normalArray[i].sensors[j].role,
-          default: normalArray[i].sensors[j].default,
-          types: normalArray[i].sensors[j].typees,
-          location: normalArray[i].sensors[j].location,
-          mode: normalArray[i].sensors[j].mode,
-          multiqty: normalArray[i].sensors[j].multiqty,
-        });
-      }
-
-      for (var j = 0; j < normalArray[i].actuators.length; j++) {
-        productionArray.actuators.push({
-          id: normalArray[i].actuators[j].id,
-          name: normalArray[i].actuators[j].name,
-          type: normalArray[i].actuators[j].type,
-          unit: normalArray[i].actuators[j].unit,
-          customUnit: normalArray[i].actuators[j].customUnit,
-          process: normalArray[i].actuators[j].process,
-          machine: normalArray[i].actuators[j].machine,
-          range: [0, 1000],
-          frequency: 0,
-          icon: "TagIcon",
-          start: normalArray[i].actuators[j].start,
-          end: normalArray[i].actuators[j].end,
-          role: normalArray[i].actuators[j].role,
-          default: normalArray[i].actuators[j].default,
-          types: normalArray[i].actuators[j].types,
-          triggers: normalArray[i].actuators[j].triggers
-        });
-      }
-
-      for (var j = 0; j < normalArray[i].machinaries.length; j++) {
-        productionArray.machinaries.push({
-          id: normalArray[i].machinaries[j].id,
-          name: normalArray[i].machinaries[j].name,
-          process: normalArray[i].machinaries[j].process,
-          capacity: normalArray[i].machinaries[j].capacity
-        });
-      }
-      prodArea.push(productionArray);
-
+    if (index !== -1) {
+      // Update existing item
+      skuTypes.value[index] = {...sku};
+    } else {
+      // Add new item
+      skuTypes.value.push({...sku});
     }
 
 
-    console.log(prodArea);
-    sku.productionAreas = prodArea;
+  } else {
+    steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
+    if (steps.value.length > 4) {
+      // console.log(steps);
+      // console.log(skuTypes);
+
+      const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
+
+      console.log(normalArray)
+
+
+      var prodArea = [];
+
+      console.log("NORMAL ARRAY");
+      console.log(normalArray);
+
+      for (var i = 0; i < normalArray.length; i++) {
+
+        var productionArray: any = {
+          id: normalArray[i].id + 1,
+          name: normalArray[i].name,
+          description: normalArray[i].description,
+          icon: 'BeakerIcon',
+          sensors: [],
+          actuators: [],
+          machinaries: []
+        };
+
+
+        for (var j = 0; j < normalArray[i].sensors.length; j++) {
+
+          console.log(normalArray[i].sensors[j]);
+          productionArray.sensors.push({
+            id: normalArray[i].sensors[j].id,
+            name: normalArray[i].sensors[j].name,
+            type: normalArray[i].sensors[j].type,
+            unit: normalArray[i].sensors[j].unit,
+            customUnit: normalArray[i].sensors[j].customUnit,
+            range: [0, 1000],
+            frequency: normalArray[i].sensors[j].frequency,
+            icon: 'BeakerIcon',
+            value: normalArray[i].sensors[j].value,
+            machine: normalArray[i].sensors[j].machine,
+            minRange: normalArray[i].sensors[j].minRange,
+            maxRange: normalArray[i].sensors[j].maxRange,
+            process: normalArray[i].sensors[j].process,
+            randomness: normalArray[i].sensors[j].randomness,
+            errorRate: normalArray[i].sensors[j].errorRate,
+            role: normalArray[i].sensors[j].role,
+            default: normalArray[i].sensors[j].default,
+            types: normalArray[i].sensors[j].typees,
+            location: normalArray[i].sensors[j].location,
+            mode: normalArray[i].sensors[j].mode,
+            multiqty: normalArray[i].sensors[j].multiqty,
+          });
+        }
+
+        for (var j = 0; j < normalArray[i].actuators.length; j++) {
+          productionArray.actuators.push({
+            id: normalArray[i].actuators[j].id,
+            name: normalArray[i].actuators[j].name,
+            type: normalArray[i].actuators[j].type,
+            unit: normalArray[i].actuators[j].unit,
+            customUnit: normalArray[i].actuators[j].customUnit,
+            process: normalArray[i].actuators[j].process,
+            machine: normalArray[i].actuators[j].machine,
+            range: [0, 1000],
+            frequency: 0,
+            icon: "TagIcon",
+            start: normalArray[i].actuators[j].start,
+            end: normalArray[i].actuators[j].end,
+            role: normalArray[i].actuators[j].role,
+            default: normalArray[i].actuators[j].default,
+            types: normalArray[i].actuators[j].types,
+            triggers: normalArray[i].actuators[j].triggers
+          });
+        }
+
+        for (var j = 0; j < normalArray[i].machinaries.length; j++) {
+          productionArray.machinaries.push({
+            id: normalArray[i].machinaries[j].id,
+            name: normalArray[i].machinaries[j].name,
+            process: normalArray[i].machinaries[j].process,
+            capacity: normalArray[i].machinaries[j].capacity
+          });
+        }
+        prodArea.push(productionArray);
+
+      }
+
+
+      console.log(prodArea);
+      sku.productionAreas = prodArea;
+    }
+    skuTypes.value.push({...sku});
   }
-  skuTypes.value.push({...sku});
+
+
+  // sku.name = sku.id + ":" + sku.name;
+
+
   // console.log(steps);
   console.log(skuTypes.value);
   isSKUModalOpen.value = false;
@@ -3015,7 +3096,7 @@ const targets: any = ref([]);
 
 function calculateTarget(timeLimit: number) {
 
-  console.log("TIMELIMIT : "+formData.value);
+  console.log("TIMELIMIT : " + formData.value);
   // check if the sum of the percentages is equal to 100
   var totalPercentageSKU = 0;
 
@@ -3094,7 +3175,7 @@ const handleSubmit = async (event) => {
 
     if (currentStep.value == getSteps().length - 1) {
       //formData.value.percentages = [skuTypes[0].defaultPercentage, skuTypes[1].defaultPercentage, skuTypes[2].defaultPercentage, skuTypes[3].defaultPercentage, skuTypes[4].defaultPercentage]
-       calculateTarget( formData.value.productionTime * 24 * 60);
+      calculateTarget(formData.value.productionTime * 24 * 60);
       return;
     }
     return;
@@ -3127,11 +3208,10 @@ const handleSubmit = async (event) => {
   const sensorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const actuatorIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const simulationIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
-  const simulationIdentifierNew= "https://tiemaccorporation.com/ids/Simulation/" + aasIdentifier;
+  const simulationIdentifierNew = "https://tiemaccorporation.com/ids/Simulation/" + aasIdentifier;
   const plcIdentifier = "https://tiemaccorporation.com/ids/Submodel/" + generateRandomIdentifier();
   const processAreaIdentifier = generateRandomIdentifier();
   const childASRReference = generateRandomIdentifier();
-
 
 
   const companyIdentifier = generateRandomIdentifier();
@@ -3754,7 +3834,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier,aasPackage,simulationIdentifierNew,machinaryIdentifierNew);
+      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier, aasPackage, simulationIdentifierNew, machinaryIdentifierNew);
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -3769,7 +3849,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string,aasPackage:any,simulationSMIDNew:any,machinarySMIDNew:any) {
+async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string, aasPackage: any, simulationSMIDNew: any, machinarySMIDNew: any) {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -3777,7 +3857,7 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
 
   const path = "https://nodered.tiemac.com/start-simulation";
   const headers = {"Content-Type": "application/json"};
-  console.log("PROCESS NAME",formData.value.processName);
+  console.log("PROCESS NAME", formData.value.processName);
 
 
   const plainSkuTypes: SKU[] = [...skuTypes.value];
@@ -3793,13 +3873,13 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
     "machinarySMID": base64UrlEncode(machinarySMIDNew),
     "multiplier": 1 / parseInt(formData.value.multiplier),
-    "simulationName":formData.value.processName,
-    "metadata":aasPackage,
-    "simulationData":plainSkuTypes,
-    "productionTime":formData.value.productionTime,
-    "target":formData.value.target,
-    "productionTarget":formData.value.productionTarget,
-    "plcs":plcs.value
+    "simulationName": formData.value.processName,
+    "metadata": aasPackage,
+    "simulationData": plainSkuTypes,
+    "productionTime": formData.value.productionTime,
+    "target": formData.value.target,
+    "productionTarget": formData.value.productionTarget,
+    "plcs": plcs.value
   }
   const body = JSON.stringify(content);
 

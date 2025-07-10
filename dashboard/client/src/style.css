@@ -113,7 +113,17 @@ header,
 
 .bg-black-card {
   @apply bg-[#0E0803] border-[#9d6843];
+
 }
+.bg-black-card-tabs{
+  display: inline-flex;
+}
+
+.btn-edit-sku {
+  @apply bg-[#0E0803] border-[#9d6843];
+  display: inline-flex;
+}
+
 
 .bg-light-orange {
   @apply bg-[#9d6843];
