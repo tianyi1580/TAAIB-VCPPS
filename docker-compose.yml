@@ -65,8 +65,6 @@ services:
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_EXTRA_HEADERS=X-Auth-Request-Userinfo
       - OAUTH2_PROXY_USER_ID_CLAIM=sub
-
-      -
     ports:
       - "8085:4180"
     restart: always
