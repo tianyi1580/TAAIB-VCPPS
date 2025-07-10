@@ -39,7 +39,7 @@ if (azureToken) {
 }
 
 // Initialize Keycloak and wait for authentication
-/*keycloak
+keycloak
     .init({
         onLoad: "login-required",  // Ensures the login page loads
         checkLoginIframe: false,   // Fix iframe login issue
@@ -61,7 +61,7 @@ if (azureToken) {
                 },
             });
 
-          //  const isValid = response.data?.valid;
+            //  const isValid = response.data?.valid;
 
 
             if(!response.data.status){
@@ -75,20 +75,19 @@ if (azureToken) {
                 }
             }
 
-            console.log(response);*/
+            console.log(response);
 
 
             const app = createApp(App);
             app.use(router);
             app.use(ToastPlugin);
-            //app.provide("$keycloak", keycloak); // ✅ Provide Keycloak instance globally
+            app.provide("$keycloak", keycloak); // ✅ Provide Keycloak instance globally
 
-           // app.config.globalProperties.$keycloak = keycloak;
+            app.config.globalProperties.$keycloak = keycloak;
             app.mount('#app');
 
 
 
-/*
 
 
         } else {
@@ -96,4 +95,3 @@ if (azureToken) {
         }
     })
     .catch((error:any) => console.error("Keycloak initialization failed", error));
-*/
