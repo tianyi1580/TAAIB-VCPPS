@@ -64,7 +64,6 @@ services:
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
       - OAUTH2_PROXY_EXTRA_HEADERS=X-Userinfo
       - OAUTH2_PROXY_COOKIE_NAME=_oauth2_proxy
-      - OAUTH2_PROXY_USER_ID_CLAIM=user_role
 
 
 
