@@ -672,7 +672,7 @@
         <h1 class="text-xl font-bold text-gray-100">
           Add Process Area
         </h1>
-        <button @click="isProcessAreaOpen = false" class="text-gray-400 hover:text-gray-200">
+        <button @click="closeProcessArea" class="text-gray-400 hover:text-gray-200">
           <span class="text-2xl">×</span>
         </button>
 
@@ -687,7 +687,7 @@
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
               {{
-                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (skuTypes[steps.length - 4].productionAreas.length + 1) : 1
+                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (totalProcessAreas + 1) : 1
               }}:
             </div>
             <input
@@ -1387,7 +1387,19 @@ let plc = reactive<any>({
   protocol: "",
   templates: "",
 })
+function clearProcessArea(){
+  productionArea.id = "";
+  productionArea.name = "";
+  productionArea.description = "";
+  productionArea.sensors = [];
+  productionArea.actuators = [];
+  productionArea.machinaries = [];
 
+   sensors = ref([]);
+   actuators = ref([]);
+   machinaries = ref([]);
+
+}
 function clearSKU() {
   sku.id = "";
   sku.name = "";
@@ -1418,6 +1430,7 @@ const addSKUButton = () => {
 }
 const addProcessAreaButton = () => {
 
+  clearProcessArea();
   if (skuTypes.value[currentStep.value - 1] && skuTypes.value[currentStep.value - 1].productionAreas) {
     isProcessAreaOpen.value = true
   } else {
@@ -1695,6 +1708,7 @@ let machinary = reactive<any>({
 });
 
 let sensors = ref([]);
+let totalProcessAreas= ref(0);
 let actuators = ref([]);
 let machinaries = ref([]);
 
@@ -1901,9 +1915,18 @@ function createProductionArea() {
   let edit = false;
   if (productionArea.id == "") {
     let processCounter = 0;
-    for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
+   /* for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
       ++processCounter;
-    }
+    }*/
+
+    //let processAreaCount=0;
+    skuTypes.value.forEach((item) => {
+
+      item.productionAreas.forEach((area) => {
+        ++processCounter;
+      });
+    });
+
 
 
     productionArea.id = "P" + (processCounter + 1);
@@ -1991,7 +2014,7 @@ function createProductionArea() {
 
   productionArea.machinaries = normalMachinaryArray;
 
-  console.log("PRODUCTION ARE");
+  console.log("PRODUCTION AREA FINAL");
   console.log(productionArea);
   console.log(skuTypes.value);
   console.log(currentStep.value);
@@ -2062,8 +2085,12 @@ function createProductionArea() {
         }
       }
     }
+
+    totalProcessAreas.value += 1;
+
   }
 
+  console.log("Total Process Areas: "+ totalProcessAreas.value);
 
 }
 
@@ -2223,6 +2250,11 @@ function closeSKU() {
   clearSKU();
 }
 
+function closeProcessArea(){
+  isProcessAreaOpen.value = false
+  clearProcessArea();
+}
+
 function createSKU() {
 
   let edit = false;
@@ -2264,10 +2296,19 @@ function createSKU() {
       console.log("NORMAL ARRAY");
       console.log(normalArray);
 
+
+      let processAreaCount=0;
+      skuTypes.value.forEach((item) => {
+
+        item.productionAreas.forEach((area) => {
+          processAreaCount++;
+        });
+      });
+
       for (var i = 0; i < normalArray.length; i++) {
 
         var productionArray: any = {
-          id: normalArray[i].id + 1,
+          id: "P"+((processAreaCount+i) + 1),
           name: normalArray[i].name,
           description: normalArray[i].description,
           icon: 'BeakerIcon',
@@ -2336,6 +2377,7 @@ function createSKU() {
         }
         prodArea.push(productionArray);
 
+        totalProcessAreas.value += 1;
       }
 
 
@@ -2398,7 +2440,11 @@ const resetForm = async () => {
 };
 
 const sanitizeString = (str: string) => {
-  return str.replace(/[^a-zA-Z0-9]/g, "");
+  if(str) {
+    return str.replace(/[^a-zA-Z0-9]/g, "");
+  }else{
+    return "";
+  }
 };
 
 function generateRandomIdentifier() {
@@ -3216,8 +3262,16 @@ const handleSubmit = async (event) => {
 
   const companyIdentifier = generateRandomIdentifier();
   const userIdentifier = generateRandomIdentifier();
-  const userID = keycloak.tokenParsed?.sub;
-  const fullName = keycloak.tokenParsed?.name;
+
+  let userID = "";
+  let fullName =  "";
+
+  if( keycloak?.tokenParsed?.sub){
+    userID = keycloak.tokenParsed.sub;
+  }
+  if(keycloak?.tokenParsed?.name) {
+     fullName = keycloak.tokenParsed?.name;
+  }
 
   // create empty AAS first
   let aasPackage = {
