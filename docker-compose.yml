@@ -48,8 +48,8 @@ services:
     ports:
         - "8080:8080"
     volumes:
-        - ./nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
-        - ./lua:/usr/local/openresty/lua
+        - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
+        - ./openresty/lua:/usr/local/openresty/lua
     depends_on:
       - mongo-express
 
