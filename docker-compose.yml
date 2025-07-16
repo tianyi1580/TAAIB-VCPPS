@@ -160,11 +160,11 @@ services:
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
-      #- OAUTH2_PROXY_UPSTREAMS=http://openresty-app:8080/
+      - OAUTH2_PROXY_UPSTREAMS=http://openresty-app:8080/
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
       - OAUTH2_PROXY_REDIRECT_URL=https://streamsheets.tiemac.com/oauth2/callback
-      - OAUTH2_PROXY_UPSTREAMS=http://streamsheets:8081/
+      #- OAUTH2_PROXY_UPSTREAMS=http://streamsheets:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4181
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
