@@ -7,7 +7,7 @@ deploy-database:
     - databasenew
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
-    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy nginxdb
+    - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo openresty mongo-express influxdb  oauth2-proxy nginxdb
   only:
     - main
 
