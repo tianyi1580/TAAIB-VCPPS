@@ -189,6 +189,9 @@ services:
     volumes:
       - ./tmp/db:/var/lib/mongodb
       - ./streamsheet:/usr/local/streamsheets/data
+    environment:
+      - AUTH_MODE=external
+      - BASE_URL=https://streamsheets.tiemac.com
     restart: always
 
   nginxapp:
