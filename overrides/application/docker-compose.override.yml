@@ -2,6 +2,9 @@ services:
   mosquitto:
     deploy:
       replicas: 1
+  openresty:
+    deploy:
+      replicas: 1
   grafana:
     deploy:
       replicas: 1
