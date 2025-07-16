@@ -49,9 +49,7 @@ services:
         - "8080:8080"
     volumes:
         - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
-        - ./openresty/jwt/lib/resty/evp.lua:/usr/local/openresty/lua/evp.lua
-        - ./openresty/jwt/lib/resty/jwt.lua:/usr/local/openresty/lua/jwt.lua
-        - ./openresty/jwt/lib/resty/jwt-validators.lua:/usr/local/openresty/lua/jwt-validators.lua
+        - ./openresty/jwt/lib:/usr/local/openresty/lua
     depends_on:
       - mongo-express
 
