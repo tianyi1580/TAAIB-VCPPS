@@ -17,3 +17,7 @@ services:
   oauth2-proxy:
     deploy:
       replicas: 1
+  oauth2-influxdb:
+    deploy:
+      replicas: 1
+
