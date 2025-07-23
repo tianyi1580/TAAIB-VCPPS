@@ -68,9 +68,39 @@ keycloak
 
 
             if(!response.data.status){
+
+
+
                 localStorage.setItem("firstLogin","true");
             }else{
+
+                const validRoles = [
+                    "level0",
+                    "level1",
+                    "level2",
+                    "level3",
+                    "level4",
+                    "level5",
+                    "Pilot",
+                    "Full Scale"
+                ];
+
+
+                const roles = keycloak.tokenParsed?.realm_access?.roles || [];
+
+
+                const userLevel = roles.find(role => validRoles.includes(role));
+
+
+                if (userLevel) {
+                    localStorage.setItem("user_role", userLevel);
+                    console.log("Saved user level:", userLevel);
+                } else {
+                    console.warn("No matching user level found in roles.");
+                }
+
                 localStorage.setItem("firstLogin","false");
+
                 if(response.data.company){
 
                     localStorage.setItem("companyID",response.data.company._id)
