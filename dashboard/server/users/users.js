@@ -1,7 +1,7 @@
 const Companies = require('../models/Companies');
 const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
-const Vcpps  = require('../models/Vcpps');
+const Vcpps = require('../models/Vcpps');
 const CurrentPlan = require('../models/CurrentPlan');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
@@ -69,29 +69,29 @@ const verifyuser = async (req, res) => {
 
 const verifyusernew = async (req, res) => {
     const {email, azureToken} = req.body;
-   /* let decoded = "";
+    /* let decoded = "";
 
-    let subID="";
-    if (azureToken && azureToken != "") {
-        const raw = Buffer.from(azureToken, 'base64').toString('utf-8');
-        const [subscriptionId, timestamp, jwtToken] = raw.split(',');
+     let subID="";
+     if (azureToken && azureToken != "") {
+         const raw = Buffer.from(azureToken, 'base64').toString('utf-8');
+         const [subscriptionId, timestamp, jwtToken] = raw.split(',');
 
-        subID=subscriptionId;
-        console.log('Subscription ID:', subscriptionId);
-        console.log('Timestamp:', timestamp);
-        console.log('JWT Token:', jwtToken);
+         subID=subscriptionId;
+         console.log('Subscription ID:', subscriptionId);
+         console.log('Timestamp:', timestamp);
+         console.log('JWT Token:', jwtToken);
 
-// Step 3: Now decode the JWT part only
+ // Step 3: Now decode the JWT part only
 
-        const token = decodeURIComponent(jwtToken);
+         const token = decodeURIComponent(jwtToken);
 
-// Step 4: Decode JWT payload
-        decoded = jwt.decode(token);
+ // Step 4: Decode JWT payload
+         decoded = jwt.decode(token);
 
-        console.log('✅ Subscription ID:', subscriptionId);
-        console.log('✅ Decoded JWT:', decoded);
+         console.log('✅ Subscription ID:', subscriptionId);
+         console.log('✅ Decoded JWT:', decoded);
 
-    }*/
+     }*/
 
 
     if (!email) return res.status(500).json({status: false, message: 'Email is required'});
@@ -102,13 +102,17 @@ const verifyusernew = async (req, res) => {
 
         console.log(user);
         if (user) {
-            const company = await Companies.findOne({ _id: user.company_id });
-
+            const company = await Companies.findOne({_id: user.company_id});
 
 
             console.log(company);
 
-            return res.status(200).json({status: true, company:company,planid:"b7056943-bdcb-46f2-cb4b-d2da31f86011"});
+            return res.status(200).json({
+                status: true,
+                company: company,
+                user: user,
+                planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011"
+            });
         } else {
 
             return res.status(200).json({status: false});
@@ -150,10 +154,10 @@ const saveuser = async (req, res) => {
         const plan = await CurrentPlan.find();
 
 
-        let roleName='level0';
+        let roleName = 'level0';
 
-        if(plan && plan.length>0){
-            roleName=plan[0].plan_name;
+        if (plan && plan.length > 0) {
+            roleName = plan[0].plan_name;
         }
 
 
@@ -171,7 +175,7 @@ const saveuser = async (req, res) => {
             user_state: state,
             user_zipcode: zipCode,
             user_phone: phone,
-            user_plan:roleName,
+            user_plan: roleName,
             user_website: website,
             user_notes: notes,
         })
@@ -179,10 +183,7 @@ const saveuser = async (req, res) => {
         await newUser.save();
 
 
-
-
-
-         res.status(200).json({
+        res.status(200).json({
             status: true,
             message: 'User registered successfully',
             user: newUser,
@@ -190,90 +191,90 @@ const saveuser = async (req, res) => {
         })
 
 
-         try {
-             const tokenRes = await axios.post(
-                 TOKEN_URL,
-                 new URLSearchParams({
-                     username: ADMIN_USERNAME,
-                     password: ADMIN_PASSWORD,
-                     grant_type: 'password',
-                     client_id: CLIENT_ID,
-                 }),
-                 {
-                     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-                 }
-             );
-             const accessToken = tokenRes.data.access_token;
+        try {
+            const tokenRes = await axios.post(
+                TOKEN_URL,
+                new URLSearchParams({
+                    username: ADMIN_USERNAME,
+                    password: ADMIN_PASSWORD,
+                    grant_type: 'password',
+                    client_id: CLIENT_ID,
+                }),
+                {
+                    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+                }
+            );
+            const accessToken = tokenRes.data.access_token;
 
 
-             console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`);
-             console.log(accessToken);
+            console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`);
+            console.log(accessToken);
 
-             const usersRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
-                 headers: { Authorization: `Bearer ${accessToken}` },
-                 params: { username: useruserName }
-             });
-
-
-             console.log(usersRes.data);
-             if (usersRes.data.length === 0) {
-                 console.error(`❌ User ${useruserName} not found`);
-
-             }
-             const userId = usersRes.data[0].id;
-
-             // Step 3: Get full user object
-             const userRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, {
-                 headers: { Authorization: `Bearer ${accessToken}` }
-             });
-             const user = userRes.data;
-
-             // Step 4: Update emailVerified to true
-             user.emailVerified = true;
-
-             // Step 5: Send updated user object
-             await axios.put(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, user, {
-                 headers: {
-                     Authorization: `Bearer ${accessToken}`,
-                     'Content-Type': 'application/json'
-                 }
-             });
-
-             console.log(`✅ User ${useruserName} marked as verified`);
+            const usersRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
+                headers: {Authorization: `Bearer ${accessToken}`},
+                params: {username: useruserName}
+            });
 
 
-             // 2. Get all realm roles and find the one matching roleName
-             const rolesRes = await axios.get(
-                 `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
-                 {
-                     headers: {Authorization: `Bearer ${accessToken}`},
-                 }
-             );
+            console.log(usersRes.data);
+            if (usersRes.data.length === 0) {
+                console.error(`❌ User ${useruserName} not found`);
 
-             console.log(rolesRes.data);
+            }
+            const userId = usersRes.data[0].id;
 
-             const role = rolesRes.data.find((r) => r.name === roleName);
-             if (!role) {
-                 console.log(`Role "${roleName}" not found`);
-             }
-             console.log(role);
+            // Step 3: Get full user object
+            const userRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, {
+                headers: {Authorization: `Bearer ${accessToken}`}
+            });
+            const user = userRes.data;
 
-             // 3. Assign the role to the user
-             const assign = await axios.post(
-                 `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
-                 [role],
-                 {
-                     headers: {
-                         Authorization: `Bearer ${accessToken}`,
-                         'Content-Type': 'application/json',
-                     },
-                 }
-             );
+            // Step 4: Update emailVerified to true
+            user.emailVerified = true;
 
-             console.log(assign.data);
-         }catch(error){
-             console.log(error);
-         }
+            // Step 5: Send updated user object
+            await axios.put(`${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userId}`, user, {
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json'
+                }
+            });
+
+            console.log(`✅ User ${useruserName} marked as verified`);
+
+
+            // 2. Get all realm roles and find the one matching roleName
+            const rolesRes = await axios.get(
+                `${KEYCLOAK_URL}/admin/realms/${REALM}/roles`,
+                {
+                    headers: {Authorization: `Bearer ${accessToken}`},
+                }
+            );
+
+            console.log(rolesRes.data);
+
+            const role = rolesRes.data.find((r) => r.name === roleName);
+            if (!role) {
+                console.log(`Role "${roleName}" not found`);
+            }
+            console.log(role);
+
+            // 3. Assign the role to the user
+            const assign = await axios.post(
+                `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
+                [role],
+                {
+                    headers: {
+                        Authorization: `Bearer ${accessToken}`,
+                        'Content-Type': 'application/json',
+                    },
+                }
+            );
+
+            console.log(assign.data);
+        } catch (error) {
+            console.log(error);
+        }
 
 
     } catch (error) {
@@ -299,14 +300,14 @@ const getsimulations = async (req, res) => {
     try {
         const userID = req.body.userID;
 
-        let records = await Vcpps.find({ 'payload.userId': userID });
+        let records = await Vcpps.find({'payload.userId': userID});
 
         // console.log(userID);
         // console.log(records);
 
-        records = records.map((record)=>record.payload);
+        records = records.map((record) => record.payload);
 
-    //    const records = await SimulationHistory.find({userID: userID});
+        //    const records = await SimulationHistory.find({userID: userID});
 
         res.status(200).json(records);
     } catch (error) {
@@ -321,7 +322,7 @@ const getsimulation = async (req, res) => {
 
         console.log(smid);
 
-        let records = await SimulationHistory.find({ 'simulationSMID': smid });
+        let records = await SimulationHistory.find({'simulationSMID': smid});
 
 
         res.status(200).json(records);
@@ -331,30 +332,30 @@ const getsimulation = async (req, res) => {
     }
 }
 
-const decodetoken = async(req,res)=>{
-    const { token } = req.body;
+const decodetoken = async (req, res) => {
+    const {token} = req.body;
     const base64 = decodeURIComponent(token);
 
-    console.log("URL DECODED "+ base64);
+    console.log("URL DECODED " + base64);
 // Step 2: Base64 decode
     const decoded = Buffer.from(base64, 'base64').toString('utf-8');
 
-    console.log("DECODED "+decoded);
+    console.log("DECODED " + decoded);
     const [subscriptionId] = decoded.split(",");
 
-    console.log("SUBSCRIPTION ID"+subscriptionId);
+    console.log("SUBSCRIPTION ID" + subscriptionId);
     try {
-       /* const response = await axios.get(
+        /* const response = await axios.get(
 
-            `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
-            {
-                headers: {
-                    Authorization: `Bearer ${base64}`,
-                    "x-ms-marketplace-token": base64,
-                    "Content-Type": "application/json"
-                }
-            }
-        );*/
+             `https://marketplaceapi.microsoft.com/api/saas/subscriptions/${subscriptionId}`,
+             {
+                 headers: {
+                     Authorization: `Bearer ${base64}`,
+                     "x-ms-marketplace-token": base64,
+                     "Content-Type": "application/json"
+                 }
+             }
+         );*/
 
         const resolveUrl = 'https://marketplaceapi.microsoft.com/api/saas/subscriptions/resolve?api-version=2018-08-31';
 
@@ -371,8 +372,8 @@ const decodetoken = async(req,res)=>{
         res.status(200).json(response.data);
     } catch (err) {
         console.error(err.response?.data || err.message);
-        res.status(500).json({ error: "Failed to retrieve subscription." });
+        res.status(500).json({error: "Failed to retrieve subscription."});
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser,decodetoken,getsimulation};
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser, decodetoken, getsimulation};
