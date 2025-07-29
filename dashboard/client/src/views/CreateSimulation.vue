@@ -3773,16 +3773,31 @@ const handleSubmit = async (event) => {
   console.log("target", target, aggregateTarget);
 
   let skuData: any = [];
+  let skuTargets:any=[];
 
-  for (var i = 0; i < skuTypes.length; i++) {
+
+
+  for (var i = 0; i < skuTypes.value.length; i++) {
+
+    console.log("SKU TYPES",  skuTypes.value[i]);
     skuData.push(
         {
-          "idShort": skuTypes[i].id,
+          "idShort": skuTypes.value[i].id,
           "valueType": "xs:double",
           "value": skuTypes.value[i].defaultPercentage,
           "modelType": "Property"
         });
+    skuTargets.push(
+        {
+          "idShort": skuTypes.value[i].id,
+          "valueType": "xs:double",
+          "value": skuTypes.value[i].time *  target[skuTypes.value[i].id],
+          "modelType": "Property"
+        });
+
   }
+
+  console.log("SKU DATA", skuData);
 
   // create simulation submodel
   let simulationSubmodel = {
@@ -3850,6 +3865,17 @@ const handleSubmit = async (event) => {
           }
         ],
         "value": skuData,
+        "modelType": "SubmodelElementCollection"
+      },
+      {
+        "idShort": "CalculatedTargets",
+        "description": [
+          {
+            "language": "en",
+            "text": "Calculated Targets of each SKU to be produced"
+          }
+        ],
+        "value": skuTargets,
         "modelType": "SubmodelElementCollection"
       }
     ],

@@ -9,3 +9,4 @@ mosquitto/log/
 tmp/
 /influxdb/data/engine/data/
 /grafana/grafana.db
+.idea
