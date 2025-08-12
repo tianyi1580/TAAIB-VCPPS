@@ -280,7 +280,7 @@
             <td>
               <input
                   style="color:black"
-                  :value="Number((((sku.volume / formData.productionTime)/formData.productionTarget) * 100).toFixed(2))"
+                  :value="Number((((sku.volume )/formData.productionTarget) * 100).toFixed(2))"
                   disabled
                   type="number"
                   class="mr-2 rounded p-1 pl-2"
@@ -687,7 +687,7 @@
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
               {{
-                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (totalProcessAreas + 1) : 1
+                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (skuTypes[currentStep-1].productionAreas.length + 1) : 1
               }}:
             </div>
             <input
@@ -1915,17 +1915,19 @@ function createProductionArea() {
   let edit = false;
   if (productionArea.id == "") {
     let processCounter = 0;
-   /* for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
+    for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
       ++processCounter;
-    }*/
+    }
 
     //let processAreaCount=0;
+/*
     skuTypes.value.forEach((item) => {
 
       item.productionAreas.forEach((area) => {
         ++processCounter;
       });
     });
+*/
 
 
 
@@ -1968,7 +1970,7 @@ function createProductionArea() {
     }
     normalSensorsArray[i].process = productionArea.name.toLowerCase();
     normalSensorsArray[i].default.push({
-      skuID: "SKU" + skuTypes.value[currentStep.value - 1].id,
+      skuID:   skuTypes.value[currentStep.value - 1].id,
       start: normalSensorsArray[i].minRange,
       end: normalSensorsArray[i].maxRange,
       randomness: normalSensorsArray[i].randomness,
@@ -1988,7 +1990,7 @@ function createProductionArea() {
     }
     normalActuatorsArray[i].process = productionArea.name.toLowerCase();
     normalActuatorsArray[i].default.push({
-      skuID: "SKU" + skuTypes.value[currentStep.value - 1].id,
+      skuID:   skuTypes.value[currentStep.value - 1].id,
       start: normalActuatorsArray[i].start,
       end: normalActuatorsArray[i].end,
       triggers: normalActuatorsArray[i].triggers
@@ -2298,12 +2300,12 @@ function createSKU() {
 
 
       let processAreaCount=0;
-      skuTypes.value.forEach((item) => {
+     // skuTypes.value.forEach((item) => {
 
-        item.productionAreas.forEach((area) => {
+ /*     normalArray.forEach((area) => {
           processAreaCount++;
-        });
-      });
+        });*/
+   //   });
 
       for (var i = 0; i < normalArray.length; i++) {
 
@@ -3900,6 +3902,9 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(aasPackage));
 
+  const plainSkuTypes: SKU[] = [...skuTypes.value];
+  console.log(plainSkuTypes);
+
 
   const file = new Blob([JSON.stringify(aasPackage)], {type: "application/json"});
   const body = new FormData();
@@ -3941,6 +3946,8 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
 
 
   const plainSkuTypes: SKU[] = [...skuTypes.value];
+
+  console.log(plainSkuTypes);
 
   const content = {
     "userID": userId,
