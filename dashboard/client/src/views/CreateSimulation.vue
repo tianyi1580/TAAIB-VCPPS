@@ -496,8 +496,8 @@
             <input
                 type="number"
                 id="defaultPercentage"
-                v-model="sku.defaultPercentage"
-                required
+                :value="(sku.volume / formData.productionTime)*100/sku.volume"
+                disabled
                 placeholder="Enter Default Percentage"
                 class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
             />
@@ -1476,7 +1476,7 @@ onMounted(async () => {
             newSKU.dailyVolume = mainSku.volume / mainSku.time;
             newSKU.volume = mainSku.volume;
             newSKU.time = mainSku.time;
-            newSKU.defaultPercentage = mainSku.defaultPercentage;
+            newSKU.defaultPercentage = (mainSku.volume / mainSku.time)*100/mainSku.volume;
             newSKU.time = mainSku.time;
             newSKU.maximumSimulationVolume = mainSku.maximumSimulationVolume;
             steps.value.splice(steps.value.length - 2, 0, newSKU.id + ":" + newSKU.name);
@@ -2259,144 +2259,172 @@ function closeProcessArea(){
 
 function createSKU() {
 
-  let edit = false;
-  if (sku.id == "") {
-    sku.id = "SKU" + (steps.value.length - 2);
-  } else {
-    edit = true
+  let validation = true;
+  let total =0 ;
+  for (let i=0;i<skuTypes.value.length;i++){
+
+    if (sku.id != skuTypes.value[i].id) {
+      console.log(skuTypes.value[i].volume);
+      total += skuTypes.value[i].volume;
+    }
+  }
+  total+=sku.volume;
+
+  console.log("Total SKU Volume: " + total);
+  console.log("Total SKU Volume: " + formData.value.productionTarget);
+
+  if(total> formData.value.productionTarget) {
+    validation=false;
+    $toast.error("Total SKU volume exceeds production target.", {
+      duration: 5000,
+      dismissible: true,
+    });
+    return;
   }
 
-  sku.dailyVolume = sku.volume / formData.productionTime;
-  if (edit) {
+  if(validation) {
 
-    const index = skuTypes.value.findIndex(item => item.id == sku.id);
-
-    steps.value[index + 1] = sku.id + ":" + sku.name;
-
-    if (index !== -1) {
-      // Update existing item
-      skuTypes.value[index] = {...sku};
+    let edit = false;
+    if (sku.id == "") {
+      sku.id = "SKU" + (steps.value.length - 2);
     } else {
-      // Add new item
+      edit = true
+    }
+
+    sku.dailyVolume = sku.volume / formData.productionTime;
+
+    sku.defaultPercentage = (sku.volume / formData.productionTime) * 100 / sku.volume
+    if (edit) {
+
+      const index = skuTypes.value.findIndex(item => item.id == sku.id);
+
+      steps.value[index + 1] = sku.id + ":" + sku.name;
+
+      if (index !== -1) {
+        // Update existing item
+        skuTypes.value[index] = {...sku};
+      } else {
+        // Add new item
+        skuTypes.value.push({...sku});
+      }
+
+
+    } else {
+      steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
+      if (steps.value.length > 4) {
+        // console.log(steps);
+        // console.log(skuTypes);
+
+        const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
+
+        console.log(normalArray)
+
+
+        var prodArea = [];
+
+        console.log("NORMAL ARRAY");
+        console.log(normalArray);
+
+
+        let processAreaCount = 0;
+        // skuTypes.value.forEach((item) => {
+
+        /*     normalArray.forEach((area) => {
+          processAreaCount++;
+        });*/
+        //   });
+
+        for (var i = 0; i < normalArray.length; i++) {
+
+          var productionArray: any = {
+            id: "P" + ((processAreaCount + i) + 1),
+            name: normalArray[i].name,
+            description: normalArray[i].description,
+            icon: 'BeakerIcon',
+            sensors: [],
+            actuators: [],
+            machinaries: []
+          };
+
+
+          for (var j = 0; j < normalArray[i].sensors.length; j++) {
+
+            console.log(normalArray[i].sensors[j]);
+            productionArray.sensors.push({
+              id: normalArray[i].sensors[j].id,
+              name: normalArray[i].sensors[j].name,
+              type: normalArray[i].sensors[j].type,
+              unit: normalArray[i].sensors[j].unit,
+              customUnit: normalArray[i].sensors[j].customUnit,
+              range: [0, 1000],
+              frequency: normalArray[i].sensors[j].frequency,
+              icon: 'BeakerIcon',
+              value: normalArray[i].sensors[j].value,
+              machine: normalArray[i].sensors[j].machine,
+              minRange: normalArray[i].sensors[j].minRange,
+              maxRange: normalArray[i].sensors[j].maxRange,
+              process: normalArray[i].sensors[j].process,
+              randomness: normalArray[i].sensors[j].randomness,
+              errorRate: normalArray[i].sensors[j].errorRate,
+              role: normalArray[i].sensors[j].role,
+              default: normalArray[i].sensors[j].default,
+              types: normalArray[i].sensors[j].typees,
+              location: normalArray[i].sensors[j].location,
+              mode: normalArray[i].sensors[j].mode,
+              multiqty: normalArray[i].sensors[j].multiqty,
+            });
+          }
+
+          for (var j = 0; j < normalArray[i].actuators.length; j++) {
+            productionArray.actuators.push({
+              id: normalArray[i].actuators[j].id,
+              name: normalArray[i].actuators[j].name,
+              type: normalArray[i].actuators[j].type,
+              unit: normalArray[i].actuators[j].unit,
+              customUnit: normalArray[i].actuators[j].customUnit,
+              process: normalArray[i].actuators[j].process,
+              machine: normalArray[i].actuators[j].machine,
+              range: [0, 1000],
+              frequency: 0,
+              icon: "TagIcon",
+              start: normalArray[i].actuators[j].start,
+              end: normalArray[i].actuators[j].end,
+              role: normalArray[i].actuators[j].role,
+              default: normalArray[i].actuators[j].default,
+              types: normalArray[i].actuators[j].types,
+              triggers: normalArray[i].actuators[j].triggers
+            });
+          }
+
+          for (var j = 0; j < normalArray[i].machinaries.length; j++) {
+            productionArray.machinaries.push({
+              id: normalArray[i].machinaries[j].id,
+              name: normalArray[i].machinaries[j].name,
+              process: normalArray[i].machinaries[j].process,
+              capacity: normalArray[i].machinaries[j].capacity
+            });
+          }
+          prodArea.push(productionArray);
+
+          totalProcessAreas.value += 1;
+        }
+
+
+        console.log(prodArea);
+        sku.productionAreas = prodArea;
+      }
       skuTypes.value.push({...sku});
     }
 
 
-  } else {
-    steps.value.splice(steps.value.length - 2, 0, sku.id + ":" + sku.name);
-    if (steps.value.length > 4) {
-      // console.log(steps);
-      // console.log(skuTypes);
-
-      const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
-
-      console.log(normalArray)
+    // sku.name = sku.id + ":" + sku.name;
 
 
-      var prodArea = [];
-
-      console.log("NORMAL ARRAY");
-      console.log(normalArray);
-
-
-      let processAreaCount=0;
-     // skuTypes.value.forEach((item) => {
-
- /*     normalArray.forEach((area) => {
-          processAreaCount++;
-        });*/
-   //   });
-
-      for (var i = 0; i < normalArray.length; i++) {
-
-        var productionArray: any = {
-          id: "P"+((processAreaCount+i) + 1),
-          name: normalArray[i].name,
-          description: normalArray[i].description,
-          icon: 'BeakerIcon',
-          sensors: [],
-          actuators: [],
-          machinaries: []
-        };
-
-
-        for (var j = 0; j < normalArray[i].sensors.length; j++) {
-
-          console.log(normalArray[i].sensors[j]);
-          productionArray.sensors.push({
-            id: normalArray[i].sensors[j].id,
-            name: normalArray[i].sensors[j].name,
-            type: normalArray[i].sensors[j].type,
-            unit: normalArray[i].sensors[j].unit,
-            customUnit: normalArray[i].sensors[j].customUnit,
-            range: [0, 1000],
-            frequency: normalArray[i].sensors[j].frequency,
-            icon: 'BeakerIcon',
-            value: normalArray[i].sensors[j].value,
-            machine: normalArray[i].sensors[j].machine,
-            minRange: normalArray[i].sensors[j].minRange,
-            maxRange: normalArray[i].sensors[j].maxRange,
-            process: normalArray[i].sensors[j].process,
-            randomness: normalArray[i].sensors[j].randomness,
-            errorRate: normalArray[i].sensors[j].errorRate,
-            role: normalArray[i].sensors[j].role,
-            default: normalArray[i].sensors[j].default,
-            types: normalArray[i].sensors[j].typees,
-            location: normalArray[i].sensors[j].location,
-            mode: normalArray[i].sensors[j].mode,
-            multiqty: normalArray[i].sensors[j].multiqty,
-          });
-        }
-
-        for (var j = 0; j < normalArray[i].actuators.length; j++) {
-          productionArray.actuators.push({
-            id: normalArray[i].actuators[j].id,
-            name: normalArray[i].actuators[j].name,
-            type: normalArray[i].actuators[j].type,
-            unit: normalArray[i].actuators[j].unit,
-            customUnit: normalArray[i].actuators[j].customUnit,
-            process: normalArray[i].actuators[j].process,
-            machine: normalArray[i].actuators[j].machine,
-            range: [0, 1000],
-            frequency: 0,
-            icon: "TagIcon",
-            start: normalArray[i].actuators[j].start,
-            end: normalArray[i].actuators[j].end,
-            role: normalArray[i].actuators[j].role,
-            default: normalArray[i].actuators[j].default,
-            types: normalArray[i].actuators[j].types,
-            triggers: normalArray[i].actuators[j].triggers
-          });
-        }
-
-        for (var j = 0; j < normalArray[i].machinaries.length; j++) {
-          productionArray.machinaries.push({
-            id: normalArray[i].machinaries[j].id,
-            name: normalArray[i].machinaries[j].name,
-            process: normalArray[i].machinaries[j].process,
-            capacity: normalArray[i].machinaries[j].capacity
-          });
-        }
-        prodArea.push(productionArray);
-
-        totalProcessAreas.value += 1;
-      }
-
-
-      console.log(prodArea);
-      sku.productionAreas = prodArea;
-    }
-    skuTypes.value.push({...sku});
+    // console.log(steps);
+    console.log(skuTypes.value);
+    isSKUModalOpen.value = false;
+    clearSKU();
   }
-
-
-  // sku.name = sku.id + ":" + sku.name;
-
-
-  // console.log(steps);
-  console.log(skuTypes.value);
-  isSKUModalOpen.value = false;
-  clearSKU();
 }
 
 function createPLC() {
@@ -3198,6 +3226,8 @@ function calculateTarget(timeLimit: number) {
     tiresProduced["SKU" + (i + 1)] = Math.floor(skuTimes["SKU" + (i + 1)] / skuTypes.value[i].time);
 
   }
+
+  console.log(tiresProduced);
 
   targets.value = tiresProduced;
 
