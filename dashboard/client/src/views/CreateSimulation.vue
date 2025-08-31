@@ -3248,6 +3248,7 @@ function calculateTarget(timeLimit: number) {
   return tiresProduced;
 }
 
+let aasPackage:any;
 const handleSubmit = async (event) => {
   event.preventDefault();
 
@@ -3493,15 +3494,14 @@ const handleSubmit = async (event) => {
 
     return {
       idShort: 'Sensors',
-      description: [{ language: 'en', text: 'Submodel containing sensor mock configurations' }],
+      description: [{language: 'en', text: 'Submodel containing sensor mock configurations'}],
       id: IDS.SM.SENSORS,
       kind: 'Instance',
-      semanticId: modelRef([ key('Submodel', 'https://tiemaccorporation.com/sensor-config') ]),
+      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/sensor-config')]),
       submodelElements: sensorCollections,
       modelType: 'Submodel'
     }
   }
-
 
 
   function buildActuatorsSubmodel(skus) {
@@ -3561,15 +3561,14 @@ const handleSubmit = async (event) => {
 
     return {
       idShort: 'Actuators',
-      description: [{ language: 'en', text: 'Submodel containing actuator mock configurations' }],
+      description: [{language: 'en', text: 'Submodel containing actuator mock configurations'}],
       id: IDS.SM.ACTUATORS,
       kind: 'Instance',
-      semanticId: modelRef([ key('Submodel', 'https://tiemaccorporation.com/actuator-config') ]),
+      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/actuator-config')]),
       submodelElements: actuatorCollections,
       modelType: 'Submodel'
     }
   }
-
 
 
   function buildMachinarySubmodel(skus) {
@@ -3593,7 +3592,7 @@ const handleSubmit = async (event) => {
             property('name', name, 'xs:string', 'Machine Name')
           ], `Machinary configuration for ${sku.id}`)
 
-          if (!byMachineId.has(idShort)) byMachineId.set(idShort, { perSku: [] })
+          if (!byMachineId.has(idShort)) byMachineId.set(idShort, {perSku: []})
           byMachineId.get(idShort).perSku.push(skuCollection)
         }
       }
@@ -3606,15 +3605,14 @@ const handleSubmit = async (event) => {
 
     return {
       idShort: 'Machinary',
-      description: [{ language: 'en', text: 'Submodel containing machinary mock configurations' }],
+      description: [{language: 'en', text: 'Submodel containing machinary mock configurations'}],
       id: IDS.SM.MACHINARY,
       kind: 'Instance',
-      semanticId: modelRef([ key('Submodel', 'https://tiemaccorporation.com/machinary-config') ]),
+      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/machinary-config')]),
       submodelElements: machineCollections,
       modelType: 'Submodel'
     }
   }
-
 
 
   function buildProcessAreasSubmodel(skus) {
@@ -3634,7 +3632,7 @@ const handleSubmit = async (event) => {
       for (const pa of (sku.productionAreas || [])) {
         const paIdShort = (pa.id || DEFAULT_PROCESS_IDSHORT).toUpperCase()
         const paName = pa.name || paIdShort
-        if (!processAreas.has(paIdShort)) processAreas.set(paIdShort, { name: paName, refs: [] })
+        if (!processAreas.has(paIdShort)) processAreas.set(paIdShort, {name: paName, refs: []})
 
         // Sensors under this PA for this SKU
         for (const s of (pa.sensors || [])) {
@@ -3667,15 +3665,14 @@ const handleSubmit = async (event) => {
 
     return {
       idShort: 'ProcessAreas',
-      description: [{ language: 'en', text: 'Submodel containing Process Areas mock configurations' }],
+      description: [{language: 'en', text: 'Submodel containing Process Areas mock configurations'}],
       id: IDS.SM.PROCESS_AREAS,
       kind: 'Instance',
-      semanticId: modelRef([ key('Submodel', 'https://tiemaccorporation.com/process-area-config') ]),
+      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/process-area-config')]),
       submodelElements: paCollections,
       modelType: 'Submodel'
     }
   }
-
 
 
   function buildSimulationConfigSubmodel(skus) {
@@ -3705,6 +3702,7 @@ const handleSubmit = async (event) => {
       modelType: 'Submodel'
     }
   }
+/*
 
   function buildPLCSubmodel() {
     return {
@@ -3717,6 +3715,70 @@ const handleSubmit = async (event) => {
       modelType: 'Submodel'
     }
   }
+*/
+
+  function buildPLCSubmodelFromLists(plcList = [], skus = []) {
+    // collect all known PA ids/names from SKUs so we can map names -> idShorts
+    const knownPAIds = new Map() // idShort -> displayName
+    for (const sku of skus) {
+      for (const pa of (sku.productionAreas || [])) {
+        const idShort = (pa.id || DEFAULT_PROCESS_IDSHORT).toUpperCase()
+        const name = pa.name || idShort
+        if (!knownPAIds.has(idShort)) knownPAIds.set(idShort, name)
+      }
+    }
+
+    // Helper to coerce a PA token (id or name) into an idShort (e.g., "P1")
+    function toPAIdShort(token) {
+      if (!token) return null
+      const t = String(token).trim()
+      // If user supplied "P1" already:
+      if (knownPAIds.has(t.toUpperCase())) return t.toUpperCase()
+      // Try matching by name (case-insensitive)
+      for (const [idShort, displayName] of knownPAIds.entries()) {
+        if (displayName?.toLowerCase() === t.toLowerCase()) return idShort
+      }
+      // Fallback: if it looks like P* pattern, accept as-is
+      if (/^P[0-9]+$/i.test(t)) return t.toUpperCase()
+      return null
+    }
+
+    const plcCollections = (plcList || []).map(p => {
+      // Normalize PA list to idShorts we know
+      const paIds = (Array.isArray(p.productionAreas) ? p.productionAreas : [])
+          .map(toPAIdShort)
+          .filter(Boolean)
+
+      // Build references to ProcessAreas/<PA>
+      const paRefEls = paIds.map(idShort =>
+          refElement(`PA_${idShort}`, modelRef([
+            key('Submodel', IDS.SM.PROCESS_AREAS),
+            key('SubmodelElementCollection', idShort)
+          ]), 'Process Area reference')
+      )
+
+      return smc(p.id || 'PLC', [
+        property('manufacturer', p.type ?? '', 'xs:string', 'PLC Manufacturer'),
+        property('name', p.name ?? '', 'xs:string', 'PLC Custom Name'),
+        property('processarea', (p.productionAreas || []).join(','), 'xs:string', 'Process Areas (comma-separated)'),
+        property('skus', (p.skus || []).join(','), 'xs:string', 'SKUs (comma-separated)'),
+        property('protocol', p.protocol ?? '', 'xs:string', 'Communication Protocol'),
+        property('templates', p.templates ?? '', 'xs:string', 'Templates'),
+        smc('processAreaRefs', paRefEls, 'Process Area references')
+      ], `PLC configuration for ${p.id || ''}`)
+    })
+
+    return {
+      idShort: 'PLC',
+      description: [{language: 'en', text: 'PLC containing machinary mock configurations'}],
+      id: IDS.SM.PLC,
+      kind: 'Instance',
+      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/machinary-config')]),
+      submodelElements: plcCollections,
+      modelType: 'Submodel'
+    }
+  }
+
 
   function buildConceptDescriptions() {
     return [
@@ -3769,7 +3831,69 @@ const handleSubmit = async (event) => {
     const machinary = buildMachinarySubmodel(skus)
     const processAreas = buildProcessAreasSubmodel(skus)
     const simConfig = buildSimulationConfigSubmodel(skus)
-    const plc = buildPLCSubmodel()
+       var finalPlc: any = []
+
+
+    console.log(plcs.value.length);
+    for (var i = 0; i < plcs.value.length; i++) {
+
+      console.log("PLC " + i);
+      finalPlc.push(createPLCCollection(plcs.value[i]))
+
+    }
+
+    function buildCompanyProfileSubmodel() {
+      return {
+        idShort: "CompanyProfile",
+        id: IDS.SM.COMPANY_PROFILE, // e.g. "https://tiemaccorporation.com/ids/Submodel/4632_9627_7398_8238"
+        modelType: "Submodel",
+        kind: "Instance",
+        submodelElements: [
+          {
+            idShort: "companyID",
+            modelType: "Property",
+            valueType: "xs:string",
+            value: localStorage.getItem("companyID")
+          },
+          {
+            idShort: "companyName",
+            modelType: "Property",
+            valueType: "xs:string",
+            value: sanitizeString(localStorage.getItem("companyName"))
+          }
+        ]
+      }
+
+    }
+
+    function buildUsersSubmodel() {
+      return {
+        idShort: "Users",
+        id: IDS.SM.USERS, // e.g. "https://tiemaccorporation.com/ids/Submodel/1029_9332_6994_9356"
+        modelType: "Submodel",
+        kind: "Instance",
+        submodelElements: [
+          {
+            idShort: "userID",
+            modelType: "Property",
+            valueType: "xs:string",
+            value: userID
+          },
+          {
+            idShort: "userName",
+            modelType: "Property",
+            valueType: "xs:string",
+            value: fullName
+          }
+        ]
+      }
+    }
+
+
+
+    const plc = buildPLCSubmodelFromLists(finalPlc, skus);
+    const companyProfile = buildCompanyProfileSubmodel()
+    const users = buildUsersSubmodel()
 
     const assetAdministrationShells = [
       {
@@ -3811,17 +3935,32 @@ const handleSubmit = async (event) => {
           modelRef([key('Submodel', IDS.SM.PLC)])
         ],
         modelType: 'AssetAdministrationShell'
+      },
+      {
+        idShort: 'CompanyAAS',
+        id: IDS.AAS.COMPANY_AAS,
+        modelType: 'AssetAdministrationShell',
+        assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.COMPANY},
+        submodels: [modelRef([key('Submodel', IDS.SM.COMPANY_PROFILE)])]
+      },
+      {
+        idShort: 'UsersAAS',
+        id: IDS.AAS.USERS_AAS,
+        modelType: 'AssetAdministrationShell',
+        assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.USERS},
+        submodels: [modelRef([key('Submodel', IDS.SM.USERS)])]
       }
     ]
 
     return {
       assetAdministrationShells,
-      submodels: [processAreas, sensors, actuators, machinary, simConfig, plc],
+      submodels: [processAreas, sensors, actuators, machinary, simConfig, plc, companyProfile,  // <- static submodels
+        users],
       conceptDescriptions: buildConceptDescriptions()
     }
   }
 
-  let aasPackage = buildAASPackage(skuTypes.value);
+   aasPackage = buildAASPackage(skuTypes.value);
 
   console.log("payload", aasPackage);
   // console.log("selectedAreas", selectedAreaConfigs);
@@ -3849,7 +3988,7 @@ const handleSubmit = async (event) => {
 
     if (response.ok) {
       console.log("Upload successful, starting simulation...");
-      startSimulation(sensorIdentifier, actuatorIdentifier, simulationIdentifier, plcIdentifier, companyIdentifier, processAreaIdentifier, machinaryIdentifier, aasPackage, simulationIdentifierNew, machinaryIdentifierNew);
+      startSimulation();
     } else {
       $toast.error("Failed to upload simulation configuration.", {
         duration: 5000,
@@ -3864,7 +4003,7 @@ const handleSubmit = async (event) => {
   }
 };
 
-async function startSimulation(sensorSMID: string, actuatorSMID: string, simulationSMID: string, plcSMID: string, companySMID: string, processAreaSMID: string, machinarySMID: string, aasPackage: any, simulationSMIDNew: any, machinarySMIDNew: any) {
+async function startSimulation() {
   // Handle form submission
 
   const userId = keycloak.tokenParsed?.sub;
@@ -3882,13 +4021,13 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
   const content = {
     "userID": userId,
     "companyID": localStorage.getItem("companyID"),
-    "sensorSMID": base64UrlEncode(sensorSMID),
-    "actuatorSMID": base64UrlEncode(actuatorSMID),
-    "simulationSMID": base64UrlEncode(simulationSMIDNew),
-    "companySMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + companySMID),
-    "plcSMID": base64UrlEncode(plcSMID),
-    "processAreaSMID": base64UrlEncode("https://tiemaccorporation.com/ids/Submodel/" + processAreaSMID),
-    "machinarySMID": base64UrlEncode(machinarySMIDNew),
+    "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
+    "actuatorSMID": base64UrlEncode(IDS.SM.ACTUATORS),
+    "simulationSMID": base64UrlEncode(IDS.AAS.SIMULATION),
+    "companySMID": base64UrlEncode(IDS.SM.COMPANY_PROFILE),
+    "plcSMID": base64UrlEncode(IDS.SM.PLC),
+    "processAreaSMID": base64UrlEncode(IDS.SM.PROCESS_AREAS),
+    "machinarySMID": base64UrlEncode(IDS.SM.MACHINARY),
     "multiplier": 1 / parseInt(formData.value.multiplier),
     "productionTime": formData.value.productionTime,
     "target": formData.value.target,
@@ -3896,7 +4035,6 @@ async function startSimulation(sensorSMID: string, actuatorSMID: string, simulat
     "simulationName": formData.value.processName,
     "metadata": aasPackage,
     "simulationData": plainSkuTypes,
-
     "plcs": plcs.value
   }
   const body = JSON.stringify(content);
