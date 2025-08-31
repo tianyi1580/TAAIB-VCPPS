@@ -3248,7 +3248,7 @@ function calculateTarget(timeLimit: number) {
   return tiresProduced;
 }
 
-let aasPackage:any;
+let aasPackage: any;
 const handleSubmit = async (event) => {
   event.preventDefault();
 
@@ -3702,20 +3702,21 @@ const handleSubmit = async (event) => {
       modelType: 'Submodel'
     }
   }
-/*
 
-  function buildPLCSubmodel() {
-    return {
-      idShort: 'PLC',
-      description: [{language: 'en', text: 'PLC containing machinary mock configurations'}],
-      id: IDS.SM.PLC,
-      kind: 'Instance',
-      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/machinary-config')]),
-      submodelElements: [],
-      modelType: 'Submodel'
+  /*
+
+    function buildPLCSubmodel() {
+      return {
+        idShort: 'PLC',
+        description: [{language: 'en', text: 'PLC containing machinary mock configurations'}],
+        id: IDS.SM.PLC,
+        kind: 'Instance',
+        semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/machinary-config')]),
+        submodelElements: [],
+        modelType: 'Submodel'
+      }
     }
-  }
-*/
+  */
 
   function buildPLCSubmodelFromLists(plcList = [], skus = []) {
     // collect all known PA ids/names from SKUs so we can map names -> idShorts
@@ -3831,7 +3832,7 @@ const handleSubmit = async (event) => {
     const machinary = buildMachinarySubmodel(skus)
     const processAreas = buildProcessAreasSubmodel(skus)
     const simConfig = buildSimulationConfigSubmodel(skus)
-       var finalPlc: any = []
+    var finalPlc: any = []
 
 
     console.log(plcs.value.length);
@@ -3888,7 +3889,6 @@ const handleSubmit = async (event) => {
         ]
       }
     }
-
 
 
     const plc = buildPLCSubmodelFromLists(finalPlc, skus);
@@ -3960,7 +3960,7 @@ const handleSubmit = async (event) => {
     }
   }
 
-   aasPackage = buildAASPackage(skuTypes.value);
+  aasPackage = buildAASPackage(skuTypes.value);
 
   console.log("payload", aasPackage);
   // console.log("selectedAreas", selectedAreaConfigs);
@@ -4001,85 +4001,86 @@ const handleSubmit = async (event) => {
       dismissible: true,
     });
   }
-};
-
-async function startSimulation() {
-  // Handle form submission
-
-  const userId = keycloak.tokenParsed?.sub;
-  console.log("🔐 Unique User ID:", userId);
-
-  const path = "https://nodered.tiemac.com/start-simulation";
-  const headers = {"Content-Type": "application/json"};
-  console.log("PROCESS NAME", formData.value.processName);
 
 
-  const plainSkuTypes: SKU[] = [...skuTypes.value];
+  async function startSimulation() {
+    // Handle form submission
 
-  console.log(plainSkuTypes);
+    const userId = keycloak.tokenParsed?.sub;
+    console.log("🔐 Unique User ID:", userId);
 
-  const content = {
-    "userID": userId,
-    "companyID": localStorage.getItem("companyID"),
-    "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
-    "actuatorSMID": base64UrlEncode(IDS.SM.ACTUATORS),
-    "simulationSMID": base64UrlEncode(IDS.AAS.SIMULATION),
-    "companySMID": base64UrlEncode(IDS.SM.COMPANY_PROFILE),
-    "plcSMID": base64UrlEncode(IDS.SM.PLC),
-    "processAreaSMID": base64UrlEncode(IDS.SM.PROCESS_AREAS),
-    "machinarySMID": base64UrlEncode(IDS.SM.MACHINARY),
-    "multiplier": 1 / parseInt(formData.value.multiplier),
-    "productionTime": formData.value.productionTime,
-    "target": formData.value.target,
-    "productionTarget": formData.value.productionTarget,
-    "simulationName": formData.value.processName,
-    "metadata": aasPackage,
-    "simulationData": plainSkuTypes,
-    "plcs": plcs.value
-  }
-  const body = JSON.stringify(content);
+    const path = "https://nodered.tiemac.com/start-simulation";
+    const headers = {"Content-Type": "application/json"};
+    console.log("PROCESS NAME", formData.value.processName);
 
-  try {
-    const response = await fetch(path, {
-      method: "POST",
-      headers,
-      body: body,
-    });
-    if (response.ok) {
-      $toast.success("Simulation started successfully.", {
-        duration: 5000,
-        dismissible: true,
+
+    const plainSkuTypes: SKU[] = [...skuTypes.value];
+
+    console.log(plainSkuTypes);
+
+    const content = {
+      "userID": userId,
+      "companyID": localStorage.getItem("companyID"),
+      "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
+      "actuatorSMID": base64UrlEncode(IDS.SM.ACTUATORS),
+      "simulationSMID": base64UrlEncode(IDS.AAS.SIMULATION),
+      "companySMID": base64UrlEncode(IDS.SM.COMPANY_PROFILE),
+      "plcSMID": base64UrlEncode(IDS.SM.PLC),
+      "processAreaSMID": base64UrlEncode(IDS.SM.PROCESS_AREAS),
+      "machinarySMID": base64UrlEncode(IDS.SM.MACHINARY),
+      "multiplier": 1 / parseInt(formData.value.multiplier),
+      "productionTime": formData.value.productionTime,
+      "target": formData.value.target,
+      "productionTarget": formData.value.productionTarget,
+      "simulationName": formData.value.processName,
+      "metadata": aasPackage,
+      "simulationData": plainSkuTypes,
+      "plcs": plcs.value
+    }
+    const body = JSON.stringify(content);
+
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers,
+        body: body,
       });
+      if (response.ok) {
+        $toast.success("Simulation started successfully.", {
+          duration: 5000,
+          dismissible: true,
+        });
 
-      const response: any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
-        headers: {
-          Authorization: `Bearer ${keycloak.token}`,
-        },
-      });
+        const response: any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
+          headers: {
+            Authorization: `Bearer ${keycloak.token}`,
+          },
+        });
 
 
-      window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
+        window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
 
 
-    } else {
+      } else {
+        $toast.error("Failed to start simulation.", {
+          duration: 5000,
+          dismissible: true,
+        });
+      }
+    } catch (error) {
       $toast.error("Failed to start simulation.", {
         duration: 5000,
         dismissible: true,
       });
     }
-  } catch (error) {
-    $toast.error("Failed to start simulation.", {
-      duration: 5000,
-      dismissible: true,
-    });
   }
-}
 
-function base64UrlEncode(input: string): string {
-  const base64Id = btoa(unescape(encodeURIComponent(input)));
-  const urlSafeBase64Id = base64Id.replace(/\+/g, '-').replace(/\//g, '_');
+  function base64UrlEncode(input: string): string {
+    const base64Id = btoa(unescape(encodeURIComponent(input)));
+    const urlSafeBase64Id = base64Id.replace(/\+/g, '-').replace(/\//g, '_');
 
-  return urlSafeBase64Id;
+    return urlSafeBase64Id;
+  }
 }
 
 function getSteps() {
