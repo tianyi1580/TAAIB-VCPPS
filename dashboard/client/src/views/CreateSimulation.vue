@@ -2302,9 +2302,10 @@ function createSKU() {
       edit = true
     }
 
-    sku.dailyVolume = sku.volume / formData.productionTime;
 
-    sku.defaultPercentage = (sku.volume / formData.productionTime) * 100 / sku.volume
+    sku.dailyVolume = sku.volume / formData.value.productionTime;
+
+    sku.defaultPercentage = (sku.volume / formData.value.productionTime) * 100 / sku.volume
     if (edit) {
 
       const index = skuTypes.value.findIndex(item => item.id == sku.id);
@@ -3218,10 +3219,14 @@ function calculateTarget(timeLimit: number) {
   };
 
   for (var i = 0; i < skuTypes.value.length; i++) {
+
+    console.log(skuTypes.value[i].defaultPercentage);
     skuTimes["SKU" + (i + 1)] = (skuTypes.value[i].defaultPercentage / 100) * timeLimit
 
   }
 
+  console.log("SKUTIMES");
+  console.log(skuTimes);
 
   // Calculate number of tires that can be produced for each SKU
   const tiresProduced = {
@@ -3839,7 +3844,7 @@ const handleSubmit = async (event) => {
     for (var i = 0; i < plcs.value.length; i++) {
 
       console.log("PLC " + i);
-      finalPlc.push(createPLCCollection(plcs.value[i]))
+      finalPlc.push(plcs.value[i])
 
     }
 
