@@ -3624,35 +3624,42 @@ const handleSubmit = async (event) => {
     // Gather all PA ids & names seen across SKUs
     const processAreas = new Map() // idShort -> { name, refs: [] }
 
-    // Helper to add a reference if that SKU has the element under that PA
-    function pushRef(arr, idShort, skuId, submodelId, collectionId) {
-      arr.push(refElement(`${collectionId}_${idShort}_${skuId}`, modelRef([
-        key('Submodel', submodelId),
-        key('SubmodelElementCollection', idShort),
-        key('SubmodelElementCollection', skuId)
-      ])))
+    // 1) CHANGED: simpler helper — idShort "<elementId>_<skuId>"
+    function pushRef(arr, elementId, skuId, submodelId) {
+      const el  = String(elementId).trim()
+      const sku = String(skuId).trim()
+      arr.push(
+          refElement(`${el}_${sku}`, modelRef([
+            key('Submodel', submodelId),
+            key('SubmodelElementCollection', el),
+            key('SubmodelElementCollection', sku)
+          ]))
+      )
     }
 
     for (const sku of skus) {
       for (const pa of (sku.productionAreas || [])) {
         const paIdShort = (pa.id || DEFAULT_PROCESS_IDSHORT).toUpperCase()
         const paName = pa.name || paIdShort
-        if (!processAreas.has(paIdShort)) processAreas.set(paIdShort, {name: paName, refs: []})
+        if (!processAreas.has(paIdShort)) processAreas.set(paIdShort, { name: paName, refs: [] })
 
         // Sensors under this PA for this SKU
         for (const s of (pa.sensors || [])) {
           const sensorId = s.id || DEFAULT_SENSOR_IDSHORT
-          pushRef(processAreas.get(paIdShort).refs, sensorId, sku.id, IDS.SM.SENSORS, sensorId)
+          // 2) CHANGED: removed last argument (collectionId)
+          pushRef(processAreas.get(paIdShort).refs, sensorId, sku.id, IDS.SM.SENSORS)
         }
         // Actuators
         for (const a of (pa.actuators || [])) {
           const actId = a.id || DEFAULT_ACTUATOR_IDSHORT
-          pushRef(processAreas.get(paIdShort).refs, actId, sku.id, IDS.SM.ACTUATORS, actId)
+          // 2) CHANGED
+          pushRef(processAreas.get(paIdShort).refs, actId, sku.id, IDS.SM.ACTUATORS)
         }
         // Machinaries
         for (const m of (pa.machinaries || [])) {
           const machId = m.id || DEFAULT_MACHINE_IDSHORT
-          pushRef(processAreas.get(paIdShort).refs, machId, sku.id, IDS.SM.MACHINARY, machId)
+          // 2) CHANGED
+          pushRef(processAreas.get(paIdShort).refs, machId, sku.id, IDS.SM.MACHINARY)
         }
       }
     }
@@ -3670,14 +3677,15 @@ const handleSubmit = async (event) => {
 
     return {
       idShort: 'ProcessAreas',
-      description: [{language: 'en', text: 'Submodel containing Process Areas mock configurations'}],
+      description: [{ language: 'en', text: 'Submodel containing Process Areas mock configurations' }],
       id: IDS.SM.PROCESS_AREAS,
       kind: 'Instance',
-      semanticId: modelRef([key('Submodel', 'https://tiemaccorporation.com/process-area-config')]),
+      semanticId: modelRef([ key('Submodel', 'https://tiemaccorporation.com/process-area-config') ]),
       submodelElements: paCollections,
       modelType: 'Submodel'
     }
   }
+
 
 
   function buildSimulationConfigSubmodel(skus) {
