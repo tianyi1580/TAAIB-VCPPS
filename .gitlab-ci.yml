@@ -12,23 +12,23 @@ deploy-database:
     - main
 
 
-# deploy-application:
-#   stage: deploy
-#   tags:
-#     - applicationnew
-#   script:
-#     - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
-#     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d openresty-app nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets
-#   only:
-#     - main
+deploy-application:
+  stage: deploy
+  tags:
+    - application-server
+  script:
+    - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d openresty-app nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets
+  only:
+    - main
 
-# deploy-webserver:
-#   stage: deploy
-#   tags:
-#     - webserver
-#   script:
-#     - echo "Deploying AAS Services on WebServerVM"
-#     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
-#     - docker-compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas
-#   only:
-#     - main
+deploy-webserver:
+  stage: deploy
+  tags:
+    - web-server
+  script:
+    - echo "Deploying AAS Services on WebServerVM"
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas
+  only:
+    - main
