@@ -276,7 +276,7 @@ services:
     volumes:
       - ./basyx/aas-registry.yml:/workspace/config/application.yml
     environment:
-      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/aas-registry
+      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/aas-registry?authSource=admin
     restart: always
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/shell-descriptors"]
@@ -295,7 +295,7 @@ services:
     volumes:
       - ./basyx/sm-registry.yml:/workspace/config/application.yml
     environment:
-      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/sm-registry
+      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/sm-registry?authSource=admin
     restart: always
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/submodel-descriptors"]
