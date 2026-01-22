@@ -101,7 +101,7 @@
     {
         "id": "3136b9af5e0aa773",
         "type": "mongodb",
-        "hostname": "20.121.123.197",
+        "hostname": "45.17.104.83",
         "port": "27017",
         "db": "vcpps?authSource=admin",
         "name": ""
@@ -109,7 +109,7 @@
     {
         "id": "4bd806b7887895c6",
         "type": "influxdb",
-        "hostname": "20.121.123.197",
+        "hostname": "45.17.104.83",
         "port": "8086",
         "protocol": "http",
         "database": "basyx",
