@@ -398,23 +398,37 @@ services:
 
     restart: always
 
+  # keycloak:
+  #   image: quay.io/keycloak/keycloak:latest
+  #   container_name: keycloak
+  #   environment:
+  #     - KEYCLOAK_ADMIN=admin
+  #     - KEYCLOAK_ADMIN_PASSWORD=admin
+  #     - KC_HOSTNAME=https://keycloak.tiemac.com
+  #     - KC_PROXY=edge
+  #     - KC_HOSTNAME_STRICT_HTTPS=true
+  #     - KC_HTTP_ENABLED=false
+  #     - KC_HTTPS_PORT=443
+  #     - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
+  #     - KC_LOG_LEVEL=INFO
+  #   ports:
+  #     - "8080:8080"
+  #   command: start-dev
+  #   restart: always
+
   keycloak:
     image: quay.io/keycloak/keycloak:latest
     container_name: keycloak
     environment:
-      - KEYCLOAK_ADMIN=admin
-      - KEYCLOAK_ADMIN_PASSWORD=admin
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
       - KC_HOSTNAME=https://keycloak.tiemac.com
-      - KC_PROXY=edge
-      - KC_HOSTNAME_STRICT_HTTPS=true
-      - KC_HTTP_ENABLED=false
-      - KC_HTTPS_PORT=443
-      - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
+      - KC_PROXY_HEADERS=xforwarded
+      - KC_HTTP_ENABLED=true
       - KC_LOG_LEVEL=INFO
+
     ports:
       - "8080:8080"
     command: start-dev
     restart: always
-
-
 
