@@ -5,4 +5,4 @@ basyx:
 spring:
   data:
     mongodb:
-      uri: mongodb://mongoAdmin:mongoPassword@20.121.123.197:27017
+      uri: mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017
