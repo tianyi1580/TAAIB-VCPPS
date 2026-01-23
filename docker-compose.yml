@@ -143,8 +143,7 @@ services:
     ports:
       - '3001:3000'
     volumes:
-      # - ./grafana:/var/lib/grafana
-      - grafana-storage:/var/lib/grafana
+      - ./grafana:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
       - ./grafana/dashboards:/var/lib/grafana/dashboards
@@ -152,7 +151,6 @@ services:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
     restart: always
-      
 
     # Streamsheets
 
@@ -241,8 +239,7 @@ services:
     expose:
       - "1880" # No longer exposing to host
     volumes:
-      # - ./nodered:/data
-      - nodered_data:/data
+      - ./nodered:/data
     restart: unless-stopped
 
 
@@ -435,6 +432,3 @@ services:
     command: start-dev
     restart: always
 
-volumes:
-  grafana-storage:
-  nodered_data:
