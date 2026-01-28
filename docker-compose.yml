@@ -239,7 +239,7 @@ services:
     expose:
       - "1880" # No longer exposing to host
     volumes:
-      - ./nodered:/data
+      - nodered_data:/data
     restart: unless-stopped
 
 
@@ -347,6 +347,9 @@ services:
     ports:
       - "4180"
     restart: always
+    depends_on:
+      keycloak:
+        condition: service_healthy
 
 
   # MQTT Broker
@@ -397,6 +400,9 @@ services:
       - "443:443"
 
     restart: always
+    depends_on:
+      oauth2-aas:
+        condition: service_healthy
 
   # keycloak:
   #   image: quay.io/keycloak/keycloak:latest
@@ -432,3 +438,5 @@ services:
     command: start-dev
     restart: always
 
+volumes:
+  nodered_data:
