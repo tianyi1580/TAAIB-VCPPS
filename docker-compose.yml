@@ -140,6 +140,7 @@ services:
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
+    user: "472"
     ports:
       - '3001:3000'
     volumes:
