@@ -1,7 +1,4 @@
 services:
-  # AAS Environment
-
-  # MongoDB
   mongo:
     image: mongo:5.0.10
     container_name: mongo
@@ -25,13 +22,8 @@ services:
     environment:
       - PORT=4000
       - MONGO_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/vcpps?authSource=admin
-    # 🔥 REMOVE THIS LINE:
-    # volumes:
-    #   - ./dashboard/server:/app
     restart: unless-stopped
 
-
-  # MongoDB Express
   mongo-express:
     image: mongo-express:0.54.0
     container_name: mongo-express
@@ -39,25 +31,35 @@ services:
       ME_CONFIG_MONGODB_SERVER: mongo
       ME_CONFIG_MONGODB_ADMINUSERNAME: mongoAdmin
       ME_CONFIG_MONGODB_ADMINPASSWORD: mongoPassword
-    expose:
-      - "8081"
+    ports:
+      - "8081:8081"
     restart: always
 
   openresty:
     image: openresty/openresty:alpine
+    container_name: openresty_gateway
+    user: "0:0"
     ports:
-        - "8080:8080"
+        - "80:80"
+        - "443:443"
     volumes:
-        - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
-        - ./openresty/lua:/usr/local/openresty/lua
+      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
+      - ./openresty/lua:/usr/local/openresty/lua
+      - ./openresty/etc/nginx/mime.types:/etc/nginx/mime.types:ro
+      - ./openresty/etc/nginx/myip.crt:/etc/nginx/myip.crt:ro
+      - ./openresty/etc/nginx/myip.key:/etc/nginx/myip.key:ro
+
+    restart: always
 
   openresty-app:
     image: openresty/openresty:alpine
     ports:
-      - "8080:8080"
+      - "8080:80"
+      - "8443:8080"
     volumes:
       - ./openresty/nginxapp.conf:/usr/local/openresty/nginx/conf/nginx.conf
       - ./openresty/lua:/usr/local/openresty/lua
+    restart: always
 
   oauth2-proxy:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
@@ -65,19 +67,16 @@ services:
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_UPSTREAMS=http://openresty:8080/
-
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
       - OAUTH2_PROXY_REDIRECT_URL=https://mongo.tiemac.com/oauth2/callback
-
-    #  - OAUTH2_PROXY_UPSTREAMS=http://mongo-express:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
-      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
-      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
-      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
@@ -86,7 +85,7 @@ services:
       - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
       - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
     ports:
-      - "8085:4180"
+      - "8087:4180"
     restart: always
 
   oauth2-influxdb:
@@ -95,19 +94,16 @@ services:
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_UPSTREAMS=http://openresty:8080/
-
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
       - OAUTH2_PROXY_REDIRECT_URL=https://influxdb.tiemac.com/oauth2/callback
-
-      #  - OAUTH2_PROXY_UPSTREAMS=http://mongo-express:8081/
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4181
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
-      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
-      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
-      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
@@ -122,6 +118,7 @@ services:
   influxdb:
     image: influxdb:2
     container_name: influxdb
+    user: "0:0"
     ports:
       - '8086:8086'
     volumes:
@@ -136,18 +133,13 @@ services:
       - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
     restart: always
 
-    # Grafana
   grafana:
     image: grafana/grafana:latest
     container_name: grafana
-    user: "root"
+    user: "0:0"
     ports:
       - '3001:3000'
     volumes:
-      # - ./grafana:/var/lib/grafana
-      # - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
-      # - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
-      # - ./grafana/dashboards:/var/lib/grafana/dashboards
       - ./grafana_storage:/var/lib/grafana
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
@@ -155,8 +147,6 @@ services:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
     restart: always
-
-    # Streamsheets
 
   oauth2-streamsheets:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
@@ -171,9 +161,9 @@ services:
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4181
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
-      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
-      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
-      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
@@ -182,14 +172,14 @@ services:
       - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
       - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
     ports:
-      - "4181"
+      - "4182:4181"
     restart: always
 
   streamsheets:
     image: cedalo/streamsheets:2.5-milestone
     container_name: streamsheets
     expose:
-      - "8081" # No longer exposing to host
+      - "8081"
     volumes:
       - ./tmp/db:/var/lib/mongodb
       - ./streamsheet:/usr/local/streamsheets/data
@@ -202,20 +192,23 @@ services:
     build: ./nginxapp
     container_name: nginxapp
     ports:
-      - "80:80"
-      - "443:443"
+      - "8088:80"
+      - "444:443"
+    volumes:
+      - ./openresty/nginx.conf:/etc/nginx/nginx.conf
+    restart: always
 
   nginxdb:
     build: ./nginxdb
     container_name: nginxdb
     ports:
-      - "80:80"
-      - "443:443"
-
+      - "8090:80"
+      - "9443:443"
+    restart: always
 
   oauth2-nodered:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
-    container_name: oauth2-proxy
+    container_name: oauth2-proxy-new
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
@@ -226,29 +219,25 @@ services:
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
-      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
-      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
-      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
     ports:
-      - "4180"
+      - "4183:4180"
     restart: always
 
-    # Node-RED
   nodered:
     build: ./nodered
     container_name: nodered
-    expose:
-      - "1880" # No longer exposing to host
+    ports:
+      - "1880:1880"
     volumes:
       - nodered_data:/data
     restart: unless-stopped
 
-
-
-  # AAS Environment
   aas-env:
     image: eclipsebasyx/aas-environment:2.0.0-milestone-05
     container_name: aas-env
@@ -256,22 +245,14 @@ services:
       - ./aas:/application/aas
       - ./basyx/aas-env.properties:/application/application.properties
     environment:
-      #      - KEYCLOAK_URL=http://keycloak:8080/realms/basyx-realm
-      #      - CLIENT_ID=basyx-client
-      #      - CLIENT_SECRET=your-client-secret
       - AAS_REGISTRY_URL=http://aas-registry:8080
     ports:
-      - '8081:8081'
+      - '8084:8081'
     restart: always
     depends_on:
-      aas-registry:
-        condition: service_healthy
-      sm-registry:
-        condition: service_healthy
+      - aas-registry
+      - sm-registry
 
-
-
-  # AAS Registry
   aas-registry:
     image: eclipsebasyx/aas-registry-log-mongodb:2.0.0-milestone-05
     container_name: aas-registry
@@ -282,15 +263,7 @@ services:
     environment:
       - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/aas-registry?authSource=admin
     restart: always
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/shell-descriptors"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
 
-
-  # Submodel Registry
   sm-registry:
     image: eclipsebasyx/submodel-registry-log-mongodb:2.0.0-milestone-05
     container_name: sm-registry
@@ -301,15 +274,7 @@ services:
     environment:
       - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/sm-registry?authSource=admin
     restart: always
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/submodel-descriptors"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 40s
 
-
-  # AAS Web UI
   aas-web-ui:
     image: eclipsebasyx/aas-gui:v2-250305
     container_name: aas-ui
@@ -327,8 +292,7 @@ services:
       - ./logo:/usr/src/app/dist/Logo
     restart: always
     depends_on:
-      aas-env:
-        condition: service_healthy
+      - aas-env
 
   oauth2-aas:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
@@ -343,105 +307,70 @@ services:
       - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
-      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true  # ✅ Correct Key!
-      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email   # ✅ NEW
-      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true   # ✅ NEW
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
-
     ports:
-      - "4180"
+      - "4184:4180"
     restart: always
     depends_on:
-      keycloak:
-        condition: service_healthy
+      - keycloak
 
-
-  # MQTT Broker
   mosquitto:
     image: eclipse-mosquitto:2.0.15
     container_name: mosquitto
+    user: "0:0"
     ports:
       - '1883:1883'
     volumes:
-      - ./mosquitto:/mosquitto
-    healthcheck:
-      test: [ "CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3 ]
-      interval: 5s
-      timeout: 10s
-      start_period: 1s
-      retries: 3
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf
     restart: always
 
-  # Databridge
   databridge:
     image: eclipsebasyx/databridge:1.0.0-SNAPSHOT
     container_name: databridge
+    user: "0:0"
     volumes:
-      - "./databridge-config:/usr/share/config"
+      - ./databridge/config:/usr/share/config
     depends_on:
-      aas-env:
-        condition: service_healthy
-
+      - aas-env
     restart: always
 
-  # Metrics Collector
   telegraf:
     image: telegraf:1.29.1
     container_name: telegraf
+    user: "0:0"
     volumes:
       - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
     hostname: basyx_host
     restart: always
 
-
-  # Dashboard
   dashboard:
     build:
       context: ./dashboard/client
     container_name: dashboard
     ports:
-      - "80:80"
-      - "443:443"
-
+      - "8089:80"
+      - "8444:443"
     restart: always
     depends_on:
-      oauth2-aas:
-        condition: service_healthy
-
-  # keycloak:
-  #   image: quay.io/keycloak/keycloak:latest
-  #   container_name: keycloak
-  #   environment:
-  #     - KEYCLOAK_ADMIN=admin
-  #     - KEYCLOAK_ADMIN_PASSWORD=admin
-  #     - KC_HOSTNAME=https://keycloak.tiemac.com
-  #     - KC_PROXY=edge
-  #     - KC_HOSTNAME_STRICT_HTTPS=true
-  #     - KC_HTTP_ENABLED=false
-  #     - KC_HTTPS_PORT=443
-  #     - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
-  #     - KC_LOG_LEVEL=INFO
-  #   ports:
-  #     - "8080:8080"
-  #   command: start-dev
-  #   restart: always
+      - oauth2-aas
+      - keycloak
 
   keycloak:
     image: quay.io/keycloak/keycloak:latest
     container_name: keycloak
+    command: start-dev
     environment:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin
       - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
       - KC_HOSTNAME=https://keycloak.tiemac.com
       - KC_PROXY_HEADERS=xforwarded
-      - KC_HTTP_ENABLED=true
-      - KC_LOG_LEVEL=INFO
-
-    ports:
-      - "8080:8080"
-    command: start-dev
     restart: always
 
 volumes:
   nodered_data:
   grafana_storage:
+  influxdb2-client-data:
+  influxdb2-data:
