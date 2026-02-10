@@ -43,19 +43,19 @@ services:
         - "80:80"
         - "443:443"
     volumes:
-      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf
+      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro
       - ./openresty/lua:/usr/local/openresty/lua
       - ./openresty/etc/nginx/mime.types:/etc/nginx/mime.types:ro
       - ./openresty/etc/nginx/myip.crt:/etc/nginx/myip.crt:ro
       - ./openresty/etc/nginx/myip.key:/etc/nginx/myip.key:ro
-
     restart: always
+    networks:
+      default:
+        aliases:
+          - keycloak.tiemac.com
 
   openresty-app:
     image: openresty/openresty:alpine
-    ports:
-      - "8080:80"
-      - "8443:8080"
     volumes:
       - ./openresty/nginxapp.conf:/usr/local/openresty/nginx/conf/nginx.conf
       - ./openresty/lua:/usr/local/openresty/lua
@@ -225,10 +225,11 @@ services:
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
     ports:
       - "4183:4180"
     restart: always
-
+ 
   nodered:
     build: ./nodered
     container_name: nodered
@@ -278,8 +279,8 @@ services:
   aas-web-ui:
     image: eclipsebasyx/aas-gui:v2-250305
     container_name: aas-ui
-    expose:
-      - "3000"
+    ports:
+      - "3000:3000"
     environment:
       AAS_REGISTRY_PATH: https://aasreg.tiemac.com/shell-descriptors
       SUBMODEL_REGISTRY_PATH: https://smreg.tiemac.com/submodel-descriptors
@@ -368,7 +369,8 @@ services:
       - KC_HOSTNAME=https://keycloak.tiemac.com
       - KC_PROXY_HEADERS=xforwarded
     restart: always
-
+    ports:
+      - "9001:8080"
 volumes:
   nodered_data:
   grafana_storage:
