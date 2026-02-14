@@ -327,7 +327,8 @@ services:
     volumes:
       - "./databridge-config:/usr/share/config:z"
     depends_on:
-      - aas-env
+      aas-env:
+        condition: service_healthy
     restart: always
 
   telegraf:
