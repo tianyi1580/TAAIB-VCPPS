@@ -43,22 +43,8 @@ services:
         - "80:80"
         - "443:443"
     volumes:
-      - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:ro
-      - ./openresty/lua:/usr/local/openresty/lua
-      - ./openresty/etc/nginx/mime.types:/etc/nginx/mime.types:ro
-      - ./openresty/etc/nginx/myip.crt:/etc/nginx/myip.crt:ro
-      - ./openresty/etc/nginx/myip.key:/etc/nginx/myip.key:ro
-    restart: always
-    networks:
-      default:
-        aliases:
-          - keycloak.tiemac.com
-
-  openresty-app:
-    image: openresty/openresty:alpine
-    volumes:
-      - ./openresty/nginxapp.conf:/usr/local/openresty/nginx/conf/nginx.conf
-      - ./openresty/lua:/usr/local/openresty/lua
+        - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:z
+        - ./openresty/lua:/usr/local/openresty/lua:z
     restart: always
 
   oauth2-proxy:
@@ -122,8 +108,8 @@ services:
     ports:
       - '8086:8086'
     volumes:
-      - ./influxdb/data:/var/lib/influxdb2
-      - ./influxdb/config:/etc/influxdb2
+      - ./influxdb/data:/var/lib/influxdb2:z
+      - ./influxdb/config:/etc/influxdb2:z
     environment:
       - DOCKER_INFLUXDB_INIT_MODE=setup
       - DOCKER_INFLUXDB_INIT_USERNAME=admin
@@ -140,9 +126,9 @@ services:
     ports:
       - '3001:3000'
     volumes:
-      - ./grafana_storage:/var/lib/grafana
-      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
-      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana_storage:/var/lib/grafana:z
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:z
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:z
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=grafanapassword
@@ -181,8 +167,8 @@ services:
     expose:
       - "8081"
     volumes:
-      - ./tmp/db:/var/lib/mongodb
-      - ./streamsheet:/usr/local/streamsheets/data
+      - ./tmp/db:/var/lib/mongodb:z
+      - ./streamsheet:/usr/local/streamsheets/data:z
     environment:
       - AUTH_MODE=external
       - BASE_URL=https://streamsheets.tiemac.com
@@ -192,19 +178,18 @@ services:
     build: ./nginxapp
     container_name: nginxapp
     ports:
-      - "8088:80"
-      - "444:443"
-    volumes:
-      - ./openresty/nginx.conf:/etc/nginx/nginx.conf
+      - "80:80"
+      - "443:443"
     restart: always
 
   nginxdb:
     build: ./nginxdb
     container_name: nginxdb
     ports:
-      - "8090:80"
-      - "9443:443"
+      - "80:80"
+      - "443:443"
     restart: always
+
 
   oauth2-nodered:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
@@ -236,15 +221,15 @@ services:
     ports:
       - "1880:1880"
     volumes:
-      - nodered_data:/data
+      - nodered_data:/data:z
     restart: unless-stopped
 
   aas-env:
     image: eclipsebasyx/aas-environment:2.0.0-milestone-05
     container_name: aas-env
     volumes:
-      - ./aas:/application/aas
-      - ./basyx/aas-env.properties:/application/application.properties
+      - ./aas:/application/aas:z
+      - ./basyx/aas-env.properties:/application/application.properties:z
     environment:
       - AAS_REGISTRY_URL=http://aas-registry:8080
     ports:
@@ -260,7 +245,7 @@ services:
     ports:
       - '8082:8080'
     volumes:
-      - ./basyx/aas-registry.yml:/workspace/config/application.yml
+      - ./basyx/aas-registry.yml:/workspace/config/application.yml:z
     environment:
       - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/aas-registry?authSource=admin
     restart: always
@@ -271,7 +256,7 @@ services:
     ports:
       - '8083:8080'
     volumes:
-      - ./basyx/sm-registry.yml:/workspace/config/application.yml
+      - ./basyx/sm-registry.yml:/workspace/config/application.yml:z
     environment:
       - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/sm-registry?authSource=admin
     restart: always
@@ -290,7 +275,7 @@ services:
       PRIMARY_COLOR: '#eabd58'
       LOGO_PATH: 'Logo/tiemac_logo.webp'
     volumes:
-      - ./logo:/usr/src/app/dist/Logo
+      - ./logo:/usr/src/app/dist/Logo:z
     restart: always
     depends_on:
       - aas-env
@@ -312,6 +297,7 @@ services:
       - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
     ports:
       - "4184:4180"
     restart: always
@@ -325,7 +311,13 @@ services:
     ports:
       - '1883:1883'
     volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./mosquitto:/mosquitto:z
+    healthcheck:
+      test: [ "CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3 ]
+      interval: 5s
+      timeout: 10s
+      start_period: 1s
+      retries: 3
     restart: always
 
   databridge:
@@ -333,7 +325,7 @@ services:
     container_name: databridge
     user: "0:0"
     volumes:
-      - ./databridge/config:/usr/share/config
+      - "./databridge-config:/usr/share/config:z"
     depends_on:
       - aas-env
     restart: always
@@ -343,7 +335,7 @@ services:
     container_name: telegraf
     user: "0:0"
     volumes:
-      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:ro
+      - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:z
     hostname: basyx_host
     restart: always
 
@@ -352,12 +344,27 @@ services:
       context: ./dashboard/client
     container_name: dashboard
     ports:
-      - "8089:80"
-      - "8444:443"
+      - "80:80"
+      - "443:443"
     restart: always
-    depends_on:
-      - oauth2-aas
-      - keycloak
+
+  # keycloak:
+  #   image: quay.io/keycloak/keycloak:latest
+  #   container_name: keycloak
+  #   environment:
+  #     - KEYCLOAK_ADMIN=admin
+  #     - KEYCLOAK_ADMIN_PASSWORD=admin
+  #     - KC_HOSTNAME=https://keycloak.tiemac.com
+  #     - KC_PROXY=edge
+  #     - KC_HOSTNAME_STRICT_HTTPS=true
+  #     - KC_HTTP_ENABLED=false
+  #     - KC_HTTPS_PORT=443
+  #     - KEYCLOAK_FRONTEND_URL=https://keycloak.tiemac.com/auth
+  #     - KC_LOG_LEVEL=INFO
+  #   ports:
+  #     - "8080:8080"
+  #   command: start-dev
+  #   restart: always
 
   keycloak:
     image: quay.io/keycloak/keycloak:latest
@@ -366,11 +373,24 @@ services:
     environment:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin
       - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
-      - KC_HOSTNAME=https://keycloak.tiemac.com
+      - KC_HOSTNAME_URL=https://keycloak.tiemac.com
+      - KC_HOSTNAME_ADMIN_URL=https://keycloak.tiemac.com
       - KC_PROXY_HEADERS=xforwarded
-    restart: always
+      - KC_HTTP_ENABLED=true
+      - KC_HOSTNAME_STRICT=false
+      - KC_HOSTNAME_STRICT_HTTPS=false
+      - KC_LOG_LEVEL=INFO
     ports:
       - "9001:8080"
+    command: start-dev
+    restart: always
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080;echo -e 'GET /health/ready HTTP/1.1\r\nhost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3;if [ $? -eq 0 ]; then exit 0;else exit 1;fi"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
 volumes:
   nodered_data:
   grafana_storage:
