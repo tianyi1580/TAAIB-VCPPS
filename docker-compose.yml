@@ -365,7 +365,6 @@ services:
       - KC_LOG_LEVEL=INFO
     ports:
       - "9001:8080"
-    command: start-dev
     restart: always
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080;echo -e 'GET /health/ready HTTP/1.1\r\nhost: 127.0.0.1\r\nConnection: close\r\n\r\n' >&3;if [ $? -eq 0 ]; then exit 0;else exit 1;fi"]
