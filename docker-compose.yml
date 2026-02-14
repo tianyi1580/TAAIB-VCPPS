@@ -376,7 +376,6 @@ services:
     depends_on:
       aas-env:
         condition: service_healthy
-
     restart: always
 
   # Metrics Collector
