@@ -1,6 +1,6 @@
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
-  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/data3 --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl
+  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/data3 --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl
 
 deploy-database:
   stage: deploy
@@ -39,7 +39,6 @@ deploy-webserver:
   script:
     - echo "Deploying AAS Services on WebServerVM"
     - mkdir -p ./keycloak_data && chmod 777 ./keycloak_data
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d --build keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api
   only:
     - main
