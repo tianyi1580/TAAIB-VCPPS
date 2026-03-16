@@ -2,8 +2,6 @@ basyx:
   cors:
     allowed-origins: '*'
     allowed-methods: GET,POST,PATCH,DELETE,PUT,OPTIONS,HEAD
-server:
-  forward-headers-strategy: native
 spring:
   data:
     mongodb:
