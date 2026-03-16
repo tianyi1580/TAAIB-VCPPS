@@ -48,7 +48,7 @@ const menus = [
   },{
     name: 'AI Modeling',
     icon:AIModelling,
-    link: '/ai-modelling',
+    link: 'https://intelligence.tiemac.com/',
     target:'_self'
   },{
     name: 'Administration',

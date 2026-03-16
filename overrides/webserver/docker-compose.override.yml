@@ -29,3 +29,12 @@ services:
   oauth2-aas:
     deploy:
       replicas: 1
+  intelligence:
+    deploy:
+      replicas: 1
+  oauth2-intelligence:
+    deploy:
+      replicas: 1
+  vcpps-api:
+    deploy:
+      replicas: 1

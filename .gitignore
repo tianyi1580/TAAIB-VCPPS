@@ -8,5 +8,12 @@ mosquitto/log/
 #streamsheets
 tmp/
 /influxdb/data/engine/data/
+# InfluxDB 3 data files - keep the directory but ignore contents
+/influxdb/data3/*
+!/influxdb/data3/.gitkeep
 /grafana/grafana.db
 .idea
+
+# MongoDB data files - keep the directory but ignore contents
+/mongodb/data/*
+!/mongodb/data/.gitkeep

@@ -26,8 +26,8 @@ COPY --from=build-stage /app/dist /usr/src/app/dist
 # Replace the default Nginx configuration file with a custom one
 COPY nginx.conf /etc/nginx/nginx.conf.template
 
-COPY ssl/myip.crt /etc/nginx/myip.crt
-COPY ssl/myip.key /etc/nginx/myip.key
+# Note: SSL certificates are mounted via docker-compose volumes at runtime
+
 # Copy the entrypoint script and make it executable
 
 COPY entrypoint.sh /usr/src/app/entrypoint.sh

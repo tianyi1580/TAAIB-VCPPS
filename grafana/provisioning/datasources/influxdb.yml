@@ -5,14 +5,13 @@ datasources:
     type: influxdb
     access: proxy
     url: https://influxdb.tiemac.com
-    basicAuth: true
-    basicAuthUser: admin
-    secureJsonData:
-      basicAuthPassword: influxpassword
-      token: S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
     isDefault: true
+    # InfluxDB 3 Core: Flux is removed, use InfluxQL
+    # Auth is token-based via Authorization header: "Token <token>"
     jsonData:
-      version: Flux
-      organization: basyx
-      defaultBucket: basyx
-      httpMode: POST
+      version: InfluxQL
+      dbName: basyx
+      httpMode: GET
+      httpHeaderName1: "Authorization"
+    secureJsonData:
+      httpHeaderValue1: "Token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q=="

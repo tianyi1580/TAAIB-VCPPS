@@ -163,7 +163,7 @@
             Advanced Simulations
           </router-link>
           <router-link
-              to="/ai-modelling"
+              to="https://intelligence.tiemac.com/"
               class="sidebar-link"
               active-class="active"
               @click="handleNavClick"
