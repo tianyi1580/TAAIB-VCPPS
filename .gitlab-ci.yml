@@ -7,7 +7,16 @@ deploy-database:
     - database-server 
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo openresty mongo-express influxdb  oauth2-proxy oauth2-influxdb nginxdb
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy oauth2-influxdb nginxdb
+    - echo "Waiting for MongoDB to be healthy..."
+    - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
+    - echo "Setting MongoDB Feature Compatibility Version..."
+    - MONGO_VER=$(docker exec mongo mongosh --quiet --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval 'db.version().split(".").slice(0,2).join(".")' 2>/dev/null | tail -1)
+    - echo "Detected MongoDB version $MONGO_VER — setting FCV"
+    - docker exec mongo mongosh --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"
+    - echo "Waiting for InfluxDB 3 to be ready..."
+    - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
+    - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"
   only:
     - main
 
@@ -28,7 +37,8 @@ deploy-webserver:
     - web-server
   script:
     - echo "Deploying AAS Services on WebServerVM"
+    - mkdir -p ./keycloak_data && chown -R 1000:1000 ./keycloak_data
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api
   only:
     - main

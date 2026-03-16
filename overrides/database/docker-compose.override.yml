@@ -5,9 +5,6 @@ services:
   nginxdb:
     deploy:
       replicas: 1
-  openresty:
-    deploy:
-      replicas: 1
   mongo-express:
     deploy:
       replicas: 1

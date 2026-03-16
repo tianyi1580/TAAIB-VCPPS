@@ -61,7 +61,7 @@ const router = createRouter({
       name: 'Advanced Simulations',
       component: AdvancedSimulations
     }, {
-      path: '/ai-modelling',
+      path: 'https://intelligence.tiemac.com/',
       name: 'AI Modelling',
       component: AIModelling
     },

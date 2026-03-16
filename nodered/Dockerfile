@@ -4,7 +4,7 @@ RUN npm install node-red-contrib-opcua
 RUN npm install node-red-contrib-timer
 RUN npm install node-red-contrib-uibuilder
 RUN npm install node-red-contrib-simple-gate
-RUN npm install node-red-mongodb
+RUN npm install node-red-contrib-mongodb4
 RUN npm install node-red-contrib-influxdb
 RUN npm install node-red-contrib-cip-ethernet-ip
 RUN npm install node-red-contrib-opcua

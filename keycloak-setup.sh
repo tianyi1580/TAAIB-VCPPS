@@ -6,6 +6,7 @@
 KEYCLOAK_URL="http://localhost:8080"
 REALM="TAAIBRealm"
 CLIENT_ID="taaib-vcpps"
+CLIENT_ID_PUBLIC="taaib-vcpps-public"
 CLIENT_SECRET="28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ"
 
 echo "===== Keycloak Configuration Script ====="
@@ -24,11 +25,11 @@ else
 fi
 
 # Check if client exists
-echo "Checking client $CLIENT_ID..."
+echo "Checking confidential client $CLIENT_ID (for oauth2-proxy)..."
 CLIENT_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID\"" | grep "\"id\"" | cut -d'"' -f4)
 
 if [ -z "$CLIENT_UUID" ]; then
-    echo "Creating client $CLIENT_ID..."
+    echo "Creating confidential client $CLIENT_ID..."
     /opt/keycloak/bin/kcadm.sh create clients -r $REALM \
         -s clientId=$CLIENT_ID \
         -s enabled=true \
@@ -37,13 +38,13 @@ if [ -z "$CLIENT_UUID" ]; then
         -s publicClient=false \
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
-        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*"]' \
-        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com"]'
+        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
+        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com"]'
     
-    echo "Client created successfully!"
+    echo "Confidential client created successfully!"
 else
-    echo "Client already exists with UUID: $CLIENT_UUID"
-    echo "Updating client configuration..."
+    echo "Confidential client already exists with UUID: $CLIENT_UUID"
+    echo "Updating confidential client configuration..."
     
     /opt/keycloak/bin/kcadm.sh update clients/$CLIENT_UUID -r $REALM \
         -s enabled=true \
@@ -52,17 +53,86 @@ else
         -s publicClient=false \
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
-        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*"]' \
-        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com"]'
+        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
+        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com"]'
     
-    echo "Client updated successfully!"
+    echo "Confidential client updated successfully!"
+fi
+
+# Check if public client exists
+echo ""
+echo "Checking public client $CLIENT_ID_PUBLIC (for dashboard JavaScript)..."
+CLIENT_PUBLIC_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID_PUBLIC\"" | grep "\"id\"" | cut -d'"' -f4)
+
+if [ -z "$CLIENT_PUBLIC_UUID" ]; then
+    echo "Creating public client $CLIENT_ID_PUBLIC..."
+    /opt/keycloak/bin/kcadm.sh create clients -r $REALM \
+        -s clientId=$CLIENT_ID_PUBLIC \
+        -s enabled=true \
+        -s publicClient=true \
+        -s standardFlowEnabled=true \
+        -s directAccessGrantsEnabled=true \
+        -s 'redirectUris=["https://client.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
+        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]'
+else
+    echo "Public client already exists with UUID: $CLIENT_PUBLIC_UUID"
+    echo "Updating public client configuration..."
+    
+    /opt/keycloak/bin/kcadm.sh update clients/$CLIENT_PUBLIC_UUID -r $REALM \
+        -s enabled=true \
+        -s publicClient=true \
+        -s standardFlowEnabled=true \
+        -s directAccessGrantsEnabled=true \
+        -s 'redirectUris=["https://client.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
+        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]'
+fi
+
+# Create user 'developer'
+echo ""
+echo "===== Creating User ====="
+USER_ID=$(/opt/keycloak/bin/kcadm.sh get users -r $REALM -q username=developer --fields id | grep "\"id\"" | cut -d'"' -f4)
+
+if [ -z "$USER_ID" ]; then
+    echo "Creating user 'developer'..."
+    /opt/keycloak/bin/kcadm.sh create users -r $REALM \
+        -s username=developer \
+        -s enabled=true \
+        -s email=developer@tiemac.com \
+        -s emailVerified=true
+    
+    # Get the newly created user ID
+    USER_ID=$(/opt/keycloak/bin/kcadm.sh get users -r $REALM -q username=developer --fields id | grep "\"id\"" | cut -d'"' -f4)
+    
+    # Set password
+    echo "Setting password for user 'developer'..."
+    /opt/keycloak/bin/kcadm.sh set-password -r $REALM --username developer --new-password 'K9@baddf3$pW8jN'
+    
+    echo "User 'developer' created successfully!"
+else
+    echo "User 'developer' already exists with ID: $USER_ID"
+    echo "Resetting password for user 'developer'..."
+    /opt/keycloak/bin/kcadm.sh set-password -r $REALM --username developer --new-password 'K9@baddf3$pW8jN'
+    echo "Password updated successfully!"
 fi
 
 # Verify configuration
 echo ""
 echo "===== Verification ====="
-echo "Client configuration:"
-/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_UUID -r $REALM
+echo "Confidential client $CLIENT_ID (for oauth2-proxy):"
+/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_UUID -r $REALM --fields clientId,publicClient,secret
+
+echo ""
+echo "Public client $CLIENT_ID_PUBLIC (for dashboard JavaScript):"
+/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields clientId,publicClient
+
+echo ""
+echo "User 'developer' details:"
+/opt/keycloak/bin/kcadm.sh get users/$USER_ID -r $REALM --fields username,email,enabled
 
 echo ""
 echo "===== Configuration Complete! ====="
+echo "Summary:"
+echo "  - Realm: $REALM"
+echo "  - Confidential Client: $CLIENT_ID (with secret for oauth2-proxy)"
+echo "  - Public Client: $CLIENT_ID_PUBLIC (for dashboard)"
+echo "  - User: developer / K9@baddf3\$pW8jN"

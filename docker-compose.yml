@@ -1,18 +1,22 @@
 services:
   mongo:
-    image: mongo:5.0.10
+    image: mongo:7.0
     container_name: mongo
+    command: mongod --wiredTigerCacheSizeGB 4
     environment:
-      MONGO_INITDB_ROOT_USERNAME: mongoAdmin
-      MONGO_INITDB_ROOT_PASSWORD: mongoPassword
+      MONGO_INITDB_ROOT_USERNAME: taaib-mongo-admin
+      MONGO_INITDB_ROOT_PASSWORD: 7rKxNv2mPqW9dLbT3z
     ports:
       - '27017:27017'
-    restart: always
+    volumes:
+      - mongo_data:/data/db:z
+    restart: unless-stopped
     healthcheck:
-      test: mongo
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 40s
 
   server:
     build:
@@ -21,38 +25,42 @@ services:
       - '4000:4000'
     environment:
       - PORT=4000
-      - MONGO_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/vcpps?authSource=admin
+      - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin"
     restart: unless-stopped
 
   mongo-express:
-    image: mongo-express:0.54.0
+    image: mongo-express:1.0.2
     container_name: mongo-express
     environment:
       ME_CONFIG_MONGODB_SERVER: mongo
-      ME_CONFIG_MONGODB_ADMINUSERNAME: mongoAdmin
-      ME_CONFIG_MONGODB_ADMINPASSWORD: mongoPassword
-    ports:
-      - "8081:8081"
+      ME_CONFIG_MONGODB_ADMINUSERNAME: taaib-mongo-admin
+      ME_CONFIG_MONGODB_ADMINPASSWORD: 7rKxNv2mPqW9dLbT3z
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: 'true'
+      ME_CONFIG_BASICAUTH: 'false'
+    expose:
+      - '8081'
     restart: always
 
-  openresty:
-    image: openresty/openresty:alpine
-    container_name: openresty_gateway
-    user: "0:0"
-    ports:
-        - "80:80"
-        - "443:443"
-    volumes:
-        - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:z
-        - ./openresty/lua:/usr/local/openresty/lua:z
-    restart: always
+  # openresty:  # disabled - not in use currently
+  #   image: openresty/openresty:alpine
+  #   container_name: openresty_gateway
+  #   user: "0:0"
+  #   ports:
+  #       - "80:80"
+  #       - "443:443"
+  #   volumes:
+  #       - ./openresty/nginx.conf:/usr/local/openresty/nginx/conf/nginx.conf:z
+  #       - ./openresty/lua:/usr/local/openresty/lua:z
+  #       - ./ssl/myip.crt:/etc/nginx/myip.crt:ro,z
+  #       - ./ssl/myip.key:/etc/nginx/myip.key:ro,z
+  #   restart: always
 
   oauth2-proxy:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-proxy
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
-      - OAUTH2_PROXY_UPSTREAMS=http://openresty:8080/
+      - OAUTH2_PROXY_UPSTREAMS=http://mongo-express:8081/
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
@@ -79,7 +87,7 @@ services:
     container_name: oauth2-influxdb
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
-      - OAUTH2_PROXY_UPSTREAMS=http://openresty:8080/
+      - OAUTH2_PROXY_UPSTREAMS=http://influxdb:8086/
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
@@ -102,21 +110,19 @@ services:
     restart: always
 
   influxdb:
-    image: influxdb:2
+    image: influxdb:3.8.2-core
     container_name: influxdb
     user: "0:0"
+    command: serve --node-id node0 --object-store file --data-dir /var/lib/influxdb3
     ports:
       - '8086:8086'
     volumes:
-      - ./influxdb/data:/var/lib/influxdb2:z
-      - ./influxdb/config:/etc/influxdb2:z
+      - ./influxdb/data3:/var/lib/influxdb3:z
+      - ./influxdb/admin-token.json:/etc/influxdb3/admin-token.json:ro,z
     environment:
-      - DOCKER_INFLUXDB_INIT_MODE=setup
-      - DOCKER_INFLUXDB_INIT_USERNAME=admin
-      - DOCKER_INFLUXDB_INIT_PASSWORD=influxpassword
-      - DOCKER_INFLUXDB_INIT_ORG=basyx
-      - DOCKER_INFLUXDB_INIT_BUCKET=basyx
-      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      # Token must start with apiv3_ - provided via JSON file mount
+      - INFLUXDB3_ADMIN_TOKEN_FILE=/etc/influxdb3/admin-token.json
+      - INFLUXDB3_HTTP_BIND_ADDR=0.0.0.0:8086
     restart: always
 
   grafana:
@@ -180,6 +186,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    volumes:
+      - ./ssl/myip.crt:/etc/nginx/myip.crt:ro,z
+      - ./ssl/myip.key:/etc/nginx/myip.key:ro,z
     restart: always
 
   nginxdb:
@@ -188,6 +197,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    volumes:
+      - ./ssl/myip.crt:/etc/nginx/myip.crt:ro,z
+      - ./ssl/myip.key:/etc/nginx/myip.key:ro,z
     restart: always
 
 
@@ -247,7 +259,7 @@ services:
     volumes:
       - ./basyx/aas-registry.yml:/workspace/config/application.yml:z
     environment:
-      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/aas-registry?authSource=admin
+      - "SPRING_DATA_MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/aas-registry?authSource=admin"
     restart: always
 
   sm-registry:
@@ -258,7 +270,7 @@ services:
     volumes:
       - ./basyx/sm-registry.yml:/workspace/config/application.yml:z
     environment:
-      - SPRING_DATA_MONGODB_URI=mongodb://mongoAdmin:mongoPassword@45.17.104.83:27017/sm-registry?authSource=admin
+      - "SPRING_DATA_MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/sm-registry?authSource=admin"
     restart: always
 
   aas-web-ui:
@@ -301,8 +313,6 @@ services:
     ports:
       - "4184:4180"
     restart: always
-    depends_on:
-      - keycloak
 
   mosquitto:
     image: eclipse-mosquitto:2.0.15
@@ -347,22 +357,64 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    volumes:
+      - ./ssl/myip.crt:/etc/nginx/myip.crt:ro,z
+      - ./ssl/myip.key:/etc/nginx/myip.key:ro,z
+    restart: always
+
+  vcpps-api:
+    build: ./vcpps-api
+    container_name: vcpps-api
+    environment:
+      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+      - PORT=5000
+    expose:
+      - "5000"
+    restart: always
+
+  intelligence:
+    build: ./intelligence
+    container_name: intelligence
+    expose:
+      - "80"
+    restart: unless-stopped
+
+  oauth2-intelligence:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-intelligence
+    environment:
+      - OAUTH2_PROXY_PROVIDER=oidc
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
+      - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
+      - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
+      - OAUTH2_PROXY_REDIRECT_URL=https://intelligence.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_UPSTREAMS=http://intelligence:80/
+      - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+      - OAUTH2_PROXY_LOG_LEVEL=debug
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
+    ports:
+      - "4185:4180"
     restart: always
 
   keycloak:
-    image: quay.io/keycloak/keycloak:latest
+    image: quay.io/keycloak/keycloak:26.5.3
     container_name: keycloak
     command: start-dev
     environment:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin
       - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
-      - KC_HOSTNAME_URL=https://keycloak.tiemac.com
-      - KC_HOSTNAME_ADMIN_URL=https://keycloak.tiemac.com
+      - KC_HOSTNAME=https://keycloak.tiemac.com
       - KC_PROXY_HEADERS=xforwarded
       - KC_HTTP_ENABLED=true
-      - KC_HOSTNAME_STRICT=false
-      - KC_HOSTNAME_STRICT_HTTPS=false
       - KC_LOG_LEVEL=INFO
+    volumes:
+      - ./keycloak_data:/opt/keycloak/data:z
     ports:
       - "9001:8080"
     restart: always
@@ -374,7 +426,6 @@ services:
       start_period: 60s
 
 volumes:
+  mongo_data:
   nodered_data:
   grafana_storage:
-  influxdb2-client-data:
-  influxdb2-data:
