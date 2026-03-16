@@ -1,6 +1,6 @@
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
-  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/data3 --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp
+  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/data3 --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl
 
 deploy-database:
   stage: deploy
