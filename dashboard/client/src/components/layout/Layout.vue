@@ -162,15 +162,16 @@
             <WrenchScrewdriverIcon class="h-5 w-5 mr-2"/>
             Advanced Simulations
           </router-link>
-          <router-link
-              to="https://intelligence.tiemac.com/"
+          <a
+              href="https://intelligence.tiemac.com/"
+              target="_blank"
+              rel="noopener noreferrer"
               class="sidebar-link"
-              active-class="active"
               @click="handleNavClick"
           >
             <CpuChipIcon class="h-5 w-5 mr-2"/>
             AI Modelling
-          </router-link>
+          </a>
           <router-link
               to="/visualizations"
               class="sidebar-link"

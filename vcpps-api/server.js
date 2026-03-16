@@ -1,11 +1,40 @@
 require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
+const swaggerUi = require('swagger-ui-express');
+const swaggerJsdoc = require('swagger-jsdoc');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI;
 const API_KEY = process.env.API_KEY;
+
+// ---- Swagger ----
+
+const swaggerSpec = swaggerJsdoc({
+    definition: {
+        openapi: '3.0.0',
+        info: {
+            title: 'vCPPS Platform API',
+            version: '1.0.0',
+            description: 'API for querying vCPPS tenants and instances',
+        },
+        servers: [{ url: 'https://api.tiemac.com' }],
+        components: {
+            securitySchemes: {
+                ApiKeyAuth: {
+                    type: 'apiKey',
+                    in: 'header',
+                    name: 'X-API-Key',
+                },
+            },
+        },
+        security: [{ ApiKeyAuth: [] }],
+    },
+    apis: ['./server.js'],
+});
+
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 // ---- Models ----
 
@@ -42,6 +71,32 @@ app.use(requireApiKey);
 
 // ---- Endpoints ----
 
+/**
+ * @swagger
+ * /tenants:
+ *   get:
+ *     summary: List all tenants (users)
+ *     security:
+ *       - ApiKeyAuth: []
+ *     responses:
+ *       200:
+ *         description: Array of tenant objects
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   user_id: { type: string }
+ *                   user_email: { type: string }
+ *                   user_username: { type: string }
+ *                   user_name: { type: string }
+ *                   company_id: { type: string }
+ *                   user_plan: { type: string }
+ *       401:
+ *         description: Unauthorized
+ */
 // GET /tenants - list of all users (tenants)
 app.get('/tenants', async (req, res) => {
     try {
@@ -52,6 +107,30 @@ app.get('/tenants', async (req, res) => {
     }
 });
 
+/**
+ * @swagger
+ * /vcpps-list:
+ *   get:
+ *     summary: List all vCPPS instances
+ *     security:
+ *       - ApiKeyAuth: []
+ *     responses:
+ *       200:
+ *         description: Array of vCPPS instance objects
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   topic: { type: string }
+ *                   payload: { type: object }
+ *                   _socketId: { type: string }
+ *                   _msgid: { type: string }
+ *       401:
+ *         description: Unauthorized
+ */
 // GET /vcpps-list - list of all vCPPS instances
 app.get('/vcpps-list', async (req, res) => {
     try {
