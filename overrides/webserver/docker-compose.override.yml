@@ -38,3 +38,6 @@ services:
   vcpps-api:
     deploy:
       replicas: 1
+  oauth2-vcpps:
+    deploy:
+      replicas: 1
