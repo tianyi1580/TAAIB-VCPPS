@@ -7,7 +7,6 @@ import Profile from '../views/Profile.vue'
 import MainModules from '../views/MainModules.vue'
 import Processes from '../views/Processes.vue'
 import AdvancedSimulations from '../views/AdvancedSimulations.vue'
-import AIModelling from '../views/AIModelling.vue'
 import Visulizations from '../views/Visulizations.vue'
 import Simulations from '../views/Simulations.vue'
 
