@@ -1,0 +1,18 @@
+version: '3.8'
+services:
+  spark-api:
+    build: .
+    container_name: spark-api
+    environment:
+      - SPARK_MASTER_URL=spark://spark-master:7077
+    ports:
+      - "8090:8090"
+    depends_on:
+      - spark-master
+      - spark-worker
+    networks:
+      - sparknet
+
+networks:
+  sparknet:
+    external: true

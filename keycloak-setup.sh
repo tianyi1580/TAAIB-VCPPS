@@ -38,8 +38,8 @@ if [ -z "$CLIENT_UUID" ]; then
         -s publicClient=false \
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
-        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*","https://api.tiemac.com/*"]' \
-        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com","https://api.tiemac.com"]'
+        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*","https://api.tiemac.com/*","https://llm-ui.tiemac.com/*","https://spark-master.tiemac.com/*"]' \
+        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com","https://api.tiemac.com","https://llm-ui.tiemac.com","https://spark-master.tiemac.com"]'
     
     echo "Confidential client created successfully!"
 else
@@ -53,8 +53,8 @@ else
         -s publicClient=false \
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
-        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*","https://api.tiemac.com/*"]' \
-        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com","https://api.tiemac.com"]'
+        -s 'redirectUris=["https://aas.tiemac.com/*","https://nodered.tiemac.com/*","https://streamsheets.tiemac.com/*","https://mongo.tiemac.com/*","https://influxdb.tiemac.com/*","https://intelligence.tiemac.com/*","https://api.tiemac.com/*","https://llm-ui.tiemac.com/*","https://spark-master.tiemac.com/*"]' \
+        -s 'webOrigins=["https://aas.tiemac.com","https://nodered.tiemac.com","https://streamsheets.tiemac.com","https://mongo.tiemac.com","https://influxdb.tiemac.com","https://intelligence.tiemac.com","https://api.tiemac.com","https://llm-ui.tiemac.com","https://spark-master.tiemac.com"]'
     
     echo "Confidential client updated successfully!"
 fi

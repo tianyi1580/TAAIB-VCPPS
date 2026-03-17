@@ -11,6 +11,10 @@ services:
   nginxapp:
     deploy:
       replicas: 1
+    # NGINX must see spark-api + oauth2 containers
+    networks:
+      - default
+      - sparknet
   nodered:
     deploy:
       replicas: 1
@@ -20,3 +24,28 @@ services:
   oauth2-streamsheets:
     deploy:
       replicas: 1
+
+  # LLM services (deployed on ApplicationVM alongside nginxapp)
+  spark-api:
+    deploy:
+      replicas: 1
+    networks:
+      - sparknet
+
+  oauth2-llm:
+    deploy:
+      replicas: 1
+    networks:
+      - sparknet
+
+  oauth2-spark-master:
+    deploy:
+      replicas: 1
+    networks:
+      - sparknet
+
+networks:
+  # Map the external sparknet to the existing compose network on the host
+  sparknet:
+    external: true
+    name: taaib-vcpps_default

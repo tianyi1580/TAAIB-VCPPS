@@ -447,6 +447,85 @@ services:
       retries: 30
       start_period: 60s
 
+  spark-api:
+    build:
+      context: ./spark-api
+    container_name: spark-api
+    environment:
+      - SPARK_MASTER_URL=spark://spark-master:7077  # Zmień na IP mastera jeśli potrzeba
+      # Required to call llm-api without logging in (set as secret on host/CI)
+      # - LLM_API_KEY=...
+    expose:
+      - "8090"
+    restart: unless-stopped
+    networks:
+      - sparknet
+
+  oauth2-llm:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-llm
+    environment:
+      - OAUTH2_PROXY_PROVIDER=oidc
+      - OAUTH2_PROXY_UPSTREAMS=http://spark-api:8090/
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
+      - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
+      - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
+      - OAUTH2_PROXY_REDIRECT_URL=https://llm-ui.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+      - OAUTH2_PROXY_LOG_LEVEL=info
+      - OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_USER_ID_CLAIM=sub
+      - OAUTH2_PROXY_PASS_USER_HEADERS=true
+      - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
+    ports:
+      - "4187:4180"
+    restart: always
+    networks:
+      - sparknet
+
+  oauth2-spark-master:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-spark-master
+    environment:
+      - OAUTH2_PROXY_PROVIDER=oidc
+      # Spark Master Web UI (default: service name on sparknet). If your master UI is on host/IP, change to http://<ip>:8080/
+      - OAUTH2_PROXY_UPSTREAMS=http://spark-master:8080/
+      - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
+      - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
+      - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
+      - OAUTH2_PROXY_REDIRECT_URL=https://spark-master.tiemac.com/oauth2/callback
+      - OAUTH2_PROXY_COOKIE_SECRET=IyvKpOjMTiLbp5zS1bYyV0f5ZlE3cXj6ks3cU63LkE4=
+      - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
+      - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
+      - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+      - OAUTH2_PROXY_LOG_LEVEL=info
+      - OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_USER_ID_CLAIM=sub
+      - OAUTH2_PROXY_PASS_USER_HEADERS=true
+      - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
+      - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
+    ports:
+      - "4188:4180"
+    restart: always
+    networks:
+      - sparknet
+
+networks:
+  sparknet:
+    external: true
+
 volumes:
   mongo_data:
   nodered_data:
