@@ -4,12 +4,12 @@ spark-api — HTTP entrypoint for LLM via Spark.
 Request path (under the hood):
   Client -> nginx (optional) -> FastAPI (driver in this container)
   -> SparkSession submits a 1-row job -> Spark Master schedules executor(s) on worker(s)
-  -> Python UDF runs on executor -> HTTP POST to MISTRAL_API_URL (broadcast from driver)
+  -> Python UDF runs on executor -> HTTP POST to MISTRAL_API_URL (config in UDF closure)
   -> result JSON returned to client.
 
 Mistral URL and model are configured only on spark-api (env); workers need `requests` and
-network to that URL. Restart this container after changing Spark env — getOrCreate() caches
-the first SparkSession.
+network to that URL (config is pickled with the UDF, not Spark-broadcast). Restart this
+container after changing Spark env — getOrCreate() caches the first SparkSession.
 """
 
 from fastapi import FastAPI, Request, HTTPException
@@ -165,10 +165,12 @@ def chat_completions(req: ChatRequest):
     try:
         spark = get_spark()
         cfg = _mistral_cfg_from_env()
-        bc = spark.sparkContext.broadcast(cfg)
+        # Do not use Spark broadcast() for this small dict: TorrentBroadcast pulls blocks
+        # via the block manager / extra ports; with driver on another host than workers that
+        # often fails (INTERNAL_ERROR_BROADCAST). Closure + cloudpickle serializes cfg with the UDF.
 
         def call_mistral_on_worker(prompt: str) -> str:
-            c = bc.value
+            c = cfg
             url = c.get("url") or ""
             if not url:
                 return f"Echo: {prompt}"
@@ -210,16 +212,15 @@ def chat_completions(req: ChatRequest):
         df = df.withColumn("response", mistral_udf(df["messages"]))
         result = df.collect()[0]["response"]
 
-        try:
-            bc.destroy(blocking=False)
-        except Exception:
-            pass
-
         return {"result": result}
     except Exception as e:
         logger.error("chat_completions failed: %s\n%s", e, traceback.format_exc())
         if os.getenv("DEBUG_SPARK_API", "").lower() in ("1", "true", "yes"):
             raise HTTPException(status_code=503, detail=str(e)) from e
+        # Short error in JSON when debugging prod (still log full traceback above).
+        if os.getenv("EXPOSE_SPARK_ERROR_DETAIL", "").lower() in ("1", "true", "yes"):
+            msg = str(e)[:800]
+            raise HTTPException(status_code=503, detail=f"Spark job failed: {msg}") from e
         raise HTTPException(
             status_code=503,
             detail="Spark job failed (check spark-api logs and workers)",
