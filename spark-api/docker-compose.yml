@@ -7,7 +7,8 @@ services:
       - SPARK_MASTER_URL=spark://spark-master:7077
     ports:
       - "8090:8090"
-      - "4040:4040" # Spark driver RPC (match SPARK_DRIVER_PORT / SPARK_DRIVER_HOST)
+      - "4040:4040"
+      - "4041:4041" # spark.driver.blockManager.port (broadcast)
     depends_on:
       - spark-master
       - spark-worker

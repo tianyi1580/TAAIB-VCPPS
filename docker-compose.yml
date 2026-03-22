@@ -457,9 +457,10 @@ services:
         required: false
     expose:
       - "8090"
-    # Spark driver RPC: executors on other hosts must reach this (match SPARK_DRIVER_PORT in .env).
+    # Spark driver: RPC + block manager (broadcast / UDF blocks). Match SPARK_DRIVER_* in .env.
     ports:
       - "4040:4040"
+      - "4041:4041"
     restart: unless-stopped
     networks:
       - sparknet

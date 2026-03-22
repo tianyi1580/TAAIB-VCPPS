@@ -4,12 +4,16 @@ spark-api — HTTP entrypoint for LLM via Spark.
 Request path (under the hood):
   Client -> nginx (optional) -> FastAPI (driver in this container)
   -> SparkSession submits a 1-row job -> Spark Master schedules executor(s) on worker(s)
-  -> Python UDF runs on executor -> HTTP POST to MISTRAL_API_URL (config in UDF closure)
+  -> Python UDF runs on executor -> HTTP POST to MISTRAL_API_URL
   -> result JSON returned to client.
 
+Remote workers must reach the driver on **RPC port** (SPARK_DRIVER_PORT) and **driver block
+manager port** (SPARK_DRIVER_BLOCKMANAGER_PORT) — TorrentBroadcast / Python UDF shipping
+uses the block manager. Publish both in Docker and open both in the firewall from worker IP(s).
+
 Mistral URL and model are configured only on spark-api (env); workers need `requests` and
-network to that URL (config is pickled with the UDF, not Spark-broadcast). Restart this
-container after changing Spark env — getOrCreate() caches the first SparkSession.
+network to MISTRAL_API_URL. Restart this container after changing Spark env — getOrCreate()
+caches the first SparkSession.
 """
 
 from fastapi import FastAPI, Request, HTTPException
@@ -66,9 +70,11 @@ def get_spark():
 
         # Remote executors must connect back to THIS driver using an address reachable from
         # worker nodes (not the Docker container id). Set SPARK_DRIVER_HOST to the host's
-        # public IP or DNS (e.g. 45.17.104.82) and publish SPARK_DRIVER_PORT / block port in compose.
+        # public IP or DNS (e.g. 45.17.104.82) and publish SPARK_DRIVER_PORT + block manager
+        # port in compose (see SPARK_DRIVER_BLOCKMANAGER_PORT).
         driver_host = os.getenv("SPARK_DRIVER_HOST", "").strip()
         driver_port = os.getenv("SPARK_DRIVER_PORT", "4040").strip()
+        driver_bm_port = os.getenv("SPARK_DRIVER_BLOCKMANAGER_PORT", "4041").strip()
 
         # Spark JVM often advertises the driver address using this env (standalone + Docker).
         if driver_host:
@@ -98,6 +104,8 @@ def get_spark():
 
         # Driver network: required when workers run on another machine than spark-api.
         conf.set("spark.driver.port", driver_port)
+        # Executors fetch broadcast / shuffle blocks from the driver's block manager — not only RPC.
+        conf.set("spark.driver.blockManager.port", driver_bm_port)
         conf.set("spark.driver.bindAddress", "0.0.0.0")
         if driver_host:
             conf.set("spark.driver.host", driver_host)
@@ -112,11 +120,12 @@ def get_spark():
         sc = get_spark.spark.sparkContext
         eff_host = sc.getConf().get("spark.driver.host", "(unset)")
         eff_port = sc.getConf().get("spark.driver.port", "(unset)")
+        eff_bm = sc.getConf().get("spark.driver.blockManager.port", "(unset)")
         logger.info(
-            "Spark driver RPC (must match worker logs): host=%s port=%s | "
-            "SPARK_PUBLIC_DNS=%s",
+            "Spark driver: host=%s rpc_port=%s blockManager_port=%s | SPARK_PUBLIC_DNS=%s",
             eff_host,
             eff_port,
+            eff_bm,
             os.environ.get("SPARK_PUBLIC_DNS", ""),
         )
         if not driver_host:
@@ -137,11 +146,18 @@ def get_spark():
                 eff_port,
                 driver_port,
             )
+        if driver_bm_port and eff_bm and eff_bm != driver_bm_port:
+            logger.error(
+                "spark.driver.blockManager.port effective %r != SPARK_DRIVER_BLOCKMANAGER_PORT %r — "
+                "publish this port on the host; without it INTERNAL_ERROR_BROADCAST often occurs.",
+                eff_bm,
+                driver_bm_port,
+            )
     return get_spark.spark
 
 
 def _mistral_cfg_from_env() -> dict:
-    """Read once on the driver (spark-api). Sent to workers via broadcast."""
+    """Read once on the driver (spark-api). Pickled with the Python UDF to executors."""
     return {
         "url": os.getenv("MISTRAL_API_URL", "").strip(),
         "model": os.getenv("MISTRAL_MODEL", "ministral-14B-Instruct-2512"),
@@ -165,9 +181,8 @@ def chat_completions(req: ChatRequest):
     try:
         spark = get_spark()
         cfg = _mistral_cfg_from_env()
-        # Do not use Spark broadcast() for this small dict: TorrentBroadcast pulls blocks
-        # via the block manager / extra ports; with driver on another host than workers that
-        # often fails (INTERNAL_ERROR_BROADCAST). Closure + cloudpickle serializes cfg with the UDF.
+        # Inference runs on Spark executors (Python UDF). Driver must expose RPC + block manager
+        # ports (see SPARK_DRIVER_BLOCKMANAGER_PORT) so executors can fetch broadcast blocks.
 
         def call_mistral_on_worker(prompt: str) -> str:
             c = cfg
