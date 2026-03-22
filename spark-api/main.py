@@ -1,9 +1,15 @@
 """
-spark-api: HTTP entrypoint. Each /v1/chat/completions request becomes a tiny Spark job.
-The UDF runs on your workers; each worker POSTs to Mistral (same idea as your standalone script).
+spark-api — HTTP entrypoint for LLM via Spark.
 
-Configure Mistral only on this service (env on spark-api). Workers need `pip install requests`
-and network reachability to MISTRAL_API_URL (e.g. host gateway or GPU server IP).
+Request path (under the hood):
+  Client -> nginx (optional) -> FastAPI (driver in this container)
+  -> SparkSession submits a 1-row job -> Spark Master schedules executor(s) on worker(s)
+  -> Python UDF runs on executor -> HTTP POST to MISTRAL_API_URL (broadcast from driver)
+  -> result JSON returned to client.
+
+Mistral URL and model are configured only on spark-api (env); workers need `requests` and
+network to that URL. Restart this container after changing Spark env — getOrCreate() caches
+the first SparkSession.
 """
 
 from fastapi import FastAPI, Request, HTTPException
@@ -63,6 +69,39 @@ def get_spark():
                 builder.config("spark.authenticate", "true")
                 .config("spark.authenticate.secret", auth_secret)
             )
+        # Cap resources: otherwise standalone may schedule one fat executor (e.g. all 72 cores)
+        # and executors can EXIT in a tight loop (OOM / bad sizing). Tune via env if needed.
+        builder = (
+            builder.config("spark.dynamicAllocation.enabled", "false")
+            .config(
+                "spark.executor.instances",
+                os.getenv("SPARK_EXECUTOR_INSTANCES", "1"),
+            )
+            .config(
+                "spark.executor.cores",
+                os.getenv("SPARK_EXECUTOR_CORES", "2"),
+            )
+            .config(
+                "spark.cores.max",
+                os.getenv("SPARK_CORES_MAX", "4"),
+            )
+            .config(
+                "spark.executor.memory",
+                os.getenv("SPARK_EXECUTOR_MEMORY", "2g"),
+            )
+            .config(
+                "spark.driver.memory",
+                os.getenv("SPARK_DRIVER_MEMORY", "1g"),
+            )
+            .config(
+                "spark.sql.shuffle.partitions",
+                os.getenv("SPARK_SHUFFLE_PARTITIONS", "2"),
+            )
+            .config(
+                "spark.default.parallelism",
+                os.getenv("SPARK_DEFAULT_PARALLELISM", "2"),
+            )
+        )
         get_spark.spark = builder.getOrCreate()
     return get_spark.spark
 
