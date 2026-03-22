@@ -1,3 +1,11 @@
+"""
+spark-api: HTTP entrypoint. Each /v1/chat/completions request becomes a tiny Spark job.
+The UDF runs on your workers; each worker POSTs to Mistral (same idea as your standalone script).
+
+Configure Mistral only on this service (env on spark-api). Workers need `pip install requests`
+and network reachability to MISTRAL_API_URL (e.g. host gateway or GPU server IP).
+"""
+
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -6,11 +14,14 @@ from pyspark.sql.functions import udf
 from pyspark.sql.types import StringType
 import uvicorn
 import os
+import logging
+import traceback
+
+logger = logging.getLogger("spark-api")
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
 
-# Allow browser-based clients (frontend) to call this API.
-# In production you can narrow this via env + explicit origins.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ALLOW_ORIGINS", "*").split(","),
@@ -18,6 +29,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 def _get_bearer_token(auth_header: str | None) -> str | None:
     if not auth_header:
@@ -29,12 +41,7 @@ def _get_bearer_token(auth_header: str | None) -> str | None:
 
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
-    """
-    Simple shared-secret auth for non-browser callers.
-    If LLM_API_KEY is set, requests must include either:
-      - Authorization: Bearer <LLM_API_KEY>
-      - X-API-Key: <LLM_API_KEY>
-    """
+    """If LLM_API_KEY is set, require Bearer or X-API-Key."""
     api_key = os.getenv("LLM_API_KEY")
     if api_key:
         provided = (
@@ -45,32 +52,106 @@ async def require_api_key(request: Request, call_next):
             raise HTTPException(status_code=401, detail="Unauthorized")
     return await call_next(request)
 
-# Persistent SparkSession
+
 def get_spark():
     if not hasattr(get_spark, "spark"):
-        get_spark.spark = SparkSession.builder \
-            .appName("llm-inference") \
-            .master(os.getenv("SPARK_MASTER_URL", "spark://spark-master:7077")) \
-            .getOrCreate()
+        master = os.getenv("SPARK_MASTER_URL", "spark://spark-master:7077")
+        builder = SparkSession.builder.appName("llm-inference").master(master)
+        auth_secret = os.getenv("SPARK_AUTH_SECRET", "").strip()
+        if auth_secret:
+            builder = (
+                builder.config("spark.authenticate", "true")
+                .config("spark.authenticate.secret", auth_secret)
+            )
+        get_spark.spark = builder.getOrCreate()
     return get_spark.spark
 
-# Example UDF for LLM inference (replace with real logic)
-def llm_inference(messages: str) -> str:
-    # TODO: Replace with actual LLM call
-    return f"Echo: {messages}"
 
-llm_udf = udf(llm_inference, StringType())
+def _mistral_cfg_from_env() -> dict:
+    """Read once on the driver (spark-api). Sent to workers via broadcast."""
+    return {
+        "url": os.getenv("MISTRAL_API_URL", "").strip(),
+        "model": os.getenv("MISTRAL_MODEL", "ministral-14B-Instruct-2512"),
+        "api_key": os.getenv("MISTRAL_API_KEY", "").strip(),
+        "timeout": float(os.getenv("MISTRAL_TIMEOUT_SEC", "60")),
+        "max_tokens": int(os.getenv("MISTRAL_MAX_TOKENS", "100")),
+    }
+
 
 class ChatRequest(BaseModel):
     messages: str
 
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
 @app.post("/v1/chat/completions")
 def chat_completions(req: ChatRequest):
-    spark = get_spark()
-    df = spark.createDataFrame([(req.messages,)], ["messages"])
-    df = df.withColumn("response", llm_udf(df["messages"]))
-    result = df.collect()[0]["response"]
-    return {"result": result}
+    try:
+        spark = get_spark()
+        cfg = _mistral_cfg_from_env()
+        bc = spark.sparkContext.broadcast(cfg)
+
+        def call_mistral_on_worker(prompt: str) -> str:
+            c = bc.value
+            url = c.get("url") or ""
+            if not url:
+                return f"Echo: {prompt}"
+
+            try:
+                import requests
+            except ImportError:
+                return "Error: install requests on Spark workers"
+
+            headers = {"Content-Type": "application/json"}
+            if c.get("api_key"):
+                headers["Authorization"] = f"Bearer {c['api_key']}"
+
+            payload = {
+                "model": c["model"],
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": c["max_tokens"],
+            }
+            try:
+                r = requests.post(
+                    url, json=payload, headers=headers, timeout=c["timeout"]
+                )
+                r.raise_for_status()
+                data = r.json()
+                choices = data.get("choices") or []
+                if not choices:
+                    return f"Error: empty choices: {data!r}"
+                msg = choices[0].get("message") or {}
+                content = msg.get("content")
+                if content is None:
+                    return f"Error: no message.content: {data!r}"
+                return str(content)
+            except Exception as e:
+                return f"Error calling LLM: {e}"
+
+        mistral_udf = udf(call_mistral_on_worker, StringType())
+
+        df = spark.createDataFrame([(req.messages,)], ["messages"])
+        df = df.withColumn("response", mistral_udf(df["messages"]))
+        result = df.collect()[0]["response"]
+
+        try:
+            bc.destroy(blocking=False)
+        except Exception:
+            pass
+
+        return {"result": result}
+    except Exception as e:
+        logger.error("chat_completions failed: %s\n%s", e, traceback.format_exc())
+        if os.getenv("DEBUG_SPARK_API", "").lower() in ("1", "true", "yes"):
+            raise HTTPException(status_code=503, detail=str(e)) from e
+        raise HTTPException(
+            status_code=503,
+            detail="Spark job failed (check spark-api logs and workers)",
+        ) from e
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8090)

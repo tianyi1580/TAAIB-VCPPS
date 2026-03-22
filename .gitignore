@@ -14,6 +14,9 @@ tmp/
 /grafana/grafana.db
 .idea
 
+# spark-api local secrets (copy from spark-api/.env.example)
+spark-api/.env
+
 # MongoDB data files - keep the directory but ignore contents
 /mongodb/data/*
 !/mongodb/data/.gitkeep

@@ -451,10 +451,8 @@ services:
     build:
       context: ./spark-api
     container_name: spark-api
-    environment:
-      - SPARK_MASTER_URL=spark://spark-master:7077  # Zmień na IP mastera jeśli potrzeba
-      # Required to call llm-api without logging in (set as secret on host/CI)
-      # - LLM_API_KEY=...
+    env_file:
+      - ./spark-api/.env
     expose:
       - "8090"
     restart: unless-stopped
