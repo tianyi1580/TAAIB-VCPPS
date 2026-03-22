@@ -451,8 +451,10 @@ services:
     build:
       context: ./spark-api
     container_name: spark-api
+    # Copy spark-api/.env.example -> spark-api/.env on the server (gitignored).
     env_file:
-      - ./spark-api/.env
+      - path: ./spark-api/.env
+        required: false
     expose:
       - "8090"
     # Spark driver RPC: executors on other hosts must reach this (match SPARK_DRIVER_PORT in .env).

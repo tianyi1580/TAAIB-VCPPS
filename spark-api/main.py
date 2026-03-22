@@ -70,6 +70,10 @@ def get_spark():
         driver_host = os.getenv("SPARK_DRIVER_HOST", "").strip()
         driver_port = os.getenv("SPARK_DRIVER_PORT", "4040").strip()
 
+        # Spark JVM often advertises the driver address using this env (standalone + Docker).
+        if driver_host:
+            os.environ["SPARK_PUBLIC_DNS"] = driver_host
+
         conf = SparkConf().setAppName("llm-inference").setMaster(master)
         conf.set("spark.dynamicAllocation.enabled", "false")
         conf.set(
@@ -105,6 +109,34 @@ def get_spark():
 
         builder = SparkSession.builder.config(conf=conf)
         get_spark.spark = builder.getOrCreate()
+        sc = get_spark.spark.sparkContext
+        eff_host = sc.getConf().get("spark.driver.host", "(unset)")
+        eff_port = sc.getConf().get("spark.driver.port", "(unset)")
+        logger.info(
+            "Spark driver RPC (must match worker logs): host=%s port=%s | "
+            "SPARK_PUBLIC_DNS=%s",
+            eff_host,
+            eff_port,
+            os.environ.get("SPARK_PUBLIC_DNS", ""),
+        )
+        if not driver_host:
+            logger.error(
+                "SPARK_DRIVER_HOST is empty — executor driver-url will use container hostname "
+                "and fail on remote workers. Set SPARK_DRIVER_HOST in spark-api/.env and rebuild/restart."
+            )
+        elif driver_host and eff_host and eff_host != driver_host:
+            logger.warning(
+                "spark.driver.host effective %r != SPARK_DRIVER_HOST %r — check Spark / image version.",
+                eff_host,
+                driver_host,
+            )
+        if driver_port and eff_port and eff_port != driver_port:
+            logger.error(
+                "spark.driver.port effective %r != SPARK_DRIVER_PORT %r — Docker must publish "
+                "this port; random port breaks remote executors.",
+                eff_port,
+                driver_port,
+            )
     return get_spark.spark
 
 
