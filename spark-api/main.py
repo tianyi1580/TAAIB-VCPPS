@@ -64,6 +64,33 @@ async def require_api_key(request: Request, call_next):
     return await call_next(request)
 
 
+def _effective_spark_cores_max() -> str:
+    """Cap total cores so Spark does not spawn many executors for one tiny job."""
+    try:
+        inst = int(os.getenv("SPARK_EXECUTOR_INSTANCES", "1"))
+        per = int(os.getenv("SPARK_EXECUTOR_CORES", "2"))
+    except ValueError:
+        inst, per = 1, 2
+    explicit = os.getenv("SPARK_CORES_MAX", "").strip()
+    auto = str(max(1, inst * per))
+    if explicit:
+        try:
+            if int(explicit) > inst * per:
+                logger.warning(
+                    "SPARK_CORES_MAX=%s > instances×cores (%s×%s=%s) — Spark may use multiple "
+                    "executors; for one-row API jobs set SPARK_CORES_MAX=%s or remove it (auto).",
+                    explicit,
+                    inst,
+                    per,
+                    inst * per,
+                    inst * per,
+                )
+        except ValueError:
+            pass
+        return explicit
+    return auto
+
+
 def get_spark():
     if not hasattr(get_spark, "spark"):
         master = os.getenv("SPARK_MASTER_URL", "spark://spark-master:7077")
@@ -86,7 +113,7 @@ def get_spark():
             "spark.executor.instances", os.getenv("SPARK_EXECUTOR_INSTANCES", "1")
         )
         conf.set("spark.executor.cores", os.getenv("SPARK_EXECUTOR_CORES", "2"))
-        conf.set("spark.cores.max", os.getenv("SPARK_CORES_MAX", "4"))
+        conf.set("spark.cores.max", _effective_spark_cores_max())
         conf.set("spark.executor.memory", os.getenv("SPARK_EXECUTOR_MEMORY", "2g"))
         conf.set("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "1g"))
         conf.set(
@@ -173,7 +200,10 @@ class ChatRequest(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "llm_auth_required": bool(os.getenv("LLM_API_KEY", "").strip()),
+    }
 
 
 @app.post("/v1/chat/completions")
