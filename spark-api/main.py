@@ -15,6 +15,7 @@ the first SparkSession.
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from pyspark import SparkConf
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import udf
 from pyspark.sql.types import StringType
@@ -62,46 +63,47 @@ async def require_api_key(request: Request, call_next):
 def get_spark():
     if not hasattr(get_spark, "spark"):
         master = os.getenv("SPARK_MASTER_URL", "spark://spark-master:7077")
-        builder = SparkSession.builder.appName("llm-inference").master(master)
+
+        # Remote executors must connect back to THIS driver using an address reachable from
+        # worker nodes (not the Docker container id). Set SPARK_DRIVER_HOST to the host's
+        # public IP or DNS (e.g. 45.17.104.82) and publish SPARK_DRIVER_PORT / block port in compose.
+        driver_host = os.getenv("SPARK_DRIVER_HOST", "").strip()
+        driver_port = os.getenv("SPARK_DRIVER_PORT", "4040").strip()
+
+        conf = SparkConf().setAppName("llm-inference").setMaster(master)
+        conf.set("spark.dynamicAllocation.enabled", "false")
+        conf.set(
+            "spark.executor.instances", os.getenv("SPARK_EXECUTOR_INSTANCES", "1")
+        )
+        conf.set("spark.executor.cores", os.getenv("SPARK_EXECUTOR_CORES", "2"))
+        conf.set("spark.cores.max", os.getenv("SPARK_CORES_MAX", "4"))
+        conf.set("spark.executor.memory", os.getenv("SPARK_EXECUTOR_MEMORY", "2g"))
+        conf.set("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "1g"))
+        conf.set(
+            "spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "2")
+        )
+        conf.set(
+            "spark.default.parallelism",
+            os.getenv("SPARK_DEFAULT_PARALLELISM", "2"),
+        )
+
         auth_secret = os.getenv("SPARK_AUTH_SECRET", "").strip()
         if auth_secret:
-            builder = (
-                builder.config("spark.authenticate", "true")
-                .config("spark.authenticate.secret", auth_secret)
+            conf.set("spark.authenticate", "true")
+            conf.set("spark.authenticate.secret", auth_secret)
+
+        # Driver network: required when workers run on another machine than spark-api.
+        conf.set("spark.driver.port", driver_port)
+        conf.set("spark.driver.bindAddress", "0.0.0.0")
+        if driver_host:
+            conf.set("spark.driver.host", driver_host)
+        else:
+            logger.warning(
+                "SPARK_DRIVER_HOST is not set. Remote executors may fail to connect "
+                "(driver URL would use container hostname). Set it to this host's public IP."
             )
-        # Cap resources: otherwise standalone may schedule one fat executor (e.g. all 72 cores)
-        # and executors can EXIT in a tight loop (OOM / bad sizing). Tune via env if needed.
-        builder = (
-            builder.config("spark.dynamicAllocation.enabled", "false")
-            .config(
-                "spark.executor.instances",
-                os.getenv("SPARK_EXECUTOR_INSTANCES", "1"),
-            )
-            .config(
-                "spark.executor.cores",
-                os.getenv("SPARK_EXECUTOR_CORES", "2"),
-            )
-            .config(
-                "spark.cores.max",
-                os.getenv("SPARK_CORES_MAX", "4"),
-            )
-            .config(
-                "spark.executor.memory",
-                os.getenv("SPARK_EXECUTOR_MEMORY", "2g"),
-            )
-            .config(
-                "spark.driver.memory",
-                os.getenv("SPARK_DRIVER_MEMORY", "1g"),
-            )
-            .config(
-                "spark.sql.shuffle.partitions",
-                os.getenv("SPARK_SHUFFLE_PARTITIONS", "2"),
-            )
-            .config(
-                "spark.default.parallelism",
-                os.getenv("SPARK_DEFAULT_PARALLELISM", "2"),
-            )
-        )
+
+        builder = SparkSession.builder.config(conf=conf)
         get_spark.spark = builder.getOrCreate()
     return get_spark.spark
 

@@ -455,6 +455,9 @@ services:
       - ./spark-api/.env
     expose:
       - "8090"
+    # Spark driver RPC: executors on other hosts must reach this (match SPARK_DRIVER_PORT in .env).
+    ports:
+      - "4040:4040"
     restart: unless-stopped
     networks:
       - sparknet
