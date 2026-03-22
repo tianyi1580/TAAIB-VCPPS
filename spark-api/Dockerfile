@@ -4,11 +4,13 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
+# Current python:3.10-slim uses Debian trixie — OpenJDK 17 meta is gone; use 21 or default-jre.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    openjdk-17-jre-headless \
+    default-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
-ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+# Symlink works on amd64 and arm64 (avoids hardcoding java-21-openjdk-amd64).
+ENV JAVA_HOME=/usr/lib/jvm/default-java
 
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
