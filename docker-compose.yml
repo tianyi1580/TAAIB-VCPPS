@@ -457,7 +457,8 @@ services:
         required: false
     expose:
       - "8090"
-    # Spark driver: RPC + block manager (broadcast / UDF blocks). Match SPARK_DRIVER_* in .env.
+    # Spark driver: RPC + block manager (workers need these from outside). Spark UI is off by default
+    # (SPARK_UI_ENABLED=false) — no 4050. Enable UI in .env + add "4050:4050" here if you want the dashboard.
     ports:
       - "4040:4040"
       - "4041:4041"

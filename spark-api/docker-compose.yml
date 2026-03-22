@@ -8,7 +8,7 @@ services:
     ports:
       - "8090:8090"
       - "4040:4040"
-      - "4041:4041" # spark.driver.blockManager.port (broadcast)
+      - "4041:4041"
     depends_on:
       - spark-master
       - spark-worker

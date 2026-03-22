@@ -129,6 +129,16 @@ def get_spark():
             conf.set("spark.authenticate", "true")
             conf.set("spark.authenticate.secret", auth_secret)
 
+        # Spark docs: spark.ui.port defaults to 4040 (application dashboard) — same port we use
+        # for spark.driver.port → bind collision; UI then steals 4041 from block manager → broadcast fails.
+        # Easiest fix: disable UI in this API container (workers never use the UI port).
+        ui_on = os.getenv("SPARK_UI_ENABLED", "false").lower() in ("1", "true", "yes")
+        if ui_on:
+            ui_port = os.getenv("SPARK_UI_PORT", "4050").strip()
+            conf.set("spark.ui.port", ui_port)
+        else:
+            conf.set("spark.ui.enabled", "false")
+
         # Driver network: required when workers run on another machine than spark-api.
         conf.set("spark.driver.port", driver_port)
         # Executors fetch broadcast / shuffle blocks from the driver's block manager — not only RPC.
@@ -148,11 +158,18 @@ def get_spark():
         eff_host = sc.getConf().get("spark.driver.host", "(unset)")
         eff_port = sc.getConf().get("spark.driver.port", "(unset)")
         eff_bm = sc.getConf().get("spark.driver.blockManager.port", "(unset)")
+        _ui_en = str(sc.getConf().get("spark.ui.enabled", "true")).lower()
+        eff_ui = (
+            "disabled"
+            if _ui_en == "false"
+            else sc.getConf().get("spark.ui.port", "(unset)")
+        )
         logger.info(
-            "Spark driver: host=%s rpc_port=%s blockManager_port=%s | SPARK_PUBLIC_DNS=%s",
+            "Spark driver: host=%s rpc_port=%s blockManager_port=%s spark_ui=%s | SPARK_PUBLIC_DNS=%s",
             eff_host,
             eff_port,
             eff_bm,
+            eff_ui,
             os.environ.get("SPARK_PUBLIC_DNS", ""),
         )
         if not driver_host:
