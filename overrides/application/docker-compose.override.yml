@@ -27,12 +27,14 @@ services:
 
   # LLM services (deployed on ApplicationVM alongside nginxapp)
   spark-master:
+    container_name: spark-master
     deploy:
       replicas: 1
     networks:
       - sparknet
 
   spark-api:
+    container_name: spark-api
     deploy:
       replicas: 1
     networks:
