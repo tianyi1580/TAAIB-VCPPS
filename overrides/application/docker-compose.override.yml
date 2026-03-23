@@ -26,6 +26,12 @@ services:
       replicas: 1
 
   # LLM services (deployed on ApplicationVM alongside nginxapp)
+  spark-master:
+    deploy:
+      replicas: 1
+    networks:
+      - sparknet
+
   spark-api:
     deploy:
       replicas: 1

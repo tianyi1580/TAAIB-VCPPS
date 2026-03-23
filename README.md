@@ -1,36 +1,63 @@
 # BaSyx TAAIB Setup
 
-This is the BaSyx setup for the TAAIB plattform. The only prerequisite is to have Docker installed on your device.
+## 3-server deployment (with overrides)
 
-## How to run the containers
-
-1. Open a terminal in the root directory of this repository.
-2. Run the following command to start the containers:
- 
+- Database server:
 ```bash
-docker-compose up -d
+docker compose -f docker-compose.yml -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy oauth2-influxdb nginxdb spark-worker mistral
+```
+
+Pre-checks on Database server (`.83`) before deploy:
+
+```bash
+ls -l /opt/ai/models/model.gguf
+docker info | rg -i "Runtimes|nvidia"
+```
+
+`spark-worker1` connects to:
+`spark://45.17.104.88:7077`
+
+- Application server (includes LLM/Spark):
+```bash
+docker network inspect taaib-vcpps_default >/dev/null 2>&1 || docker network create taaib-vcpps_default
+docker compose -f docker-compose.yml -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets spark-master spark-api oauth2-llm oauth2-spark-master
+```
+
+- Web server:
+```bash
+docker compose -f docker-compose.yml -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
 ```
 
 ## Access the containers
 
-- **BaSyx AAS Web UI**: [http://localhost:3000](http://localhost:3000)
-- **InfluxDB**: [http://localhost:8086](http://localhost:8086)
-  > Username: `admin`
-  > Password: `influxpassword`
-- **Grafana**: [http://localhost:3001](http://localhost:3001)
-  > Username: `admin`
-  > Password: `grafanapassword`
-- **Streamsheet**: [http://localhost:8084](http://localhost:8084)
-  > Username: `admin`
-  > Password: `1234`
-- **MongoDB Express**: [http://localhost:8085](http://localhost:8085)
-- **Node-RED**: [http://localhost:1880](http://localhost:1880)
-- **Frontend/Dashboard**: [http://localhost:8080](http://localhost:5173)
+- LLM API: `https://llm-api.tiemac.com/health`, `https://llm-api.tiemac.com/v1/chat/completions`
+- LLM UI (OIDC): `https://llm-ui.tiemac.com`
+- Spark Master UI (OIDC): `https://spark-master.tiemac.com`
+- Mongo Express (OIDC): `https://mongo.tiemac.com`
+- InfluxDB (OIDC): `https://influxdb.tiemac.com`
+- Node-RED (OIDC): `https://nodered.tiemac.com`
+- Streamsheets (OIDC): `https://streamsheets.tiemac.com`
+- AAS UI (OIDC): `https://aas.tiemac.com`
+- Intelligence (OIDC): `https://intelligence.tiemac.com`
+- vCPPS API gateway (OIDC): `https://api.tiemac.com`
 
-## Include your own Asset Administration Shells
+## Spark firewall (manual, concise)
 
-To include your own Asset Administration Shells, you can either put them in the `aas` folder or upload them via the BaSyx AAS Web UI.
+Open `4040/tcp` and `4041/tcp` on the server where `spark-api` runs, only from Spark worker IPs.
 
-## Manually import the Streamsheets
+### UFW example
+```bash
+ufw allow proto tcp from <WORKER_IP_1> to any port 4040
+ufw allow proto tcp from <WORKER_IP_1> to any port 4041
+ufw allow proto tcp from <WORKER_IP_2> to any port 4040
+ufw allow proto tcp from <WORKER_IP_2> to any port 4041
+```
 
-If the TAAIB Simulation dashboard is not shown automatically, click on the down-arrow on the top right and import the "TAAIB Simulation Dashboard.json" in the demonstrator/streamsheet folder
+### firewalld example
+```bash
+firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_1>/32 port protocol=tcp port=4040 accept'
+firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_1>/32 port protocol=tcp port=4041 accept'
+firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_2>/32 port protocol=tcp port=4040 accept'
+firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_2>/32 port protocol=tcp port=4041 accept'
+firewall-cmd --reload
+```

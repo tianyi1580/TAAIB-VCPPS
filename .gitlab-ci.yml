@@ -7,8 +7,8 @@ deploy-database:
   tags:
     - database-server 
   script:
-    - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM"
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy oauth2-influxdb nginxdb
+    - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM + Spark worker + Mistral"
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy oauth2-influxdb nginxdb spark-worker mistral
     - echo "Waiting for MongoDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
@@ -27,8 +27,9 @@ deploy-application:
   tags:
     - application-server
   script:
-    - echo "Deploying Grafana, Streamsheets, and Node-RED on ApplicationVM"
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets
+    - echo "Deploying ApplicationVM stack (including spark-api + oauth2-llm) Grafana, Streamsheets, and Node-RED on ApplicationVM"
+    - docker network inspect taaib-vcpps_default >/dev/null 2>&1 || docker network create taaib-vcpps_default
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets spark-master spark-api oauth2-llm oauth2-spark-master
   only:
     - main
 
@@ -39,6 +40,6 @@ deploy-webserver:
   script:
     - echo "Deploying AAS Services on WebServerVM"
     - mkdir -p ./keycloak_data && chmod 777 ./keycloak_data
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d --build keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
   only:
     - main

@@ -18,7 +18,7 @@ caches the first SparkSession.
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pyspark import SparkConf
 from pyspark.sql import SparkSession
 from pyspark.sql.functions import udf
@@ -211,8 +211,13 @@ def _mistral_cfg_from_env() -> dict:
     }
 
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
 class ChatRequest(BaseModel):
-    messages: str
+    messages: list[ChatMessage] = Field(min_length=1)
 
 
 @app.get("/health")
@@ -270,7 +275,9 @@ def chat_completions(req: ChatRequest):
 
         mistral_udf = udf(call_mistral_on_worker, StringType())
 
-        df = spark.createDataFrame([(req.messages,)], ["messages"])
+        prompt = "\n".join(f"{m.role}: {m.content}" for m in req.messages)
+
+        df = spark.createDataFrame([(prompt,)], ["messages"])
         df = df.withColumn("response", mistral_udf(df["messages"]))
         result = df.collect()[0]["response"]
 

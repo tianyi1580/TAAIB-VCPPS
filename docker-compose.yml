@@ -466,6 +466,48 @@ services:
     networks:
       - sparknet
 
+  spark-master:
+    image: spark-master
+    build:
+      context: ./spark-master
+    container_name: spark-master
+    environment:
+      - SPARK_MASTER_OPTS=-Dspark.authenticate=true -Dspark.authenticate.secret=dB70P9KBOFgMSBHdmombiYu -Dspark.master.rest.enabled=false
+    ports:
+      - "7077:7077"
+    expose:
+      - "8080"
+    restart: unless-stopped
+    networks:
+      - sparknet
+
+  # Spark executor host (worker) - runs on server .83 via database-server pipeline job.
+  spark-worker:
+    image: spark-worker
+    build:
+      context: ./spark-worker
+    container_name: spark-worker1
+    environment:
+      - SPARK_WORKER_OPTS=-Dspark.authenticate=true -Dspark.authenticate.secret=dB70P9KBOFgMSBHdmombiYu
+    command: ["spark://45.17.104.88:7077"]
+    ports:
+      - "8081:8081"
+    restart: unless-stopped
+
+  # Local Mistral backend for spark-worker (llama.cpp). Keep host binding private.
+  mistral:
+    image: ministral-engine
+    build:
+      context: ./mistral
+    container_name: ministral-chat
+    ports:
+      - "172.17.0.1:8000:8000"
+    volumes:
+      - /opt/ai/models/model.gguf:/models/model.gguf:ro
+    runtime: nvidia
+    gpus: all
+    restart: unless-stopped
+
   oauth2-llm:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-llm

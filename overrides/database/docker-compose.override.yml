@@ -18,3 +18,11 @@ services:
     deploy:
       replicas: 1
 
+  spark-worker:
+    deploy:
+      replicas: 1
+
+  mistral:
+    deploy:
+      replicas: 1
+
