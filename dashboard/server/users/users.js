@@ -287,11 +287,145 @@ const saveuser = async (req, res) => {
 const savesimulation = async (req, res) => {
 
     try {
-        const saveSimulation = new SimulationHistory(req.body);
-        await saveSimulation.save();
-        res.status(200).json({status: true});
+        const { draftId, ...payload } = req.body;
+        const finalPayload = {
+            ...payload,
+            isDraft: false,
+            draftName: "",
+            draftSchemaVersion: payload.draftSchemaVersion || 1
+        };
+
+        let savedSimulation;
+        if (draftId) {
+            savedSimulation = await SimulationHistory.findOneAndUpdate(
+                { _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID },
+                { $set: finalPayload },
+                { new: true }
+            );
+        }
+
+        if (!savedSimulation) {
+            const simulation = new SimulationHistory(finalPayload);
+            savedSimulation = await simulation.save();
+        }
+
+        res.status(200).json({ status: true, simulation: savedSimulation });
     } catch (error) {
-        res.status(500).json({status: false, message: err.message});
+        res.status(500).json({ status: false, message: error.message });
+    }
+
+}
+
+const savesimulationdraft = async (req, res) => {
+    try {
+        const {
+            draftId,
+            draftName,
+            draftSchemaVersion,
+            currentStep,
+            steps,
+            formData,
+            skuTypes,
+            plcs,
+            userID,
+            companyID
+        } = req.body;
+
+        if (!userID || !companyID) {
+            return res.status(400).json({ status: false, message: "userID and companyID are required" });
+        }
+
+        const updatePayload = {
+            userID,
+            companyID,
+            isDraft: true,
+            draftName: draftName || formData?.processName || "Untitled Draft",
+            draftSchemaVersion: draftSchemaVersion || 1,
+            currentStep: Number.isInteger(currentStep) ? currentStep : 0,
+            steps: Array.isArray(steps) ? steps : [],
+            simulationName: formData?.processName || "",
+            multiplier: formData?.multiplier ?? null,
+            productionTime: formData?.productionTime ?? null,
+            target: formData?.target ?? null,
+            productionTarget: formData?.productionTarget ?? null,
+            simulationData: Array.isArray(skuTypes) ? skuTypes : [],
+            plcs: Array.isArray(plcs) ? plcs : [],
+            metadata: {
+                formData: formData || {},
+                draftSavedAt: new Date().toISOString()
+            }
+        };
+
+        let draft;
+        if (draftId) {
+            draft = await SimulationHistory.findOneAndUpdate(
+                { _id: draftId, userID, companyID, isDraft: true },
+                { $set: updatePayload },
+                { new: true }
+            );
+        }
+
+        if (!draft) {
+            draft = await SimulationHistory.findOneAndUpdate(
+                { userID, companyID, draftName: updatePayload.draftName, isDraft: true },
+                { $set: updatePayload },
+                { new: true, upsert: true, setDefaultsOnInsert: true }
+            );
+        }
+
+        return res.status(200).json({ status: true, draft });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
+    }
+}
+
+const getsimulationdrafts = async (req, res) => {
+    try {
+        const { userID, companyID } = req.body;
+        if (!userID || !companyID) {
+            return res.status(400).json({ status: false, message: "userID and companyID are required" });
+        }
+
+        const drafts = await SimulationHistory
+            .find({ userID, companyID, isDraft: true })
+            .sort({ updatedAt: -1 })
+            .select("_id draftName simulationName currentStep steps updatedAt createdAt");
+
+        return res.status(200).json({ status: true, drafts });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
+    }
+}
+
+const getsimulationdraft = async (req, res) => {
+    try {
+        const { draftId, userID, companyID } = req.body;
+        if (!draftId || !userID || !companyID) {
+            return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
+        }
+
+        const draft = await SimulationHistory.findOne({ _id: draftId, userID, companyID, isDraft: true });
+        if (!draft) {
+            return res.status(404).json({ status: false, message: "Draft not found" });
+        }
+
+        return res.status(200).json({ status: true, draft });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
+    }
+}
+
+const deletesimulationdraft = async (req, res) => {
+    try {
+        const { draftId, userID, companyID } = req.body;
+        if (!draftId || !userID || !companyID) {
+            return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
+        }
+
+        const result = await SimulationHistory.deleteOne({ _id: draftId, userID, companyID, isDraft: true });
+        return res.status(200).json({ status: result.deletedCount > 0 });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
     }
 
 }
@@ -376,4 +510,16 @@ const decodetoken = async (req, res) => {
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser, decodetoken, getsimulation};
+module.exports = {
+    verifyuser,
+    savesimulation,
+    getsimulations,
+    verifyusernew,
+    saveuser,
+    decodetoken,
+    getsimulation,
+    savesimulationdraft,
+    getsimulationdrafts,
+    getsimulationdraft,
+    deletesimulationdraft
+};

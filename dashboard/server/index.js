@@ -1,7 +1,19 @@
 require('dotenv').config();
 const express = require('express');
 const connectDB = require('./db');
-const {verifyuser,savesimulation,getsimulations,verifyusernew,saveuser, decodetoken, getsimulation} = require("./users/users");
+const {
+    verifyuser,
+    savesimulation,
+    getsimulations,
+    verifyusernew,
+    saveuser,
+    decodetoken,
+    getsimulation,
+    savesimulationdraft,
+    getsimulationdrafts,
+    getsimulationdraft,
+    deletesimulationdraft
+} = require("./users/users");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -47,6 +59,18 @@ app.post('/getsimulation', async (req, res) => {
 
     await getsimulation(req, res);
 
+});
+app.post('/savesimulationdraft', async (req, res) => {
+    await savesimulationdraft(req, res);
+});
+app.post('/getsimulationdrafts', async (req, res) => {
+    await getsimulationdrafts(req, res);
+});
+app.post('/getsimulationdraft', async (req, res) => {
+    await getsimulationdraft(req, res);
+});
+app.post('/deletesimulationdraft', async (req, res) => {
+    await deletesimulationdraft(req, res);
 });
 app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');

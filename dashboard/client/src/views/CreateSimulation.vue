@@ -385,6 +385,16 @@
       <div class="flex justify-end space-x-4 mt-6">
         <button
             type="button"
+            @click="saveDraft"
+            :disabled="isDraftSaving"
+            class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200 flex items-center disabled:opacity-50"
+        >
+          <FolderCheckIcon class="h-5 w-5 mr-2"/>
+          {{ draftId ? "Update Draft" : "Save Draft" }}
+        </button>
+
+        <button
+            type="button"
             @click="resetForm"
             class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200 flex items-center"
         >
@@ -1325,7 +1335,16 @@
 import ActuatorConfig from "@/components/simulation/ActuatorConfig.vue";
 import SensorConfig from "@/components/simulation/SensorConfig.vue";
 
-import {ActuatorValue, ProductionArea, Sensor, SensorValue, SimulationFormData, SKU} from "@/types/simulation";
+import {
+  ActuatorValue,
+  ProductionArea,
+  SaveDraftRequest,
+  Sensor,
+  SensorValue,
+  SimulationDraft,
+  SimulationFormData,
+  SKU
+} from "@/types/simulation";
 import {
   AcademicCapIcon,
   BuildingStorefrontIcon,
@@ -1351,11 +1370,15 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-import {useRoute} from 'vue-router';
+import {useRoute, useRouter} from 'vue-router';
 
 
 const route = useRoute();
+const router = useRouter();
 const smid = route.query.smid as string;
+const draftId = ref((route.query.draftId as string) || "");
+const isDraftSaving = ref(false);
+const draftSchemaVersion = 1;
 
 console.log(smid);
 
@@ -1444,166 +1467,83 @@ const addProcessAreaButton = () => {
 }
 
 
+const rebuildStepsAndAreasFromSkuTypes = () => {
+  steps.value = ["Configure Simulation", "PLCs", "Review & Create"];
+  processAreas.splice(0, processAreas.length);
+
+  skuTypes.value.forEach((skuItem) => {
+    steps.value.splice(steps.value.length - 2, 0, `${skuItem.id}:${skuItem.name}`);
+    (skuItem.productionAreas || []).forEach((area) => {
+      if (!processAreas.some(item => item.id === area.id)) {
+        processAreas.push(area);
+      }
+    });
+  });
+};
+
+const loadDraftById = async () => {
+  if (!draftId.value) {
+    return;
+  }
+
+  const userID = keycloak?.tokenParsed?.sub;
+  const companyID = localStorage.getItem("companyID");
+  if (!userID || !companyID) {
+    return;
+  }
+
+  try {
+    const res = await axios.post("https://client.tiemac.com/api/getsimulationdraft", {
+      draftId: draftId.value,
+      userID,
+      companyID
+    });
+
+    const draft: SimulationDraft = res?.data?.draft;
+    if (!draft) {
+      return;
+    }
+
+    if (draft.metadata?.formData) {
+      formData.value = {...formData.value, ...draft.metadata.formData};
+    }
+    formData.value.processName = draft.simulationName || formData.value.processName;
+
+    skuTypes.value = Array.isArray(draft.simulationData) ? draft.simulationData : [];
+    plcs.value = Array.isArray(draft.plcs) ? draft.plcs : [];
+    currentStep.value = Number.isInteger(draft.currentStep) ? draft.currentStep : 0;
+
+    rebuildStepsAndAreasFromSkuTypes();
+    currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+  } catch (err) {
+    console.error("Error fetching draft:", err);
+    $toast.error("Unable to load draft.", {
+      duration: 5000,
+      dismissible: true
+    });
+  }
+};
+
 onMounted(async () => {
-  //smid = "aHR0cHM6Ly90aWVtYWNjb3Jwb3JhdGlvbi5jb20vaWRzL1N1Ym1vZGVsLzY3MTdfODE1MV83OTgwXzM4ODI";
+  if (draftId.value) {
+    await loadDraftById();
+    return;
+  }
+
   if (smid) {
     try {
-
       const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
 
-      if (res.data && res.data.length > 0) {
-        if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
+      if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
+        formData.value.processName = res.data[0].simulationName;
+        formData.value.multiplier = res.data[0].multiplier;
+        formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
+        formData.value.target = parseInt(res.data[0].target ?? "0");
+        formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
 
-          console.log("Hello");
-
-
-          formData.value.processName = res.data[0].simulationName;
-          formData.value.multiplier = res.data[0].multiplier;
-
-
-          formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
-          formData.value.target = parseInt(res.data[0].target ?? "0");
-          formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
-
-
-          for (var x = 0; x < res.data[0].simulationData.length; x++) {
-            let newSKU = reactive<SKU>({});
-            const mainSku = res.data[0].simulationData[x];
-
-            console.log("SKU");
-            console.log(mainSku);
-            newSKU.id = mainSku.id;
-            newSKU.name = mainSku.name;
-
-            newSKU.dailyVolume = mainSku.volume / mainSku.time;
-            newSKU.volume = mainSku.volume;
-            newSKU.time = mainSku.time;
-            newSKU.defaultPercentage = (mainSku.volume / mainSku.time) * 100 / mainSku.volume;
-            newSKU.time = mainSku.time;
-            newSKU.maximumSimulationVolume = mainSku.maximumSimulationVolume;
-            steps.value.splice(steps.value.length - 2, 0, newSKU.id + ":" + newSKU.name);
-
-            // console.log(steps);
-            // console.log(skuTypes);
-
-            const normalArray = mainSku.productionAreas;
-
-            console.log(normalArray)
-
-
-            var prodArea = [];
-
-            console.log("NORMAL ARRAY");
-            console.log(normalArray);
-
-            for (var i = 0; i < normalArray.length; i++) {
-
-              var productionArray: any = {
-                id: normalArray[i].id + 1,
-                name: normalArray[i].name,
-                description: normalArray[i].description,
-                icon: 'BeakerIcon',
-                sensors: [],
-                actuators: [],
-                machinaries: []
-              };
-
-
-              for (var j = 0; j < normalArray[i].sensors.length; j++) {
-
-                console.log(normalArray[i].sensors[j]);
-                productionArray.sensors.push({
-                  id: normalArray[i].sensors[j].id,
-                  name: normalArray[i].sensors[j].name,
-                  type: normalArray[i].sensors[j].type,
-                  unit: normalArray[i].sensors[j].unit,
-                  customUnit: normalArray[i].sensors[j].customUnit,
-                  range: [0, 1000],
-                  frequency: normalArray[i].sensors[j].frequency,
-                  icon: 'BeakerIcon',
-                  value: normalArray[i].sensors[j].value,
-                  machine: normalArray[i].sensors[j].machine,
-                  minRange: normalArray[i].sensors[j].minRange,
-                  maxRange: normalArray[i].sensors[j].maxRange,
-                  process: normalArray[i].sensors[j].process,
-                  randomness: normalArray[i].sensors[j].randomness,
-                  errorRate: normalArray[i].sensors[j].errorRate,
-                  role: normalArray[i].sensors[j].role,
-                  default: normalArray[i].sensors[j].default,
-                  types: normalArray[i].sensors[j].typees,
-                  location: normalArray[i].sensors[j].location,
-                  mode: normalArray[i].sensors[j].mode,
-                  multiqty: normalArray[i].sensors[j].multiqty,
-                });
-              }
-
-              for (var j = 0; j < normalArray[i].actuators.length; j++) {
-                productionArray.actuators.push({
-                  id: normalArray[i].actuators[j].id,
-                  name: normalArray[i].actuators[j].name,
-                  type: normalArray[i].actuators[j].type,
-                  unit: normalArray[i].actuators[j].unit,
-                  customUnit: normalArray[i].actuators[j].customUnit,
-                  process: normalArray[i].actuators[j].process,
-                  machine: normalArray[i].actuators[j].machine,
-                  range: [0, 1000],
-                  frequency: 0,
-                  icon: "TagIcon",
-                  start: normalArray[i].actuators[j].start,
-                  end: normalArray[i].actuators[j].end,
-                  role: normalArray[i].actuators[j].role,
-                  default: normalArray[i].actuators[j].default,
-                  types: normalArray[i].actuators[j].types,
-                  triggers: normalArray[i].actuators[j].triggers
-                });
-              }
-
-              for (var j = 0; j < normalArray[i].machinaries.length; j++) {
-                productionArray.machinaries.push({
-                  id: normalArray[i].machinaries[j].id,
-                  name: normalArray[i].machinaries[j].name,
-                  process: normalArray[i].machinaries[j].process,
-                  capacity: normalArray[i].machinaries[j].capacity
-                });
-              }
-              prodArea.push(productionArray);
-
-            }
-
-
-            newSKU.productionAreas = prodArea;
-
-            console.log("NEWSKU");
-            console.log(newSKU);
-            skuTypes.value.push({...newSKU});
-            // console.log(steps);
-            console.log("SKUTYPES");
-            console.log(skuTypes.value);
-            isSKUModalOpen.value = false;
-            // clearSKU();
-          }
-
-          plcs.value = res.data[0].plcs;
-
-          //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
-          //   Object.assign(skuTypes, res.data[0].simulationData);
-          //    skuTypes.value = res.data[0].simulationData
-          //   skuTypes.value = JSON.parse(JSON.stringify(res.data[0].simulationData));
-          //   skuTypes.value = [...res.data[0].simulationData]; // clone to keep reactivity
-
-          // skuTypes.value = res.data[0].simulationData.map(item => reactive({ ...item }));
-          //  skuTypes.value = [...res.data[0].simulationData];
-          //
-          //
-          //
-          //  const newSteps = res.data[0].simulationData.map(item => item.name);
-          //  steps.splice(1, 0, ...newSteps);
-          //  steps = [...steps];
-
-
-          console.log(getSteps());
-
-        }
+        skuTypes.value = res.data[0].simulationData.map((item: any) => ({...item}));
+        plcs.value = res.data[0].plcs || [];
+        rebuildStepsAndAreasFromSkuTypes();
       }
     } catch (err) {
       console.error('Error fetching simulation data:', err);
@@ -2479,6 +2419,56 @@ const resetForm = async () => {
   };
 
   await v$.value.$reset();
+};
+
+const saveDraft = async () => {
+  const userID = keycloak?.tokenParsed?.sub;
+  const companyID = localStorage.getItem("companyID");
+
+  if (!userID || !companyID) {
+    $toast.error("Missing user context. Please re-login and try again.", {
+      duration: 5000,
+      dismissible: true
+    });
+    return;
+  }
+
+  isDraftSaving.value = true;
+  try {
+    const payload: SaveDraftRequest = {
+      draftId: draftId.value || undefined,
+      userID,
+      companyID,
+      draftName: formData.value.processName || "Untitled Draft",
+      draftSchemaVersion,
+      currentStep: currentStep.value,
+      steps: [...steps.value],
+      formData: {...formData.value},
+      skuTypes: [...skuTypes.value],
+      plcs: [...plcs.value]
+    };
+
+    const res = await axios.post("https://client.tiemac.com/api/savesimulationdraft", payload);
+    const savedDraftId = res?.data?.draft?._id;
+
+    if (savedDraftId && savedDraftId !== draftId.value) {
+      draftId.value = savedDraftId;
+      await router.replace({path: "/create-simulation", query: {draftId: savedDraftId}});
+    }
+
+    $toast.success("Draft saved successfully.", {
+      duration: 3000,
+      dismissible: true
+    });
+  } catch (error) {
+    console.error("Draft save error:", error);
+    $toast.error("Unable to save draft.", {
+      duration: 5000,
+      dismissible: true
+    });
+  } finally {
+    isDraftSaving.value = false;
+  }
 };
 
 const sanitizeString = (str: string) => {
@@ -4032,6 +4022,7 @@ const handleSubmit = async (event) => {
     console.log(plainSkuTypes);
 
     const content = {
+      "draftId": draftId.value || undefined,
       "userID": userId,
       "companyID": localStorage.getItem("companyID"),
       "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
@@ -4069,6 +4060,8 @@ const handleSubmit = async (event) => {
             Authorization: `Bearer ${keycloak.token}`,
           },
         });
+
+        draftId.value = "";
 
 
         window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
