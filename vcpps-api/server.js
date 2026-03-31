@@ -98,6 +98,14 @@ app.use(requireApiKey);
  * /tenants:
  *   get:
  *     summary: List all tenants (users)
+ *     description: >
+ *       Returns all tenant/user records from the `Users` collection.
+ *       This endpoint is intended for discovery/mapping and returns core
+ *       identity + tenancy fields used by the vCPPS platform.
+ *
+ *       Example:
+ *
+ *       `curl -sS "https://api.tiemac.com/tenants" -H "X-API-Key: YOUR_API_KEY"`
  *     security:
  *       - ApiKeyAuth: []
  *     responses:
@@ -134,6 +142,15 @@ app.get('/tenants', async (req, res) => {
  * /vcpps-list:
  *   get:
  *     summary: List all vCPPS instances
+ *     description: >
+ *       Returns all vCPPS documents from the `Vcpps` collection in their
+ *       current persisted shape (including full nested `payload`).
+ *       Use this endpoint to discover available `payload.vcppsId` values
+ *       before calling status/control endpoints.
+ *
+ *       Example:
+ *
+ *       `curl -sS "https://api.tiemac.com/vcpps-list" -H "X-API-Key: YOUR_API_KEY"`
  *     security:
  *       - ApiKeyAuth: []
  *     responses:
@@ -165,15 +182,99 @@ app.get('/vcpps-list', async (req, res) => {
 
 /**
  * @swagger
+ * /vcpps-status/{vcppsId}:
+ *   get:
+ *     summary: Get AI control flag and simulation status for a vCPPS
+ *     description: >
+ *       Reads a single vCPPS document by `payload.vcppsId` and returns the current
+ *       `payload.aiControl` (\"yes\" / \"no\" or null if missing) and `payload.status`
+ *       (e.g. \"running\" / \"stopped\" or null if missing). Does not modify data.
+ *
+ *       Example:
+ *
+ *       `curl -sS "https://api.tiemac.com/vcpps-status/VCPPS-ID" -H "X-API-Key: YOUR_API_KEY"`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         example: VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1774777858344
+ *         description: Value of `payload.vcppsId` on the stored document
+ *     responses:
+ *       200:
+ *         description: Current AI control flag and simulation state
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 vcppsId:
+ *                   type: string
+ *                 aiControl:
+ *                   type: string
+ *                   nullable: true
+ *                   description: Value of `payload.aiControl` (\"yes\" / \"no\"), or null if not set
+ *                 status:
+ *                   type: string
+ *                   nullable: true
+ *                   description: Value of `payload.status` (e.g. \"running\" / \"stopped\"), or null if not set
+ *                 aiControlEnabled:
+ *                   type: boolean
+ *                   description: Convenience flag derived from `aiControl`
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: No document with this `payload.vcppsId`
+ *       500:
+ *         description: Server error
+ */
+// GET /vcpps-status/{vcppsId} - check vCPPS instance status & AI control
+app.get('/vcpps-status/:vcppsId', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) {
+            return res.status(404).json({ error: 'vCPPS not found' });
+        }
+
+        const aiControl = doc.payload ? doc.payload.aiControl ?? null : null;
+        const status = doc.payload ? doc.payload.status ?? null : null;
+
+        res.json({
+            vcppsId,
+            aiControl,
+            status,
+            aiControlEnabled: isAiControlEnabled(aiControl),
+        });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
  * /vcpps/{vcppsId}:
  *   patch:
  *     summary: Update simulation status and/or AI control
  *     description: >
- *       Patches only `payload.aiControl` and/or `payload.status` in MongoDB (uibuilder / Node-RED shape).
- *       `aiControl` is the string `yes` or `no` (same as the frontend); stored in Mongo as `yes`/`no`.
- *       JSON booleans `true`/`false` in the body are accepted and normalized to `yes`/`no`.
- *       Changing `status` is allowed only when AI is on: `payload.aiControl === "yes"` on the document, or
- *       `aiControl: "yes"` in the same request.
+ *       Updates only `payload.aiControl` and/or `payload.status` for the
+ *       document identified by `payload.vcppsId`.
+ *       `aiControl` follows frontend format (`"yes"` / `"no"`), and booleans
+ *       are accepted in request body and normalized to that format.
+ *       Changing `status` is allowed only when AI control is enabled:
+ *       already `"yes"` in DB, or set to `"yes"` in the same request.
+ *
+ *       Examples (curl):
+ *
+ *       - Enable AI control:
+ *         `curl -sS -X PATCH "https://api.tiemac.com/vcpps/VCPPS-ID" -H "X-API-Key: YOUR_API_KEY" -H "Content-Type: application/json" -d '{"aiControl":"yes"}'`
+ *       - Enable AI and start simulation:
+ *         `curl -sS -X PATCH "https://api.tiemac.com/vcpps/VCPPS-ID" -H "X-API-Key: YOUR_API_KEY" -H "Content-Type: application/json" -d '{"aiControl":"yes","status":"running"}'`
+ *       - Only change status to stopped (requires aiControl already "yes"):
+ *         `curl -sS -X PATCH "https://api.tiemac.com/vcpps/VCPPS-ID" -H "X-API-Key: YOUR_API_KEY" -H "Content-Type: application/json" -d '{"status":"stopped"}'`
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
@@ -201,17 +302,21 @@ app.get('/vcpps-list', async (req, res) => {
  *                 enum:
  *                   - 'yes'
  *                   - 'no'
- *                 description: FE format; when yes, external AI may update status via this API
+ *                 description: Frontend AI-control flag
  *           examples:
- *             enableAi:
- *               summary: Turn on AI control (FE)
+ *             setAiControlYes:
+ *               summary: Enable AI control
  *               value:
  *                 aiControl: 'yes'
- *             statusWhenAiOn:
- *               summary: Same request as enabling AI
+ *             setStatusRunningWithAi:
+ *               summary: Enable AI and set status to running
  *               value:
  *                 aiControl: 'yes'
  *                 status: running
+ *             setStatusStoppedOnly:
+ *               summary: Set status only (requires aiControl already yes)
+ *               value:
+ *                 status: stopped
  *     responses:
  *       200:
  *         description: Document matched; `modified` is MongoDB modified count (0 if values unchanged)
