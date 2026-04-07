@@ -14,7 +14,7 @@
       </button>
 
     </div>
-    <div class="cards p-8 rounded-lg w-[100%] shadow-lg" style="height:auto!important;">
+    <div class="cards p-8 rounded-lg w-[100%] shadow-lg lg:max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
       <div class="flex justify-between items-center pb-8">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
       </div>
@@ -4128,6 +4128,29 @@ function recalculateTargets() {
 // ... existing code ...
 </script>
 <style scoped>
+.create-simulation-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #9d6843 #2B2623;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar {
+  width: 10px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-track {
+  background: #2B2623;
+  border-radius: 8px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-thumb {
+  background: #9d6843;
+  border-radius: 8px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #FF720DFF;
+}
+
 /* Grundlegendes Styling */
 .table-container {
   width: 100%;

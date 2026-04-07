@@ -58,15 +58,12 @@
     <div class="panel">
         <h2>Authentication model</h2>
         <p>
-            This page does not consume <code>userId</code> or <code>tenantId</code> from URL parameters.
-        </p>
-        <p>
             Access is controlled by <code>oauth2-intelligence</code> with Keycloak OIDC in front of this static service.
         </p>
         <p><span class="muted">User ID (from session/token):</span> <span id="user-id">loading...</span></p>
         <p><span class="muted">Tenant ID (from claims):</span> <span id="tenant-id">loading...</span></p>
         <p><span class="muted">Email:</span> <span id="email">loading...</span></p>
-        <p><span class="muted">Claims available:</span> <span id="claims">loading...</span></p>
+        <p><span class="muted">Claim available:</span> <span id="claims">loading...</span></p>
     </div>
     <script>
         (async function () {
