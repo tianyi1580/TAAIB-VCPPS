@@ -1,2 +1,8 @@
-FROM nginx:alpine
-COPY index.html /usr/share/nginx/html/index.html
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json ./
+RUN npm install --omit=dev
+COPY index.html ./index.html
+COPY server.js ./server.js
+EXPOSE 80
+CMD ["node", "server.js"]

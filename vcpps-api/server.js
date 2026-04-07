@@ -137,6 +137,37 @@ app.get('/tenants', async (req, res) => {
     }
 });
 
+// GET /tenant-context?userId=...&email=... - resolve one tenant by identity
+app.get('/tenant-context', async (req, res) => {
+    try {
+        const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+        const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
+        if (!userId && !email) {
+            return res.status(400).json({ error: 'Provide userId or email query param' });
+        }
+
+        let user = null;
+        if (userId) {
+            user = await User.findOne({ user_id: userId }, 'user_id user_email company_id user_plan -_id').lean();
+        }
+        if (!user && email) {
+            user = await User.findOne({ user_email: email }, 'user_id user_email company_id user_plan -_id').lean();
+        }
+        if (!user) {
+            return res.status(404).json({ error: 'Tenant context not found' });
+        }
+
+        return res.json({
+            user_id: user.user_id || null,
+            user_email: user.user_email || null,
+            company_id: user.company_id || null,
+            user_plan: user.user_plan || null,
+        });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
 /**
  * @swagger
  * /vcpps-list:

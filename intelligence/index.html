@@ -7,17 +7,83 @@
     <style>
         body {
             font-family: sans-serif;
+            margin: 0;
+            min-height: 100vh;
+            background: #f5f5f5;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
-            margin: 0;
-            background: #f5f5f5;
+            padding: 24px;
+            box-sizing: border-box;
         }
-        h1 { color: #333; }
+        h1 { color: #333; margin-bottom: 8px; }
+        .hint {
+            max-width: 520px;
+            font-size: 13px;
+            color: #555;
+            text-align: center;
+            margin-bottom: 20px;
+            line-height: 1.45;
+        }
+        .panel {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 16px 20px;
+            max-width: 520px;
+            width: 100%;
+            box-shadow: 0 2px 8px rgba(0,0,0,.06);
+        }
+        .panel h2 {
+            font-size: 14px;
+            margin: 0 0 12px;
+            color: #222;
+        }
+        .panel p {
+            font-size: 13px;
+            margin: 6px 0;
+            color: #333;
+            word-break: break-all;
+        }
+        .muted { color: #888; }
     </style>
 </head>
 <body>
-    <h1>this is intelligence layer</h1>
+    <h1>Intelligence layer</h1>
+    <p class="hint">
+        Docker: static content is served by the <code>intelligence</code> container; in production,
+        <code>oauth2-intelligence</code> (OIDC / Keycloak) sits in front of it.
+    </p>
+    <div class="panel">
+        <h2>Authentication model</h2>
+        <p>
+            This page does not consume <code>userId</code> or <code>tenantId</code> from URL parameters.
+        </p>
+        <p>
+            Access is controlled by <code>oauth2-intelligence</code> with Keycloak OIDC in front of this static service.
+        </p>
+        <p><span class="muted">User ID (from session/token):</span> <span id="user-id">loading...</span></p>
+        <p><span class="muted">Tenant ID (from claims):</span> <span id="tenant-id">loading...</span></p>
+        <p><span class="muted">Email:</span> <span id="email">loading...</span></p>
+        <p><span class="muted">Claims available:</span> <span id="claims">loading...</span></p>
+    </div>
+    <script>
+        (async function () {
+            try {
+                const response = await fetch('/api/session', { credentials: 'include' });
+                const data = await response.json();
+                document.getElementById('user-id').textContent = data.userId || '(not available)';
+                document.getElementById('tenant-id').textContent = data.tenantId || '(not available)';
+                document.getElementById('email').textContent = data.email || '(not available)';
+                document.getElementById('claims').textContent = data.claimsAvailable ? 'yes' : 'no';
+            } catch (_err) {
+                document.getElementById('user-id').textContent = '(request failed)';
+                document.getElementById('tenant-id').textContent = '(request failed)';
+                document.getElementById('email').textContent = '(request failed)';
+                document.getElementById('claims').textContent = '(request failed)';
+            }
+        })();
+    </script>
 </body>
 </html>

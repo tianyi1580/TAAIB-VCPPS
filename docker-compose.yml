@@ -113,7 +113,19 @@ services:
     image: influxdb:3.8.2-core
     container_name: influxdb
     user: "0:0"
-    command: serve --node-id node0 --object-store file --data-dir /var/lib/influxdb3
+    command: >
+      sh -c '
+        influxdb3 serve --node-id node0 --object-store file --data-dir /var/lib/influxdb3 &
+        pid=$$!
+        token="$$(sed -n "s/.*\"token\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" /etc/influxdb3/admin-token.json)"
+        until influxdb3 show databases --host http://localhost:8086 --token "$$token" >/tmp/influxdb3-databases.txt 2>/dev/null; do
+          sleep 2
+        done
+        if ! awk "$$0==\"basyx\"{found=1} END{exit found?0:1}" /tmp/influxdb3-databases.txt; then
+          influxdb3 create database basyx --host http://localhost:8086 --token "$$token" || true
+        fi
+        wait $$pid
+      '
     ports:
       - '8086:8086'
     volumes:
@@ -376,6 +388,9 @@ services:
   intelligence:
     build: ./intelligence
     container_name: intelligence
+    environment:
+      - VCPPS_API_URL=http://vcpps-api:5000
+      - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
     expose:
       - "80"
     restart: unless-stopped
@@ -397,6 +412,10 @@ services:
       - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
+      - OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_PASS_USER_HEADERS=true
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
       - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
     ports:
       - "4185:4180"
