@@ -114,7 +114,11 @@ def get_spark():
         )
         conf.set("spark.executor.cores", os.getenv("SPARK_EXECUTOR_CORES", "2"))
         conf.set("spark.cores.max", _effective_spark_cores_max())
-        conf.set("spark.executor.memory", os.getenv("SPARK_EXECUTOR_MEMORY", "2g"))
+        # Keep for future tuning if you want to cap executor memory explicitly:
+        # conf.set("spark.executor.memory", os.getenv("SPARK_EXECUTOR_MEMORY", "2g"))
+        executor_memory = os.getenv("SPARK_EXECUTOR_MEMORY", "").strip()
+        if executor_memory:
+            conf.set("spark.executor.memory", executor_memory)
         conf.set("spark.driver.memory", os.getenv("SPARK_DRIVER_MEMORY", "1g"))
         conf.set(
             "spark.sql.shuffle.partitions", os.getenv("SPARK_SHUFFLE_PARTITIONS", "2")
