@@ -1,6 +1,6 @@
 <template>
   <!-- <div class="max-w-7xl mx-auto space-y-8 p-6"> -->
-  <div class="flex items-start gap-6 lg:h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
+  <div class="flex items-start gap-6 h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
     <div
         class="flex items-center flex-row lg:flex-col gap-2 cards rounded-lg shadow-lg overflow-auto w-[100%] lg:w-[60px] pt-4 px-4 pb-0 lg:py-4 lg:pt-0 lg:px-0 lg:pb-0">
       <button @click="addSKUButton" class="w-[50px] h-[50px] flex items-center justify-center">
@@ -14,7 +14,7 @@
       </button>
 
     </div>
-    <div class="cards p-8 rounded-lg w-[100%] shadow-lg lg:max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
+    <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
       <div class="flex justify-between items-center pb-8">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
       </div>
