@@ -3303,40 +3303,47 @@ const handleSubmit = async (event) => {
 
   /* ======= Constants: stable IDs across your ecosystem ======= */
 
-  const processAreaIdentifier = generateRandomIdentifier();
-  const machineryIdentifier = generateRandomIdentifier();
-
-  const companyIdentifier = generateRandomIdentifier();
-  const userIdentifier = generateRandomIdentifier();
+  const _companyId = localStorage.getItem("companyID") || 'unknown'
+  const _simName = sanitizeString(formData.value.processName) || 'default'
+  const _userId = keycloak?.tokenParsed?.sub || 'unknown'
 
   const IDS = {
     SM: {
-      PROCESS_AREAS: 'https://tiemaccorporation.com/ids/Submodel/' + processAreaIdentifier,
-      SENSORS: 'https://tiemaccorporation.com/ids/Submodel/' + generateRandomIdentifier(),
-      ACTUATORS: 'https://tiemaccorporation.com/ids/Submodel/' + generateRandomIdentifier(),
-      MACHINARY: 'https://tiemaccorporation.com/ids/Submodel/' + machineryIdentifier,
-      SIM_CONFIG: 'https://tiemaccorporation.com/ids/Submodel/' + generateRandomIdentifier(),
-      PLC: 'https://tiemaccorporation.com/ids/Submodel/' + generateRandomIdentifier(),
-      COMPANY_PROFILE: 'https://tiemaccorporation.com/ids/Submodel/' + companyIdentifier,
-      USERS: 'https://tiemaccorporation.com/ids/Submodel/' + userIdentifier
+      PROCESS_AREAS: 'https://tiemaccorporation.com/ids/Submodel/PA_' + _companyId + '_' + _simName,
+      SENSORS: 'https://tiemaccorporation.com/ids/Submodel/Sensors_' + _companyId + '_' + _simName,
+      ACTUATORS: 'https://tiemaccorporation.com/ids/Submodel/Actuators_' + _companyId + '_' + _simName,
+      MACHINARY: 'https://tiemaccorporation.com/ids/Submodel/Machinery_' + _companyId + '_' + _simName,
+      SIM_CONFIG: 'https://tiemaccorporation.com/ids/Submodel/SimConfig_' + _companyId + '_' + _simName,
+      PLC: 'https://tiemaccorporation.com/ids/Submodel/PLC_' + _companyId + '_' + _simName,
+      COMPANY_PROFILE: 'https://tiemaccorporation.com/ids/Submodel/CompanyProfile_' + _companyId,
+      USERS: 'https://tiemaccorporation.com/ids/Submodel/Users_' + _userId,
+      PLANT_HIERARCHY: 'https://tiemaccorporation.com/ids/Submodel/PlantHierarchy_' + _companyId,
+      NAMEPLATE: 'https://tiemaccorporation.com/ids/Submodel/Nameplate_' + _companyId + '_' + _simName,
+      TECHNICAL_DATA: 'https://tiemaccorporation.com/ids/Submodel/TechnicalData_' + _companyId + '_' + _simName,
+      CONTACT_INFO: 'https://tiemaccorporation.com/ids/Submodel/ContactInformation_' + _companyId + '_' + _simName,
+      HANDOVER_DOCS: 'https://tiemaccorporation.com/ids/Submodel/HandoverDocumentation_' + _companyId + '_' + _simName,
+      MAINTENANCE: 'https://tiemaccorporation.com/ids/Submodel/Maintenance_' + _companyId + '_' + _simName,
+      SKUS: 'https://tiemaccorporation.com/ids/Submodel/SKUs_' + _companyId + '_' + _simName,
+      VCPPS_PA: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_PA_' + _companyId + '_' + _simName,
+      VCPPS_M: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_M_' + _companyId + '_' + _simName
     },
     AAS: {
-      SIMULATION: 'https://tiemaccorporation.com/ids/Simulation/' + generateRandomIdentifier(),
-      PROCESS_AAS: 'https://tiemaccorporation.com/ids/ProcessAreaAAS/' + processAreaIdentifier,
-      MACHINARY_AAS: 'https://tiemaccorporation.com/ids/Machinary/' + machineryIdentifier,
-      COMPANY_AAS: 'https://tiemaccorporation.com/ids/CompanyAAS/' + companyIdentifier,
-      USERS_AAS: 'https://tiemaccorporation.com/ids/UsersAAS/' + userIdentifier
+      SIMULATION: 'https://tiemaccorporation.com/ids/SimulationAAS/' + _companyId + '_' + _simName,
+      PROCESS_AAS: 'https://tiemaccorporation.com/ids/ProcessAreaAAS/' + _companyId + '_' + _simName,
+      MACHINARY_AAS: 'https://tiemaccorporation.com/ids/MachineryAAS/' + _companyId + '_' + _simName,
+      COMPANY_AAS: 'https://tiemaccorporation.com/ids/CompanyAAS/' + _companyId,
+      USERS_AAS: 'https://tiemaccorporation.com/ids/UsersAAS/' + _userId
     },
     ASSET: {
-      SIM_PROCESS: 'https://tiemaccorporation.com/ids/SimulationProcess/' + generateRandomIdentifier(),
-      PROCESS_AREA: 'https://tiemaccorporation.com/ids/Asset/ProcessArea/' + processAreaIdentifier,
-      MACHINARY: 'https://tiemaccorporation.com/ids/Machinary/' + machineryIdentifier,
-      COMPANY: 'https://tiemaccorporation.com/ids/Asset/Company/' + companyIdentifier,
-      USERS: 'https://tiemaccorporation.com/ids/Asset/Users/' + userIdentifier
+      SIM_PROCESS: 'https://tiemaccorporation.com/ids/Asset/SimulationProcess/' + _companyId + '_' + _simName,
+      PROCESS_AREA: 'https://tiemaccorporation.com/ids/Asset/ProcessArea/' + _companyId + '_' + _simName,
+      MACHINARY: 'https://tiemaccorporation.com/ids/Asset/Machinery/' + _companyId + '_' + _simName,
+      COMPANY: 'https://tiemaccorporation.com/ids/Asset/Company/' + _companyId,
+      USERS: 'https://tiemaccorporation.com/ids/Asset/Users/' + _userId
     },
     CD: {
-      PERCENTAGE: 'https://tiemaccorporation.com/ids/ConceptDescription/' + generateRandomIdentifier(),
-      TEXT_VALUE: 'https://tiemaccorporation.com/ids/ConceptDescription/' + generateRandomIdentifier()
+      PERCENTAGE: 'https://tiemaccorporation.com/ids/ConceptDescription/Percentage_' + _companyId + '_' + _simName,
+      TEXT_VALUE: 'https://tiemaccorporation.com/ids/ConceptDescription/TextValue_' + _companyId + '_' + _simName
     }
   }
 
@@ -3856,6 +3863,163 @@ const handleSubmit = async (event) => {
 
     }
 
+    function buildPlantHierarchySubmodel() {
+      return {
+        idShort: 'PlantHierarchy',
+        id: IDS.SM.PLANT_HIERARCHY,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        description: [{language: 'en', text: 'Machine-readable tenant hierarchy — links CompanyAAS to its child shells'}],
+        submodelElements: [
+          {
+            idShort: 'FrontEndSimulationConfig',
+            modelType: 'ReferenceElement',
+            value: modelRef([key('AssetAdministrationShell', IDS.AAS.SIMULATION)])
+          },
+          smc('ProcessAreas', [
+            {
+              idShort: _simName,
+              modelType: 'ReferenceElement',
+              value: modelRef([key('AssetAdministrationShell', IDS.AAS.PROCESS_AAS)])
+            }
+          ]),
+          smc('Machines', [
+            {
+              idShort: _simName,
+              modelType: 'ReferenceElement',
+              value: modelRef([key('AssetAdministrationShell', IDS.AAS.MACHINARY_AAS)])
+            }
+          ])
+        ]
+      }
+    }
+
+    function buildNameplateSubmodel() {
+      return {
+        idShort: 'Nameplate',
+        id: IDS.SM.NAMEPLATE,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: [
+          {idShort: 'ManufacturerName', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'ManufacturerProductDesignation', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'SerialNumber', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'YearOfConstruction', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'HardwareVersion', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'SoftwareVersion', modelType: 'Property', valueType: 'xs:string', value: ''}
+        ]
+      }
+    }
+
+    function buildTechnicalDataSubmodel() {
+      return {
+        idShort: 'TechnicalData',
+        id: IDS.SM.TECHNICAL_DATA,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: [
+          {idShort: 'MaxOperatingTemperature', modelType: 'Property', valueType: 'xs:double', value: ''},
+          {idShort: 'NominalVoltage', modelType: 'Property', valueType: 'xs:double', value: ''},
+          {idShort: 'RatedPower', modelType: 'Property', valueType: 'xs:double', value: ''},
+          {idShort: 'Weight', modelType: 'Property', valueType: 'xs:double', value: ''}
+        ]
+      }
+    }
+
+    function buildContactInformationSubmodel() {
+      return {
+        idShort: 'ContactInformation',
+        id: IDS.SM.CONTACT_INFO,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: [
+          {idShort: 'SupplierName', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'SupplierEmail', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'SupplierPhone', modelType: 'Property', valueType: 'xs:string', value: ''}
+        ]
+      }
+    }
+
+    function buildHandoverDocumentationSubmodel() {
+      return {
+        idShort: 'HandoverDocumentation',
+        id: IDS.SM.HANDOVER_DOCS,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: [
+          {idShort: 'OperatingManualRef', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'SafetyDataSheetRef', modelType: 'Property', valueType: 'xs:string', value: ''},
+          {idShort: 'CertificationsRef', modelType: 'Property', valueType: 'xs:string', value: ''}
+        ]
+      }
+    }
+
+    function buildMaintenanceSubmodel() {
+      return {
+        idShort: 'Maintenance',
+        id: IDS.SM.MAINTENANCE,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: [
+          {idShort: 'LastServiceDate', modelType: 'Property', valueType: 'xs:dateTime', value: ''},
+          {idShort: 'NextServiceDate', modelType: 'Property', valueType: 'xs:dateTime', value: ''},
+          {idShort: 'ServiceIntervalDays', modelType: 'Property', valueType: 'xs:int', value: ''},
+          smc('MaintenanceHistory', [])
+        ]
+      }
+    }
+
+    function buildSKUsSubmodel(skus) {
+      const skuCollections = skus.map(sku =>
+        smc(sku.id || sku.name, [
+          {idShort: 'name', modelType: 'Property', valueType: 'xs:string', value: sku.name || ''},
+          {idShort: 'volume', modelType: 'Property', valueType: 'xs:double', value: String(sku.volume || '')},
+          {idShort: 'cycleTime', modelType: 'Property', valueType: 'xs:double', value: String(sku.time || '')}
+        ])
+      )
+      return {
+        idShort: 'SKUs',
+        id: IDS.SM.SKUS,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        submodelElements: skuCollections
+      }
+    }
+
+    function buildVcppsPASubmodel() {
+      return {
+        idShort: 'vCPPS',
+        id: IDS.SM.VCPPS_PA,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        description: [{language: 'en', text: 'vCPPS enrichment layer — populated by Smart Manufacturing Module'}],
+        submodelElements: [
+          smc('WIPBin', []),
+          smc('FinishedWorkBin', []),
+          smc('AreaOperatingEnvelope', []),
+          smc('AreaSafetyEnvelope', [])
+        ]
+      }
+    }
+
+    function buildVcppsMSubmodel() {
+      return {
+        idShort: 'vCPPS',
+        id: IDS.SM.VCPPS_M,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        description: [{language: 'en', text: 'vCPPS enrichment layer — populated by Smart Manufacturing Module'}],
+        submodelElements: [
+          smc('BPProfiles', []),
+          smc('AMBP', []),
+          smc('OperatingEnvelope', []),
+          smc('SafetyEnvelope', []),
+          smc('HealthMonitoring', []),
+          smc('ModelCard', [])
+        ]
+      }
+    }
+
     function buildCompanyProfileSubmodel() {
       return {
         idShort: "CompanyProfile",
@@ -3907,10 +4071,19 @@ const handleSubmit = async (event) => {
     const plc = buildPLCSubmodelFromLists(finalPlc, skus);
     const companyProfile = buildCompanyProfileSubmodel()
     const users = buildUsersSubmodel()
+    const plantHierarchy = buildPlantHierarchySubmodel()
+    const nameplate = buildNameplateSubmodel()
+    const technicalData = buildTechnicalDataSubmodel()
+    const contactInformation = buildContactInformationSubmodel()
+    const handoverDocumentation = buildHandoverDocumentationSubmodel()
+    const maintenance = buildMaintenanceSubmodel()
+    const skusSubmodel = buildSKUsSubmodel(skus)
+    const vcppsPA = buildVcppsPASubmodel()
+    const vcppsM = buildVcppsMSubmodel()
 
     const assetAdministrationShells = [
       {
-        idShort: formData.value.processName,
+        idShort: 'FrontEndSimulationConfig',
         displayName: [{language: 'en', text: formData.value.processName}],
         administration: {
           version: '1',
@@ -3930,7 +4103,10 @@ const handleSubmit = async (event) => {
         id: IDS.AAS.PROCESS_AAS,
         modelType: 'AssetAdministrationShell',
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.PROCESS_AREA},
-        submodels: [modelRef([key('Submodel', IDS.SM.PROCESS_AREAS)])]
+        submodels: [
+          modelRef([key('Submodel', IDS.SM.PROCESS_AREAS)]),
+          modelRef([key('Submodel', IDS.SM.VCPPS_PA)])
+        ]
       },
       {
         idShort: 'MachinaryAAS',
@@ -3945,7 +4121,14 @@ const handleSubmit = async (event) => {
           modelRef([key('Submodel', IDS.SM.SENSORS)]),
           modelRef([key('Submodel', IDS.SM.ACTUATORS)]),
           modelRef([key('Submodel', IDS.SM.MACHINARY)]),
-          modelRef([key('Submodel', IDS.SM.PLC)])
+          modelRef([key('Submodel', IDS.SM.PLC)]),
+          modelRef([key('Submodel', IDS.SM.NAMEPLATE)]),
+          modelRef([key('Submodel', IDS.SM.TECHNICAL_DATA)]),
+          modelRef([key('Submodel', IDS.SM.CONTACT_INFO)]),
+          modelRef([key('Submodel', IDS.SM.HANDOVER_DOCS)]),
+          modelRef([key('Submodel', IDS.SM.MAINTENANCE)]),
+          modelRef([key('Submodel', IDS.SM.SKUS)]),
+          modelRef([key('Submodel', IDS.SM.VCPPS_M)])
         ],
         modelType: 'AssetAdministrationShell'
       },
@@ -3954,7 +4137,10 @@ const handleSubmit = async (event) => {
         id: IDS.AAS.COMPANY_AAS,
         modelType: 'AssetAdministrationShell',
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.COMPANY},
-        submodels: [modelRef([key('Submodel', IDS.SM.COMPANY_PROFILE)])]
+        submodels: [
+          modelRef([key('Submodel', IDS.SM.COMPANY_PROFILE)]),
+          modelRef([key('Submodel', IDS.SM.PLANT_HIERARCHY)])
+        ]
       },
       {
         idShort: 'UsersAAS',
@@ -3967,8 +4153,11 @@ const handleSubmit = async (event) => {
 
     return {
       assetAdministrationShells,
-      submodels: [processAreas, sensors, actuators, machinary, simConfig, plc, companyProfile,  // <- static submodels
-        users],
+      submodels: [
+        processAreas, sensors, actuators, machinary, simConfig, plc, companyProfile, users,
+        plantHierarchy, nameplate, technicalData, contactInformation, handoverDocumentation,
+        maintenance, skusSubmodel, vcppsPA, vcppsM
+      ],
       conceptDescriptions: buildConceptDescriptions()
     }
   }
@@ -4041,6 +4230,8 @@ const handleSubmit = async (event) => {
       "plcSMID": base64UrlEncode(IDS.SM.PLC),
       "processAreaSMID": base64UrlEncode(IDS.SM.PROCESS_AREAS),
       "machinarySMID": base64UrlEncode(IDS.SM.MACHINARY),
+      "vcppsPASMID": base64UrlEncode(IDS.SM.VCPPS_PA),
+      "vcppsMachinarySMID": base64UrlEncode(IDS.SM.VCPPS_M),
       "multiplier": 1 / parseInt(formData.value.multiplier),
       "productionTime": formData.value.productionTime,
       "target": formData.value.target,

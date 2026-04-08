@@ -913,7 +913,7 @@
         "type": "function",
         "z": "dc5310010cdcee0b",
         "name": "Extract Submodel endpoints",
-        "func": "let outputMsgs = [];\n\n// retrieve the submodel IDs\nglobal.set(\"sensorSMID\", msg.payload.sensorSMID);\nglobal.set(\"actuatorSMID\", msg.payload.actuatorSMID);\nglobal.set(\"simulationSMID\", msg.payload.simulationSMID);\nglobal.set(\"multiplier\", parseFloat(msg.payload.multiplier));\nglobal.set(\"userId\", msg.payload.userID)\n\noutputMsgs[0] = { \"payload\": true };\n\noutputMsgs[1] = {\n    \"url\": \"https://aas.tiemac.com/submodels/\" + msg.payload.simulationSMID,\n    \"method\": \"GET\"\n};\n\nreturn outputMsgs;",
+        "func": "let outputMsgs = [];\n\n// retrieve the submodel IDs\nglobal.set(\"sensorSMID\", msg.payload.sensorSMID);\nglobal.set(\"actuatorSMID\", msg.payload.actuatorSMID);\nglobal.set(\"simulationSMID\", msg.payload.simulationSMID);\nglobal.set(\"multiplier\", parseFloat(msg.payload.multiplier));\nglobal.set(\"userId\", msg.payload.userID);\nglobal.set(\"vcppsPASMID\", msg.payload.vcppsPASMID);\nglobal.set(\"vcppsMachinarySMID\", msg.payload.vcppsMachinarySMID);\n\noutputMsgs[0] = { \"payload\": true };\n\noutputMsgs[1] = {\n    \"url\": \"https://aas.tiemac.com/submodels/\" + msg.payload.simulationSMID,\n    \"method\": \"GET\"\n};\n\nreturn outputMsgs;",
         "outputs": 2,
         "timeout": 0,
         "noerr": 0,
@@ -2283,7 +2283,8 @@
             ],
             [
                 "6b463bde76b955b3",
-                "2bd015e59dbeeed6"
+                "2bd015e59dbeeed6",
+                "vcpps-health-patch-func"
             ]
         ]
     },
@@ -2852,5 +2853,47 @@
         "x": 1220,
         "y": 500,
         "wires": []
+    },
+    {
+        "id": "vcpps-health-patch-func",
+        "type": "function",
+        "z": "3f8c20c7f9b5ee60",
+        "name": "Prepare vCPPS BaSyx PATCHes",
+        "func": "const vcppsMSMID = global.get('vcppsMachinarySMID');\nconst vcppsPASMID = global.get('vcppsPASMID');\n\nif (!vcppsMSMID || !vcppsPASMID) return null;\n\nconst basyxBase = 'https://basyx.tiemac.com';\nconst wipBinCounts = msg.payload.wipBinCounts || {};\nconst productionCounts = msg.payload.productionCounts || {};\nconst defectStatus = msg.payload.defectStatus || {};\n\n// Derive health score from defect rate (0-100)\nlet totalProduced = 0;\nlet totalDefects = 0;\nObject.values(productionCounts).forEach(machines => {\n  Object.values(machines).forEach(skuMap => {\n    Object.values(skuMap).forEach(c => { totalProduced += (c || 0); });\n  });\n});\nObject.values(defectStatus).forEach(d => { totalDefects += (d || 0); });\nconst healthScore = totalProduced > 0 ? Math.max(0, Math.round((1 - totalDefects / totalProduced) * 100)) : 100;\nconst anomalyScore = 100 - healthScore;\nconst maintenanceAlert = healthScore < 70;\n\nfunction patchMsg(smid, idShortPath, value) {\n  return {\n    url: basyxBase + '/submodels/' + smid + '/submodel-elements/' + idShortPath + '/$value',\n    method: 'PATCH',\n    headers: { 'Content-Type': 'application/json' },\n    payload: JSON.stringify(value)\n  };\n}\n\n// Machinery health patches\nnode.send(patchMsg(vcppsMSMID, 'HealthMonitoring.HealthScore', healthScore));\nnode.send(patchMsg(vcppsMSMID, 'HealthMonitoring.AnomalyScore', anomalyScore));\nnode.send(patchMsg(vcppsMSMID, 'HealthMonitoring.MaintenanceAlert', maintenanceAlert));\n\n// WIPBin quantity patches per SKU\nObject.entries(wipBinCounts).forEach(([skuId, qty]) => {\n  const safeSku = String(skuId).replace(/[^a-zA-Z0-9_]/g, '_');\n  node.send(patchMsg(vcppsPASMID, 'WIPBin.WIP_' + safeSku + '.quantity', qty));\n});\n\n// FinishedWorkBin quantity patches per SKU\nObject.values(productionCounts).forEach(machines => {\n  Object.values(machines).forEach(skuMap => {\n    Object.entries(skuMap).forEach(([skuId, count]) => {\n      const safeSku = String(skuId).replace(/[^a-zA-Z0-9_]/g, '_');\n      node.send(patchMsg(vcppsPASMID, 'FinishedWorkBin.FW_' + safeSku + '.quantity', count));\n    });\n  });\n});\n\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 840,
+        "y": 840,
+        "wires": [
+            [
+                "vcpps-health-patch-http"
+            ]
+        ]
+    },
+    {
+        "id": "vcpps-health-patch-http",
+        "type": "http request",
+        "z": "3f8c20c7f9b5ee60",
+        "name": "PATCH vCPPS to BaSyx",
+        "method": "use",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "x": 1060,
+        "y": 840,
+        "wires": [
+            []
+        ]
     }
 ]
