@@ -20,6 +20,33 @@
       </div>
     </div>
 
+    <!-- Persistent AAS Shells (company-level and user-level — shared across all simulations) -->
+    <div class="card cards w-full px-6 py-4">
+      <h2 class="text-base font-semibold text-white mb-3">Your AAS Shells</h2>
+      <div class="flex flex-wrap gap-3">
+        <a
+          v-if="companyAasUrl"
+          :href="companyAasUrl"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 hover:bg-gray-700 hover:text-white"
+          title="Company AAS — shared across all your simulations"
+        >
+          🏢 Company AAS
+        </a>
+        <a
+          v-if="userAasUrl"
+          :href="userAasUrl"
+          target="_blank"
+          rel="noopener"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 hover:bg-gray-700 hover:text-white"
+          title="User AAS — your personal shell"
+        >
+          👤 User AAS
+        </a>
+      </div>
+    </div>
+
     <!-- Recent Simulations Table -->
     <div class="card cards tableCards w-full">
       <h2 class="text-xl font-semibold text-white mb-4">Recent Simulations</h2>
@@ -131,6 +158,22 @@ const keycloak = inject("$keycloak") as any;
 // ---- AAS deep-link helpers ----
 
 const openAasMenu = ref<number | null>(null);
+
+// Company AAS and User AAS — one each, shown persistently in the dashboard header.
+// IDs are computed from localStorage / Keycloak token — no API call needed.
+const companyAasUrl = computed(() => {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId) return null;
+  const id = `https://tiemaccorporation.com/ids/CompanyAAS/${companyId}`;
+  return `https://aas.tiemac.com/?aasId=${b64urlEncode(id)}`;
+});
+
+const userAasUrl = computed(() => {
+  const userId = keycloak?.tokenParsed?.sub;
+  if (!userId) return null;
+  const id = `https://tiemaccorporation.com/ids/UsersAAS/${userId}`;
+  return `https://aas.tiemac.com/?aasId=${b64urlEncode(id)}`;
+});
 
 function toggleAasMenu(id: number) {
   openAasMenu.value = openAasMenu.value === id ? null : id;
