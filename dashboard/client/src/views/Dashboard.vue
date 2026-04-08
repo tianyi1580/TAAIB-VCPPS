@@ -35,6 +35,7 @@
               <th scope="col" class="font-bold">Running Hours</th>
               <th scope="col" class="font-bold">Throughput</th>
               <th scope="col" class="font-bold">Status</th>
+              <th scope="col" class="font-bold">AAS Shells</th>
             </tr>
           </thead>
           <tbody class="divide-y table-container">
@@ -73,6 +74,33 @@
                   {{ simulation.status }}
                 </span>
               </td>
+              <!-- AAS Shell links — stop row click propagating so only the buttons fire -->
+              <td @click.stop>
+                <div class="relative inline-block" v-if="simulation.aasLinks">
+                  <button
+                    @click="toggleAasMenu(simulation.id)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
+                    title="Open related AAS shells in BaSyx"
+                  >
+                    AAS ▾
+                  </button>
+                  <div
+                    v-if="openAasMenu === simulation.id"
+                    class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
+                  >
+                    <a
+                      v-for="link in simulation.aasLinks"
+                      :key="link.label"
+                      :href="link.url"
+                      target="_blank"
+                      rel="noopener"
+                      class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
+                    >
+                      {{ link.label }}
+                    </a>
+                  </div>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -82,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import {ref, onMounted, inject} from 'vue';
+import {ref, onMounted, inject, computed} from 'vue';
 import axios from 'axios';
 import {
   ArrowPathIcon,
@@ -99,6 +127,45 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 
 const keycloak = inject("$keycloak") as any;
+
+// ---- AAS deep-link helpers ----
+
+const openAasMenu = ref<number | null>(null);
+
+function toggleAasMenu(id: number) {
+  openAasMenu.value = openAasMenu.value === id ? null : id;
+}
+
+// Replicates sanitizeString() from CreateSimulation.vue so IDs match exactly
+function sanitizeString(str: string): string {
+  return (str || '').replace(/[^a-zA-Z0-9]/g, '');
+}
+
+function b64urlEncode(str: string): string {
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Build the three per-simulation AAS shell links for the BaSyx Web UI
+function buildAasLinks(s: any): { label: string; url: string }[] | null {
+  // simulationSMID is base64url(SimulationAAS shell id) — stored exactly as needed
+  const simShellId = s.simulationSMID;
+  const companyId  = s.companyID;
+  const rawName    = s.simulationName || s.name;
+
+  if (!simShellId || !companyId || !rawName) return null;
+
+  const simName = sanitizeString(rawName);
+  const BASE = 'https://aas.tiemac.com';
+
+  const processAASId  = `https://tiemaccorporation.com/ids/ProcessAreaAAS/${companyId}_${simName}`;
+  const machineryAASId = `https://tiemaccorporation.com/ids/MachineryAAS/${companyId}_${simName}`;
+
+  return [
+    { label: 'Simulation Config AAS',  url: `${BASE}/?aasId=${simShellId}` },
+    { label: 'Process Area AAS',       url: `${BASE}/?aasId=${b64urlEncode(processAASId)}` },
+    { label: 'Machinery AAS',          url: `${BASE}/?aasId=${b64urlEncode(machineryAASId)}` },
+  ];
+}
 // Simulated stats data (will be updated later)
 const stats:any = ref([
   { name: 'Total Simulations', value: '0', icon: CogIcon },
@@ -145,18 +212,27 @@ const fetchSimulationHistory = async () => {
 
     // Assuming your backend gives the following keys:
     // name, skuType, startTime, endTime, runningHours, throughput, status
-    recentSimulations.value = simulations.map((s:any, index:any) => ({
-      id:  index,
-      name: s.userFriendlyName || 'Unnamed Simulation',
-      skuType: s.skuType || 'N/A',
-      startTime: moment(s.createdAt).format("MM/DD/YYYY h:mm A") || 'N/A',
-      endTime: s.endTime || 'N/A',
-      runningHours: s.runningHours || '0',
-      throughput: s.throughput || '0/day',
-      status: s.status || 'running',
-      icon: getStatusIcon("running"),
-      smid:s.simulationSMID || ''
-    }));
+    recentSimulations.value = simulations.map((s:any, index:any) => {
+      const row = {
+        id:  index,
+        name: s.userFriendlyName || s.simulationName || 'Unnamed Simulation',
+        skuType: s.skuType || 'N/A',
+        startTime: moment(s.createdAt).format("MM/DD/YYYY h:mm A") || 'N/A',
+        endTime: s.endTime || 'N/A',
+        runningHours: s.runningHours || '0',
+        throughput: s.throughput || '0/day',
+        status: s.status || 'running',
+        icon: getStatusIcon("running"),
+        smid: s.simulationSMID || '',
+        // raw fields needed for AAS link computation
+        simulationSMID: s.simulationSMID || '',
+        simulationName: s.simulationName || s.userFriendlyName || '',
+        companyID: s.companyID || '',
+        aasLinks: null as any,
+      };
+      row.aasLinks = buildAasLinks(row);
+      return row;
+    });
   } catch (err) {
 
     console.error(err);
@@ -175,6 +251,9 @@ const getStatusIcon = (status: string) => {
   }
 };
 
-onMounted(fetchSimulationHistory);
+onMounted(() => {
+  fetchSimulationHistory();
+  document.addEventListener('click', () => { openAasMenu.value = null; });
+});
 
 </script>

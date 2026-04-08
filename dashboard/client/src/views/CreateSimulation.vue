@@ -4167,37 +4167,48 @@ const handleSubmit = async (event) => {
   console.log("payload", aasPackage);
   // console.log("selectedAreas", selectedAreaConfigs);
 
-  // Handle form submission
-  const path = "https://basyx.tiemac.com/upload";
-  const headers = {};
+  // Handle form submission — upsert each shell and submodel individually via PUT
+  // so that re-submitting the same simulation (same companyId + simName) updates
+  // existing records rather than 409-ing on CompanyAAS / UsersAAS.
+  const BASYX = "https://basyx.tiemac.com";
+  const jsonHeaders = {"Content-Type": "application/json"};
 
   console.log(JSON.stringify(aasPackage));
 
   const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
-
-  const file = new Blob([JSON.stringify(aasPackage)], {type: "application/json"});
-  const body = new FormData();
-  body.append("file", file);
-
   try {
-    const response = await fetch(path, {
-      method: "POST",
-      headers,
-      body: body,
-    });
-
-    if (response.ok) {
-      console.log("Upload successful, starting simulation...");
-      startSimulation();
-    } else {
-      $toast.error("Failed to upload simulation configuration.", {
-        duration: 5000,
-        dismissible: true,
+    // PUT each shell — creates if new, replaces if existing (no 409)
+    for (const shell of aasPackage.assetAdministrationShells) {
+      const encodedId = btoa(shell.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const res = await fetch(`${BASYX}/shells/${encodedId}`, {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify(shell),
       });
+      if (!res.ok && res.status !== 204) {
+        throw new Error(`Shell PUT failed (${shell.idShort}): ${res.status}`);
+      }
     }
+
+    // PUT each submodel — creates if new, replaces if existing (no 409)
+    for (const sm of aasPackage.submodels) {
+      const encodedId = btoa(sm.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const res = await fetch(`${BASYX}/submodels/${encodedId}`, {
+        method: "PUT",
+        headers: jsonHeaders,
+        body: JSON.stringify(sm),
+      });
+      if (!res.ok && res.status !== 204) {
+        throw new Error(`Submodel PUT failed (${sm.idShort}): ${res.status}`);
+      }
+    }
+
+    console.log("Upload successful, starting simulation...");
+    startSimulation();
   } catch (error) {
+    console.error("Upload error:", error);
     $toast.error("Failed to upload simulation configuration.", {
       duration: 5000,
       dismissible: true,
