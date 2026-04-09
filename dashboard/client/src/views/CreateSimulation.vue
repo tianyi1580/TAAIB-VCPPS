@@ -1438,7 +1438,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, inject, onMounted, reactive, ref, toRaw} from "vue";
+import {computed, inject, onMounted, reactive, ref, toRaw, watch} from "vue";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
@@ -3393,7 +3393,7 @@ const handleSubmit = async (event) => {
   }
 
   // On final submit step — check for duplicate name and edit warning
-  if (currentStep.value === getSteps().length - 1 && !_bypassGuards) {
+  if (currentStep.value === getSteps().length - 1 && !_bypassGuards.value) {
     if (isNameDuplicate()) {
       $toast.error(`A simulation named "${formData.value.processName}" already exists. Please use a different name.`, {
         duration: 6000,
@@ -3407,7 +3407,7 @@ const handleSubmit = async (event) => {
       return;
     }
   }
-  _bypassGuards = false;
+  _bypassGuards.value = false;
 
   if (currentStep.value < getSteps().length - 1) {
     currentStep.value++;
@@ -4519,9 +4519,9 @@ function isNameDuplicate(): boolean {
 }
 
 // Called by the confirm dialog to bypass the guard and proceed with submission
-let _bypassGuards = false;
+const _bypassGuards = ref(false);
 function submitSimulation() {
-  _bypassGuards = true;
+  _bypassGuards.value = true;
   handleSubmit(new Event('submit'));
 }
 
