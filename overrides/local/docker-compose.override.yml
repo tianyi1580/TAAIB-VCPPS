@@ -1,0 +1,15 @@
+# Local development override
+# Usage:
+#   docker compose -f docker-compose.yml -f overrides/local/docker-compose.override.yml up -d --build dashboard server aas-env aas-registry sm-registry aas-web-ui
+#
+# Differences from production:
+#  - server MONGO_URI points to the local mongo container (not 45.17.104.83)
+#  - All other services unchanged — SSL certs exist locally so HTTPS works on localhost
+
+services:
+  server:
+    environment:
+      - PORT=4000
+      - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@mongo:27017/vcpps?authSource=admin"
+    depends_on:
+      - mongo

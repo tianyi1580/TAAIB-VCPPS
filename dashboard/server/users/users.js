@@ -304,12 +304,22 @@ const getsimulations = async (req, res) => {
         const current = await SimulationHistory.find({userID: userID}).sort({_id: -1});
 
         // Legacy simulations — Vcpps collection (old random-ID records created before migration)
+        // Vcpps payload uses camelCase: userId, companyId
         let legacyRaw = await Vcpps.find({'payload.userId': userID});
         const currentSmids = new Set(current.map(r => r.simulationSMID));
         const legacy = legacyRaw
             .map(r => r.payload)
-            .filter(p => p && !currentSmids.has(p.simulationSMID))  // exclude any already in current
-            .map(p => ({ ...p, _isLegacy: true }));
+            .filter(p => p && p.simulationSMID && !currentSmids.has(p.simulationSMID))
+            .map(p => ({
+                ...p,
+                // Normalise field names so frontend mapping works for both old and new records
+                userID: p.userId || p.userID,
+                companyID: p.companyId || p.companyID,
+                simulationName: p.simulationName,
+                simulationSMID: p.simulationSMID,
+                status: p.status || 'legacy',
+                _isLegacy: true,
+            }));
 
         res.status(200).json([...current, ...legacy]);
     } catch (error) {

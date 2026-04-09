@@ -270,23 +270,26 @@ function b64urlEncode(str: string): string {
 
 // Build the three per-simulation AAS shell links for the BaSyx Web UI
 function buildAasLinks(s: any): { label: string; url: string }[] | null {
-  // simulationSMID is base64url(SimulationAAS shell id) — stored exactly as needed
   const simShellId = s.simulationSMID;
   const companyId  = s.companyID;
   const rawName    = s.simulationName || s.name;
-
-  if (!simShellId || !companyId || !rawName) return null;
-
-  const simName = sanitizeString(rawName);
   const BASE = 'https://aas.tiemac.com';
 
-  const processAASId  = `https://tiemaccorporation.com/ids/ProcessAreaAAS/${companyId}_${simName}`;
+  if (!simShellId) return null;
+
+  // Legacy records had random IDs — only the Simulation Config shell is known
+  if (s.isLegacy || !companyId || !rawName) {
+    return [{ label: 'Simulation Config AAS', url: `${BASE}/?aasId=${simShellId}` }];
+  }
+
+  const simName = sanitizeString(rawName);
+  const processAASId   = `https://tiemaccorporation.com/ids/ProcessAreaAAS/${companyId}_${simName}`;
   const machineryAASId = `https://tiemaccorporation.com/ids/MachineryAAS/${companyId}_${simName}`;
 
   return [
-    { label: 'Simulation Config AAS',  url: `${BASE}/?aasId=${simShellId}` },
-    { label: 'Process Area AAS',       url: `${BASE}/?aasId=${b64urlEncode(processAASId)}` },
-    { label: 'Machinery AAS',          url: `${BASE}/?aasId=${b64urlEncode(machineryAASId)}` },
+    { label: 'Simulation Config AAS', url: `${BASE}/?aasId=${simShellId}` },
+    { label: 'Process Area AAS',      url: `${BASE}/?aasId=${b64urlEncode(processAASId)}` },
+    { label: 'Machinery AAS',         url: `${BASE}/?aasId=${b64urlEncode(machineryAASId)}` },
   ];
 }
 // Simulated stats data (will be updated later)

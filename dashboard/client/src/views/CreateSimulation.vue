@@ -1714,10 +1714,6 @@ onMounted(async () => {
   }
 });
 
-// Watch for any changes after loading an existing simulation
-watch(formData, () => { markDirty(); }, { deep: true });
-watch(skuTypes, () => { markDirty(); }, { deep: true });
-watch(plcs, () => { markDirty(); }, { deep: true });
 
 /*if(smid){
   const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
@@ -2368,6 +2364,11 @@ const formData = ref<SimulationFormData>({
   percentages: [],
   multiplier: null,
 });
+
+// Watches must be declared AFTER all refs they depend on to avoid TDZ errors
+watch(formData, () => { markDirty(); }, { deep: true });
+watch(skuTypes, () => { markDirty(); }, { deep: true });
+watch(plcs, () => { markDirty(); }, { deep: true });
 
 const currentStep = ref(0);
 
