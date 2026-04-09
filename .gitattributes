@@ -1,0 +1,2 @@
+# Force LF for the BaSyx AAS Web UI (Linux-native project, enforces LF via ESLint)
+basyx-aas-web-ui/** text=auto eol=lf

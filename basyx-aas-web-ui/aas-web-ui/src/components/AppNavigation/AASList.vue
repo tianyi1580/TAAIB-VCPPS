@@ -492,24 +492,28 @@
   // ---- Shell grouping helpers ----
 
   const TIEMAC_BASE = 'https://tiemaccorporation.com/ids/'
-  const SIM_TYPES = ['SimulationAAS', 'ProcessAreaAAS', 'MachineryAAS']
-  const COMPANY_USER_TYPES = ['CompanyAAS', 'UsersAAS']
+  const SIM_TYPES = new Set(['SimulationAAS', 'ProcessAreaAAS', 'MachineryAAS'])
+  const COMPANY_USER_TYPES = new Set(['CompanyAAS', 'UsersAAS'])
 
-  function classifyShell (shell: any): { section: 'simulation'; group: string; simName: string } | { section: 'company-user' } | { section: 'legacy' } {
+  type ShellClass
+    = { section: 'simulation', group: string, simName: string }
+      | { section: 'company-user' }
+      | { section: 'legacy' }
+
+  function classifyShell (shell: any): ShellClass {
     const id: string = shell.id || ''
     if (id.startsWith(TIEMAC_BASE)) {
-      const rest = id.slice(TIEMAC_BASE.length)  // e.g. "SimulationAAS/companyId_simName"
+      const rest = id.slice(TIEMAC_BASE.length)
       const slashIdx = rest.indexOf('/')
       if (slashIdx === -1) return { section: 'legacy' }
       const typePart = rest.slice(0, slashIdx)
-      const suffix = rest.slice(slashIdx + 1)  // e.g. "abc123_MySimulation"
-      if (SIM_TYPES.includes(typePart)) {
-        // suffix = companyId_simName — use as group key, display the part after first underscore
+      const suffix = rest.slice(slashIdx + 1)
+      if (SIM_TYPES.has(typePart)) {
         const underscoreIdx = suffix.indexOf('_')
-        const simName = underscoreIdx !== -1 ? suffix.slice(underscoreIdx + 1) : suffix
+        const simName = underscoreIdx === -1 ? suffix : suffix.slice(underscoreIdx + 1)
         return { section: 'simulation', group: suffix, simName }
       }
-      if (COMPANY_USER_TYPES.includes(typePart)) {
+      if (COMPANY_USER_TYPES.has(typePart)) {
         return { section: 'company-user' }
       }
     }
@@ -517,7 +521,7 @@
   }
 
   function buildGroupedList (flatList: Array<any>): Array<any> {
-    const simGroups: Map<string, { simName: string; items: Array<any> }> = new Map()
+    const simGroups: Map<string, { simName: string, items: Array<any> }> = new Map()
     const companyUserItems: Array<any> = []
     const legacyItems: Array<any> = []
 
@@ -538,21 +542,27 @@
     const result: Array<any> = []
 
     if (simGroups.size > 0) {
-      result.push({ _isHeader: true, _label: '📦 Simulations' })
-      for (const [, group] of simGroups) {
-        result.push({ _isHeader: true, _label: `  › ${group.simName}` })
-        result.push(...group.items)
-      }
+      result.push(
+        { _isHeader: true, _label: '📦 Simulations' },
+        ...[...simGroups.values()].flatMap(group => [
+          { _isHeader: true, _label: `  › ${group.simName}` },
+          ...group.items,
+        ]),
+      )
     }
 
     if (companyUserItems.length > 0) {
-      result.push({ _isHeader: true, _label: '🏢 Company & Users' })
-      result.push(...companyUserItems)
+      result.push(
+        { _isHeader: true, _label: '🏢 Company & Users' },
+        ...companyUserItems,
+      )
     }
 
     if (legacyItems.length > 0) {
-      result.push({ _isHeader: true, _label: '📁 Legacy Shells' })
-      result.push(...legacyItems)
+      result.push(
+        { _isHeader: true, _label: '📁 Legacy Shells' },
+        ...legacyItems,
+      )
     }
 
     return result
