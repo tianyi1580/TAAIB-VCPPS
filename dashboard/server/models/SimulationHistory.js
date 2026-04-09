@@ -21,7 +21,7 @@ const simulationHistorySchema = new mongoose.Schema({
     target:{type:String , required:false},
     productionTarget:{type:String , required:false},
     plcs:  [{ type: mongoose.Schema.Types.Mixed,required:false }],
-
-});
+    status: { type: String, required: false, default: 'created' },
+}, { timestamps: true });
 
 module.exports = mongoose.model('SimulationHistory', simulationHistorySchema);

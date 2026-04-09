@@ -25,16 +25,15 @@
       <h2 class="text-base font-semibold text-white mb-4">AAS Shell Browser</h2>
 
       <!-- Simulations Section -->
-      <div v-if="recentSimulations.length > 0" class="mb-4">
+      <div v-if="currentSimulations.length > 0" class="mb-4">
         <div class="flex items-center gap-2 mb-2">
           <span class="text-xs font-bold tracking-widest uppercase text-gray-400">📦 Simulations</span>
         </div>
         <div
-          v-for="sim in recentSimulations"
+          v-for="sim in currentSimulations"
           :key="'aas-group-' + sim.id"
           class="mb-2 ml-2"
         >
-          <!-- Simulation group header -->
           <button
             class="flex items-center gap-2 text-sm font-medium text-gray-300 hover:text-white w-full text-left py-1"
             @click="toggleAasGroup(sim.id)"
@@ -47,7 +46,6 @@
               sim.status === 'completed' ? 'bg-blue-900 text-blue-300' : 'bg-red-900 text-red-300'
             ]">{{ sim.status }}</span>
           </button>
-          <!-- Shell links for this simulation -->
           <div v-if="openAasGroup === sim.id && sim.aasLinks" class="ml-4 flex flex-col gap-1 mt-1">
             <a
               v-for="link in sim.aasLinks"
@@ -56,6 +54,39 @@
               target="_blank"
               rel="noopener"
               class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-gray-800 border border-gray-700 text-xs text-gray-300 hover:bg-gray-700 hover:text-white"
+            >
+              {{ link.label }}
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Legacy Simulations Section -->
+      <div v-if="legacySimulations.length > 0" class="mb-4">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-xs font-bold tracking-widest uppercase text-gray-400">📁 Legacy Simulations</span>
+        </div>
+        <div
+          v-for="sim in legacySimulations"
+          :key="'legacy-group-' + sim.id"
+          class="mb-2 ml-2"
+        >
+          <button
+            class="flex items-center gap-2 text-sm font-medium text-gray-500 hover:text-gray-300 w-full text-left py-1"
+            @click="toggleAasGroup(sim.id)"
+          >
+            <span class="text-gray-600">{{ openAasGroup === sim.id ? '▾' : '›' }}</span>
+            {{ sim.name }}
+            <span class="ml-auto text-xs px-1.5 py-0.5 rounded-full bg-gray-800 text-gray-400">legacy</span>
+          </button>
+          <div v-if="openAasGroup === sim.id && sim.aasLinks" class="ml-4 flex flex-col gap-1 mt-1">
+            <a
+              v-for="link in sim.aasLinks"
+              :key="link.label"
+              :href="link.url"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-gray-800 border border-gray-700 text-xs text-gray-400 hover:bg-gray-700 hover:text-white"
             >
               {{ link.label }}
             </a>
@@ -272,6 +303,8 @@ const goToSimulation = (smid:any) => {
 
 // Replace with dynamic simulations from API
 const recentSimulations:any = ref([]);
+const currentSimulations = computed(() => recentSimulations.value.filter((s:any) => !s.isLegacy));
+const legacySimulations = computed(() => recentSimulations.value.filter((s:any) => s.isLegacy));
 
 
 const isLoading = ref(true);
@@ -320,6 +353,7 @@ const fetchSimulationHistory = async () => {
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
         companyID: s.companyID || '',
+        isLegacy: s._isLegacy === true,
         aasLinks: null as any,
       };
       row.aasLinks = buildAasLinks(row);

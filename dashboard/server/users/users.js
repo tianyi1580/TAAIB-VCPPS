@@ -300,16 +300,18 @@ const getsimulations = async (req, res) => {
     try {
         const userID = req.body.userID;
 
-        let records = await Vcpps.find({'payload.userId': userID});
+        // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
+        const current = await SimulationHistory.find({userID: userID}).sort({_id: -1});
 
-        // console.log(userID);
-        // console.log(records);
+        // Legacy simulations — Vcpps collection (old random-ID records created before migration)
+        let legacyRaw = await Vcpps.find({'payload.userId': userID});
+        const currentSmids = new Set(current.map(r => r.simulationSMID));
+        const legacy = legacyRaw
+            .map(r => r.payload)
+            .filter(p => p && !currentSmids.has(p.simulationSMID))  // exclude any already in current
+            .map(p => ({ ...p, _isLegacy: true }));
 
-        records = records.map((record) => record.payload);
-
-        //    const records = await SimulationHistory.find({userID: userID});
-
-        res.status(200).json(records);
+        res.status(200).json([...current, ...legacy]);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
         res.status(500).json({error: 'Internal server error'});

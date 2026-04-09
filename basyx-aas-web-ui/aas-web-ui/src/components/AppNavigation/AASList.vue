@@ -510,7 +510,9 @@
       const suffix = rest.slice(slashIdx + 1)
       if (SIM_TYPES.has(typePart)) {
         const underscoreIdx = suffix.indexOf('_')
-        const simName = underscoreIdx === -1 ? suffix : suffix.slice(underscoreIdx + 1)
+        // Old shells had no simName suffix (just companyId) — treat as legacy
+        if (underscoreIdx === -1) return { section: 'legacy' }
+        const simName = suffix.slice(underscoreIdx + 1)
         return { section: 'simulation', group: suffix, simName }
       }
       if (COMPANY_USER_TYPES.has(typePart)) {

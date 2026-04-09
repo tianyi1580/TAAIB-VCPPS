@@ -1351,7 +1351,8 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-import {useRoute} from 'vue-router';
+import {useRoute, useRouter} from 'vue-router';
+const router = useRouter();
 
 
 const route = useRoute();
@@ -4178,7 +4179,7 @@ const handleSubmit = async (event) => {
   const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
-  // POST to create; if 409 (already exists from a previous save), PUT to update instead.
+  // POST to create; if 409 (already exists), PUT to update. Any other failure is logged but not fatal.
   async function upsertShell(shell: any): Promise<void> {
     const postRes = await fetch(`${BASYX}/shells`, {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
@@ -4189,12 +4190,10 @@ const handleSubmit = async (event) => {
       const putRes = await fetch(`${BASYX}/shells/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
       });
-      if (!putRes.ok && putRes.status !== 204) {
-        throw new Error(`Shell PUT failed (${shell.idShort}): ${putRes.status}`);
-      }
+      if (!putRes.ok) console.warn(`Shell PUT failed (${shell.idShort}): ${putRes.status}`);
       return;
     }
-    throw new Error(`Shell POST failed (${shell.idShort}): ${postRes.status}`);
+    console.warn(`Shell POST failed (${shell.idShort}): ${postRes.status}`);
   }
 
   async function upsertSubmodel(sm: any): Promise<void> {
@@ -4207,12 +4206,10 @@ const handleSubmit = async (event) => {
       const putRes = await fetch(`${BASYX}/submodels/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
       });
-      if (!putRes.ok && putRes.status !== 204) {
-        throw new Error(`Submodel PUT failed (${sm.idShort}): ${putRes.status}`);
-      }
+      if (!putRes.ok) console.warn(`Submodel PUT failed (${sm.idShort}): ${putRes.status}`);
       return;
     }
-    throw new Error(`Submodel POST failed (${sm.idShort}): ${postRes.status}`);
+    console.warn(`Submodel POST failed (${sm.idShort}): ${postRes.status}`);
   }
 
   try {
@@ -4290,8 +4287,10 @@ const handleSubmit = async (event) => {
           },
         });
 
-
         window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
+
+        // Navigate back to dashboard so the new simulation appears immediately
+        router.push('/dashboard');
 
 
       } else {
