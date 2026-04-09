@@ -20,30 +20,74 @@
       </div>
     </div>
 
-    <!-- Persistent AAS Shells (company-level and user-level — shared across all simulations) -->
+    <!-- AAS Shell Browser -->
     <div class="card cards w-full px-6 py-4">
-      <h2 class="text-base font-semibold text-white mb-3">Your AAS Shells</h2>
-      <div class="flex flex-wrap gap-3">
-        <a
-          v-if="companyAasUrl"
-          :href="companyAasUrl"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 hover:bg-gray-700 hover:text-white"
-          title="Company AAS — shared across all your simulations"
+      <h2 class="text-base font-semibold text-white mb-4">AAS Shell Browser</h2>
+
+      <!-- Simulations Section -->
+      <div v-if="recentSimulations.length > 0" class="mb-4">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-xs font-bold tracking-widest uppercase text-gray-400">📦 Simulations</span>
+        </div>
+        <div
+          v-for="sim in recentSimulations"
+          :key="'aas-group-' + sim.id"
+          class="mb-2 ml-2"
         >
-          🏢 Company AAS
-        </a>
-        <a
-          v-if="userAasUrl"
-          :href="userAasUrl"
-          target="_blank"
-          rel="noopener"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded bg-gray-800 border border-gray-600 text-sm text-gray-200 hover:bg-gray-700 hover:text-white"
-          title="User AAS — your personal shell"
-        >
-          👤 User AAS
-        </a>
+          <!-- Simulation group header -->
+          <button
+            class="flex items-center gap-2 text-sm font-medium text-gray-300 hover:text-white w-full text-left py-1"
+            @click="toggleAasGroup(sim.id)"
+          >
+            <span class="text-gray-500">{{ openAasGroup === sim.id ? '▾' : '›' }}</span>
+            {{ sim.name }}
+            <span :class="[
+              'ml-auto text-xs px-1.5 py-0.5 rounded-full',
+              sim.status === 'running' ? 'bg-green-900 text-green-300' :
+              sim.status === 'completed' ? 'bg-blue-900 text-blue-300' : 'bg-red-900 text-red-300'
+            ]">{{ sim.status }}</span>
+          </button>
+          <!-- Shell links for this simulation -->
+          <div v-if="openAasGroup === sim.id && sim.aasLinks" class="ml-4 flex flex-col gap-1 mt-1">
+            <a
+              v-for="link in sim.aasLinks"
+              :key="link.label"
+              :href="link.url"
+              target="_blank"
+              rel="noopener"
+              class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-gray-800 border border-gray-700 text-xs text-gray-300 hover:bg-gray-700 hover:text-white"
+            >
+              {{ link.label }}
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Company & Users Section -->
+      <div class="mb-2">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="text-xs font-bold tracking-widest uppercase text-gray-400">🏢 Company &amp; Users</span>
+        </div>
+        <div class="ml-2 flex flex-wrap gap-2">
+          <a
+            v-if="companyAasUrl"
+            :href="companyAasUrl"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-gray-800 border border-gray-700 text-xs text-gray-300 hover:bg-gray-700 hover:text-white"
+          >
+            Company AAS
+          </a>
+          <a
+            v-if="userAasUrl"
+            :href="userAasUrl"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-gray-800 border border-gray-700 text-xs text-gray-300 hover:bg-gray-700 hover:text-white"
+          >
+            User AAS
+          </a>
+        </div>
       </div>
     </div>
 
@@ -158,6 +202,11 @@ const keycloak = inject("$keycloak") as any;
 // ---- AAS deep-link helpers ----
 
 const openAasMenu = ref<number | null>(null);
+const openAasGroup = ref<number | null>(null);
+
+function toggleAasGroup(id: number) {
+  openAasGroup.value = openAasGroup.value === id ? null : id;
+}
 
 // Company AAS and User AAS — one each, shown persistently in the dashboard header.
 // IDs are computed from localStorage / Keycloak token — no API call needed.
@@ -297,6 +346,7 @@ const getStatusIcon = (status: string) => {
 onMounted(() => {
   fetchSimulationHistory();
   document.addEventListener('click', () => { openAasMenu.value = null; });
+  // Note: openAasGroup intentionally stays open on outside click (better UX for browsing shells)
 });
 
 </script>

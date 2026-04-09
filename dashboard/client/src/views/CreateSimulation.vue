@@ -4178,31 +4178,49 @@ const handleSubmit = async (event) => {
   const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
-  try {
-    // PUT each shell — creates if new, replaces if existing (no 409)
-    for (const shell of aasPackage.assetAdministrationShells) {
+  // POST to create; if 409 (already exists from a previous save), PUT to update instead.
+  async function upsertShell(shell: any): Promise<void> {
+    const postRes = await fetch(`${BASYX}/shells`, {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
+    });
+    if (postRes.ok || postRes.status === 201) return;
+    if (postRes.status === 409) {
       const encodedId = btoa(shell.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const res = await fetch(`${BASYX}/shells/${encodedId}`, {
-        method: "PUT",
-        headers: jsonHeaders,
-        body: JSON.stringify(shell),
+      const putRes = await fetch(`${BASYX}/shells/${encodedId}`, {
+        method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
       });
-      if (!res.ok && res.status !== 204) {
-        throw new Error(`Shell PUT failed (${shell.idShort}): ${res.status}`);
+      if (!putRes.ok && putRes.status !== 204) {
+        throw new Error(`Shell PUT failed (${shell.idShort}): ${putRes.status}`);
       }
+      return;
     }
+    throw new Error(`Shell POST failed (${shell.idShort}): ${postRes.status}`);
+  }
 
-    // PUT each submodel — creates if new, replaces if existing (no 409)
-    for (const sm of aasPackage.submodels) {
+  async function upsertSubmodel(sm: any): Promise<void> {
+    const postRes = await fetch(`${BASYX}/submodels`, {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify(sm),
+    });
+    if (postRes.ok || postRes.status === 201) return;
+    if (postRes.status === 409) {
       const encodedId = btoa(sm.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const res = await fetch(`${BASYX}/submodels/${encodedId}`, {
-        method: "PUT",
-        headers: jsonHeaders,
-        body: JSON.stringify(sm),
+      const putRes = await fetch(`${BASYX}/submodels/${encodedId}`, {
+        method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
       });
-      if (!res.ok && res.status !== 204) {
-        throw new Error(`Submodel PUT failed (${sm.idShort}): ${res.status}`);
+      if (!putRes.ok && putRes.status !== 204) {
+        throw new Error(`Submodel PUT failed (${sm.idShort}): ${putRes.status}`);
       }
+      return;
+    }
+    throw new Error(`Submodel POST failed (${sm.idShort}): ${postRes.status}`);
+  }
+
+  try {
+    for (const shell of aasPackage.assetAdministrationShells) {
+      await upsertShell(shell);
+    }
+    for (const sm of aasPackage.submodels) {
+      await upsertSubmodel(sm);
     }
 
     console.log("Upload successful, starting simulation...");

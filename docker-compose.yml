@@ -274,7 +274,10 @@ services:
     restart: always
 
   aas-web-ui:
-    image: eclipsebasyx/aas-gui:v2-250305
+    build:
+      context: ./basyx-aas-web-ui/aas-web-ui
+      dockerfile: Dockerfile
+    image: tiemac/aas-gui:custom
     container_name: aas-ui
     ports:
       - "3000:3000"
