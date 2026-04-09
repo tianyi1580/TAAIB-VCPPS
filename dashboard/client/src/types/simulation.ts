@@ -79,6 +79,7 @@ export interface ActuatorValue {
 
 export interface SimulationFormData {
   processName: string;
+  simulationDescription: string;
   skuType: string;
   target: number | null;
   productionTime: number | null;

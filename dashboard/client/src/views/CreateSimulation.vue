@@ -66,6 +66,21 @@
             </span>
           </div>
 
+          <div class="form-group w-full">
+            <label for="simulationDescription" class="text-sm font-medium text-gray-300">Simulation Description</label>
+            <div class="relative mt-1">
+              <textarea
+                id="simulationDescription"
+                v-model="formData.simulationDescription"
+                placeholder="Briefly describe this simulation (max 3,000 characters)"
+                maxlength="3000"
+                rows="3"
+                class="input-field py-2 px-3 rounded-md focus:ring focus:ring-orange w-full resize-none"
+              />
+            </div>
+            <div class="text-xs text-gray-500 text-right mt-1">{{ (formData.simulationDescription || '').length }} / 3000</div>
+          </div>
+
           <div class="form-group flex-1">
             <label class="text-sm font-medium text-gray-300"
             >Production Time</label
@@ -1318,6 +1333,86 @@
       </div>
     </div>
   </div>
+
+  <!-- Edit warning banner -->
+  <div
+    v-if="showEditWarningBanner && loadedFromExisting"
+    class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-yellow-900 border border-yellow-600 text-yellow-200 text-sm px-5 py-3 rounded-lg shadow-lg flex items-center gap-3"
+  >
+    <span>⚠️ Any changes to this simulation will create a <strong>new simulation</strong>.</span>
+    <button class="ml-2 text-yellow-400 hover:text-white" @click="showEditWarningBanner = false">✕</button>
+  </div>
+
+  <!-- Edit confirm dialog -->
+  <div v-if="showEditConfirmDialog" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
+    <div class="card-dark rounded-lg shadow-xl p-6 w-full max-w-md">
+      <h2 class="text-lg font-semibold text-white mb-3">Create New Simulation?</h2>
+      <p class="text-gray-300 text-sm mb-6">
+        You have made changes to an existing simulation. Saving will create a <strong>new simulation</strong> with these changes. The original will not be modified.
+      </p>
+      <div class="flex justify-end gap-3">
+        <button @click="confirmEditChange(false)" class="px-4 py-2 rounded bg-gray-700 text-gray-300 hover:bg-gray-600 text-sm">Cancel</button>
+        <button @click="confirmEditChange(true)" class="px-4 py-2 rounded bg-[#eabd58] text-black hover:bg-yellow-400 text-sm font-medium">Proceed & Create New</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Simulation picker popout -->
+  <div v-if="showSimPicker" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
+    <div class="card-dark rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col p-6">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-lg font-semibold text-white">Company Simulations</h2>
+        <button class="text-gray-400 hover:text-white text-xl" @click="showSimPicker = false">✕</button>
+      </div>
+
+      <!-- Search + sort -->
+      <div class="flex gap-3 mb-4">
+        <input
+          v-model="simPickerSearch"
+          type="text"
+          placeholder="Search by name or description..."
+          class="input-field flex-1 py-2 px-3 rounded text-sm"
+        />
+        <select v-model="simPickerSort" class="input-field py-2 px-3 rounded text-sm">
+          <option value="date">Sort by Date</option>
+          <option value="name">Sort by Name</option>
+        </select>
+      </div>
+
+      <!-- List -->
+      <div class="overflow-y-auto flex-1 divide-y divide-gray-700">
+        <div v-if="simPickerLoading" class="text-gray-400 text-sm py-4 text-center">Loading...</div>
+        <div v-else-if="simPickerSorted.length === 0" class="text-gray-500 text-sm py-4 text-center">No simulations found.</div>
+        <div
+          v-for="sim in simPickerSorted"
+          :key="sim._id"
+          class="py-3 px-2 hover:bg-gray-800 cursor-pointer rounded"
+          @click="selectExistingSimulation(sim)"
+        >
+          <div class="flex justify-between items-start gap-4">
+            <div class="flex-1 min-w-0">
+              <p class="text-white text-sm font-medium truncate">{{ sim.simulationName }}</p>
+              <p class="text-gray-400 text-xs mt-0.5 line-clamp-2">{{ sim.simulationDescription || 'No description.' }}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-gray-500 text-xs">{{ sim.userID === keycloak?.tokenParsed?.sub ? 'You' : sim.userID }}</p>
+              <p class="text-gray-600 text-xs mt-0.5">{{ sim.createdAt ? new Date(sim.createdAt).toLocaleDateString() : '' }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-4 border-t border-gray-700">
+        <button
+          @click="showSimPicker = false"
+          class="w-full py-2 rounded bg-[#eabd58] text-black font-medium hover:bg-yellow-400 text-sm"
+        >
+          + Create New Simulation
+        </button>
+      </div>
+    </div>
+  </div>
+
 </template>
 
 <script setup lang="ts">
@@ -1458,7 +1553,9 @@ onMounted(async () => {
           console.log("Hello");
 
 
+          loadedFromExisting.value = true;
           formData.value.processName = res.data[0].simulationName;
+          formData.value.simulationDescription = res.data[0].simulationDescription || '';
           formData.value.multiplier = res.data[0].multiplier;
 
 
@@ -1610,7 +1707,17 @@ onMounted(async () => {
       console.error('Error fetching simulation data:', err);
     }
   }
+
+  // If no existing simulation, open the picker so user can choose or start fresh
+  if (!smid) {
+    openSimPicker();
+  }
 });
+
+// Watch for any changes after loading an existing simulation
+watch(formData, () => { markDirty(); }, { deep: true });
+watch(skuTypes, () => { markDirty(); }, { deep: true });
+watch(plcs, () => { markDirty(); }, { deep: true });
 
 /*if(smid){
   const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
@@ -2228,11 +2335,29 @@ const isPLCOpen = ref(false);
 let isSKUModalOpen = ref(false);
 let isMachineOpen = ref(false);
 
+// Simulation picker popout
+const showSimPicker = ref(false);
+const simPickerList = ref<any[]>([]);
+const simPickerSort = ref<'date' | 'name'>('date');
+const simPickerSearch = ref('');
+const simPickerLoading = ref(false);
+
+// Loaded-from-existing state — for edit warnings
+const loadedFromExisting = ref(false);
+const isDirty = ref(false);
+const showEditWarningBanner = ref(false);
+const showEditConfirmDialog = ref(false);
+let pendingChangeCallback: (() => void) | null = null;
+
+// Duplicate name guard
+const existingSimNames = ref<string[]>([]);
+
 const steps = ref(["Configure Simulation", 'PLCs', 'Review & Create']);
 
 // Form Data with Validation
 const formData = ref<SimulationFormData>({
   processName: "",
+  simulationDescription: "",
   skuType: "",
   target: null,
   productionTime: 0,
@@ -3266,6 +3391,24 @@ const handleSubmit = async (event) => {
     });
     return;
   }
+
+  // On final submit step — check for duplicate name and edit warning
+  if (currentStep.value === getSteps().length - 1 && !_bypassGuards) {
+    if (isNameDuplicate()) {
+      $toast.error(`A simulation named "${formData.value.processName}" already exists. Please use a different name.`, {
+        duration: 6000,
+        dismissible: true,
+      });
+      return;
+    }
+    if (loadedFromExisting.value && isDirty.value) {
+      showEditConfirmDialog.value = true;
+      pendingChangeCallback = () => submitSimulation();
+      return;
+    }
+  }
+  _bypassGuards = false;
+
   if (currentStep.value < getSteps().length - 1) {
     currentStep.value++;
 
@@ -4263,6 +4406,7 @@ const handleSubmit = async (event) => {
       "target": formData.value.target,
       "productionTarget": formData.value.productionTarget,
       "simulationName": formData.value.processName,
+      "simulationDescription": formData.value.simulationDescription,
       "metadata": aasPackage,
       "simulationData": plainSkuTypes,
       "plcs": plcs.value
@@ -4318,6 +4462,67 @@ const handleSubmit = async (event) => {
 function getSteps() {
 
   return steps.value;
+}
+
+// ---- Simulation picker ----
+
+const simPickerSorted = computed(() => {
+  let list = [...simPickerList.value];
+  const q = simPickerSearch.value.toLowerCase();
+  if (q) list = list.filter(s => s.simulationName?.toLowerCase().includes(q) || s.simulationDescription?.toLowerCase().includes(q));
+  if (simPickerSort.value === 'name') list.sort((a, b) => (a.simulationName || '').localeCompare(b.simulationName || ''));
+  else list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  return list;
+});
+
+async function openSimPicker() {
+  showSimPicker.value = true;
+  simPickerLoading.value = true;
+  try {
+    const companyID = localStorage.getItem('companyID');
+    const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
+    simPickerList.value = res.data || [];
+    existingSimNames.value = simPickerList.value.map((s: any) => (s.simulationName || '').toLowerCase());
+  } catch (e) {
+    console.error('Failed to load company simulations', e);
+  } finally {
+    simPickerLoading.value = false;
+  }
+}
+
+function selectExistingSimulation(sim: any) {
+  showSimPicker.value = false;
+  router.push({ path: '/create-simulation', query: { smid: sim.simulationSMID } });
+}
+
+// ---- Edit warning ----
+
+function markDirty() {
+  if (!loadedFromExisting.value || isDirty.value) return;
+  isDirty.value = true;
+  showEditWarningBanner.value = true;
+}
+
+function confirmEditChange(proceed: boolean) {
+  showEditConfirmDialog.value = false;
+  if (proceed && pendingChangeCallback) {
+    pendingChangeCallback();
+    pendingChangeCallback = null;
+  }
+}
+
+// ---- Duplicate name guard ----
+
+function isNameDuplicate(): boolean {
+  const name = (formData.value.processName || '').toLowerCase().trim();
+  return existingSimNames.value.includes(name);
+}
+
+// Called by the confirm dialog to bypass the guard and proceed with submission
+let _bypassGuards = false;
+function submitSimulation() {
+  _bypassGuards = true;
+  handleSubmit(new Event('submit'));
 }
 
 async function changeStep(newStep: number) {

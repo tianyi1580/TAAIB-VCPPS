@@ -378,4 +378,18 @@ const decodetoken = async (req, res) => {
     }
 }
 
-module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser, decodetoken, getsimulation};
+const getsimulationsbycompany = async (req, res) => {
+    try {
+        const companyID = req.body.companyID;
+        const records = await SimulationHistory
+            .find({companyID: companyID})
+            .select('simulationName simulationDescription userID companyID simulationSMID createdAt')
+            .sort({createdAt: -1});
+        res.status(200).json(records);
+    } catch (error) {
+        console.error('Error fetching company simulations:', error);
+        res.status(500).json({error: 'Internal server error'});
+    }
+};
+
+module.exports = {verifyuser, savesimulation, getsimulations, verifyusernew, saveuser, decodetoken, getsimulation, getsimulationsbycompany};

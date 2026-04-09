@@ -14,6 +14,7 @@ const simulationHistorySchema = new mongoose.Schema({
     vcppsPASMID: { type: String, required: false },
     vcppsMachinarySMID: { type: String, required: false },
     simulationName: { type: String, required: true },
+    simulationDescription: { type: String, required: false, default: '' },
     multiplier:{type:String , required:false},
     metadata: { type: Object },
     simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }],
