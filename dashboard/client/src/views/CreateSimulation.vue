@@ -33,9 +33,13 @@
 
 
             </p>
-            <button v-if="i > 0 && i<getSteps().length-2" @click="editSKU(i)"
+            <button v-if="i > 0 && i<getSteps().length-2" @click.stop="editSKU(i)"
                     class="w-[20px] h-[20px] ml-2 flex items-center btn-edit-sku  bg-black-card bg-black-card-tabs justify-center">
               <PencilIcon class="w-5 h-5"/>
+            </button>
+            <button v-if="i > 0 && i<getSteps().length-2" @click.stop="openRemoveSkuConfirm(i)"
+                    class="w-[20px] h-[20px] ml-1 flex items-center bg-black-card bg-black-card-tabs justify-center text-gray-400 hover:text-red-400">
+              <TrashIcon class="w-5 h-5"/>
             </button>
           </div>
 
@@ -342,12 +346,18 @@
           <div class="flex items-center justify-between">
             <h3
                 class="text-xl flex gap-2 font-medium text-white py-4"
-                v-html="`Process Area ${index + 1}: ${areaConfig.name}`"
+                v-html="getProcessAreaTitle(areaConfig, index)"
             ></h3>
-            <button @click="editProcessArea(areaConfig, index)"
-                    class="w-[50px] h-[50px] flex items-center justify-center">
-              <PencilIcon class="w-6 h-6"/>
-            </button>
+            <div class="flex items-center gap-2">
+              <button @click="editProcessArea(areaConfig, index)"
+                      class="w-[50px] h-[50px] flex items-center justify-center">
+                <PencilIcon class="w-6 h-6"/>
+              </button>
+              <button @click.stop="openRemoveProcessAreaConfirm(index)"
+                      class="w-[50px] h-[50px] flex items-center justify-center text-gray-400 hover:text-red-400">
+                <TrashIcon class="w-6 h-6"/>
+              </button>
+            </div>
           </div>
           <div class="space-y-6 mb-8">
             <div class="bg-black-card pl-4 pr-4 pb-8 rounded-lg shadow-md">
@@ -424,6 +434,41 @@
   </div>
 
   <!-- </div> -->
+  <!-- Remove confirmation -->
+  <div
+      v-if="deleteConfirm"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-50"
+      @click.self="closeDeleteConfirm"
+  >
+    <div class="card-dark rounded-lg shadow-xl w-full max-w-md p-6 mx-4">
+      <h2 class="text-lg font-bold text-gray-100 mb-2">
+        Remove
+      </h2>
+      <p class="text-sm text-gray-300 mb-6">
+        {{
+          deleteConfirm.kind === 'sku'
+              ? 'Are you sure you want to remove this SKU?'
+              : 'Are you sure you want to remove this process area?'
+        }}
+      </p>
+      <div class="flex justify-end gap-3">
+        <button
+            type="button"
+            @click="closeDeleteConfirm"
+            class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200"
+        >
+          Cancel
+        </button>
+        <button
+            type="button"
+            @click="applyDeleteConfirm"
+            class="btn cursor-pointer btn-primary group px-4 py-2 rounded-md text-white bg-red-600 hover:bg-red-700 border-0"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  </div>
   <!-- Business Form Modal -->
   <div v-if="isSKUModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
     <div class="card-dark rounded-lg shadow-xl w-5/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
@@ -448,7 +493,7 @@
 
 
               {{
-                sku.id != "" ? sku.id : "SKU" + (steps.length - 2)
+                sku.id != "" ? sku.id : getNextNumericId("SKU", skuTypes)
               }}:
             </div>
             <input
@@ -697,7 +742,7 @@
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
               {{
-                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (skuTypes[currentStep - 1].productionAreas.length + 1) : 1
+                productionArea.id ? productionArea.id : getNextNumericId("P", skuTypes[currentStep - 1]?.productionAreas || [])
               }}:
             </div>
             <input
@@ -1481,6 +1526,23 @@ const rebuildStepsAndAreasFromSkuTypes = () => {
   });
 };
 
+const getNextNumericId = (prefix: string, items: any[] = []) => {
+  let max = 0;
+  for (const item of items) {
+    const match = String(item?.id || "").match(new RegExp(`^${prefix}(\\d+)$`));
+    if (match && match[1]) {
+      max = Math.max(max, Number(match[1]));
+    }
+  }
+  return `${prefix}${max + 1}`;
+};
+
+const getProcessAreaTitle = (areaConfig: any, fallbackIndex: number) => {
+  const idMatch = String(areaConfig?.id || "").match(/^P(\d+)$/);
+  const displayNumber = idMatch?.[1] || String(fallbackIndex + 1);
+  return `Process Area ${displayNumber}: ${areaConfig?.name || ""}`;
+};
+
 const loadDraftById = async () => {
   if (!draftId.value) {
     return;
@@ -1629,6 +1691,89 @@ const editSKU = (index) => {
     isProcessAreaOpen.value = true;*/
 
   // Add your edit logic here
+};
+
+const removeSKU = (stepIndex: number) => {
+  const skuIndex = stepIndex - 1;
+  if (skuIndex < 0 || skuIndex >= skuTypes.value.length) {
+    return;
+  }
+
+  const removedSku = skuTypes.value[skuIndex];
+  skuTypes.value.splice(skuIndex, 1);
+
+  // Keep PLC links consistent after SKU removal.
+  plcs.value = plcs.value.map((item) => ({
+    ...item,
+    skus: Array.isArray(item.skus) ? item.skus.filter((skuId) => skuId !== removedSku.id) : []
+  }));
+
+  const previousCurrentStep = currentStep.value;
+  rebuildStepsAndAreasFromSkuTypes();
+
+  // Keep user on the same logical SKU step after deletion.
+  if (previousCurrentStep > stepIndex) {
+    currentStep.value = previousCurrentStep - 1;
+  } else {
+    currentStep.value = previousCurrentStep;
+  }
+  currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+};
+
+const removeProcessArea = (areaIndex: number) => {
+  const skuIndex = currentStep.value - 1;
+  const currentSku = skuTypes.value[skuIndex];
+  if (!currentSku || !Array.isArray(currentSku.productionAreas)) {
+    return;
+  }
+
+  if (areaIndex < 0 || areaIndex >= currentSku.productionAreas.length) {
+    return;
+  }
+
+  const removedArea = currentSku.productionAreas[areaIndex];
+  currentSku.productionAreas.splice(areaIndex, 1);
+
+  // Keep PLC links consistent after Process Area removal.
+  plcs.value = plcs.value.map((item) => ({
+    ...item,
+    productionAreas: Array.isArray(item.productionAreas)
+        ? item.productionAreas.filter((areaId) => areaId !== removedArea.id)
+        : []
+  }));
+
+  rebuildStepsAndAreasFromSkuTypes();
+};
+
+type DeleteConfirmState =
+    | { kind: 'sku'; stepIndex: number }
+    | { kind: 'process'; areaIndex: number };
+
+const deleteConfirm = ref<DeleteConfirmState | null>(null);
+
+const openRemoveSkuConfirm = (stepIndex: number) => {
+  deleteConfirm.value = {kind: 'sku', stepIndex};
+};
+
+const openRemoveProcessAreaConfirm = (areaIndex: number) => {
+  deleteConfirm.value = {kind: 'process', areaIndex};
+};
+
+const closeDeleteConfirm = () => {
+  deleteConfirm.value = null;
+};
+
+const applyDeleteConfirm = () => {
+  const state = deleteConfirm.value;
+  if (!state) {
+    return;
+  }
+  if (state.kind === 'sku') {
+    removeSKU(state.stepIndex);
+  } else {
+    removeProcessArea(state.areaIndex);
+  }
+  closeDeleteConfirm();
 };
 
 let productionArea = reactive<ProductionArea>({
@@ -1856,23 +2001,7 @@ function createProductionArea() {
 
   let edit = false;
   if (productionArea.id == "") {
-    let processCounter = 0;
-    for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
-      ++processCounter;
-    }
-
-    //let processAreaCount=0;
-    /*
-        skuTypes.value.forEach((item) => {
-
-          item.productionAreas.forEach((area) => {
-            ++processCounter;
-          });
-        });
-    */
-
-
-    productionArea.id = "P" + (processCounter + 1);
+      productionArea.id = getNextNumericId("P", skuTypes.value[currentStep.value - 1].productionAreas);
   } else {
     edit = true
   }
@@ -1981,6 +2110,9 @@ function createProductionArea() {
     skuTypes.value[currentStep.value - 1].productionAreas.push({...productionArea});
   }
 
+  // Snapshot before reactive reset — used below to sync global `processAreas` for PLC UI.
+  const areaForGlobalList = {...productionArea};
+
   isProcessAreaOpen.value = false;
 
 
@@ -2017,9 +2149,9 @@ function createProductionArea() {
   if (edit) {
 
 
-    const index = processAreas.findIndex(item => item.id == productionArea.id);
+    const index = processAreas.findIndex(item => item.id == areaForGlobalList.id);
     if (index > -1) {
-      processAreas[index] = {...productionArea};
+      processAreas[index] = {...areaForGlobalList};
     }
 
 
@@ -2105,7 +2237,23 @@ function removeSensor(index) {
 }
 
 function removeMachinary(index) {
-  machinaries.value.splice(index, 1)
+  if (index < 0 || index >= machinaries.value.length) {
+    return;
+  }
+
+  const removedMachineName = machinaries.value[index]?.name;
+  machinaries.value.splice(index, 1);
+
+  if (removedMachineName) {
+    sensors.value = sensors.value.map((sensor: any) => ({
+      ...sensor,
+      machine: sensor.machine === removedMachineName ? "" : sensor.machine
+    }));
+    actuators.value = actuators.value.map((actuator: any) => ({
+      ...actuator,
+      machine: actuator.machine === removedMachineName ? "" : actuator.machine
+    }));
+  }
 }
 
 function addSensor() {
@@ -2237,7 +2385,7 @@ function createSKU() {
 
     let edit = false;
     if (sku.id == "") {
-      sku.id = "SKU" + (steps.value.length - 2);
+      sku.id = getNextNumericId("SKU", skuTypes.value);
     } else {
       edit = true
     }
@@ -2267,7 +2415,9 @@ function createSKU() {
         // console.log(steps);
         // console.log(skuTypes);
 
-        const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
+        // Always clone process areas from the first SKU (SKU1), not from the previous step's SKU.
+        const firstSku = skuTypes.value[0];
+        const normalArray = [...(firstSku?.productionAreas || [])];
 
         console.log(normalArray)
 
@@ -2278,18 +2428,11 @@ function createSKU() {
         console.log(normalArray);
 
 
-        let processAreaCount = 0;
-        // skuTypes.value.forEach((item) => {
-
-        /*     normalArray.forEach((area) => {
-          processAreaCount++;
-        });*/
-        //   });
-
         for (var i = 0; i < normalArray.length; i++) {
 
           var productionArray: any = {
-            id: "P" + ((processAreaCount + i) + 1),
+            // Keep same P* ids as the source SKU (e.g. P1, P3, P4) — do not renumber by index.
+            id: normalArray[i].id || ("P" + (i + 1)),
             name: normalArray[i].name,
             description: normalArray[i].description,
             icon: 'BeakerIcon',
