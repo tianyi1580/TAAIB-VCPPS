@@ -595,14 +595,28 @@
       }))
 
       // Tenant isolation: only show shells that belong to the current company.
-      // BaSyx has no built-in access control, so all companies' shells are in the
-      // same repository. We filter client-side by matching the companyID in the AAS ID.
+      // New-format shells embed companyID in the AAS ID — filter by it.
+      // Old/legacy-format shells use random IDs (no companyID) — let them through,
+      // since we cannot distinguish them by ID alone.
       const companyID = localStorage.getItem('companyID') || ''
+      // Types that always include companyID in their new-format IDs
+      const NEW_FORMAT_TYPES = new Set([
+        'SimulationAAS', 'ProcessAreaAAS', 'MachineryAAS', 'CompanyAAS', 'UsersAAS',
+      ])
       const tenantList = companyID
         ? processedList.filter((item: any) => {
             const id: string = item.id || ''
-            if (!id.startsWith(TIEMAC_BASE)) return true // keep non-tiemac shells
-            return id.includes(companyID)
+            if (!id.startsWith(TIEMAC_BASE)) return true // non-tiemac: always show
+            const rest = id.slice(TIEMAC_BASE.length)
+            const slashIdx = rest.indexOf('/')
+            const typePart = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest
+            if (NEW_FORMAT_TYPES.has(typePart)) {
+              // New format: must belong to this company
+              return id.includes(companyID)
+            }
+            // Legacy format (Simulation/, Machinary/, Submodel/, etc.): cannot
+            // reliably attribute to a company, so show all of them.
+            return true
           })
         : processedList
 
