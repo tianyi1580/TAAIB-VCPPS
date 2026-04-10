@@ -1510,7 +1510,7 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-import {useRoute, useRouter, useRouter} from 'vue-router';
+import {useRoute, useRouter} from 'vue-router';
 const router = useRouter();
 
 
