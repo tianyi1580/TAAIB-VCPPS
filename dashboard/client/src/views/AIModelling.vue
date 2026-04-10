@@ -23,6 +23,12 @@
       Click here to learn more about the datasets used in AI Modeling
     </button>
 
+    <div class="card-dark rounded-lg p-4 text-sm text-gray-200">
+      <p class="font-semibold mb-2">Intelligence layer (example)</p>
+      <p>User ID (from Keycloak token): {{ tokenUserId || 'not available' }}</p>
+      <p>Tenant ID (localStorage companyID): {{ localTenantId || 'not available' }}</p>
+    </div>
+
     <!-- Recent Simulations Table -->
   </div>
   <div
@@ -219,12 +225,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { inject, ref } from 'vue';
 
 import Forcasting from '../assets/forecast.png';
 import Management from '../assets/management.png';
 import PredictiveMaintenance from '../assets/predictive-maintenance.png';
 
+const keycloak = inject('$keycloak') as any;
+const tokenUserId = keycloak?.tokenParsed?.sub || '';
+const localTenantId = localStorage.getItem('companyID') || '';
 
 const menus = [
   {

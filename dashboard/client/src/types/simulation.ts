@@ -105,3 +105,45 @@ export interface ProductionProcess {
   startTime: string;
   productionAreas: ProductionArea[];
 }
+
+export interface DraftListItem {
+  _id: string;
+  draftName: string;
+  simulationName?: string;
+  currentStep?: number;
+  steps?: string[];
+  updatedAt?: string;
+  createdAt?: string;
+}
+
+export interface SimulationDraft {
+  _id: string;
+  userID: string;
+  companyID: string;
+  draftName: string;
+  draftSchemaVersion: number;
+  currentStep: number;
+  steps: string[];
+  simulationName?: string;
+  simulationData: SKU[];
+  plcs: any[];
+  metadata?: {
+    formData?: SimulationFormData;
+    draftSavedAt?: string;
+  };
+  updatedAt?: string;
+  createdAt?: string;
+}
+
+export interface SaveDraftRequest {
+  draftId?: string;
+  userID: string;
+  companyID: string;
+  draftName: string;
+  draftSchemaVersion: number;
+  currentStep: number;
+  steps: string[];
+  formData: SimulationFormData;
+  skuTypes: SKU[];
+  plcs: any[];
+}

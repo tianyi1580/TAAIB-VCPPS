@@ -208,12 +208,91 @@
         </table>
       </div>
     </div>
+
+    <div class="card cards tableCards w-full">
+      <h2 class="text-xl font-semibold text-white mb-4">Draft Simulations</h2>
+      <div v-if="isDraftLoading" class="text-white">Loading drafts...</div>
+      <div v-else-if="drafts.length === 0" class="text-gray-300">No drafts saved yet.</div>
+      <div v-else class="table-container">
+        <table class="table">
+          <thead>
+          <tr>
+            <th scope="col" class="font-bold">Draft Name</th>
+            <th scope="col" class="font-bold">Step</th>
+            <th scope="col" class="font-bold">Last Updated</th>
+            <th scope="col" class="font-bold">Actions</th>
+          </tr>
+          </thead>
+          <tbody class="divide-y table-container">
+          <tr v-for="draft in drafts" :key="draft._id">
+            <td>{{ draft.draftName || draft.simulationName || "Untitled Draft" }}</td>
+            <td>{{ draft.currentStep ?? 0 }}</td>
+            <td>{{ draft.updatedAt ? moment(draft.updatedAt).format("MM/DD/YYYY h:mm A") : "N/A" }}</td>
+            <td class="flex gap-2">
+              <button
+                  class="px-3 py-1 rounded bg-blue-700 hover:bg-blue-600 text-white text-xs"
+                  @click="goToDraft(draft._id)"
+              >
+                Continue
+              </button>
+              <button
+                  class="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-xs"
+                  @click="deleteDraft(draft._id)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card cards tableCards w-full">
+      <h2 class="text-xl font-semibold text-white mb-4">Draft Simulations</h2>
+      <div v-if="isDraftLoading" class="text-white">Loading drafts...</div>
+      <div v-else-if="drafts.length === 0" class="text-gray-300">No drafts saved yet.</div>
+      <div v-else class="table-container">
+        <table class="table">
+          <thead>
+          <tr>
+            <th scope="col" class="font-bold">Draft Name</th>
+            <th scope="col" class="font-bold">Step</th>
+            <th scope="col" class="font-bold">Last Updated</th>
+            <th scope="col" class="font-bold">Actions</th>
+          </tr>
+          </thead>
+          <tbody class="divide-y table-container">
+          <tr v-for="draft in drafts" :key="draft._id">
+            <td>{{ draft.draftName || draft.simulationName || "Untitled Draft" }}</td>
+            <td>{{ draft.currentStep ?? 0 }}</td>
+            <td>{{ draft.updatedAt ? moment(draft.updatedAt).format("MM/DD/YYYY h:mm A") : "N/A" }}</td>
+            <td class="flex gap-2">
+              <button
+                  class="px-3 py-1 rounded bg-blue-700 hover:bg-blue-600 text-white text-xs"
+                  @click="goToDraft(draft._id)"
+              >
+                Continue
+              </button>
+              <button
+                  class="px-3 py-1 rounded bg-red-700 hover:bg-red-600 text-white text-xs"
+                  @click="deleteDraft(draft._id)"
+              >
+                Delete
+              </button>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import {ref, onMounted, inject, computed} from 'vue';
 import axios from 'axios';
+import {DraftListItem} from "@/types/simulation";
 import {
   ArrowPathIcon,
   BuildingOffice2Icon,
@@ -319,14 +398,19 @@ const stats:any = ref([
 const goToSimulation = (smid:any) => {
   router.push({ path: '/create-simulation', query: { smid } });
 };
+const goToDraft = (draftId: string) => {
+  router.push({path: '/create-simulation', query: {draftId}});
+};
 
 // Replace with dynamic simulations from API
 const recentSimulations:any = ref([]);
+consat drafts = ref<DraftListItem[]>([]);
 const currentSimulations = computed(() => recentSimulations.value.filter((s:any) => !s.isLegacy));
 const legacySimulations = computed(() => recentSimulations.value.filter((s:any) => s.isLegacy));
 
 
 const isLoading = ref(true);
+const isDraftLoading = ref(true);
 const error = ref(null);
 
 // API call
@@ -336,8 +420,11 @@ const fetchSimulationHistory = async () => {
 
     const userID = keycloak.tokenParsed?.sub;
     const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
+    const companyID = localStorage.getItem("companyID");
+    const draftRes = await axios.post("https://client.tiemac.com/api/getsimulationdrafts", { userID, companyID });
 
     const simulations:any = res.data || [];
+    drafts.value = draftRes?.data?.drafts || [];
 
     console.log(res.data);
 
@@ -383,6 +470,18 @@ const fetchSimulationHistory = async () => {
     console.error(err);
   } finally {
     isLoading.value = false;
+    isDraftLoading.value = false;
+  }
+};
+
+const deleteDraft = async (draftId: string) => {
+  try {
+    const userID = keycloak.tokenParsed?.sub;
+    const companyID = localStorage.getItem("companyID");
+    await axios.post("https://client.tiemac.com/api/deletesimulationdraft", {draftId, userID, companyID});
+    drafts.value = drafts.value.filter((item) => item._id !== draftId);
+  } catch (err) {
+    console.error(err);
   }
 };
 

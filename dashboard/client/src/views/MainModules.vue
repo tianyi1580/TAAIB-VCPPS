@@ -49,7 +49,7 @@ const menus = [
     name: 'AI Modeling',
     icon:AIModelling,
     link: 'https://intelligence.tiemac.com/',
-    target:'_self'
+    target:'_blank'
   },{
     name: 'Administration',
     icon:Administration,

@@ -1,6 +1,6 @@
 <template>
   <!-- <div class="max-w-7xl mx-auto space-y-8 p-6"> -->
-  <div class="flex items-start gap-6 lg:h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
+  <div class="flex items-start gap-6 h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
     <div
         class="flex items-center flex-row lg:flex-col gap-2 cards rounded-lg shadow-lg overflow-auto w-[100%] lg:w-[60px] pt-4 px-4 pb-0 lg:py-4 lg:pt-0 lg:px-0 lg:pb-0">
       <button @click="addSKUButton" class="w-[50px] h-[50px] flex items-center justify-center">
@@ -14,7 +14,7 @@
       </button>
 
     </div>
-    <div class="cards p-8 rounded-lg w-[100%] shadow-lg" style="height:auto!important;">
+    <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
       <div class="flex justify-between items-center pb-8">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
       </div>
@@ -33,9 +33,13 @@
 
 
             </p>
-            <button v-if="i > 0 && i<getSteps().length-2" @click="editSKU(i)"
+            <button v-if="i > 0 && i<getSteps().length-2" @click.stop="editSKU(i)"
                     class="w-[20px] h-[20px] ml-2 flex items-center btn-edit-sku  bg-black-card bg-black-card-tabs justify-center">
               <PencilIcon class="w-5 h-5"/>
+            </button>
+            <button v-if="i > 0 && i<getSteps().length-2" @click.stop="openRemoveSkuConfirm(i)"
+                    class="w-[20px] h-[20px] ml-1 flex items-center bg-black-card bg-black-card-tabs justify-center text-gray-400 hover:text-red-400">
+              <TrashIcon class="w-5 h-5"/>
             </button>
           </div>
 
@@ -357,12 +361,18 @@
           <div class="flex items-center justify-between">
             <h3
                 class="text-xl flex gap-2 font-medium text-white py-4"
-                v-html="`Process Area ${index + 1}: ${areaConfig.name}`"
+                v-html="getProcessAreaTitle(areaConfig, index)"
             ></h3>
-            <button @click="editProcessArea(areaConfig, index)"
-                    class="w-[50px] h-[50px] flex items-center justify-center">
-              <PencilIcon class="w-6 h-6"/>
-            </button>
+            <div class="flex items-center gap-2">
+              <button @click="editProcessArea(areaConfig, index)"
+                      class="w-[50px] h-[50px] flex items-center justify-center">
+                <PencilIcon class="w-6 h-6"/>
+              </button>
+              <button @click.stop="openRemoveProcessAreaConfirm(index)"
+                      class="w-[50px] h-[50px] flex items-center justify-center text-gray-400 hover:text-red-400">
+                <TrashIcon class="w-6 h-6"/>
+              </button>
+            </div>
           </div>
           <div class="space-y-6 mb-8">
             <div class="bg-black-card pl-4 pr-4 pb-8 rounded-lg shadow-md">
@@ -400,6 +410,16 @@
       <div class="flex justify-end space-x-4 mt-6">
         <button
             type="button"
+            @click="saveDraft"
+            :disabled="isDraftSaving"
+            class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200 flex items-center disabled:opacity-50"
+        >
+          <FolderCheckIcon class="h-5 w-5 mr-2"/>
+          {{ draftId ? "Update Draft" : "Save Draft" }}
+        </button>
+
+        <button
+            type="button"
             @click="resetForm"
             class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200 flex items-center"
         >
@@ -429,6 +449,41 @@
   </div>
 
   <!-- </div> -->
+  <!-- Remove confirmation -->
+  <div
+      v-if="deleteConfirm"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black bg-opacity-50"
+      @click.self="closeDeleteConfirm"
+  >
+    <div class="card-dark rounded-lg shadow-xl w-full max-w-md p-6 mx-4">
+      <h2 class="text-lg font-bold text-gray-100 mb-2">
+        Remove
+      </h2>
+      <p class="text-sm text-gray-300 mb-6">
+        {{
+          deleteConfirm.kind === 'sku'
+              ? 'Are you sure you want to remove this SKU?'
+              : 'Are you sure you want to remove this process area?'
+        }}
+      </p>
+      <div class="flex justify-end gap-3">
+        <button
+            type="button"
+            @click="closeDeleteConfirm"
+            class="btn cursor-pointer btn-secondary group px-4 py-2 rounded-md border text-gray-200"
+        >
+          Cancel
+        </button>
+        <button
+            type="button"
+            @click="applyDeleteConfirm"
+            class="btn cursor-pointer btn-primary group px-4 py-2 rounded-md text-white bg-red-600 hover:bg-red-700 border-0"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  </div>
   <!-- Business Form Modal -->
   <div v-if="isSKUModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
     <div class="card-dark rounded-lg shadow-xl w-5/12 max-w-8xl max-h-[90vh] overflow-y-auto p-6">
@@ -453,7 +508,7 @@
 
 
               {{
-                sku.id != "" ? sku.id : "SKU" + (steps.length - 2)
+                sku.id != "" ? sku.id : getNextNumericId("SKU", skuTypes)
               }}:
             </div>
             <input
@@ -702,7 +757,7 @@
               class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
             <div class="inline-block">
               {{
-                productionArea.id ? productionArea.id : skuTypes[steps.length - 4].productionAreas ? "P" + (skuTypes[currentStep - 1].productionAreas.length + 1) : 1
+                productionArea.id ? productionArea.id : getNextNumericId("P", skuTypes[currentStep - 1]?.productionAreas || [])
               }}:
             </div>
             <input
@@ -1420,7 +1475,16 @@
 import ActuatorConfig from "@/components/simulation/ActuatorConfig.vue";
 import SensorConfig from "@/components/simulation/SensorConfig.vue";
 
-import {ActuatorValue, ProductionArea, Sensor, SensorValue, SimulationFormData, SKU} from "@/types/simulation";
+import {
+  ActuatorValue,
+  ProductionArea,
+  SaveDraftRequest,
+  Sensor,
+  SensorValue,
+  SimulationDraft,
+  SimulationFormData,
+  SKU
+} from "@/types/simulation";
 import {
   AcademicCapIcon,
   BuildingStorefrontIcon,
@@ -1446,12 +1510,16 @@ import axios from "axios";
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
 
-import {useRoute, useRouter} from 'vue-router';
+import {useRoute, useRouter, useRouter} from 'vue-router';
 const router = useRouter();
 
 
 const route = useRoute();
+const router = useRouter();
 const smid = route.query.smid as string;
+const draftId = ref((route.query.draftId as string) || "");
+const isDraftSaving = ref(false);
+const draftSchemaVersion = 1;
 
 console.log(smid);
 
@@ -1540,168 +1608,100 @@ const addProcessAreaButton = () => {
 }
 
 
+const rebuildStepsAndAreasFromSkuTypes = () => {
+  steps.value = ["Configure Simulation", "PLCs", "Review & Create"];
+  processAreas.splice(0, processAreas.length);
+
+  skuTypes.value.forEach((skuItem) => {
+    steps.value.splice(steps.value.length - 2, 0, `${skuItem.id}:${skuItem.name}`);
+    (skuItem.productionAreas || []).forEach((area) => {
+      if (!processAreas.some(item => item.id === area.id)) {
+        processAreas.push(area);
+      }
+    });
+  });
+};
+
+const getNextNumericId = (prefix: string, items: any[] = []) => {
+  let max = 0;
+  for (const item of items) {
+    const match = String(item?.id || "").match(new RegExp(`^${prefix}(\\d+)$`));
+    if (match && match[1]) {
+      max = Math.max(max, Number(match[1]));
+    }
+  }
+  return `${prefix}${max + 1}`;
+};
+
+const getProcessAreaTitle = (areaConfig: any, fallbackIndex: number) => {
+  const idMatch = String(areaConfig?.id || "").match(/^P(\d+)$/);
+  const displayNumber = idMatch?.[1] || String(fallbackIndex + 1);
+  return `Process Area ${displayNumber}: ${areaConfig?.name || ""}`;
+};
+
+const loadDraftById = async () => {
+  if (!draftId.value) {
+    return;
+  }
+
+  const userID = keycloak?.tokenParsed?.sub;
+  const companyID = localStorage.getItem("companyID");
+  if (!userID || !companyID) {
+    return;
+  }
+
+  try {
+    const res = await axios.post("https://client.tiemac.com/api/getsimulationdraft", {
+      draftId: draftId.value,
+      userID,
+      companyID
+    });
+
+    const draft: SimulationDraft = res?.data?.draft;
+    if (!draft) {
+      return;
+    }
+
+    if (draft.metadata?.formData) {
+      formData.value = {...formData.value, ...draft.metadata.formData};
+    }
+    formData.value.processName = draft.simulationName || formData.value.processName;
+
+    skuTypes.value = Array.isArray(draft.simulationData) ? draft.simulationData : [];
+    plcs.value = Array.isArray(draft.plcs) ? draft.plcs : [];
+    currentStep.value = Number.isInteger(draft.currentStep) ? draft.currentStep : 0;
+
+    rebuildStepsAndAreasFromSkuTypes();
+    currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+  } catch (err) {
+    console.error("Error fetching draft:", err);
+    $toast.error("Unable to load draft.", {
+      duration: 5000,
+      dismissible: true
+    });
+  }
+};
+
 onMounted(async () => {
-  //smid = "aHR0cHM6Ly90aWVtYWNjb3Jwb3JhdGlvbi5jb20vaWRzL1N1Ym1vZGVsLzY3MTdfODE1MV83OTgwXzM4ODI";
+  if (draftId.value) {
+    await loadDraftById();
+    return;
+  }
+
   if (smid) {
     try {
-
       const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
 
-      if (res.data && res.data.length > 0) {
-        if (Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
+      if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
+        formData.value.processName = res.data[0].simulationName;
+        formData.value.multiplier = res.data[0].multiplier;
+        formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
+        formData.value.target = parseInt(res.data[0].target ?? "0");
+        formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
 
-          console.log("Hello");
-
-
-          loadedFromExisting.value = true;
-          formData.value.processName = res.data[0].simulationName;
-          formData.value.simulationDescription = res.data[0].simulationDescription || '';
-          formData.value.multiplier = res.data[0].multiplier;
-
-
-          formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
-          formData.value.target = parseInt(res.data[0].target ?? "0");
-          formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
-
-
-          for (var x = 0; x < res.data[0].simulationData.length; x++) {
-            let newSKU = reactive<SKU>({});
-            const mainSku = res.data[0].simulationData[x];
-
-            console.log("SKU");
-            console.log(mainSku);
-            newSKU.id = mainSku.id;
-            newSKU.name = mainSku.name;
-
-            newSKU.dailyVolume = mainSku.volume / mainSku.time;
-            newSKU.volume = mainSku.volume;
-            newSKU.time = mainSku.time;
-            newSKU.defaultPercentage = (mainSku.volume / mainSku.time) * 100 / mainSku.volume;
-            newSKU.time = mainSku.time;
-            newSKU.maximumSimulationVolume = mainSku.maximumSimulationVolume;
-            steps.value.splice(steps.value.length - 2, 0, newSKU.id + ":" + newSKU.name);
-
-            // console.log(steps);
-            // console.log(skuTypes);
-
-            const normalArray = mainSku.productionAreas;
-
-            console.log(normalArray)
-
-
-            var prodArea = [];
-
-            console.log("NORMAL ARRAY");
-            console.log(normalArray);
-
-            for (var i = 0; i < normalArray.length; i++) {
-
-              var productionArray: any = {
-                id: normalArray[i].id + 1,
-                name: normalArray[i].name,
-                description: normalArray[i].description,
-                icon: 'BeakerIcon',
-                sensors: [],
-                actuators: [],
-                machinaries: []
-              };
-
-
-              for (var j = 0; j < normalArray[i].sensors.length; j++) {
-
-                console.log(normalArray[i].sensors[j]);
-                productionArray.sensors.push({
-                  id: normalArray[i].sensors[j].id,
-                  name: normalArray[i].sensors[j].name,
-                  type: normalArray[i].sensors[j].type,
-                  unit: normalArray[i].sensors[j].unit,
-                  customUnit: normalArray[i].sensors[j].customUnit,
-                  range: [0, 1000],
-                  frequency: normalArray[i].sensors[j].frequency,
-                  icon: 'BeakerIcon',
-                  value: normalArray[i].sensors[j].value,
-                  machine: normalArray[i].sensors[j].machine,
-                  minRange: normalArray[i].sensors[j].minRange,
-                  maxRange: normalArray[i].sensors[j].maxRange,
-                  process: normalArray[i].sensors[j].process,
-                  randomness: normalArray[i].sensors[j].randomness,
-                  errorRate: normalArray[i].sensors[j].errorRate,
-                  role: normalArray[i].sensors[j].role,
-                  default: normalArray[i].sensors[j].default,
-                  types: normalArray[i].sensors[j].typees,
-                  location: normalArray[i].sensors[j].location,
-                  mode: normalArray[i].sensors[j].mode,
-                  multiqty: normalArray[i].sensors[j].multiqty,
-                });
-              }
-
-              for (var j = 0; j < normalArray[i].actuators.length; j++) {
-                productionArray.actuators.push({
-                  id: normalArray[i].actuators[j].id,
-                  name: normalArray[i].actuators[j].name,
-                  type: normalArray[i].actuators[j].type,
-                  unit: normalArray[i].actuators[j].unit,
-                  customUnit: normalArray[i].actuators[j].customUnit,
-                  process: normalArray[i].actuators[j].process,
-                  machine: normalArray[i].actuators[j].machine,
-                  range: [0, 1000],
-                  frequency: 0,
-                  icon: "TagIcon",
-                  start: normalArray[i].actuators[j].start,
-                  end: normalArray[i].actuators[j].end,
-                  role: normalArray[i].actuators[j].role,
-                  default: normalArray[i].actuators[j].default,
-                  types: normalArray[i].actuators[j].types,
-                  triggers: normalArray[i].actuators[j].triggers
-                });
-              }
-
-              for (var j = 0; j < normalArray[i].machinaries.length; j++) {
-                productionArray.machinaries.push({
-                  id: normalArray[i].machinaries[j].id,
-                  name: normalArray[i].machinaries[j].name,
-                  process: normalArray[i].machinaries[j].process,
-                  capacity: normalArray[i].machinaries[j].capacity
-                });
-              }
-              prodArea.push(productionArray);
-
-            }
-
-
-            newSKU.productionAreas = prodArea;
-
-            console.log("NEWSKU");
-            console.log(newSKU);
-            skuTypes.value.push({...newSKU});
-            // console.log(steps);
-            console.log("SKUTYPES");
-            console.log(skuTypes.value);
-            isSKUModalOpen.value = false;
-            // clearSKU();
-          }
-
-          plcs.value = res.data[0].plcs;
-
-          //  skuTypes.splice(0, skuTypes.length, ...res.data[0].simulationData); // ✅ mutate the array reactively
-          //   Object.assign(skuTypes, res.data[0].simulationData);
-          //    skuTypes.value = res.data[0].simulationData
-          //   skuTypes.value = JSON.parse(JSON.stringify(res.data[0].simulationData));
-          //   skuTypes.value = [...res.data[0].simulationData]; // clone to keep reactivity
-
-          // skuTypes.value = res.data[0].simulationData.map(item => reactive({ ...item }));
-          //  skuTypes.value = [...res.data[0].simulationData];
-          //
-          //
-          //
-          //  const newSteps = res.data[0].simulationData.map(item => item.name);
-          //  steps.splice(1, 0, ...newSteps);
-          //  steps = [...steps];
-
-
-          console.log(getSteps());
-
-        }
+        skuTypes.value = res.data[0].simulationData.map((item: any) => ({...item}));
+        plcs.value = res.data[0].plcs || [];
+        rebuildStepsAndAreasFromSkuTypes();
       }
     } catch (err) {
       console.error('Error fetching simulation data:', err);
@@ -1805,6 +1805,89 @@ const editSKU = (index) => {
     isProcessAreaOpen.value = true;*/
 
   // Add your edit logic here
+};
+
+const removeSKU = (stepIndex: number) => {
+  const skuIndex = stepIndex - 1;
+  if (skuIndex < 0 || skuIndex >= skuTypes.value.length) {
+    return;
+  }
+
+  const removedSku = skuTypes.value[skuIndex];
+  skuTypes.value.splice(skuIndex, 1);
+
+  // Keep PLC links consistent after SKU removal.
+  plcs.value = plcs.value.map((item) => ({
+    ...item,
+    skus: Array.isArray(item.skus) ? item.skus.filter((skuId) => skuId !== removedSku.id) : []
+  }));
+
+  const previousCurrentStep = currentStep.value;
+  rebuildStepsAndAreasFromSkuTypes();
+
+  // Keep user on the same logical SKU step after deletion.
+  if (previousCurrentStep > stepIndex) {
+    currentStep.value = previousCurrentStep - 1;
+  } else {
+    currentStep.value = previousCurrentStep;
+  }
+  currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+};
+
+const removeProcessArea = (areaIndex: number) => {
+  const skuIndex = currentStep.value - 1;
+  const currentSku = skuTypes.value[skuIndex];
+  if (!currentSku || !Array.isArray(currentSku.productionAreas)) {
+    return;
+  }
+
+  if (areaIndex < 0 || areaIndex >= currentSku.productionAreas.length) {
+    return;
+  }
+
+  const removedArea = currentSku.productionAreas[areaIndex];
+  currentSku.productionAreas.splice(areaIndex, 1);
+
+  // Keep PLC links consistent after Process Area removal.
+  plcs.value = plcs.value.map((item) => ({
+    ...item,
+    productionAreas: Array.isArray(item.productionAreas)
+        ? item.productionAreas.filter((areaId) => areaId !== removedArea.id)
+        : []
+  }));
+
+  rebuildStepsAndAreasFromSkuTypes();
+};
+
+type DeleteConfirmState =
+    | { kind: 'sku'; stepIndex: number }
+    | { kind: 'process'; areaIndex: number };
+
+const deleteConfirm = ref<DeleteConfirmState | null>(null);
+
+const openRemoveSkuConfirm = (stepIndex: number) => {
+  deleteConfirm.value = {kind: 'sku', stepIndex};
+};
+
+const openRemoveProcessAreaConfirm = (areaIndex: number) => {
+  deleteConfirm.value = {kind: 'process', areaIndex};
+};
+
+const closeDeleteConfirm = () => {
+  deleteConfirm.value = null;
+};
+
+const applyDeleteConfirm = () => {
+  const state = deleteConfirm.value;
+  if (!state) {
+    return;
+  }
+  if (state.kind === 'sku') {
+    removeSKU(state.stepIndex);
+  } else {
+    removeProcessArea(state.areaIndex);
+  }
+  closeDeleteConfirm();
 };
 
 let productionArea = reactive<ProductionArea>({
@@ -2032,23 +2115,7 @@ function createProductionArea() {
 
   let edit = false;
   if (productionArea.id == "") {
-    let processCounter = 0;
-    for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
-      ++processCounter;
-    }
-
-    //let processAreaCount=0;
-    /*
-        skuTypes.value.forEach((item) => {
-
-          item.productionAreas.forEach((area) => {
-            ++processCounter;
-          });
-        });
-    */
-
-
-    productionArea.id = "P" + (processCounter + 1);
+      productionArea.id = getNextNumericId("P", skuTypes.value[currentStep.value - 1].productionAreas);
   } else {
     edit = true
   }
@@ -2157,6 +2224,9 @@ function createProductionArea() {
     skuTypes.value[currentStep.value - 1].productionAreas.push({...productionArea});
   }
 
+  // Snapshot before reactive reset — used below to sync global `processAreas` for PLC UI.
+  const areaForGlobalList = {...productionArea};
+
   isProcessAreaOpen.value = false;
 
 
@@ -2193,9 +2263,9 @@ function createProductionArea() {
   if (edit) {
 
 
-    const index = processAreas.findIndex(item => item.id == productionArea.id);
+    const index = processAreas.findIndex(item => item.id == areaForGlobalList.id);
     if (index > -1) {
-      processAreas[index] = {...productionArea};
+      processAreas[index] = {...areaForGlobalList};
     }
 
 
@@ -2281,7 +2351,23 @@ function removeSensor(index) {
 }
 
 function removeMachinary(index) {
-  machinaries.value.splice(index, 1)
+  if (index < 0 || index >= machinaries.value.length) {
+    return;
+  }
+
+  const removedMachineName = machinaries.value[index]?.name;
+  machinaries.value.splice(index, 1);
+
+  if (removedMachineName) {
+    sensors.value = sensors.value.map((sensor: any) => ({
+      ...sensor,
+      machine: sensor.machine === removedMachineName ? "" : sensor.machine
+    }));
+    actuators.value = actuators.value.map((actuator: any) => ({
+      ...actuator,
+      machine: actuator.machine === removedMachineName ? "" : actuator.machine
+    }));
+  }
 }
 
 function addSensor() {
@@ -2436,7 +2522,7 @@ function createSKU() {
 
     let edit = false;
     if (sku.id == "") {
-      sku.id = "SKU" + (steps.value.length - 2);
+      sku.id = getNextNumericId("SKU", skuTypes.value);
     } else {
       edit = true
     }
@@ -2466,7 +2552,9 @@ function createSKU() {
         // console.log(steps);
         // console.log(skuTypes);
 
-        const normalArray = [...skuTypes.value[steps.value.length - 5].productionAreas];
+        // Always clone process areas from the first SKU (SKU1), not from the previous step's SKU.
+        const firstSku = skuTypes.value[0];
+        const normalArray = [...(firstSku?.productionAreas || [])];
 
         console.log(normalArray)
 
@@ -2477,18 +2565,11 @@ function createSKU() {
         console.log(normalArray);
 
 
-        let processAreaCount = 0;
-        // skuTypes.value.forEach((item) => {
-
-        /*     normalArray.forEach((area) => {
-          processAreaCount++;
-        });*/
-        //   });
-
         for (var i = 0; i < normalArray.length; i++) {
 
           var productionArray: any = {
-            id: "P" + ((processAreaCount + i) + 1),
+            // Keep same P* ids as the source SKU (e.g. P1, P3, P4) — do not renumber by index.
+            id: normalArray[i].id || ("P" + (i + 1)),
             name: normalArray[i].name,
             description: normalArray[i].description,
             icon: 'BeakerIcon',
@@ -2618,6 +2699,56 @@ const resetForm = async () => {
   };
 
   await v$.value.$reset();
+};
+
+const saveDraft = async () => {
+  const userID = keycloak?.tokenParsed?.sub;
+  const companyID = localStorage.getItem("companyID");
+
+  if (!userID || !companyID) {
+    $toast.error("Missing user context. Please re-login and try again.", {
+      duration: 5000,
+      dismissible: true
+    });
+    return;
+  }
+
+  isDraftSaving.value = true;
+  try {
+    const payload: SaveDraftRequest = {
+      draftId: draftId.value || undefined,
+      userID,
+      companyID,
+      draftName: formData.value.processName || "Untitled Draft",
+      draftSchemaVersion,
+      currentStep: currentStep.value,
+      steps: [...steps.value],
+      formData: {...formData.value},
+      skuTypes: [...skuTypes.value],
+      plcs: [...plcs.value]
+    };
+
+    const res = await axios.post("https://client.tiemac.com/api/savesimulationdraft", payload);
+    const savedDraftId = res?.data?.draft?._id;
+
+    if (savedDraftId && savedDraftId !== draftId.value) {
+      draftId.value = savedDraftId;
+      await router.replace({path: "/create-simulation", query: {draftId: savedDraftId}});
+    }
+
+    $toast.success("Draft saved successfully.", {
+      duration: 3000,
+      dismissible: true
+    });
+  } catch (error) {
+    console.error("Draft save error:", error);
+    $toast.error("Unable to save draft.", {
+      duration: 5000,
+      dismissible: true
+    });
+  } finally {
+    isDraftSaving.value = false;
+  }
 };
 
 const sanitizeString = (str: string) => {
@@ -4403,6 +4534,7 @@ const handleSubmit = async (event) => {
     console.log(plainSkuTypes);
 
     const content = {
+      "draftId": draftId.value || undefined,
       "userID": userId,
       "companyID": localStorage.getItem("companyID"),
       "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
@@ -4443,6 +4575,9 @@ const handleSubmit = async (event) => {
             Authorization: `Bearer ${keycloak.token}`,
           },
         });
+
+        draftId.value = "";
+
 
         window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
 
@@ -4574,6 +4709,29 @@ function recalculateTargets() {
 // ... existing code ...
 </script>
 <style scoped>
+.create-simulation-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #9d6843 #2B2623;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar {
+  width: 10px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-track {
+  background: #2B2623;
+  border-radius: 8px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-thumb {
+  background: #9d6843;
+  border-radius: 8px;
+}
+
+.create-simulation-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #FF720DFF;
+}
+
 /* Grundlegendes Styling */
 .table-container {
   width: 100%;

@@ -15,6 +15,13 @@ const simulationHistorySchema = new mongoose.Schema({
     vcppsMachinarySMID: { type: String, required: false },
     simulationName: { type: String, required: true },
     simulationDescription: { type: String, required: false, default: '' },
+
+
+    draftName: { type: String, required: false, default: "" },
+    draftSchemaVersion: { type: Number, required: false, default: 1 },
+    currentStep: { type: Number, required: false, default: 0 },
+    steps: [{ type: String, required: false }],
+    isDraft: { type: Boolean, required: false, default: false },
     multiplier:{type:String , required:false},
     metadata: { type: Object },
     simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }],
