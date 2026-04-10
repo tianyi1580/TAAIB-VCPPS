@@ -268,6 +268,22 @@ function b64urlEncode(str: string): string {
   return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+// A simulation is "legacy" if its SMID decodes to the old random-number format
+// New format: .../SimulationAAS/companyId_simName
+// Old format: .../Simulation/N_N_N_N  (random numeric segments, no "AAS")
+function isLegacySmid(smid: string): boolean {
+  if (!smid) return false;
+  try {
+    // Normalise base64url → base64, pad, decode
+    const b64 = smid.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+    const decoded = atob(padded);
+    return !decoded.includes('SimulationAAS/');
+  } catch {
+    return false;
+  }
+}
+
 // Build the three per-simulation AAS shell links for the BaSyx Web UI
 function buildAasLinks(s: any): { label: string; url: string }[] | null {
   const simShellId = s.simulationSMID;
@@ -356,7 +372,7 @@ const fetchSimulationHistory = async () => {
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
         companyID: s.companyID || '',
-        isLegacy: s._isLegacy === true,
+        isLegacy: s._isLegacy === true || isLegacySmid(s.simulationSMID || ''),
         aasLinks: null as any,
       };
       row.aasLinks = buildAasLinks(row);

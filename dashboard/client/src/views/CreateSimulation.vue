@@ -3407,7 +3407,7 @@ const handleSubmit = async (event) => {
 
   // On final submit step — check for duplicate name and edit warning
   if (currentStep.value === getSteps().length - 1 && !_bypassGuards.value) {
-    if (isNameDuplicate()) {
+    if (!loadedFromExisting.value && isNameDuplicate()) {
       $toast.error(`A simulation named "${formData.value.processName}" already exists. Please use a different name.`, {
         duration: 6000,
         dismissible: true,
