@@ -1708,9 +1708,21 @@ onMounted(async () => {
     }
   }
 
-  // If no existing simulation, open the picker so user can choose or start fresh
-  if (!smid) {
-    openSimPicker();
+  // Always pre-load existing sim names for duplicate guard (silent, no UI change)
+  try {
+    const companyID = localStorage.getItem('companyID');
+    const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
+    const records = res.data || [];
+    existingSimNames.value = records.map((s: any) => (s.simulationName || '').toLowerCase());
+    // If no existing simulation, open the picker so user can choose or start fresh
+    if (!smid) {
+      simPickerList.value = records;
+      showSimPicker.value = true;
+    }
+  } catch (e) {
+    console.error('Failed to pre-load company simulations', e);
+    // Still open picker on error so user isn't blocked
+    if (!smid) showSimPicker.value = true;
   }
 });
 
@@ -4478,6 +4490,8 @@ const simPickerSorted = computed(() => {
 
 async function openSimPicker() {
   showSimPicker.value = true;
+  // If already loaded from onMounted, don't re-fetch
+  if (simPickerList.value.length > 0) return;
   simPickerLoading.value = true;
   try {
     const companyID = localStorage.getItem('companyID');

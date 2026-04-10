@@ -391,11 +391,30 @@ const decodetoken = async (req, res) => {
 const getsimulationsbycompany = async (req, res) => {
     try {
         const companyID = req.body.companyID;
-        const records = await SimulationHistory
+
+        // Current simulations from SimulationHistory
+        const current = await SimulationHistory
             .find({companyID: companyID})
             .select('simulationName simulationDescription userID companyID simulationSMID createdAt')
             .sort({createdAt: -1});
-        res.status(200).json(records);
+
+        // Legacy simulations from Vcpps (payload.companyId is lowercase)
+        const legacyRaw = await Vcpps.find({'payload.companyId': companyID});
+        const currentSmids = new Set(current.map(r => r.simulationSMID));
+        const legacy = legacyRaw
+            .map(r => r.payload)
+            .filter(p => p && p.simulationSMID && !currentSmids.has(p.simulationSMID))
+            .map(p => ({
+                simulationName: p.simulationName,
+                simulationDescription: p.simulationDescription || '',
+                userID: p.userId || p.userID,
+                companyID: p.companyId || p.companyID,
+                simulationSMID: p.simulationSMID,
+                createdAt: p.createdAt || null,
+                _isLegacy: true,
+            }));
+
+        res.status(200).json([...current, ...legacy]);
     } catch (error) {
         console.error('Error fetching company simulations:', error);
         res.status(500).json({error: 'Internal server error'});
