@@ -1503,16 +1503,13 @@ import {
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
 import {computed, inject, onMounted, reactive, ref, toRaw, watch} from "vue";
+import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
-
-import {useRoute, useRouter} from 'vue-router';
-const router = useRouter();
-
 
 const route = useRoute();
 const router = useRouter();
