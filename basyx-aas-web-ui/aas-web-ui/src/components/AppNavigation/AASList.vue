@@ -594,8 +594,20 @@
         descLower: descriptionToDisplay(item).toLowerCase(),
       }))
 
-      aasListUnfiltered.value = processedList
-      aasList.value = buildGroupedList(processedList)
+      // Tenant isolation: only show shells that belong to the current company.
+      // BaSyx has no built-in access control, so all companies' shells are in the
+      // same repository. We filter client-side by matching the companyID in the AAS ID.
+      const companyID = localStorage.getItem('companyID') || ''
+      const tenantList = companyID
+        ? processedList.filter((item: any) => {
+            const id: string = item.id || ''
+            if (!id.startsWith(TIEMAC_BASE)) return true // keep non-tiemac shells
+            return id.includes(companyID)
+          })
+        : processedList
+
+      aasListUnfiltered.value = tenantList
+      aasList.value = buildGroupedList(tenantList)
       scrollToSelectedAAS()
       listLoading.value = false
     })
