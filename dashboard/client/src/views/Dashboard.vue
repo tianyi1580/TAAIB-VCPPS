@@ -404,7 +404,7 @@ const goToDraft = (draftId: string) => {
 
 // Replace with dynamic simulations from API
 const recentSimulations:any = ref([]);
-consat drafts = ref<DraftListItem[]>([]);
+const drafts = ref<DraftListItem[]>([]);
 const currentSimulations = computed(() => recentSimulations.value.filter((s:any) => !s.isLegacy));
 const legacySimulations = computed(() => recentSimulations.value.filter((s:any) => s.isLegacy));
 
