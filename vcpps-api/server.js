@@ -504,6 +504,13 @@ function validateAmbpPatch(ambpPatch) {
     const errors = [];
     const ambpObj = asObject(ambpPatch);
     const sectionKeys = ['mttf', 'liquidFlow', 'energy', 'quality', 'supplyChain'];
+    const allowedSectionFields = {
+        mttf: new Set(['enabled', 'distribution', 'beta', 'eta', 'lambda']),
+        liquidFlow: new Set(['enabled', 'distribution', 'mean', 'stdDev', 'shape', 'scale']),
+        energy: new Set(['enabled', 'distribution', 'mean', 'stdDev', 'shape', 'scale', 'lambda']),
+        quality: new Set(['enabled', 'distribution', 'trials', 'probability', 'lambda']),
+        supplyChain: new Set(['enabled', 'distribution', 'lambda', 'mean', 'stdDev']),
+    };
     for (const key of Object.keys(ambpObj)) {
         if (!sectionKeys.includes(key)) errors.push(`Unknown field in ambp: ${key}`);
     }
@@ -518,9 +525,22 @@ function validateAmbpPatch(ambpPatch) {
                 errors.push(`Invalid distribution for ambp.${section}`);
             }
             for (const [k, v] of Object.entries(ambpObj[section])) {
-                if (k === 'distribution' || k === 'enabled') continue;
+                if (!allowedSectionFields[section].has(k)) {
+                    errors.push(`Unknown field in ambp.${section}: ${k}`);
+                    continue;
+                }
+                if (k === 'enabled') {
+                    if (typeof v !== 'boolean') {
+                        errors.push(`ambp.${section}.enabled must be boolean`);
+                    }
+                    continue;
+                }
+                if (k === 'distribution') continue;
                 if (typeof v === 'number' && (Number.isNaN(v) || v < 0)) {
                     errors.push(`ambp.${section}.${k} must be a number >= 0`);
+                }
+                if (k === 'probability' && typeof v === 'number' && (v < 0 || v > 1)) {
+                    errors.push(`ambp.${section}.probability must be in [0..1]`);
                 }
             }
         }
