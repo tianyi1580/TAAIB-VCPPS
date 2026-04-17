@@ -1448,13 +1448,19 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
 });
 
 // ---- Start ----
-
-mongoose.connect(MONGO_URI).then(() => {
+async function startServer() {
+    await mongoose.connect(MONGO_URI);
     console.log('✅ MongoDB connected');
-    app.listen(PORT, () => {
+    return app.listen(PORT, () => {
         console.log(`🚀 vCPPS API running on port ${PORT}`);
     });
-}).catch(err => {
-    console.error('❌ MongoDB connection error:', err.message);
-    process.exit(1);
-});
+}
+
+if (require.main === module) {
+    startServer().catch((err) => {
+        console.error('❌ MongoDB connection error:', err.message);
+        process.exit(1);
+    });
+}
+
+module.exports = { app, startServer, User, Vcpps };
