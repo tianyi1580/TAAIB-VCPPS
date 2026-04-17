@@ -27,7 +27,7 @@ describe('vcpps-api integration tests', () => {
     });
 
     test('returns 401 when API key is missing', async () => {
-        const response = await request(app).get('/tenants');
+        const response = await request(app).get('/users');
         expect(response.status).toBe(401);
         expect(response.body.error).toMatch(/Unauthorized/);
     });

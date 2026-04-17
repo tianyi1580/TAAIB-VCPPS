@@ -28,6 +28,8 @@ app.get("/api/session", async (req, res) => {
   const email = payload?.email || req.headers["x-forwarded-email"] || null;
 
   let tenantId = null;
+  let tenantName = null;
+  let userName = null;
   let tenantSource = "none";
 
   // Preferred source: vcpps-api tenant context (backed by MongoDB)
@@ -36,13 +38,19 @@ app.get("/api/session", async (req, res) => {
       const query = new URLSearchParams();
       if (userId) query.set("userId", String(userId));
       if (email) query.set("email", String(email));
-      const response = await fetch(`${VCPPS_API_URL}/tenant-context?${query.toString()}`, {
+      const response = await fetch(`${VCPPS_API_URL}/user-context?${query.toString()}`, {
         headers: { "X-API-Key": API_KEY },
       });
       if (response.ok) {
         const data = await response.json();
+        if (data?.user_name) {
+          userName = String(data.user_name);
+        }
         if (data?.company_id) {
           tenantId = String(data.company_id);
+          if (data?.company_name) {
+            tenantName = String(data.company_name);
+          }
           tenantSource = "vcpps_api";
         }
       } else {
@@ -67,7 +75,9 @@ app.get("/api/session", async (req, res) => {
   res.json({
     authenticated: Boolean(userId),
     userId,
+    userName,
     tenantId,
+    tenantName,
     tenantSource,
     email,
     claimsAvailable: Boolean(payload),

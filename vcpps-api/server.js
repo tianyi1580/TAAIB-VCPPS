@@ -48,6 +48,10 @@ const User = mongoose.model('Users', new mongoose.Schema({
     user_plan: String,
 }, { strict: false }));
 
+const Company = mongoose.model('Companies', new mongoose.Schema({
+    company_name: String,
+}, { strict: false }));
+
 const Vcpps = mongoose.model('Vcpps', new mongoose.Schema({
     topic: String,
     payload: mongoose.Schema.Types.Mixed,
@@ -601,22 +605,22 @@ app.use(requireApiKey);
 
 /**
  * @swagger
- * /tenants:
+ * /users:
  *   get:
- *     summary: List all tenants (users)
+ *     summary: List all users
  *     description: >
- *       Returns all tenant/user records from the `Users` collection.
+ *       Returns all user records from the `Users` collection.
  *       This endpoint is intended for discovery/mapping and returns core
  *       identity + tenancy fields used by the vCPPS platform.
  *
  *       Example:
  *
- *       `curl -sS "https://api.tiemac.com/tenants" -H "X-API-Key: YOUR_API_KEY"`
+ *       `curl -sS "https://api.tiemac.com/users" -H "X-API-Key: YOUR_API_KEY"`
  *     security:
  *       - ApiKeyAuth: []
  *     responses:
  *       200:
- *         description: Array of tenant objects
+ *         description: Array of user objects
  *         content:
  *           application/json:
  *             schema:
@@ -633,18 +637,20 @@ app.use(requireApiKey);
  *       401:
  *         description: Unauthorized
  */
-// GET /tenants - list of all users (tenants)
-app.get('/tenants', async (req, res) => {
+// GET /users - list of all users
+async function listUsers(_req, res) {
     try {
         const users = await User.find({}, 'user_id user_email user_username user_name company_id user_plan -_id').lean();
         res.json(users);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
-});
+}
 
-// GET /tenant-context?userId=...&email=... - resolve one tenant by identity
-app.get('/tenant-context', async (req, res) => {
+app.get('/users', listUsers);
+
+// GET /user-context?userId=...&email=... - resolve one user by identity
+async function userContext(req, res) {
     try {
         const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
         const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
@@ -654,23 +660,93 @@ app.get('/tenant-context', async (req, res) => {
 
         let user = null;
         if (userId) {
-            user = await User.findOne({ user_id: userId }, 'user_id user_email company_id user_plan -_id').lean();
+            user = await User.findOne(
+                { user_id: userId },
+                'user_id user_email user_username user_name company_id user_plan -_id'
+            ).lean();
         }
         if (!user && email) {
-            user = await User.findOne({ user_email: email }, 'user_id user_email company_id user_plan -_id').lean();
+            user = await User.findOne(
+                { user_email: email },
+                'user_id user_email user_username user_name company_id user_plan -_id'
+            ).lean();
         }
-        if (!user) {
-            return res.status(404).json({ error: 'Tenant context not found' });
+        if (!user) return res.status(404).json({ error: 'User context not found' });
+
+        const companyId = user.company_id ? String(user.company_id) : null;
+        let companyName = null;
+        if (companyId) {
+            if (mongoose.Types.ObjectId.isValid(companyId)) {
+                const byObjectId = await Company.findById(companyId, 'company_name -_id').lean();
+                if (byObjectId && byObjectId.company_name) companyName = byObjectId.company_name;
+            }
+            if (!companyName) {
+                const byCompanyId = await Company.findOne({ company_id: companyId }, 'company_name -_id').lean();
+                if (byCompanyId && byCompanyId.company_name) companyName = byCompanyId.company_name;
+            }
         }
 
         return res.json({
             user_id: user.user_id || null,
             user_email: user.user_email || null,
-            company_id: user.company_id || null,
+            user_username: user.user_username || null,
+            user_name: user.user_name || null,
+            company_id: companyId,
+            company_name: companyName,
             user_plan: user.user_plan || null,
         });
     } catch (err) {
         return res.status(500).json({ error: err.message });
+    }
+}
+
+app.get('/user-context', userContext);
+// Backward-compat aliases
+app.get('/tenant-context', userContext);
+app.get('/users-context', userContext);
+
+/**
+ * @swagger
+ * /companies:
+ *   get:
+ *     summary: List all companies
+ *     description: >
+ *       Returns all company records from the `Companies` collection.
+ *       Use this endpoint to map `company_id` values to human-readable
+ *       `company_name` values.
+ *
+ *       Example:
+ *
+ *       `curl -sS "https://api.tiemac.com/companies" -H "X-API-Key: YOUR_API_KEY"`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     responses:
+ *       200:
+ *         description: Array of company objects
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   company_id: { type: string, nullable: true }
+ *                   company_name: { type: string, nullable: true }
+ *       401:
+ *         description: Unauthorized
+ */
+// GET /companies - list of all companies
+app.get('/companies', async (req, res) => {
+    try {
+        const companies = await Company.find({}, 'company_id company_name').lean();
+        res.json(
+            companies.map((company) => ({
+                company_id: company.company_id ? String(company.company_id) : String(company._id),
+                company_name: company.company_name || null,
+            }))
+        );
+    } catch (err) {
+        res.status(500).json({ error: err.message });
     }
 });
 
