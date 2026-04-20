@@ -115,7 +115,7 @@ services:
     user: "0:0"
     command: >
       sh -c '
-        influxdb3 serve --node-id node0 --object-store file --data-dir /var/lib/influxdb3 &
+        influxdb3 serve --node-id node0 --object-store file --data-dir /var/lib/influxdb3 --query-file-limit 2000 &
         pid=$$!
         token="$$(sed -n "s/.*\"token\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" /etc/influxdb3/admin-token.json)"
         until influxdb3 show databases --host http://localhost:8086 --token "$$token" >/tmp/influxdb3-databases.txt 2>/dev/null; do
