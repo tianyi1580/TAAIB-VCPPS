@@ -441,6 +441,22 @@ const getsimulations = async (req, res) => {
         // Vcpps payload uses camelCase: userId, companyId
         let legacyRaw = await Vcpps.find({'payload.userId': userID});
         const currentSmids = new Set(current.map(r => r.simulationSMID));
+
+        // Build a live-status map from Vcpps — NodeRED updates status there, not in SimulationHistory
+        const vcppsStatusMap = {};
+        for (const r of legacyRaw) {
+            if (r.payload?.simulationSMID && r.payload?.status) {
+                vcppsStatusMap[r.payload.simulationSMID] = r.payload.status;
+            }
+        }
+
+        // Merge live Vcpps status into SimulationHistory records so UI reflects NodeRED updates
+        const currentWithStatus = current.map(r => {
+            const obj = r.toObject();
+            const liveStatus = vcppsStatusMap[r.simulationSMID];
+            return { ...obj, status: liveStatus || obj.status };
+        });
+
         const legacy = legacyRaw
             .map(r => r.payload)
             .filter(p => p && p.simulationSMID && !currentSmids.has(p.simulationSMID))
@@ -455,7 +471,7 @@ const getsimulations = async (req, res) => {
                 _isLegacy: true,
             }));
 
-        res.status(200).json([...current, ...legacy]);
+        res.status(200).json([...currentWithStatus, ...legacy]);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
         res.status(500).json({error: 'Internal server error'});
