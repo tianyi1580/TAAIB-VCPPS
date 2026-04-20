@@ -215,5 +215,5 @@ async function loadDocuments() {
 
 watch(() => props.show, (val) => {
   if (val) loadDocuments();
-});
+}, { immediate: true });
 </script>
