@@ -210,23 +210,22 @@
                   >
                     vCPPS
                   </button>
-                </div>
-                <button
-                  v-if="!simulation.isLegacy"
-                  @click="openUploadModal(simulation)"
-                  class="px-2 py-1 text-xs font-medium rounded bg-orange-600 text-white hover:bg-orange-700"
-                  title="Upload document to this simulation"
-                >
-                  Upload Doc
-                </button>
-                <button
-                  v-if="!simulation.isLegacy"
-                  @click="openViewModal(simulation)"
-                  class="px-2 py-1 text-xs font-medium rounded bg-gray-600 text-white hover:bg-gray-500"
-                  title="View documents for this simulation"
-                >
-                  View Docs
-                </button>
+                  <button
+                    v-if="!simulation.isLegacy"
+                    @click="openUploadModal(simulation)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-orange-600 text-white hover:bg-orange-700"
+                    title="Upload document to this simulation"
+                  >
+                    Upload Doc
+                  </button>
+                  <button
+                    v-if="!simulation.isLegacy"
+                    @click="openViewModal(simulation)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-gray-600 text-white hover:bg-gray-500"
+                    title="View documents for this simulation"
+                  >
+                    View Docs
+                  </button>
                 </div>
               </td>
             </tr>
