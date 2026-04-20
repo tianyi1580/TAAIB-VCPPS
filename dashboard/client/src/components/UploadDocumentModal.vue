@@ -168,12 +168,20 @@
       <p v-if="errorMsg" class="text-sm text-red-400">{{ errorMsg }}</p>
       <p v-if="successMsg" class="text-sm text-green-400">{{ successMsg }}</p>
 
+      <!-- Target resolution warning — shown when submodel ID cannot be computed -->
+      <p v-if="docType && !resolvedTarget && !isBomType" class="text-sm text-yellow-400">
+        ⚠ Cannot resolve upload target — simulation is missing company or name data.
+      </p>
+      <p v-if="isBomType && !selectedSku" class="text-sm text-yellow-400">
+        ⚠ Please select a SKU to upload a BOM document.
+      </p>
+
       <!-- Actions -->
       <div class="flex justify-end gap-3 pt-2">
         <button @click="$emit('close')" class="text-gray-400 hover:text-white text-sm px-4 py-2 rounded">Cancel</button>
         <button
           @click="upload"
-          :disabled="uploading || !docType || !selectedFile || !docTitle"
+          :disabled="uploading || !docType || !selectedFile || !docTitle || !resolvedTarget"
           class="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold px-5 py-2 rounded"
         >
           {{ uploading ? 'Uploading…' : 'Upload' }}
@@ -337,7 +345,24 @@ watch(() => props.show, (val) => {
 });
 
 async function upload() {
-  if (!selectedFile.value || !docType.value || !docTitle.value || !resolvedTarget.value) return;
+  console.log('[UploadModal] upload() called', {
+    docType: docType.value,
+    docTitle: docTitle.value,
+    resolvedTarget: resolvedTarget.value,
+    selectedFile: selectedFile.value?.name,
+    machinerySmId: props.machinerySmId,
+    companyId: props.companyId,
+    simName: props.simName,
+  });
+  if (!selectedFile.value || !docType.value || !docTitle.value || !resolvedTarget.value) {
+    console.warn('[UploadModal] early return — missing:', {
+      file: !selectedFile.value,
+      docType: !docType.value,
+      docTitle: !docTitle.value,
+      resolvedTarget: !resolvedTarget.value,
+    });
+    return;
+  }
 
   uploading.value = true;
   errorMsg.value = '';
