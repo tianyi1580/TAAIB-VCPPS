@@ -60,8 +60,10 @@
         <p>
             Access is controlled by <code>oauth2-intelligence</code> with Keycloak OIDC in front of this static service.
         </p>
+        <p><span class="muted">User name:</span> <span id="user-name">loading...</span></p>
         <p><span class="muted">User ID (from session/token):</span> <span id="user-id">loading...</span></p>
-        <p><span class="muted">Tenant ID (from claims):</span> <span id="tenant-id">loading...</span></p>
+        <p><span class="muted">Company name:</span> <span id="tenant-name">loading...</span></p>
+        <p><span class="muted">Tenant ID (company_id):</span> <span id="tenant-id">loading...</span></p>
         <p><span class="muted">Email:</span> <span id="email">loading...</span></p>
         <p><span class="muted">Claim available:</span> <span id="claims">loading...</span></p>
     </div>
@@ -70,12 +72,16 @@
             try {
                 const response = await fetch('/api/session', { credentials: 'include' });
                 const data = await response.json();
+                document.getElementById('user-name').textContent = data.userName || '(not available)';
                 document.getElementById('user-id').textContent = data.userId || '(not available)';
+                document.getElementById('tenant-name').textContent = data.tenantName || '(not available)';
                 document.getElementById('tenant-id').textContent = data.tenantId || '(not available)';
                 document.getElementById('email').textContent = data.email || '(not available)';
                 document.getElementById('claims').textContent = data.claimsAvailable ? 'yes' : 'no';
             } catch (_err) {
+                document.getElementById('user-name').textContent = '(request failed)';
                 document.getElementById('user-id').textContent = '(request failed)';
+                document.getElementById('tenant-name').textContent = '(request failed)';
                 document.getElementById('tenant-id').textContent = '(request failed)';
                 document.getElementById('email').textContent = '(request failed)';
                 document.getElementById('claims').textContent = '(request failed)';

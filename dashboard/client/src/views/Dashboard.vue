@@ -178,30 +178,38 @@
               </td>
               <!-- AAS Shell links — stop row click propagating so only the buttons fire -->
               <td @click.stop>
-                <div class="flex items-center gap-1">
-                <div class="relative inline-block" v-if="simulation.aasLinks">
-                  <button
-                    @click="toggleAasMenu(simulation.id)"
-                    class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
-                    title="Open related AAS shells in BaSyx"
-                  >
-                    AAS ▾
-                  </button>
-                  <div
-                    v-if="openAasMenu === simulation.id"
-                    class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
-                  >
-                    <a
-                      v-for="link in simulation.aasLinks"
-                      :key="link.label"
-                      :href="link.url"
-                      target="_blank"
-                      rel="noopener"
-                      class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
+                <div class="flex items-center gap-2">
+                  <div class="relative inline-block" v-if="simulation.aasLinks">
+                    <button
+                      @click="toggleAasMenu(simulation.id)"
+                      class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
+                      title="Open related AAS shells in BaSyx"
                     >
-                      {{ link.label }}
-                    </a>
+                      AAS ▾
+                    </button>
+                    <div
+                      v-if="openAasMenu === simulation.id"
+                      class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
+                    >
+                      <a
+                        v-for="link in simulation.aasLinks"
+                        :key="link.label"
+                        :href="link.url"
+                        target="_blank"
+                        rel="noopener"
+                        class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
+                      >
+                        {{ link.label }}
+                      </a>
+                    </div>
                   </div>
+                  <button
+                    @click="openVcppsPortal(simulation.simulationSMID, simulation.companyID)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-blue-700 hover:bg-blue-600 text-white"
+                    title="Open this simulation in vCPPS (Node-RED)"
+                  >
+                    vCPPS
+                  </button>
                 </div>
                 <button
                   v-if="!simulation.isLegacy"
@@ -228,7 +236,16 @@
     </div>
 
     <div class="card cards tableCards w-full">
-      <h2 class="text-xl font-semibold text-white mb-4">Draft Simulations</h2>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 class="text-xl font-semibold text-white">Draft Simulations</h2>
+        <button
+          class="px-3 py-1.5 rounded bg-[#eabd58] text-black hover:bg-yellow-400 text-xs font-medium disabled:opacity-60 disabled:cursor-not-allowed"
+          :disabled="recentSimulations.length === 0"
+          @click="openVcppsPortal()"
+        >
+          Open vCPPS (Node-RED)
+        </button>
+      </div>
       <div v-if="isDraftLoading" class="text-white">Loading drafts...</div>
       <div v-else-if="drafts.length === 0" class="text-gray-300">No drafts saved yet.</div>
       <div v-else class="table-container">
@@ -461,6 +478,18 @@ function sanitizeString(str: string): string {
 
 function b64urlEncode(str: string): string {
   return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function openVcppsPortal(simulationSMID?: string, companyID?: string) {
+  const userId = keycloak?.tokenParsed?.sub;
+  if (!userId) return;
+
+  const preferredSimulationSMID = simulationSMID || recentSimulations.value?.[0]?.simulationSMID || '';
+  const preferredCompanyID = companyID || recentSimulations.value?.[0]?.companyID || localStorage.getItem('companyID') || '';
+  if (!preferredSimulationSMID || !preferredCompanyID) return;
+
+  const url = `https://nodered.tiemac.com/preprocessing/?userid=${encodeURIComponent(userId)}&simulationsmid=${encodeURIComponent(preferredSimulationSMID)}&companyid=${encodeURIComponent(preferredCompanyID)}`;
+  window.open(url, '_blank');
 }
 
 // A simulation is "legacy" if its SMID decodes to the old random-number format

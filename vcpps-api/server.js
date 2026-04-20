@@ -48,6 +48,10 @@ const User = mongoose.model('Users', new mongoose.Schema({
     user_plan: String,
 }, { strict: false }));
 
+const Company = mongoose.model('Companies', new mongoose.Schema({
+    company_name: String,
+}, { strict: false }));
+
 const Vcpps = mongoose.model('Vcpps', new mongoose.Schema({
     topic: String,
     payload: mongoose.Schema.Types.Mixed,
@@ -76,6 +80,512 @@ function isAiControlEnabled(value) {
     return false;
 }
 
+const ALLOWED_GROUP_LOGIC = new Set(['AND', 'OR']);
+const ALLOWED_COMPARISON = new Set(['gt', 'gte', 'lt', 'lte', 'eq', 'neq']);
+const ALLOWED_EVALUATION_MODE = new Set(['real-time', 'event-driven', 'time-based', 'sequential']);
+const ALLOWED_COMMAND = new Set(['true', 'false']);
+const ALLOWED_SAFETY_INTERLOCK = new Set(['none', 'lock', 'fail-safe']);
+const ALLOWED_SPC_RULE = new Set(['none', 'outlier', 'trend', 'shift']);
+
+function asNonNegativeNumber(value, fieldName, errors) {
+    if (value === undefined) return;
+    if (typeof value !== 'number' || Number.isNaN(value) || value < 0) {
+        errors.push(`${fieldName} must be a number >= 0`);
+    }
+}
+
+function buildProcessAreasCatalog(payload) {
+    const raw = payload && payload.data ? payload.data.processAreas : null;
+    const areaMap = new Map();
+    const areasArray = [];
+
+    if (Array.isArray(raw)) {
+        areasArray.push(...raw);
+    } else if (raw && typeof raw === 'object') {
+        for (const val of Object.values(raw)) {
+            if (Array.isArray(val)) areasArray.push(...val);
+        }
+    }
+
+    for (const area of areasArray) {
+        if (!area || typeof area !== 'object') continue;
+        const areaKey = String(area.id || area.name || '').trim();
+        if (!areaKey) continue;
+
+        if (!areaMap.has(areaKey)) {
+            areaMap.set(areaKey, {
+                id: area.id || areaKey,
+                name: area.name || areaKey,
+                machines: new Map(),
+            });
+        }
+        const catalogArea = areaMap.get(areaKey);
+        const machines = Array.isArray(area.machineries) ? area.machineries : [];
+        for (const machine of machines) {
+            const machineName = String(machine && machine.name ? machine.name : '').trim();
+            if (!machineName) continue;
+            if (!catalogArea.machines.has(machineName)) {
+                catalogArea.machines.set(machineName, { name: machineName, sensors: new Set(), actuators: new Set() });
+            }
+            const entry = catalogArea.machines.get(machineName);
+            for (const sensor of Array.isArray(machine.sensors) ? machine.sensors : []) {
+                const sensorName = String(sensor && sensor.name ? sensor.name : '').trim();
+                if (sensorName) entry.sensors.add(sensorName);
+            }
+            for (const actuator of Array.isArray(machine.actuators) ? machine.actuators : []) {
+                const actuatorName = String(actuator && actuator.name ? actuator.name : '').trim();
+                if (actuatorName) entry.actuators.add(actuatorName);
+            }
+        }
+    }
+
+    const processAreas = [];
+    for (const area of areaMap.values()) {
+        processAreas.push({
+            id: area.id,
+            name: area.name,
+            machines: Array.from(area.machines.values()).map((m) => ({
+                name: m.name,
+                sensors: Array.from(m.sensors),
+                actuators: Array.from(m.actuators),
+            })),
+        });
+    }
+    return processAreas;
+}
+
+function buildRuleCatalog(doc) {
+    const payload = doc && doc.payload ? doc.payload : {};
+    const skuList = Object.keys(payload.skuProduction || {});
+    const plcRaw = payload.data && Array.isArray(payload.data.plcs) ? payload.data.plcs : [];
+    const plcList = plcRaw.map((p) => {
+        if (typeof p === 'string') return p;
+        if (p && typeof p === 'object') return p.id || p.name || p.plcId || null;
+        return null;
+    }).filter(Boolean);
+    return {
+        vcppsId: payload.vcppsId || null,
+        aiControl: payload.aiControl ?? null,
+        allowed: {
+            groupLogic: Array.from(ALLOWED_GROUP_LOGIC),
+            comparison: Array.from(ALLOWED_COMPARISON),
+            evaluationMode: Array.from(ALLOWED_EVALUATION_MODE),
+            command: Array.from(ALLOWED_COMMAND),
+            safetyInterlock: Array.from(ALLOWED_SAFETY_INTERLOCK),
+            spcRule: Array.from(ALLOWED_SPC_RULE),
+        },
+        skuList,
+        plcList,
+        processAreas: buildProcessAreasCatalog(payload),
+    };
+}
+
+function getMachineCatalog(processAreas, processAreaName, machineName) {
+    const area = processAreas.find((pa) => String(pa.name) === String(processAreaName) || String(pa.id) === String(processAreaName));
+    if (!area) return null;
+    const machine = area.machines.find((m) => String(m.name) === String(machineName));
+    return machine || null;
+}
+
+function normalizeComparison(value) {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') return value;
+    const normalized = value.trim().toLowerCase();
+    return normalized === 'ne' ? 'neq' : normalized;
+}
+
+function validateAndNormalizeRuleChanges(changes, catalog) {
+    const errors = [];
+    const allowedTopLevel = new Set([
+        'groupLogic', 'conditions', 'actions', 'sku', 'plc', 'priority', 'comment',
+        'isContinuous', 'wipBinCapacity',
+    ]);
+    for (const key of Object.keys(changes)) {
+        if (!allowedTopLevel.has(key)) errors.push(`Unknown field in changes: ${key}`);
+    }
+
+    if (changes.priority !== undefined && (!Number.isInteger(changes.priority) || changes.priority < 1)) {
+        errors.push('priority must be an integer >= 1');
+    }
+    if (changes.groupLogic !== undefined && !ALLOWED_GROUP_LOGIC.has(changes.groupLogic)) {
+        errors.push(`groupLogic must be one of: ${Array.from(ALLOWED_GROUP_LOGIC).join(', ')}`);
+    }
+    if (changes.sku !== undefined && !catalog.skuList.includes(changes.sku)) {
+        errors.push(`sku must exist in vCPPS sku list: ${changes.sku}`);
+    }
+    if (changes.plc !== undefined && !catalog.plcList.includes(changes.plc)) {
+        errors.push(`plc must exist in vCPPS plc list: ${changes.plc}`);
+    }
+
+    if (changes.conditions !== undefined) {
+        if (!Array.isArray(changes.conditions)) {
+            errors.push('conditions must be an array');
+        } else {
+            for (let i = 0; i < changes.conditions.length; i += 1) {
+                const c = changes.conditions[i];
+                if (!c || typeof c !== 'object') {
+                    errors.push(`conditions[${i}] must be an object`);
+                    continue;
+                }
+                const allowedConditionFields = new Set([
+                    'processArea', 'machine', 'sensor', 'comparison', 'value',
+                    'evaluationMode', 'duration', 'hysteresis', 'hysteresisAmount',
+                    'fuzzyThreshold', 'useFuzzyLogic', 'spcRule',
+                ]);
+                for (const key of Object.keys(c)) {
+                    if (!allowedConditionFields.has(key)) {
+                        errors.push(`Unknown field in conditions[${i}]: ${key}`);
+                    }
+                }
+                const machine = getMachineCatalog(catalog.processAreas, c.processArea, c.machine);
+                if (!machine) errors.push(`conditions[${i}] invalid processArea/machine reference`);
+                if (machine && !machine.sensors.includes(c.sensor)) {
+                    errors.push(`conditions[${i}] invalid sensor reference`);
+                }
+
+                c.comparison = normalizeComparison(c.comparison);
+                if (!ALLOWED_COMPARISON.has(c.comparison)) {
+                    errors.push(`conditions[${i}].comparison must be one of: ${Array.from(ALLOWED_COMPARISON).join(', ')}`);
+                }
+                if (c.evaluationMode !== undefined && !ALLOWED_EVALUATION_MODE.has(c.evaluationMode)) {
+                    errors.push(`conditions[${i}].evaluationMode must be one of: ${Array.from(ALLOWED_EVALUATION_MODE).join(', ')}`);
+                }
+                if (c.spcRule !== undefined && !ALLOWED_SPC_RULE.has(c.spcRule)) {
+                    errors.push(`conditions[${i}].spcRule must be one of: ${Array.from(ALLOWED_SPC_RULE).join(', ')}`);
+                }
+
+                if (c.fuzzyThreshold !== undefined) {
+                    if (typeof c.fuzzyThreshold !== 'number' || Number.isNaN(c.fuzzyThreshold) || c.fuzzyThreshold < 0 || c.fuzzyThreshold > 1) {
+                        errors.push(`conditions[${i}].fuzzyThreshold must be in range [0..1]`);
+                    } else if (c.useFuzzyLogic === undefined) {
+                        c.useFuzzyLogic = c.fuzzyThreshold > 0 && c.comparison === 'eq';
+                    }
+                }
+                asNonNegativeNumber(c.duration, `conditions[${i}].duration`, errors);
+                asNonNegativeNumber(c.hysteresis, `conditions[${i}].hysteresis`, errors);
+                asNonNegativeNumber(c.hysteresisAmount, `conditions[${i}].hysteresisAmount`, errors);
+
+                // Keep UI/runtime compatibility for hysteresis field name.
+                if (c.hysteresis !== undefined && c.hysteresisAmount === undefined) c.hysteresisAmount = c.hysteresis;
+                if (c.hysteresisAmount !== undefined && c.hysteresis === undefined) c.hysteresis = c.hysteresisAmount;
+            }
+        }
+    }
+
+    if (changes.actions !== undefined) {
+        if (!Array.isArray(changes.actions)) {
+            errors.push('actions must be an array');
+        } else {
+            for (let i = 0; i < changes.actions.length; i += 1) {
+                const a = changes.actions[i];
+                if (!a || typeof a !== 'object') {
+                    errors.push(`actions[${i}] must be an object`);
+                    continue;
+                }
+                const allowedActionFields = new Set([
+                    'processArea', 'machine', 'actuator', 'command', 'pulseDuration', 'safetyInterlock',
+                ]);
+                for (const key of Object.keys(a)) {
+                    if (!allowedActionFields.has(key)) {
+                        errors.push(`Unknown field in actions[${i}]: ${key}`);
+                    }
+                }
+                const machine = getMachineCatalog(catalog.processAreas, a.processArea, a.machine);
+                if (!machine) errors.push(`actions[${i}] invalid processArea/machine reference`);
+                if (machine && !machine.actuators.includes(a.actuator)) {
+                    errors.push(`actions[${i}] invalid actuator reference`);
+                }
+                if (a.command === 'pulse') {
+                    errors.push('pulse not supported yet in runtime');
+                } else if (!ALLOWED_COMMAND.has(String(a.command))) {
+                    errors.push(`actions[${i}].command must be one of: ${Array.from(ALLOWED_COMMAND).join(', ')}`);
+                } else {
+                    a.command = String(a.command);
+                }
+                if (a.safetyInterlock !== undefined && !ALLOWED_SAFETY_INTERLOCK.has(a.safetyInterlock)) {
+                    errors.push(`actions[${i}].safetyInterlock must be one of: ${Array.from(ALLOWED_SAFETY_INTERLOCK).join(', ')}`);
+                }
+                asNonNegativeNumber(a.pulseDuration, `actions[${i}].pulseDuration`, errors);
+            }
+        }
+    }
+
+    return { errors, normalizedChanges: changes };
+}
+
+const ALLOWED_BP_MOTION = new Set(['random', 'linear', 'sinusoidal', 'stepped', 'constant']);
+const ALLOWED_BP_BEHAVIOR = new Set(['random', 'linked', 'time-based', 'constant']);
+const ALLOWED_BP_LINK_FN = new Set(['direct', 'inverse', 'linear', 'percentage']);
+const ALLOWED_BP_TIME_PATTERN = new Set(['linear', 'sinusoidal', 'stepped']);
+const ALLOWED_BP_FAULT = new Set(['drift', 'stuck', 'noise', 'outOfRange']);
+
+const ALLOWED_AMBP_DISTRIBUTIONS = {
+    mttf: new Set(['weibull', 'poisson']),
+    liquidFlow: new Set(['normal', 'gamma']),
+    energy: new Set(['normal', 'gamma', 'exponential']),
+    quality: new Set(['binomial', 'poisson']),
+    supplyChain: new Set(['exponential', 'normal']),
+};
+
+function asObject(value) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    return {};
+}
+
+function deepMerge(base, patch) {
+    if (Array.isArray(patch)) return patch;
+    if (!patch || typeof patch !== 'object') return patch;
+    const out = { ...asObject(base) };
+    for (const [key, val] of Object.entries(patch)) {
+        if (val && typeof val === 'object' && !Array.isArray(val)) {
+            out[key] = deepMerge(out[key], val);
+        } else {
+            out[key] = val;
+        }
+    }
+    return out;
+}
+
+function getSkuProcessAreas(payload, sku) {
+    const raw = payload && payload.data ? payload.data.processAreas : null;
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+        return raw.filter((pa) => !sku || pa.skuName === sku);
+    }
+    if (typeof raw === 'object') {
+        return Array.isArray(raw[sku]) ? raw[sku] : [];
+    }
+    return [];
+}
+
+function getSkuListFromPayload(payload) {
+    const sku = new Set(Object.keys(payload && payload.skuProduction ? payload.skuProduction : {}));
+    const raw = payload && payload.data ? payload.data.processAreas : null;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        for (const key of Object.keys(raw)) sku.add(key);
+    }
+    if (Array.isArray(raw)) {
+        for (const pa of raw) {
+            if (pa && pa.skuName) sku.add(pa.skuName);
+        }
+    }
+    return Array.from(sku).filter(Boolean);
+}
+
+function resolveMachinePath(doc, sku, processAreaId, machineId) {
+    const payload = doc && doc.payload ? doc.payload : {};
+    const skuAreas = getSkuProcessAreas(payload, sku);
+    const processArea = skuAreas.find(
+        (pa) => String(pa && pa.id) === String(processAreaId) || String(pa && pa.name) === String(processAreaId)
+    );
+    if (!processArea) return null;
+    const machineries = Array.isArray(processArea.machineries) ? processArea.machineries : [];
+    const machine = machineries.find(
+        (m) => String(m && m.id) === String(machineId) || String(m && m.name) === String(machineId)
+    );
+    if (!machine) return null;
+    return { processArea, machine };
+}
+
+function buildBpAmbpCatalog(doc) {
+    const payload = doc && doc.payload ? doc.payload : {};
+    const skuList = getSkuListFromPayload(payload);
+    const processAreas = [];
+    for (const sku of skuList) {
+        for (const pa of getSkuProcessAreas(payload, sku)) {
+            const machines = [];
+            for (const m of Array.isArray(pa.machineries) ? pa.machineries : []) {
+                machines.push({
+                    id: m.id || null,
+                    name: m.name || null,
+                    sensors: (Array.isArray(m.sensors) ? m.sensors : []).map((s) => ({ id: s.id || null, name: s.name || null })),
+                    actuators: (Array.isArray(m.actuators) ? m.actuators : []).map((a) => ({ id: a.id || null, name: a.name || null })),
+                });
+            }
+            processAreas.push({ sku, id: pa.id || null, name: pa.name || null, machines });
+        }
+    }
+    return {
+        vcppsId: payload.vcppsId || null,
+        aiControl: payload.aiControl ?? null,
+        skuList,
+        processAreas,
+        allowedBp: {
+            motionType: Array.from(ALLOWED_BP_MOTION),
+            behaviorType: Array.from(ALLOWED_BP_BEHAVIOR),
+            linkFunction: Array.from(ALLOWED_BP_LINK_FN),
+            timePattern: Array.from(ALLOWED_BP_TIME_PATTERN),
+            faultType: Array.from(ALLOWED_BP_FAULT),
+        },
+        allowedAmbp: {
+            mttf: { distributions: Array.from(ALLOWED_AMBP_DISTRIBUTIONS.mttf) },
+            liquidFlow: { distributions: Array.from(ALLOWED_AMBP_DISTRIBUTIONS.liquidFlow) },
+            energy: { distributions: Array.from(ALLOWED_AMBP_DISTRIBUTIONS.energy) },
+            quality: { distributions: Array.from(ALLOWED_AMBP_DISTRIBUTIONS.quality) },
+            supplyChain: { distributions: Array.from(ALLOWED_AMBP_DISTRIBUTIONS.supplyChain) },
+        },
+    };
+}
+
+function validateBpPatch(bpPatch, machine) {
+    const errors = [];
+    const bpObj = asObject(bpPatch);
+    const topKeys = new Set(['mbpConfig']);
+    for (const key of Object.keys(bpObj)) if (!topKeys.has(key)) errors.push(`Unknown field in bp: ${key}`);
+    if (!bpObj.mbpConfig || typeof bpObj.mbpConfig !== 'object' || Array.isArray(bpObj.mbpConfig)) {
+        errors.push('bp.mbpConfig must be an object');
+        return { errors, normalized: bpObj };
+    }
+    const mbp = bpObj.mbpConfig;
+    for (const key of Object.keys(mbp)) {
+        if (!new Set(['type', 'actuators', 'sensors']).has(key)) errors.push(`Unknown field in bp.mbpConfig: ${key}`);
+    }
+
+    const machineSensors = Array.isArray(machine && machine.sensors) ? machine.sensors : [];
+    const machineActuators = Array.isArray(machine && machine.actuators) ? machine.actuators : [];
+    const knownSensorRefs = new Set();
+    const knownActuatorRefs = new Set();
+    for (const s of machineSensors) {
+        if (s && s.id) knownSensorRefs.add(String(s.id));
+        if (s && s.name) knownSensorRefs.add(String(s.name));
+    }
+    for (const a of machineActuators) {
+        if (a && a.id) knownActuatorRefs.add(String(a.id));
+        if (a && a.name) knownActuatorRefs.add(String(a.name));
+    }
+
+    for (const [sensorId, sensorCfg] of Object.entries(asObject(mbp.sensors))) {
+        const sensorName = sensorCfg && sensorCfg.name ? String(sensorCfg.name) : null;
+        if (!knownSensorRefs.has(String(sensorId)) && (!sensorName || !knownSensorRefs.has(sensorName))) {
+            errors.push(`Unknown sensor reference in bp.mbpConfig.sensors: ${sensorId}`);
+        }
+        for (const k of Object.keys(asObject(sensorCfg))) {
+            if (!new Set(['name', 'behaviorType', 'linkParams', 'timeParams', 'linkFunction', 'timePattern', 'faultParams', 'enableFaults', 'faultProbability', 'faultType', 'constantValue', 'from', 'to']).has(k)) {
+                errors.push(`Unknown field in bp.mbpConfig.sensors.${sensorId}: ${k}`);
+            }
+        }
+        if (sensorCfg.behaviorType !== undefined && !ALLOWED_BP_BEHAVIOR.has(sensorCfg.behaviorType)) {
+            errors.push(`Invalid behaviorType in sensor ${sensorId}`);
+        }
+        if (sensorCfg.faultType !== undefined && !ALLOWED_BP_FAULT.has(sensorCfg.faultType)) {
+            errors.push(`Invalid faultType in sensor ${sensorId}`);
+        }
+        if (sensorCfg.faultProbability !== undefined && (typeof sensorCfg.faultProbability !== 'number' || sensorCfg.faultProbability < 0 || sensorCfg.faultProbability > 100)) {
+            errors.push(`faultProbability in sensor ${sensorId} must be in [0..100]`);
+        }
+        const linkFunction = sensorCfg.linkFunction !== undefined
+            ? sensorCfg.linkFunction
+            : (sensorCfg.linkParams ? sensorCfg.linkParams.function : undefined);
+        if (linkFunction !== undefined && !ALLOWED_BP_LINK_FN.has(linkFunction)) {
+            errors.push(`Invalid linkFunction in sensor ${sensorId}`);
+        }
+        const timePattern = sensorCfg.timePattern !== undefined
+            ? sensorCfg.timePattern
+            : (sensorCfg.timeParams ? sensorCfg.timeParams.pattern : undefined);
+        if (timePattern !== undefined && !ALLOWED_BP_TIME_PATTERN.has(timePattern)) {
+            errors.push(`Invalid timePattern in sensor ${sensorId}`);
+        }
+    }
+
+    for (const [actuatorId, actuatorCfg] of Object.entries(asObject(mbp.actuators))) {
+        const actuatorName = actuatorCfg && actuatorCfg.name ? String(actuatorCfg.name) : null;
+        if (!knownActuatorRefs.has(String(actuatorId)) && (!actuatorName || !knownActuatorRefs.has(actuatorName))) {
+            errors.push(`Unknown actuator reference in bp.mbpConfig.actuators: ${actuatorId}`);
+        }
+        for (const k of Object.keys(asObject(actuatorCfg))) {
+            if (!new Set(['name', 'motionType', 'motionParams', 'from', 'to']).has(k)) {
+                errors.push(`Unknown field in bp.mbpConfig.actuators.${actuatorId}: ${k}`);
+            }
+        }
+        if (actuatorCfg.motionType !== undefined && !ALLOWED_BP_MOTION.has(actuatorCfg.motionType)) {
+            errors.push(`Invalid motionType in actuator ${actuatorId}`);
+        }
+    }
+    return { errors, normalized: bpObj };
+}
+
+function validateAmbpPatch(ambpPatch) {
+    const errors = [];
+    const ambpObj = asObject(ambpPatch);
+    const sectionKeys = ['mttf', 'liquidFlow', 'energy', 'quality', 'supplyChain'];
+    const allowedSectionFields = {
+        mttf: new Set(['enabled', 'distribution', 'beta', 'eta', 'lambda']),
+        liquidFlow: new Set(['enabled', 'distribution', 'mean', 'stdDev', 'shape', 'scale']),
+        energy: new Set(['enabled', 'distribution', 'mean', 'stdDev', 'shape', 'scale', 'lambda']),
+        quality: new Set(['enabled', 'distribution', 'trials', 'probability', 'lambda']),
+        supplyChain: new Set(['enabled', 'distribution', 'lambda', 'mean', 'stdDev']),
+    };
+    for (const key of Object.keys(ambpObj)) {
+        if (!sectionKeys.includes(key)) errors.push(`Unknown field in ambp: ${key}`);
+    }
+    for (const section of sectionKeys) {
+        if (ambpObj[section] !== undefined) {
+            if (!ambpObj[section] || typeof ambpObj[section] !== 'object' || Array.isArray(ambpObj[section])) {
+                errors.push(`ambp.${section} must be an object`);
+                continue;
+            }
+            const dist = ambpObj[section].distribution;
+            if (dist !== undefined && !ALLOWED_AMBP_DISTRIBUTIONS[section].has(dist)) {
+                errors.push(`Invalid distribution for ambp.${section}`);
+            }
+            for (const [k, v] of Object.entries(ambpObj[section])) {
+                if (!allowedSectionFields[section].has(k)) {
+                    errors.push(`Unknown field in ambp.${section}: ${k}`);
+                    continue;
+                }
+                if (k === 'enabled') {
+                    if (typeof v !== 'boolean') {
+                        errors.push(`ambp.${section}.enabled must be boolean`);
+                    }
+                    continue;
+                }
+                if (k === 'distribution') continue;
+                if (typeof v === 'number' && (Number.isNaN(v) || v < 0)) {
+                    errors.push(`ambp.${section}.${k} must be a number >= 0`);
+                }
+                if (k === 'probability' && typeof v === 'number' && (v < 0 || v > 1)) {
+                    errors.push(`ambp.${section}.probability must be in [0..1]`);
+                }
+            }
+        }
+    }
+    return { errors, normalized: ambpObj };
+}
+
+function getBpProfiles(doc) {
+    const payload = doc && doc.payload ? doc.payload : {};
+    const result = {};
+    for (const sku of getSkuListFromPayload(payload)) {
+        result[sku] = {};
+        for (const pa of getSkuProcessAreas(payload, sku)) {
+            const paKey = pa.id || pa.name;
+            result[sku][paKey] = {};
+            for (const m of Array.isArray(pa.machineries) ? pa.machineries : []) {
+                const machineKey = m.id || m.name;
+                result[sku][paKey][machineKey] = { bp: asObject(m.mbpConfig) };
+            }
+        }
+    }
+    return result;
+}
+
+function getAmbpProfiles(doc) {
+    const payload = doc && doc.payload ? doc.payload : {};
+    const result = {};
+    for (const sku of getSkuListFromPayload(payload)) {
+        result[sku] = {};
+        for (const pa of getSkuProcessAreas(payload, sku)) {
+            const paKey = pa.id || pa.name;
+            result[sku][paKey] = {};
+            for (const m of Array.isArray(pa.machineries) ? pa.machineries : []) {
+                const machineKey = m.id || m.name;
+                result[sku][paKey][machineKey] = { ambp: asObject(m.ambp) };
+            }
+        }
+    }
+    return result;
+}
+
 // ---- API Key middleware ----
 
 function requireApiKey(req, res, next) {
@@ -95,22 +605,22 @@ app.use(requireApiKey);
 
 /**
  * @swagger
- * /tenants:
+ * /users:
  *   get:
- *     summary: List all tenants (users)
+ *     summary: List all users
  *     description: >
- *       Returns all tenant/user records from the `Users` collection.
+ *       Returns all user records from the `Users` collection.
  *       This endpoint is intended for discovery/mapping and returns core
  *       identity + tenancy fields used by the vCPPS platform.
  *
  *       Example:
  *
- *       `curl -sS "https://api.tiemac.com/tenants" -H "X-API-Key: YOUR_API_KEY"`
+ *       `curl -sS "https://api.tiemac.com/users" -H "X-API-Key: YOUR_API_KEY"`
  *     security:
  *       - ApiKeyAuth: []
  *     responses:
  *       200:
- *         description: Array of tenant objects
+ *         description: Array of user objects
  *         content:
  *           application/json:
  *             schema:
@@ -127,18 +637,20 @@ app.use(requireApiKey);
  *       401:
  *         description: Unauthorized
  */
-// GET /tenants - list of all users (tenants)
-app.get('/tenants', async (req, res) => {
+// GET /users - list of all users
+async function listUsers(_req, res) {
     try {
         const users = await User.find({}, 'user_id user_email user_username user_name company_id user_plan -_id').lean();
         res.json(users);
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
-});
+}
 
-// GET /tenant-context?userId=...&email=... - resolve one tenant by identity
-app.get('/tenant-context', async (req, res) => {
+app.get('/users', listUsers);
+
+// GET /user-context?userId=...&email=... - resolve one user by identity
+async function userContext(req, res) {
     try {
         const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
         const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
@@ -148,23 +660,93 @@ app.get('/tenant-context', async (req, res) => {
 
         let user = null;
         if (userId) {
-            user = await User.findOne({ user_id: userId }, 'user_id user_email company_id user_plan -_id').lean();
+            user = await User.findOne(
+                { user_id: userId },
+                'user_id user_email user_username user_name company_id user_plan -_id'
+            ).lean();
         }
         if (!user && email) {
-            user = await User.findOne({ user_email: email }, 'user_id user_email company_id user_plan -_id').lean();
+            user = await User.findOne(
+                { user_email: email },
+                'user_id user_email user_username user_name company_id user_plan -_id'
+            ).lean();
         }
-        if (!user) {
-            return res.status(404).json({ error: 'Tenant context not found' });
+        if (!user) return res.status(404).json({ error: 'User context not found' });
+
+        const companyId = user.company_id ? String(user.company_id) : null;
+        let companyName = null;
+        if (companyId) {
+            if (mongoose.Types.ObjectId.isValid(companyId)) {
+                const byObjectId = await Company.findById(companyId, 'company_name -_id').lean();
+                if (byObjectId && byObjectId.company_name) companyName = byObjectId.company_name;
+            }
+            if (!companyName) {
+                const byCompanyId = await Company.findOne({ company_id: companyId }, 'company_name -_id').lean();
+                if (byCompanyId && byCompanyId.company_name) companyName = byCompanyId.company_name;
+            }
         }
 
         return res.json({
             user_id: user.user_id || null,
             user_email: user.user_email || null,
-            company_id: user.company_id || null,
+            user_username: user.user_username || null,
+            user_name: user.user_name || null,
+            company_id: companyId,
+            company_name: companyName,
             user_plan: user.user_plan || null,
         });
     } catch (err) {
         return res.status(500).json({ error: err.message });
+    }
+}
+
+app.get('/user-context', userContext);
+// Backward-compat aliases
+app.get('/tenant-context', userContext);
+app.get('/users-context', userContext);
+
+/**
+ * @swagger
+ * /companies:
+ *   get:
+ *     summary: List all companies
+ *     description: >
+ *       Returns all company records from the `Companies` collection.
+ *       Use this endpoint to map `company_id` values to human-readable
+ *       `company_name` values.
+ *
+ *       Example:
+ *
+ *       `curl -sS "https://api.tiemac.com/companies" -H "X-API-Key: YOUR_API_KEY"`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     responses:
+ *       200:
+ *         description: Array of company objects
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 type: object
+ *                 properties:
+ *                   company_id: { type: string, nullable: true }
+ *                   company_name: { type: string, nullable: true }
+ *       401:
+ *         description: Unauthorized
+ */
+// GET /companies - list of all companies
+app.get('/companies', async (req, res) => {
+    try {
+        const companies = await Company.find({}, 'company_id company_name').lean();
+        res.json(
+            companies.map((company) => ({
+                company_id: company.company_id ? String(company.company_id) : String(company._id),
+                company_name: company.company_name || null,
+            }))
+        );
+    } catch (err) {
+        res.status(500).json({ error: err.message });
     }
 });
 
@@ -282,6 +864,529 @@ app.get('/vcpps-status/:vcppsId', async (req, res) => {
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/plc-rules/catalog:
+ *   get:
+ *     summary: Get dynamic PLC rules catalog
+ *     description: >
+ *       Returns a dynamic whitelist (process areas, machines, sensors, actuators, SKU list, PLC list,
+ *       allowed enums) built from the selected vCPPS document. No hardcoded names are used.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Dynamic catalog for safe rule editing
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: No document with this `payload.vcppsId`
+ *       500:
+ *         description: Server error
+ */
+app.get('/vcpps/:vcppsId/plc-rules/catalog', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) {
+            return res.status(404).json({ error: 'vCPPS not found' });
+        }
+        const catalog = buildRuleCatalog(doc);
+        return res.json({ ...catalog, vcppsId });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/plc-rules:
+ *   get:
+ *     summary: Get current PLC rules
+ *     description: Returns current rules stored in `payload.plcLogic` for one vCPPS.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Current rules
+ *       401:
+ *         description: Unauthorized
+ *       404:
+ *         description: No document with this `payload.vcppsId`
+ *       500:
+ *         description: Server error
+ */
+app.get('/vcpps/:vcppsId/plc-rules', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) {
+            return res.status(404).json({ error: 'vCPPS not found' });
+        }
+        return res.json({
+            vcppsId,
+            aiControl: doc.payload ? doc.payload.aiControl ?? null : null,
+            rules: Array.isArray(doc.payload && doc.payload.plcLogic) ? doc.payload.plcLogic : [],
+        });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/plc-rules/{ruleId}:
+ *   patch:
+ *     summary: Update one PLC rule safely
+ *     description: >
+ *       Updates an existing rule in `payload.plcLogic` with strict validation against dynamic vCPPS data.
+ *       Rule editing is allowed only when AI control is enabled (`yes` or legacy `true`).
+ *       Normalization: `comparison: ne -> neq`, `hysteresis <-> hysteresisAmount`,
+ *       and `useFuzzyLogic=true` when fuzzyThreshold is present and not explicitly provided.
+ *       Command `pulse` is rejected in MVP (`400`).
+ *
+ *       Example (based on production-like vcppsId):
+ *
+ *       `PATCH /vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/plc-rules/1776057253766`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: ruleId
+ *         required: true
+ *         schema:
+ *           oneOf:
+ *             - type: string
+ *             - type: integer
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [changes]
+ *             properties:
+ *               changes:
+ *                 type: object
+ *           examples:
+ *             updateRuleExample:
+ *               summary: Update one PLC rule (comparison ne is normalized to neq)
+ *               value:
+ *                 changes:
+ *                   groupLogic: OR
+ *                   priority: 2
+ *                   comment: AI tuned threshold
+ *                   conditions:
+ *                     - processArea: P1
+ *                       machine: filller
+ *                       sensor: Weight Sensors
+ *                       comparison: ne
+ *                       value: 6
+ *                       evaluationMode: real-time
+ *                       duration: 0
+ *                       hysteresis: 0.2
+ *                       fuzzyThreshold: 0
+ *                       spcRule: none
+ *                   actions:
+ *                     - processArea: P1
+ *                       machine: filller
+ *                       actuator: Robotic Arms
+ *                       command: 'false'
+ *                       pulseDuration: 0
+ *                       safetyInterlock: none
+ *                   sku: SKU1
+ *                   isContinuous: false
+ *                   wipBinCapacity: 100
+ *     responses:
+ *       200:
+ *         description: Rule updated successfully
+ *       400:
+ *         description: Validation error (invalid refs/ranges/fields or pulse command)
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: AI control disabled for this vCPPS
+ *       404:
+ *         description: vCPPS or rule not found
+ *       500:
+ *         description: Server error
+ */
+app.patch('/vcpps/:vcppsId/plc-rules/:ruleId', express.json(), async (req, res) => {
+    try {
+        const { vcppsId, ruleId } = req.params;
+        const changes = req.body && req.body.changes;
+        if (!changes || typeof changes !== 'object' || Array.isArray(changes)) {
+            return res.status(400).json({ error: 'Body must contain object: changes' });
+        }
+
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) {
+            return res.status(404).json({ error: 'vCPPS not found' });
+        }
+        if (!isAiControlEnabled(doc.payload && doc.payload.aiControl)) {
+            return res.status(403).json({ error: 'AI control disabled; rule edits are not allowed' });
+        }
+
+        const rules = Array.isArray(doc.payload && doc.payload.plcLogic) ? [...doc.payload.plcLogic] : [];
+        const ruleIndex = rules.findIndex((r) => String(r && r.id) === String(ruleId));
+        if (ruleIndex === -1) {
+            return res.status(404).json({ error: 'Rule not found' });
+        }
+
+        const catalog = buildRuleCatalog(doc);
+        const { errors, normalizedChanges } = validateAndNormalizeRuleChanges({ ...changes }, catalog);
+        if (errors.length > 0) {
+            return res.status(400).json({ error: 'Invalid rule changes', details: errors });
+        }
+
+        const updatedRule = { ...rules[ruleIndex], ...normalizedChanges };
+        rules[ruleIndex] = updatedRule;
+
+        const result = await Vcpps.updateOne(
+            { 'payload.vcppsId': vcppsId },
+            { $set: { 'payload.plcLogic': rules } }
+        );
+
+        return res.json({ ok: true, modified: result.modifiedCount, ruleId: updatedRule.id });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/bp/catalog:
+ *   get:
+ *     summary: Get dynamic BP catalog
+ *     description: >
+ *       Returns dynamic SKU/process area/machine/component map and allowed BP enums.
+ *       Example: `GET /vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/bp/catalog`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200: { description: BP catalog }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/bp/catalog', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        const catalog = buildBpAmbpCatalog(doc);
+        return res.json({ vcppsId, aiControl: catalog.aiControl, skuList: catalog.skuList, processAreas: catalog.processAreas, allowedBp: catalog.allowedBp });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/ambp/catalog:
+ *   get:
+ *     summary: Get dynamic AMBP catalog
+ *     description: >
+ *       Returns dynamic SKU/process area/machine map and allowed AMBP distributions.
+ *       Example: `GET /vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/ambp/catalog`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200: { description: AMBP catalog }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/ambp/catalog', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        const catalog = buildBpAmbpCatalog(doc);
+        return res.json({ vcppsId, aiControl: catalog.aiControl, skuList: catalog.skuList, processAreas: catalog.processAreas, allowedAmbp: catalog.allowedAmbp });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/bp:
+ *   get:
+ *     summary: Get current BP profiles
+ *     description: >
+ *       Returns BP snapshot grouped by SKU/process area/machine.
+ *       Example: `GET /vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/bp`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200: { description: BP profiles snapshot }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/bp', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        return res.json({ vcppsId, aiControl: doc.payload ? doc.payload.aiControl ?? null : null, profiles: getBpProfiles(doc) });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/ambp:
+ *   get:
+ *     summary: Get current AMBP profiles
+ *     description: >
+ *       Returns AMBP snapshot grouped by SKU/process area/machine.
+ *       Example: `GET /vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/ambp`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200: { description: AMBP profiles snapshot }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/ambp', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        return res.json({ vcppsId, aiControl: doc.payload ? doc.payload.aiControl ?? null : null, profiles: getAmbpProfiles(doc) });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/bp/{sku}/{processAreaId}/{machineId}:
+ *   patch:
+ *     summary: Patch one machine BP profile
+ *     description: >
+ *       Write endpoint; allowed only when aiControl is enabled.
+ *       Example path: `/vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/bp/SKU1/P1/M1`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: sku
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: processAreaId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: machineId
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [bp]
+ *             properties:
+ *               bp:
+ *                 type: object
+ *           examples:
+ *             updateBpExample:
+ *               summary: Patch BP mbpConfig for one machine
+ *               value:
+ *                 bp:
+ *                   mbpConfig:
+ *                     type: behavior-profile
+ *                     sensors:
+ *                       S1:
+ *                         name: Position Sensors
+ *                         behaviorType: random
+ *                         faultType: drift
+ *                         faultProbability: 8
+ *                     actuators:
+ *                       A1:
+ *                         name: Conveyor Belt Speed Controllers
+ *                         motionType: linear
+ *                         from: 5
+ *                         to: 10
+ *     responses:
+ *       200: { description: BP updated }
+ *       400: { description: Validation error }
+ *       401: { description: Unauthorized }
+ *       403: { description: AI control disabled }
+ *       404: { description: vCPPS or machine not found }
+ *       500: { description: Server error }
+ */
+app.patch('/vcpps/:vcppsId/bp/:sku/:processAreaId/:machineId', express.json(), async (req, res) => {
+    try {
+        const { vcppsId, sku, processAreaId, machineId } = req.params;
+        const { bp } = req.body || {};
+        if (!bp || typeof bp !== 'object' || Array.isArray(bp)) {
+            return res.status(400).json({ error: 'Body must contain object: bp' });
+        }
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        if (!isAiControlEnabled(doc.payload && doc.payload.aiControl)) {
+            return res.status(403).json({ error: 'AI control disabled; BP edits are not allowed' });
+        }
+        const target = resolveMachinePath(doc, sku, processAreaId, machineId);
+        if (!target) return res.status(404).json({ error: 'Target machine path not found' });
+        const { errors, normalized } = validateBpPatch(bp, target.machine);
+        if (errors.length > 0) return res.status(400).json({ error: 'Invalid BP patch', details: errors });
+
+        const current = asObject(target.machine.mbpConfig);
+        target.machine.mbpConfig = deepMerge(current, normalized.mbpConfig);
+
+        const result = await Vcpps.updateOne(
+            { 'payload.vcppsId': vcppsId },
+            { $set: { 'payload.data.processAreas': doc.payload.data.processAreas } }
+        );
+        return res.json({ ok: true, modified: result.modifiedCount, sku, processAreaId, machineId });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/ambp/{sku}/{processAreaId}/{machineId}:
+ *   patch:
+ *     summary: Patch one machine AMBP profile
+ *     description: >
+ *       Write endpoint; allowed only when aiControl is enabled.
+ *       Example path: `/vcpps/VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1776087768656/ambp/SKU1/P1/M1`
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: sku
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: processAreaId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: machineId
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ambp]
+ *             properties:
+ *               ambp:
+ *                 type: object
+ *           examples:
+ *             updateAmbpExample:
+ *               summary: Patch AMBP sections for one machine
+ *               value:
+ *                 ambp:
+ *                   mttf:
+ *                     enabled: true
+ *                     distribution: weibull
+ *                     eta: 60000
+ *                   energy:
+ *                     enabled: true
+ *                     distribution: normal
+ *                     mean: 450
+ *                     stdDev: 15
+ *     responses:
+ *       200: { description: AMBP updated }
+ *       400: { description: Validation error }
+ *       401: { description: Unauthorized }
+ *       403: { description: AI control disabled }
+ *       404: { description: vCPPS or machine not found }
+ *       500: { description: Server error }
+ */
+app.patch('/vcpps/:vcppsId/ambp/:sku/:processAreaId/:machineId', express.json(), async (req, res) => {
+    try {
+        const { vcppsId, sku, processAreaId, machineId } = req.params;
+        const { ambp } = req.body || {};
+        if (!ambp || typeof ambp !== 'object' || Array.isArray(ambp)) {
+            return res.status(400).json({ error: 'Body must contain object: ambp' });
+        }
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        if (!isAiControlEnabled(doc.payload && doc.payload.aiControl)) {
+            return res.status(403).json({ error: 'AI control disabled; AMBP edits are not allowed' });
+        }
+        const target = resolveMachinePath(doc, sku, processAreaId, machineId);
+        if (!target) return res.status(404).json({ error: 'Target machine path not found' });
+        const { errors, normalized } = validateAmbpPatch(ambp);
+        if (errors.length > 0) return res.status(400).json({ error: 'Invalid AMBP patch', details: errors });
+
+        const current = asObject(target.machine.ambp);
+        target.machine.ambp = deepMerge(current, normalized);
+
+        const result = await Vcpps.updateOne(
+            { 'payload.vcppsId': vcppsId },
+            { $set: { 'payload.data.processAreas': doc.payload.data.processAreas } }
+        );
+        return res.json({ ok: true, modified: result.modifiedCount, sku, processAreaId, machineId });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
     }
 });
 
@@ -419,13 +1524,19 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
 });
 
 // ---- Start ----
-
-mongoose.connect(MONGO_URI).then(() => {
+async function startServer() {
+    await mongoose.connect(MONGO_URI);
     console.log('✅ MongoDB connected');
-    app.listen(PORT, () => {
+    return app.listen(PORT, () => {
         console.log(`🚀 vCPPS API running on port ${PORT}`);
     });
-}).catch(err => {
-    console.error('❌ MongoDB connection error:', err.message);
-    process.exit(1);
-});
+}
+
+if (require.main === module) {
+    startServer().catch((err) => {
+        console.error('❌ MongoDB connection error:', err.message);
+        process.exit(1);
+    });
+}
+
+module.exports = { app, startServer, User, Vcpps };
