@@ -30,3 +30,6 @@ spark-api/.env
 
 # keycloak
 /keycloak_data/*
+
+# backups
+/backups/*
