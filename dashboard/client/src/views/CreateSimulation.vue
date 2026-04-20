@@ -3607,7 +3607,9 @@ const handleSubmit = async (event) => {
       TECHNICAL_DATA: 'https://tiemaccorporation.com/ids/Submodel/TechnicalData_' + _companyId + '_' + _simName,
       CONTACT_INFO: 'https://tiemaccorporation.com/ids/Submodel/ContactInformation_' + _companyId + '_' + _simName,
       HANDOVER_DOCS: 'https://tiemaccorporation.com/ids/Submodel/HandoverDocumentation_' + _companyId + '_' + _simName,
+      HANDOVER_DOCS_PA: 'https://tiemaccorporation.com/ids/Submodel/HandoverDocumentationPA_' + _companyId + '_' + _simName,
       MAINTENANCE: 'https://tiemaccorporation.com/ids/Submodel/Maintenance_' + _companyId + '_' + _simName,
+      bomForSku: (skuId: string) => 'https://tiemaccorporation.com/ids/Submodel/BOM_' + skuId + '_' + _companyId + '_' + _simName,
       SKUS: 'https://tiemaccorporation.com/ids/Submodel/SKUs_' + _companyId + '_' + _simName,
       VCPPS_PA: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_PA_' + _companyId + '_' + _simName,
       VCPPS_M: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_M_' + _companyId + '_' + _simName
@@ -4225,16 +4227,62 @@ const handleSubmit = async (event) => {
       }
     }
 
-    function buildHandoverDocumentationSubmodel() {
+    const HANDOVER_SEMANTIC_ID = {
+      type: 'ExternalReference',
+      keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/HandoverDocumentation/1/2' }]
+    }
+
+    const HANDOVER_FILE_ELEMENTS = [
+      { idShort: 'OperatingManual',  modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'SafetyDataSheet',  modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'Certifications',   modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'Drawings',         modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'SOP',              modelType: 'File', contentType: 'application/octet-stream', value: '' },
+    ]
+
+    function buildHandoverDocumentationSubmodel(smId?: string) {
       return {
         idShort: 'HandoverDocumentation',
-        id: IDS.SM.HANDOVER_DOCS,
+        id: smId ?? IDS.SM.HANDOVER_DOCS,
         modelType: 'Submodel',
         kind: 'Instance',
+        semanticId: HANDOVER_SEMANTIC_ID,
+        submodelElements: HANDOVER_FILE_ELEMENTS.map(el => ({ ...el }))
+      }
+    }
+
+    function buildHandoverDocumentationPASubmodel() {
+      return {
+        idShort: 'HandoverDocumentation',
+        id: IDS.SM.HANDOVER_DOCS_PA,
+        modelType: 'Submodel',
+        kind: 'Instance',
+        semanticId: HANDOVER_SEMANTIC_ID,
+        submodelElements: HANDOVER_FILE_ELEMENTS.map(el => ({ ...el }))
+      }
+    }
+
+    // IDTA Hierarchical Structures semanticId — activates BaSyx Bills of Material plugin
+    const BOM_SEMANTIC_ID = {
+      type: 'ExternalReference',
+      keys: [{ type: 'GlobalReference', value: 'https://admin-shell.io/idta/HierarchicalStructures/1/0/Submodel' }]
+    }
+
+    function buildBOMSubmodelForSKU(skuId: string) {
+      // One structured BOM submodel per SKU, as confirmed by client.
+      // EntryNode is the root of the BOM hierarchy (BaSyx Bills of Material plugin reads this).
+      // SourceFile stores the uploaded BOM document (PDF/Excel).
+      return {
+        idShort: 'BOM_' + skuId,
+        id: IDS.SM.bomForSku(skuId),
+        modelType: 'Submodel',
+        kind: 'Instance',
+        semanticId: BOM_SEMANTIC_ID,
+        description: [{ language: 'en', text: 'Structured BOM for SKU ' + skuId }],
         submodelElements: [
-          {idShort: 'OperatingManualRef', modelType: 'Property', valueType: 'xs:string', value: ''},
-          {idShort: 'SafetyDataSheetRef', modelType: 'Property', valueType: 'xs:string', value: ''},
-          {idShort: 'CertificationsRef', modelType: 'Property', valueType: 'xs:string', value: ''}
+          smc('EntryNode', []),  // root of the BOM hierarchy — populated by user via BaSyx BOM plugin
+          { idShort: 'SourceFile', modelType: 'File', contentType: 'application/octet-stream', value: '' },
+          smc('SourceFile_Meta', [])  // populated at upload time
         ]
       }
     }
@@ -4361,6 +4409,8 @@ const handleSubmit = async (event) => {
     const technicalData = buildTechnicalDataSubmodel()
     const contactInformation = buildContactInformationSubmodel()
     const handoverDocumentation = buildHandoverDocumentationSubmodel()
+    const handoverDocumentationPA = buildHandoverDocumentationPASubmodel()
+    const bomSubmodels = skus.map((sku: any) => buildBOMSubmodelForSKU(sku.id || sku.name))
     const maintenance = buildMaintenanceSubmodel()
     const skusSubmodel = buildSKUsSubmodel(skus)
     const vcppsPA = buildVcppsPASubmodel()
@@ -4390,6 +4440,7 @@ const handleSubmit = async (event) => {
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.PROCESS_AREA},
         submodels: [
           modelRef([key('Submodel', IDS.SM.PROCESS_AREAS)]),
+          modelRef([key('Submodel', IDS.SM.HANDOVER_DOCS_PA)]),
           modelRef([key('Submodel', IDS.SM.VCPPS_PA)])
         ]
       },
@@ -4411,6 +4462,7 @@ const handleSubmit = async (event) => {
           modelRef([key('Submodel', IDS.SM.TECHNICAL_DATA)]),
           modelRef([key('Submodel', IDS.SM.CONTACT_INFO)]),
           modelRef([key('Submodel', IDS.SM.HANDOVER_DOCS)]),
+          ...skus.map((sku: any) => modelRef([key('Submodel', IDS.SM.bomForSku(sku.id || sku.name))])),
           modelRef([key('Submodel', IDS.SM.MAINTENANCE)]),
           modelRef([key('Submodel', IDS.SM.SKUS)]),
           modelRef([key('Submodel', IDS.SM.VCPPS_M)])
@@ -4441,7 +4493,7 @@ const handleSubmit = async (event) => {
       submodels: [
         processAreas, sensors, actuators, machinary, simConfig, plc, companyProfile, users,
         plantHierarchy, nameplate, technicalData, contactInformation, handoverDocumentation,
-        maintenance, skusSubmodel, vcppsPA, vcppsM
+        handoverDocumentationPA, ...bomSubmodels, maintenance, skusSubmodel, vcppsPA, vcppsM
       ],
       conceptDescriptions: buildConceptDescriptions()
     }

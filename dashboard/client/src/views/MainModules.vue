@@ -17,10 +17,12 @@
     </div>
 
     <!-- Recent Simulations Table -->
+    <SimulationDocPanel />
   </div>
 </template>
 
 <script setup lang="ts">
+import SimulationDocPanel from '@/components/SimulationDocPanel.vue';
 
 import DigitalTwins from '../assets/automation-arm.png';
 import Administration from '../assets/briefcase.png';

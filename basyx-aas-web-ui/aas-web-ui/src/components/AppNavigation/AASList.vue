@@ -605,19 +605,19 @@
       ])
       const tenantList = companyID
         ? processedList.filter((item: any) => {
-            const id: string = item.id || ''
-            if (!id.startsWith(TIEMAC_BASE)) return true // non-tiemac: always show
-            const rest = id.slice(TIEMAC_BASE.length)
-            const slashIdx = rest.indexOf('/')
-            const typePart = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest
-            if (NEW_FORMAT_TYPES.has(typePart)) {
-              // New format: must belong to this company
-              return id.includes(companyID)
-            }
-            // Legacy format (Simulation/, Machinary/, Submodel/, etc.): cannot
-            // reliably attribute to a company, so show all of them.
-            return true
-          })
+          const id: string = item.id || ''
+          if (!id.startsWith(TIEMAC_BASE)) return true // non-tiemac: always show
+          const rest = id.slice(TIEMAC_BASE.length)
+          const slashIdx = rest.indexOf('/')
+          const typePart = slashIdx === -1 ? rest : rest.slice(0, slashIdx)
+          if (NEW_FORMAT_TYPES.has(typePart)) {
+            // New format: must belong to this company
+            return id.includes(companyID)
+          }
+          // Legacy format (Simulation/, Machinary/, Submodel/, etc.): cannot
+          // reliably attribute to a company, so show all of them.
+          return true
+        })
         : processedList
 
       aasListUnfiltered.value = tenantList

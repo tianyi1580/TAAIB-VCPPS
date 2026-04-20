@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const connectDB = require('./db');
+const multer = require('multer');
 const {
     verifyuser,
     savesimulation,
@@ -12,8 +13,11 @@ const {
     savesimulationdraft,
     getsimulationdrafts,
     getsimulationdraft,
-    deletesimulationdraft
-, getsimulationsbycompany} = require("./users/users");
+    deletesimulationdraft,
+    uploaddocument,
+    getsimulationsbycompany} = require("./users/users");
+
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -81,6 +85,9 @@ app.post('/getsimulationdraft', async (req, res) => {
 });
 app.post('/deletesimulationdraft', async (req, res) => {
     await deletesimulationdraft(req, res);
+});
+app.post('/uploaddocument', upload.single('file'), async (req, res) => {
+    await uploaddocument(req, res);
 });
 app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');

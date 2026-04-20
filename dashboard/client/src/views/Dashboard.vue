@@ -178,6 +178,7 @@
               </td>
               <!-- AAS Shell links — stop row click propagating so only the buttons fire -->
               <td @click.stop>
+                <div class="flex items-center gap-1">
                 <div class="relative inline-block" v-if="simulation.aasLinks">
                   <button
                     @click="toggleAasMenu(simulation.id)"
@@ -201,6 +202,23 @@
                       {{ link.label }}
                     </a>
                   </div>
+                </div>
+                <button
+                  v-if="!simulation.isLegacy"
+                  @click="openUploadModal(simulation)"
+                  class="px-2 py-1 text-xs font-medium rounded bg-orange-600 text-white hover:bg-orange-700"
+                  title="Upload document to this simulation"
+                >
+                  Upload Doc
+                </button>
+                <button
+                  v-if="!simulation.isLegacy"
+                  @click="openViewModal(simulation)"
+                  class="px-2 py-1 text-xs font-medium rounded bg-gray-600 text-white hover:bg-gray-500"
+                  title="View documents for this simulation"
+                >
+                  View Docs
+                </button>
                 </div>
               </td>
             </tr>
@@ -249,6 +267,35 @@
     </div>
 
   </div>
+
+  <!-- Upload Document Modal -->
+  <UploadDocumentModal
+    v-if="uploadModalSim"
+    :show="showUploadModal"
+    :simulation-name="uploadModalSim.name"
+    :machinery-sm-id="uploadModalSim.machinerySmId"
+    :process-area-sm-id="uploadModalSim.processAreaSmId"
+    :maintenance-sm-id="uploadModalSim.maintenanceSmId"
+    :uploaded-by="uploadModalSim.uploadedBy"
+    :sku-list="uploadModalSim.skuList"
+    :company-id="uploadModalSim.companyId"
+    :sim-name="uploadModalSim.simName"
+    @close="showUploadModal = false"
+  />
+
+  <!-- View Documents Modal -->
+  <DocumentViewerModal
+    v-if="viewModalSim"
+    :show="showViewModal"
+    :simulation-name="viewModalSim.name"
+    :machinery-sm-id="viewModalSim.machinerySmId"
+    :process-area-sm-id="viewModalSim.processAreaSmId"
+    :maintenance-sm-id="viewModalSim.maintenanceSmId"
+    :sku-list="viewModalSim.skuList"
+    :company-id="viewModalSim.companyId"
+    :sim-name="viewModalSim.simName"
+    @close="showViewModal = false"
+  />
 </template>
 
 <script setup lang="ts">
@@ -266,6 +313,8 @@ import {
 } from '@heroicons/vue/24/outline';
 import moment from 'moment-timezone';
 import { useRouter } from 'vue-router';
+import UploadDocumentModal from '@/components/UploadDocumentModal.vue';
+import DocumentViewerModal from '@/components/DocumentViewerModal.vue';
 
 const router = useRouter();
 
@@ -298,6 +347,70 @@ const userAasUrl = computed(() => {
 
 function toggleAasMenu(id: number) {
   openAasMenu.value = openAasMenu.value === id ? null : id;
+}
+
+// View Documents modal state
+const showViewModal = ref(false);
+const viewModalSim = ref<{
+  name: string;
+  machinerySmId: string | null;
+  processAreaSmId: string | null;
+  maintenanceSmId: string | null;
+  skuList: string[];
+  companyId: string;
+  simName: string;
+} | null>(null);
+
+function openViewModal(sim: any) {
+  const companyId = sim.companyID;
+  const simName = sanitizeString(sim.simulationName);
+  const base = (suffix: string) =>
+    companyId && simName
+      ? `https://tiemaccorporation.com/ids/Submodel/${suffix}_${companyId}_${simName}`
+      : null;
+  viewModalSim.value = {
+    name: sim.name,
+    machinerySmId:   base('HandoverDocumentation'),
+    processAreaSmId: base('HandoverDocumentationPA'),
+    maintenanceSmId: base('Maintenance'),
+    skuList:         sim.skuList || [],
+    companyId,
+    simName,
+  };
+  showViewModal.value = true;
+}
+
+// Upload Document modal state
+const showUploadModal = ref(false);
+const uploadModalSim = ref<{
+  name: string;
+  machinerySmId: string | null;
+  processAreaSmId: string | null;
+  maintenanceSmId: string | null;
+  uploadedBy: string;
+  skuList: string[];
+  companyId: string;
+  simName: string;
+} | null>(null);
+
+function openUploadModal(sim: any) {
+  const companyId = sim.companyID;
+  const simName = sanitizeString(sim.simulationName);
+  const base = (suffix: string) =>
+    companyId && simName
+      ? `https://tiemaccorporation.com/ids/Submodel/${suffix}_${companyId}_${simName}`
+      : null;
+  uploadModalSim.value = {
+    name: sim.name,
+    machinerySmId:   base('HandoverDocumentation'),
+    processAreaSmId: base('HandoverDocumentationPA'),
+    maintenanceSmId: base('Maintenance'),
+    uploadedBy:      keycloak?.tokenParsed?.preferred_username || keycloak?.tokenParsed?.email || '',
+    skuList:         sim.skuList || [],
+    companyId,
+    simName,
+  };
+  showUploadModal.value = true;
 }
 
 // Replicates sanitizeString() from CreateSimulation.vue so IDs match exactly
@@ -422,6 +535,10 @@ const fetchSimulationHistory = async () => {
         simulationName: s.simulationName || s.userFriendlyName || '',
         companyID: s.companyID || '',
         isLegacy: s._isLegacy === true || isLegacySmid(s.simulationSMID || ''),
+        // SKU list used by BOM upload modal — simulationData stores the full skuTypes array
+        skuList: Array.isArray(s.simulationData)
+          ? s.simulationData.map((sku: any) => sku.id || sku.name).filter(Boolean)
+          : [],
         aasLinks: null as any,
       };
       row.aasLinks = buildAasLinks(row);

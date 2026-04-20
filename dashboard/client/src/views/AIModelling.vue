@@ -30,6 +30,7 @@
     </div>
 
     <!-- Recent Simulations Table -->
+    <SimulationDocPanel />
   </div>
   <div
     v-if="isModalOpen"
@@ -226,6 +227,7 @@
 
 <script setup lang="ts">
 import { inject, ref } from 'vue';
+import SimulationDocPanel from '@/components/SimulationDocPanel.vue';
 
 import Forcasting from '../assets/forecast.png';
 import Management from '../assets/management.png';

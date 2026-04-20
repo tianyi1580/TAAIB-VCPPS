@@ -556,6 +556,96 @@ const getsimulationsbycompany = async (req, res) => {
 };
 
 
+const uploaddocument = async (req, res) => {
+    const FormData = require('form-data');
+    const BASYX = 'https://basyx.tiemac.com';
+
+    const {
+        submodelId, idShort,
+        contentType: clientContentType,
+        docTitle, docVersion, effectiveDate,
+        vendor, description, tags, uploadedBy
+    } = req.body;
+    const file = req.file;
+
+    if (!submodelId || !idShort || !file) {
+        return res.status(400).json({ status: false, message: 'submodelId, idShort, and file are required' });
+    }
+
+    // Use client-supplied content type override if provided, else use detected mimetype
+    const resolvedContentType = (clientContentType && clientContentType.trim())
+        ? clientContentType.trim()
+        : (file.mimetype || 'application/octet-stream');
+
+    // Base64-URL-encode the submodel ID
+    const encodedSmId = Buffer.from(submodelId).toString('base64')
+        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+    const baseUrl = `${BASYX}/submodels/${encodedSmId}/submodel-elements`;
+
+    try {
+        // Step 1: upsert the File SubmodelElement
+        const fileElement = {
+            idShort,
+            modelType: 'File',
+            contentType: resolvedContentType,
+            value: ''
+        };
+        await axios.put(`${baseUrl}/${idShort}`, fileElement, {
+            headers: { 'Content-Type': 'application/json' }
+        });
+
+        // Step 2: upload the binary attachment
+        const formData = new FormData();
+        formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });
+        formData.append('fileName', file.originalname);
+        await axios.put(`${baseUrl}/${idShort}/attachment`, formData, {
+            headers: formData.getHeaders()
+        });
+
+        // Step 3: upsert a metadata SMC alongside the file element (idShort + '_Meta')
+        // This stores all the document metadata as BaSyx Properties so the
+        // Handover Documentation plugin and the Intelligence Layer can read them.
+        const metaIdShort = `${idShort}_Meta`;
+        const now = new Date().toISOString();
+        const metaElement = {
+            idShort: metaIdShort,
+            modelType: 'SubmodelElementCollection',
+            value: [
+                { idShort: 'Title',         modelType: 'Property', valueType: 'xs:string', value: docTitle || '' },
+                { idShort: 'OriginalFilename', modelType: 'Property', valueType: 'xs:string', value: file.originalname },
+                { idShort: 'Version',       modelType: 'Property', valueType: 'xs:string', value: docVersion || '' },
+                { idShort: 'EffectiveDate', modelType: 'Property', valueType: 'xs:string', value: effectiveDate || '' },
+                { idShort: 'UploadedBy',    modelType: 'Property', valueType: 'xs:string', value: uploadedBy || '' },
+                { idShort: 'UploadedAt',    modelType: 'Property', valueType: 'xs:dateTime', value: now },
+                { idShort: 'Vendor',        modelType: 'Property', valueType: 'xs:string', value: vendor || '' },
+                { idShort: 'Description',   modelType: 'Property', valueType: 'xs:string', value: description || '' },
+                { idShort: 'Tags',          modelType: 'Property', valueType: 'xs:string', value: tags || '' },
+                { idShort: 'ContentType',   modelType: 'Property', valueType: 'xs:string', value: resolvedContentType },
+                { idShort: 'RelatedAsset',  modelType: 'Property', valueType: 'xs:string', value: submodelId },
+            ]
+        };
+
+        // Try POST first, fall back to PUT on 409
+        try {
+            await axios.post(`${BASYX}/submodels/${encodedSmId}/submodel-elements`, metaElement, {
+                headers: { 'Content-Type': 'application/json' }
+            });
+        } catch (metaErr) {
+            if (metaErr?.response?.status === 409) {
+                await axios.put(`${baseUrl}/${metaIdShort}`, metaElement, {
+                    headers: { 'Content-Type': 'application/json' }
+                });
+            }
+        }
+
+        return res.status(200).json({ status: true, message: 'Document uploaded' });
+    } catch (err) {
+        console.error('uploaddocument error:', err?.response?.data || err.message);
+        return res.status(500).json({ status: false, message: err?.response?.data?.message || err.message });
+    }
+};
+
 module.exports = {
     verifyuser,
     savesimulation,
@@ -568,5 +658,6 @@ module.exports = {
     savesimulationdraft,
     getsimulationdrafts,
     getsimulationdraft,
-    deletesimulationdraft
+    deletesimulationdraft,
+    uploaddocument
 };

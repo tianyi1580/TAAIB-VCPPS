@@ -17,10 +17,12 @@
     </div>
 
     <!-- Recent Simulations Table -->
+    <SimulationDocPanel />
   </div>
 </template>
 
 <script setup lang="ts">
+import SimulationDocPanel from '@/components/SimulationDocPanel.vue';
 
 import Curing from '../assets/curing.png';
 import ComponentManufacturing from '../assets/preparation.png';
