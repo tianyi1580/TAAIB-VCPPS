@@ -27,3 +27,6 @@ spark-api/.env
 # MongoDB data files - keep the directory but ignore contents
 /mongodb/data/*
 !/mongodb/data/.gitkeep
+
+# keycloak
+/keycloak_data/*
