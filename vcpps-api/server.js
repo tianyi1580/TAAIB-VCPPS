@@ -52,6 +52,13 @@ const Company = mongoose.model('Companies', new mongoose.Schema({
     company_name: String,
 }, { strict: false }));
 
+const Logo = mongoose.model('Logos', new mongoose.Schema({
+    userId: String,
+    contentType: String,
+    logo: String,
+    updatedAt: Date,
+}, { strict: false }));
+
 const Vcpps = mongoose.model('Vcpps', new mongoose.Schema({
     topic: String,
     payload: mongoose.Schema.Types.Mixed,
@@ -649,13 +656,14 @@ async function listUsers(_req, res) {
 
 app.get('/users', listUsers);
 
-// GET /user-context?userId=...&email=... - resolve one user by identity
+// GET /user-context?userId=...&email=...&userUsername=... - resolve one user by identity
 async function userContext(req, res) {
     try {
         const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
         const email = typeof req.query.email === 'string' ? req.query.email.trim() : '';
-        if (!userId && !email) {
-            return res.status(400).json({ error: 'Provide userId or email query param' });
+        const userUsername = typeof req.query.userUsername === 'string' ? req.query.userUsername.trim() : '';
+        if (!userId && !email && !userUsername) {
+            return res.status(400).json({ error: 'Provide userId, email, or userUsername query param' });
         }
 
         let user = null;
@@ -668,6 +676,12 @@ async function userContext(req, res) {
         if (!user && email) {
             user = await User.findOne(
                 { user_email: email },
+                'user_id user_email user_username user_name company_id user_plan -_id'
+            ).lean();
+        }
+        if (!user && userUsername) {
+            user = await User.findOne(
+                { user_username: userUsername },
                 'user_id user_email user_username user_name company_id user_plan -_id'
             ).lean();
         }
@@ -686,6 +700,18 @@ async function userContext(req, res) {
             }
         }
 
+        let logo = null;
+        let logoContentType = null;
+        if (user.user_id) {
+            const latestLogo = await Logo.findOne({ userId: String(user.user_id) }, 'contentType logo updatedAt -_id')
+                .sort({ updatedAt: -1, _id: -1 })
+                .lean();
+            if (latestLogo) {
+                logo = latestLogo.logo || null;
+                logoContentType = latestLogo.contentType || null;
+            }
+        }
+
         return res.json({
             user_id: user.user_id || null,
             user_email: user.user_email || null,
@@ -694,6 +720,8 @@ async function userContext(req, res) {
             company_id: companyId,
             company_name: companyName,
             user_plan: user.user_plan || null,
+            logo,
+            logo_content_type: logoContentType,
         });
     } catch (err) {
         return res.status(500).json({ error: err.message });

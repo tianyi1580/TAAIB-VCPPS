@@ -47,6 +47,18 @@
             word-break: break-all;
         }
         .muted { color: #888; }
+        .logo-wrap {
+            margin: 8px 0 12px;
+        }
+        #company-logo {
+            max-width: 140px;
+            max-height: 140px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 6px;
+            background: #fff;
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -60,7 +72,13 @@
         <p>
             Access is controlled by <code>oauth2-intelligence</code> with Keycloak OIDC in front of this static service.
         </p>
+        <div id="logo-wrap" class="logo-wrap">
+            <span class="muted">Company logo:</span><br />
+            <img id="company-logo" alt="Company logo" />
+            <span id="logo-status">(loading...)</span>
+        </div>
         <p><span class="muted">User name:</span> <span id="user-name">loading...</span></p>
+        <p><span class="muted">Username:</span> <span id="user-username">loading...</span></p>
         <p><span class="muted">User ID (from session/token):</span> <span id="user-id">loading...</span></p>
         <p><span class="muted">Company name:</span> <span id="tenant-name">loading...</span></p>
         <p><span class="muted">Tenant ID (company_id):</span> <span id="tenant-id">loading...</span></p>
@@ -73,18 +91,36 @@
                 const response = await fetch('/api/session', { credentials: 'include' });
                 const data = await response.json();
                 document.getElementById('user-name').textContent = data.userName || '(not available)';
+                document.getElementById('user-username').textContent = data.userUsername || '(not available)';
                 document.getElementById('user-id').textContent = data.userId || '(not available)';
                 document.getElementById('tenant-name').textContent = data.tenantName || '(not available)';
                 document.getElementById('tenant-id').textContent = data.tenantId || '(not available)';
                 document.getElementById('email').textContent = data.email || '(not available)';
                 document.getElementById('claims').textContent = data.claimsAvailable ? 'yes' : 'no';
+                const logoEl = document.getElementById('company-logo');
+                const logoStatusEl = document.getElementById('logo-status');
+                const logoWrapEl = document.getElementById('logo-wrap');
+                if (data.logoDataUrl) {
+                    logoEl.src = data.logoDataUrl;
+                    logoEl.style.display = 'inline-block';
+                    logoStatusEl.textContent = '';
+                    logoWrapEl.style.display = 'block';
+                } else {
+                    logoEl.style.display = 'none';
+                    logoStatusEl.textContent = '';
+                    logoWrapEl.style.display = 'none';
+                }
             } catch (_err) {
                 document.getElementById('user-name').textContent = '(request failed)';
+                document.getElementById('user-username').textContent = '(request failed)';
                 document.getElementById('user-id').textContent = '(request failed)';
                 document.getElementById('tenant-name').textContent = '(request failed)';
                 document.getElementById('tenant-id').textContent = '(request failed)';
                 document.getElementById('email').textContent = '(request failed)';
                 document.getElementById('claims').textContent = '(request failed)';
+                document.getElementById('company-logo').style.display = 'none';
+                document.getElementById('logo-status').textContent = '';
+                document.getElementById('logo-wrap').style.display = 'none';
             }
         })();
     </script>
