@@ -71,7 +71,7 @@
         <v-tooltip location="end" :open-delay="600">
           <template #activator="{ props }">
             <v-btn
-              v-if="singleAas && !isMobile"
+              v-if="!isMobile"
               v-bind="props"
               append-icon="mdi-file-upload-outline"
               border

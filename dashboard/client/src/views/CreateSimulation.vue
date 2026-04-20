@@ -4585,7 +4585,7 @@ const handleSubmit = async (event) => {
     const content = {
       "draftId": draftId.value || undefined,
       "userID": userId,
-      "companyID": localStorage.getItem("companyID"),
+      "companyID": _companyId,
       "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
       "actuatorSMID": base64UrlEncode(IDS.SM.ACTUATORS),
       "simulationSMID": base64UrlEncode(IDS.AAS.SIMULATION),

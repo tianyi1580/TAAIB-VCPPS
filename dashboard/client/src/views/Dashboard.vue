@@ -362,20 +362,15 @@ const viewModalSim = ref<{
 } | null>(null);
 
 function openViewModal(sim: any) {
-  const companyId = sim.companyID;
-  const simName = sanitizeString(sim.simulationName);
-  const base = (suffix: string) =>
-    companyId && simName
-      ? `https://tiemaccorporation.com/ids/Submodel/${suffix}_${companyId}_${simName}`
-      : null;
+  const ids = resolveSubmodelIds(sim);
   viewModalSim.value = {
     name: sim.name,
-    machinerySmId:   base('HandoverDocumentation'),
-    processAreaSmId: base('HandoverDocumentationPA'),
-    maintenanceSmId: base('Maintenance'),
+    machinerySmId:   ids.machinerySmId,
+    processAreaSmId: ids.processAreaSmId,
+    maintenanceSmId: ids.maintenanceSmId,
     skuList:         sim.skuList || [],
-    companyId,
-    simName,
+    companyId:       ids.companyId,
+    simName:         ids.simName,
   };
   showViewModal.value = true;
 }
@@ -393,22 +388,68 @@ const uploadModalSim = ref<{
   simName: string;
 } | null>(null);
 
-function openUploadModal(sim: any) {
-  const companyId = sim.companyID;
-  const simName = sanitizeString(sim.simulationName);
+// Decode machinarySMID (base64url-encoded Machinery submodel ID) to derive
+// all related submodel IDs. This is the source of truth — the IDs were stored
+// at simulation creation time and are guaranteed to match what's in BaSyx.
+function resolveSubmodelIds(sim: any): {
+  machinerySmId: string | null;
+  processAreaSmId: string | null;
+  maintenanceSmId: string | null;
+  companyId: string;
+  simName: string;
+} {
+  const MACHINERY_PREFIX = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
+  const BASE_URL = 'https://tiemaccorporation.com/ids/Submodel/';
+
+  // Try decoding machinarySMID first — most reliable source
+  if (sim.machinarySMID) {
+    try {
+      const b64 = sim.machinarySMID.replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const decoded = atob(padded);
+      if (decoded.startsWith(MACHINERY_PREFIX)) {
+        const suffix = decoded.slice(MACHINERY_PREFIX.length); // "{companyId}_{simName}"
+        // companyID is an alphanumeric MongoDB-style ID with no underscores;
+        // simName is sanitized to alphanumeric only — safe to split on first underscore
+        const firstUs = suffix.indexOf('_');
+        const companyId = firstUs > 0 ? suffix.slice(0, firstUs) : sim.companyID || '';
+        const simName   = firstUs > 0 ? suffix.slice(firstUs + 1) : sanitizeString(sim.simulationName);
+        return {
+          machinerySmId:   `${BASE_URL}HandoverDocumentation_${suffix}`,
+          processAreaSmId: `${BASE_URL}HandoverDocumentationPA_${suffix}`,
+          maintenanceSmId: `${BASE_URL}Maintenance_${suffix}`,
+          companyId,
+          simName,
+        };
+      }
+    } catch { /* fall through to companyID fallback */ }
+  }
+
+  // Fallback: compute from companyID + simulationName
+  const companyId = sim.companyID || '';
+  const simName   = sanitizeString(sim.simulationName);
   const base = (suffix: string) =>
-    companyId && simName
-      ? `https://tiemaccorporation.com/ids/Submodel/${suffix}_${companyId}_${simName}`
-      : null;
-  uploadModalSim.value = {
-    name: sim.name,
+    companyId && simName ? `${BASE_URL}${suffix}_${companyId}_${simName}` : null;
+  return {
     machinerySmId:   base('HandoverDocumentation'),
     processAreaSmId: base('HandoverDocumentationPA'),
     maintenanceSmId: base('Maintenance'),
-    uploadedBy:      keycloak?.tokenParsed?.preferred_username || keycloak?.tokenParsed?.email || '',
-    skuList:         sim.skuList || [],
     companyId,
     simName,
+  };
+}
+
+function openUploadModal(sim: any) {
+  const ids = resolveSubmodelIds(sim);
+  uploadModalSim.value = {
+    name: sim.name,
+    machinerySmId:   ids.machinerySmId,
+    processAreaSmId: ids.processAreaSmId,
+    maintenanceSmId: ids.maintenanceSmId,
+    uploadedBy:      keycloak?.tokenParsed?.preferred_username || keycloak?.tokenParsed?.email || '',
+    skuList:         sim.skuList || [],
+    companyId:       ids.companyId,
+    simName:         ids.simName,
   };
   showUploadModal.value = true;
 }
@@ -534,6 +575,7 @@ const fetchSimulationHistory = async () => {
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
         companyID: s.companyID || '',
+        machinarySMID: s.machinarySMID || '',
         isLegacy: s._isLegacy === true || isLegacySmid(s.simulationSMID || ''),
         // SKU list used by BOM upload modal — simulationData stores the full skuTypes array
         skuList: Array.isArray(s.simulationData)
