@@ -1,6 +1,9 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
+const axios = require('axios');
+
+jest.mock('axios');
 
 process.env.API_KEY = 'test-api-key';
 const { app, Vcpps } = require('../server');
@@ -24,6 +27,7 @@ describe('vcpps-api integration tests', () => {
 
     beforeEach(async () => {
         await Vcpps.deleteMany({});
+        jest.clearAllMocks();
     });
 
     test('returns 401 when API key is missing', async () => {
@@ -201,5 +205,107 @@ describe('vcpps-api integration tests', () => {
 
         const updatedDoc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
         expect(updatedDoc.payload.plcLogic[0].conditions[0].comparison).toBe('neq');
+    });
+
+    test('POST /vcpps/:vcppsId/documents/upload auto-selects SKU when BOM and one SKU exists', async () => {
+        const vcppsId = 'VCPPS-doc-bom-single-sku';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYX_SIMX').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {} },
+                data: { processAreas: { SKU1: [] } },
+            },
+        });
+
+        axios.put.mockResolvedValue({ data: {} });
+        axios.post.mockResolvedValue({ data: {} });
+
+        const response = await request(app)
+            .post(`/vcpps/${vcppsId}/documents/upload`)
+            .set('X-API-Key', process.env.API_KEY)
+            .field('docType', 'BOM')
+            .field('docTitle', 'Test BOM')
+            .attach('file', Buffer.from('bom-bytes'), 'bom.pdf');
+
+        expect(response.status).toBe(200);
+        expect(response.body.ok).toBe(true);
+        expect(response.body.skuId).toBe('SKU1');
+    });
+
+    test('POST /vcpps/:vcppsId/documents/upload returns availableSkuIds when BOM has multiple SKUs and no skuId', async () => {
+        const vcppsId = 'VCPPS-doc-bom-multi-sku';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYY_SIMY').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {}, SKU2: {} },
+                data: { processAreas: { SKU1: [], SKU2: [] } },
+            },
+        });
+
+        const response = await request(app)
+            .post(`/vcpps/${vcppsId}/documents/upload`)
+            .set('X-API-Key', process.env.API_KEY)
+            .field('docType', 'BOM')
+            .attach('file', Buffer.from('bom-bytes'), 'bom.pdf');
+
+        expect(response.status).toBe(400);
+        expect(response.body.error).toMatch(/multiple SKUs/);
+        expect(response.body.availableSkuIds).toEqual(expect.arrayContaining(['SKU1', 'SKU2']));
+    });
+
+    test('POST /vcpps/:vcppsId/documents/upload supports target=process-area for non-BOM docs', async () => {
+        const vcppsId = 'VCPPS-doc-process-area-target';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYZ_SIMZ').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {} },
+                data: { processAreas: { SKU1: [] } },
+            },
+        });
+
+        axios.put.mockResolvedValue({ data: {} });
+        axios.post.mockResolvedValue({ data: {} });
+
+        const response = await request(app)
+            .post(`/vcpps/${vcppsId}/documents/upload`)
+            .set('X-API-Key', process.env.API_KEY)
+            .field('docType', 'OperatingManual')
+            .field('target', 'process-area')
+            .attach('file', Buffer.from('manual-bytes'), 'manual.pdf');
+
+        expect(response.status).toBe(200);
+        expect(response.body.target).toBe('process-area');
+    });
+
+    test('GET /vcpps/:vcppsId/documents returns availableSkuIds and GET download supports bom-{skuId}', async () => {
+        const vcppsId = 'VCPPS-doc-list-and-download';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYA_SIMA').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {}, SKU2: {} },
+                data: { processAreas: { SKU1: [], SKU2: [] } },
+            },
+        });
+
+        axios.get.mockResolvedValue({ data: { result: [] } });
+        const listResponse = await request(app)
+            .get(`/vcpps/${vcppsId}/documents`)
+            .set('X-API-Key', process.env.API_KEY);
+        expect(listResponse.status).toBe(200);
+        expect(listResponse.body.availableSkuIds).toEqual(expect.arrayContaining(['SKU1', 'SKU2']));
+
+        const dlResponse = await request(app)
+            .get(`/vcpps/${vcppsId}/documents/bom-SKU1/BOMFile/download`)
+            .set('X-API-Key', process.env.API_KEY);
+        expect(dlResponse.status).toBe(302);
+        expect(dlResponse.headers.location).toMatch(/\/submodels\/.+\/submodel-elements\/BOMFile\/attachment$/);
     });
 });

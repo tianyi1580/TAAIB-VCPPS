@@ -1,5 +1,14 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
+## Last updated
+- Date: 2026-04-21
+- Includes Georgia Tech document API usability updates in `vcpps-api`:
+  - BOM `skuId` fallback handling
+  - `target` support for non-BOM uploads
+  - `availableSkuIds` in list response
+  - `bom-{skuId}` download path support
+  - Swagger and integration test updates (`11/11` passing)
+
 ## Scope
 This context reflects:
 - Current code behavior in `dashboard`, `server`, `vcpps-api`, and document flows.
@@ -86,16 +95,22 @@ Implemented in `vcpps-api/server.js`:
   - `payload.simulationSMID`.
 - Builds document target submodels from derived suffix.
 - BOM handling:
-  - **`skuId` is required for BOM uploads**.
+  - If `skuId` is provided, behavior remains unchanged.
+  - If `skuId` is omitted and exactly one SKU exists in payload, server auto-selects that SKU.
+  - If `skuId` is omitted and multiple SKUs exist, returns `400` with `availableSkuIds`.
   - BOM target resolves to `BOM_{skuId}_{companyId}_{simName}`.
+- Upload targeting:
+  - Non-BOM uploads support optional `target` = `machinery` | `process-area`.
+  - Default remains `machinery` for backward compatibility.
 - List endpoint aggregates docs across:
   - Machinery HandoverDocumentation
   - ProcessArea HandoverDocumentationPA
   - Maintenance
   - All BOM submodels for discovered SKU list
+  - Response now includes top-level `availableSkuIds`.
 - Download endpoint redirects to BaSyx attachment URL and supports:
-  - `submodel` = `machinery` | `process-area` | `maintenance` | `bom`
-  - `skuId` query required for `bom`.
+  - `submodel` = `machinery` | `process-area` | `maintenance` | `bom` | `bom-{skuId}`
+  - Legacy `bom` with `skuId` query is still supported.
 
 ### Supporting updates
 - Added dependencies in `vcpps-api`:
@@ -103,7 +118,7 @@ Implemented in `vcpps-api/server.js`:
   - `axios`
   - `form-data`
 - Swagger docs were added for all three new endpoints in `vcpps-api/server.js`.
-- `vcpps-api` tests pass after changes (`7/7`).
+- `vcpps-api` tests pass after changes (`11/11`).
 
 ## Documentation Insights to Keep in Mind
 From **BaSyx RBAC & Authorization**:
@@ -122,7 +137,8 @@ From **WALKTHROUGH — Audit/Version/vCPPS Structure**:
 ## Operational Notes
 - Dashboard upload path currently lives at `client.tiemac.com` and is Keycloak-context dependent.
 - New externalized document APIs now exist in `vcpps-api` (API key model) specifically to unblock Georgia Tech integration at `api.tiemac.com`.
-- BOM upload through external API is explicitly gated by required `skuId`.
+- BOM upload through external API supports server-side fallback when `skuId` is omitted (single-SKU auto-selection).
+- When BOM `skuId` is ambiguous (multiple SKUs), API returns `availableSkuIds` to guide client retry.
 
 ## Module Coverage (Explicit)
 ### `basyx-aas-web-ui` (`basyx-aas-web-ui/aas-web-ui`)
@@ -261,7 +277,10 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
     - `Maintenance_{suffix}`
     - `BOM_{skuId}_{suffix}`
 - BOM rule:
-  - `skuId` required for BOM upload/download routing.
+  - Upload: `skuId` optional only when exactly one SKU exists; otherwise API returns `400` + `availableSkuIds`.
+  - Download: supports both `submodel=bom&skuId=...` and `submodel=bom-{skuId}`.
+- External routing rule:
+  - Non-BOM uploads can target machinery (default) or process-area via `target`.
 - Metadata behavior:
   - Upload writes File element + attachment + `_Meta` collection with title/version/effectiveDate/uploader/vendor/description/tags/contentType.
 

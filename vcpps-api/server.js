@@ -3,11 +3,16 @@ const express = require('express');
 const mongoose = require('mongoose');
 const swaggerUi = require('swagger-ui-express');
 const swaggerJsdoc = require('swagger-jsdoc');
+const multer = require('multer');
+const axios = require('axios');
+const FormData = require('form-data');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI;
 const API_KEY = process.env.API_KEY;
+const BASYX_BASE_URL = process.env.BASYX_BASE_URL || 'https://basyx.tiemac.com';
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 // ---- Swagger ----
 
@@ -377,6 +382,115 @@ function getSkuListFromPayload(payload) {
         }
     }
     return Array.from(sku).filter(Boolean);
+}
+
+function decodeBase64Url(value) {
+    if (!value || typeof value !== 'string') return null;
+    try {
+        const b64 = value.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+        return Buffer.from(padded, 'base64').toString('utf-8');
+    } catch (_err) {
+        return null;
+    }
+}
+
+function encodeBase64Url(value) {
+    return Buffer.from(value).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function sanitizeIdShort(input) {
+    return String(input || '').replace(/[^a-zA-Z0-9_]/g, '').trim();
+}
+
+function extractSimulationSuffix(payload) {
+    const machineryPrefix = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
+    const simulationPrefix = 'https://tiemaccorporation.com/ids/SimulationAAS/';
+
+    const decodedMachinery = decodeBase64Url(payload && payload.machinarySMID);
+    if (decodedMachinery && decodedMachinery.startsWith(machineryPrefix)) {
+        return decodedMachinery.slice(machineryPrefix.length);
+    }
+
+    const decodedSimulation = decodeBase64Url(payload && payload.simulationSMID);
+    if (decodedSimulation && decodedSimulation.startsWith(simulationPrefix)) {
+        return decodedSimulation.slice(simulationPrefix.length);
+    }
+
+    return null;
+}
+
+function deriveDocumentSubmodels(payload) {
+    const suffix = extractSimulationSuffix(payload);
+    if (!suffix) return null;
+    return {
+        suffix,
+        machinery: `https://tiemaccorporation.com/ids/Submodel/HandoverDocumentation_${suffix}`,
+        processArea: `https://tiemaccorporation.com/ids/Submodel/HandoverDocumentationPA_${suffix}`,
+        maintenance: `https://tiemaccorporation.com/ids/Submodel/Maintenance_${suffix}`,
+    };
+}
+
+function resolveDocTypeRoute(docType, skuId) {
+    const normalized = String(docType || '').trim().toLowerCase();
+    const normalizedNoSep = normalized.replace(/[\s_-]/g, '');
+
+    if (normalizedNoSep === 'maintenance' || normalizedNoSep === 'maintenancedoc') {
+        return { route: 'maintenance', idShort: 'MaintenanceDoc' };
+    }
+    if (normalizedNoSep === 'bom' || normalizedNoSep === 'bomsourcefile' || normalizedNoSep === 'bomfile') {
+        if (!skuId) {
+            return { route: 'bom', idShort: 'BOMFile', error: 'skuId is required when docType is BOM' };
+        }
+        return { route: 'bom', idShort: 'BOMFile' };
+    }
+    const safeIdShort = sanitizeIdShort(docType);
+    return { route: 'machinery', idShort: safeIdShort || 'Document' };
+}
+
+async function fetchSubmodelFiles(submodelId) {
+    try {
+        const encodedSmId = encodeBase64Url(submodelId);
+        const res = await axios.get(`${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`);
+        const elements = Array.isArray(res.data && res.data.result) ? res.data.result : (Array.isArray(res.data) ? res.data : []);
+        const metaMap = {};
+
+        for (const el of elements) {
+            if (el && el.modelType === 'SubmodelElementCollection' && typeof el.idShort === 'string' && el.idShort.endsWith('_Meta')) {
+                const baseId = el.idShort.slice(0, -5);
+                const vals = {};
+                for (const child of Array.isArray(el.value) ? el.value : []) {
+                    if (child && child.modelType === 'Property') {
+                        vals[child.idShort] = child.value || '';
+                    }
+                }
+                metaMap[baseId] = vals;
+            }
+        }
+
+        return elements
+            .filter((el) => el && el.modelType === 'File' && el.value)
+            .map((el) => {
+                const meta = metaMap[el.idShort] || {};
+                return {
+                    idShort: el.idShort,
+                    submodelId,
+                    fileName: String(el.value).split('/').pop() || el.value,
+                    contentType: el.contentType || '',
+                    title: meta.Title || '',
+                    version: meta.Version || '',
+                    uploadedAt: meta.UploadedAt || '',
+                    uploadedBy: meta.UploadedBy || '',
+                    vendor: meta.Vendor || '',
+                    description: meta.Description || '',
+                    tags: meta.Tags || '',
+                    effectiveDate: meta.EffectiveDate || '',
+                    downloadUrl: `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements/${el.idShort}/attachment`,
+                };
+            });
+    } catch (_err) {
+        return [];
+    }
 }
 
 function resolveMachinePath(doc, sku, processAreaId, machineId) {
@@ -1548,6 +1662,312 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
         res.json({ ok: true, modified: result.modifiedCount });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/documents/upload:
+ *   post:
+ *     summary: Upload a document for one simulation
+ *     description: >
+ *       Multipart upload endpoint for Georgia Tech integration.
+ *       Proxies file + metadata to BaSyx using submodel IDs derived from vcppsId.
+ *       For BOM uploads, `skuId` is required and routes to `BOM_{skuId}_{companyId}_{simName}`.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         multipart/form-data:
+ *           schema:
+ *             type: object
+ *             required: [docType, file]
+ *             properties:
+ *               docType: { type: string, example: OperatingManual }
+ *               target: { type: string, enum: [machinery, process-area], description: Optional for non-BOM uploads; defaults to machinery }
+ *               skuId: { type: string, description: Required when docType is BOM, example: SKU1 }
+ *               file: { type: string, format: binary }
+ *               docTitle: { type: string }
+ *               docVersion: { type: string }
+ *               effectiveDate: { type: string }
+ *               vendor: { type: string }
+ *               description: { type: string }
+ *               tags: { type: string }
+ *               uploadedBy: { type: string }
+ *     responses:
+ *       200: { description: Document uploaded successfully }
+ *       400: { description: Missing/invalid required fields or ambiguous BOM SKU; response includes availableSkuIds when relevant }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const {
+            docType,
+            target,
+            skuId,
+            docTitle,
+            docVersion,
+            effectiveDate,
+            vendor,
+            description,
+            tags,
+            uploadedBy,
+        } = req.body || {};
+        const file = req.file;
+
+        if (!docType || !file) {
+            return res.status(400).json({ error: 'docType and file are required' });
+        }
+
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+
+        const submodels = deriveDocumentSubmodels(doc.payload || {});
+        if (!submodels) {
+            return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
+        }
+
+        const route = resolveDocTypeRoute(docType, skuId);
+        const skuList = getSkuListFromPayload(doc.payload || {});
+
+        let resolvedSkuId = skuId;
+        if (route.route === 'bom' && !resolvedSkuId) {
+            if (skuList.length === 1) {
+                resolvedSkuId = skuList[0];
+            } else {
+                return res.status(400).json({
+                    error: 'skuId is required when docType is BOM and multiple SKUs are available',
+                    availableSkuIds: skuList,
+                });
+            }
+        }
+
+        if (route.error && route.route !== 'bom') return res.status(400).json({ error: route.error });
+
+        const normalizedTarget = String(target || '').trim().toLowerCase();
+        if (normalizedTarget && !['machinery', 'process-area', 'processarea'].includes(normalizedTarget)) {
+            return res.status(400).json({ error: 'target must be one of: machinery, process-area' });
+        }
+
+        let submodelId = normalizedTarget === 'process-area' || normalizedTarget === 'processarea'
+            ? submodels.processArea
+            : submodels.machinery;
+        if (route.route === 'maintenance') submodelId = submodels.maintenance;
+        if (route.route === 'bom') submodelId = `https://tiemaccorporation.com/ids/Submodel/BOM_${resolvedSkuId}_${submodels.suffix}`;
+
+        const encodedSmId = encodeBase64Url(submodelId);
+        const baseUrl = `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`;
+        const resolvedContentType = file.mimetype || 'application/octet-stream';
+
+        const fileElement = {
+            idShort: route.idShort,
+            modelType: 'File',
+            contentType: resolvedContentType,
+            value: '',
+        };
+        await axios.put(`${baseUrl}/${route.idShort}`, fileElement, {
+            headers: { 'Content-Type': 'application/json' },
+        });
+
+        const formData = new FormData();
+        formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });
+        formData.append('fileName', file.originalname);
+        await axios.put(`${baseUrl}/${route.idShort}/attachment`, formData, {
+            headers: formData.getHeaders(),
+        });
+
+        const metaIdShort = `${route.idShort}_Meta`;
+        const now = new Date().toISOString();
+        const metaElement = {
+            idShort: metaIdShort,
+            modelType: 'SubmodelElementCollection',
+            value: [
+                { idShort: 'Title', modelType: 'Property', valueType: 'xs:string', value: docTitle || '' },
+                { idShort: 'OriginalFilename', modelType: 'Property', valueType: 'xs:string', value: file.originalname },
+                { idShort: 'Version', modelType: 'Property', valueType: 'xs:string', value: docVersion || '' },
+                { idShort: 'EffectiveDate', modelType: 'Property', valueType: 'xs:string', value: effectiveDate || '' },
+                { idShort: 'UploadedBy', modelType: 'Property', valueType: 'xs:string', value: uploadedBy || '' },
+                { idShort: 'UploadedAt', modelType: 'Property', valueType: 'xs:dateTime', value: now },
+                { idShort: 'Vendor', modelType: 'Property', valueType: 'xs:string', value: vendor || '' },
+                { idShort: 'Description', modelType: 'Property', valueType: 'xs:string', value: description || '' },
+                { idShort: 'Tags', modelType: 'Property', valueType: 'xs:string', value: tags || '' },
+                { idShort: 'ContentType', modelType: 'Property', valueType: 'xs:string', value: resolvedContentType },
+                { idShort: 'RelatedAsset', modelType: 'Property', valueType: 'xs:string', value: submodelId },
+            ],
+        };
+
+        try {
+            await axios.post(`${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`, metaElement, {
+                headers: { 'Content-Type': 'application/json' },
+            });
+        } catch (metaErr) {
+            if (metaErr && metaErr.response && metaErr.response.status === 409) {
+                await axios.put(`${baseUrl}/${metaIdShort}`, metaElement, {
+                    headers: { 'Content-Type': 'application/json' },
+                });
+            } else {
+                throw metaErr;
+            }
+        }
+
+        return res.json({
+            ok: true,
+            vcppsId,
+            submodelId,
+            idShort: route.idShort,
+            skuId: route.route === 'bom' ? resolvedSkuId : null,
+            target: route.route === 'bom'
+                ? 'bom'
+                : (submodelId === submodels.processArea ? 'process-area' : 'machinery'),
+        });
+    } catch (err) {
+        const details = err && err.response ? err.response.data : undefined;
+        return res.status(500).json({ error: err.message, details });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/documents:
+ *   get:
+ *     summary: List uploaded documents for one simulation
+ *     description: >
+ *       Lists all File elements (with metadata) across Machinery HandoverDocumentation,
+ *       ProcessArea HandoverDocumentationPA, Maintenance, and BOM submodels for all SKUs.
+ *       Response includes `availableSkuIds` for client-side SKU selection.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200: { description: Documents found }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/documents', async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+
+        const submodels = deriveDocumentSubmodels(doc.payload || {});
+        if (!submodels) {
+            return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
+        }
+
+        const skuList = getSkuListFromPayload(doc.payload || {});
+        const entries = [
+            { section: 'machinery', submodelId: submodels.machinery },
+            { section: 'processArea', submodelId: submodels.processArea },
+            { section: 'maintenance', submodelId: submodels.maintenance },
+            ...skuList.map((skuId) => ({
+                section: 'bom',
+                skuId,
+                submodelId: `https://tiemaccorporation.com/ids/Submodel/BOM_${skuId}_${submodels.suffix}`,
+            })),
+        ];
+
+        const grouped = {};
+        const all = [];
+        for (const entry of entries) {
+            const docsForSubmodel = await fetchSubmodelFiles(entry.submodelId);
+            const mapped = docsForSubmodel.map((d) => ({ ...d, section: entry.section, skuId: entry.skuId || null }));
+            grouped[entry.submodelId] = mapped;
+            all.push(...mapped);
+        }
+
+        return res.json({
+            vcppsId,
+            availableSkuIds: skuList,
+            submodels: entries,
+            count: all.length,
+            documents: all,
+            grouped,
+        });
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/documents/{submodel}/{idShort}/download:
+ *   get:
+ *     summary: Download a document attachment
+ *     description: >
+ *       Redirects to the BaSyx attachment endpoint for a specific document file.
+ *       `submodel` supports: `machinery`, `process-area`, `maintenance`, `bom`, or `bom-{skuId}`.
+ *       For `bom`, pass `skuId` query parameter. For `bom-{skuId}`, query parameter is optional.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: submodel
+ *         required: true
+ *         schema: { type: string, example: bom-SKU1 }
+ *       - in: path
+ *         name: idShort
+ *         required: true
+ *         schema: { type: string }
+ *       - in: query
+ *         name: skuId
+ *         required: false
+ *         schema: { type: string }
+ *     responses:
+ *       302: { description: Redirect to BaSyx attachment URL }
+ *       400: { description: Invalid submodel or missing skuId for BOM }
+ *       401: { description: Unauthorized }
+ *       404: { description: vCPPS not found }
+ *       500: { description: Server error }
+ */
+app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res) => {
+    try {
+        const { vcppsId, submodel, idShort } = req.params;
+        let skuId = typeof req.query.skuId === 'string' ? req.query.skuId : '';
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+
+        const submodels = deriveDocumentSubmodels(doc.payload || {});
+        if (!submodels) {
+            return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
+        }
+
+        let targetSubmodelId;
+        const normalizedSubmodel = String(submodel || '').toLowerCase();
+        if (normalizedSubmodel.startsWith('bom-') && !skuId) {
+            skuId = submodel.slice(4);
+        }
+        if (normalizedSubmodel === 'machinery') targetSubmodelId = submodels.machinery;
+        else if (normalizedSubmodel === 'process-area' || normalizedSubmodel === 'processarea') targetSubmodelId = submodels.processArea;
+        else if (normalizedSubmodel === 'maintenance') targetSubmodelId = submodels.maintenance;
+        else if (normalizedSubmodel === 'bom' || normalizedSubmodel.startsWith('bom-')) {
+            if (!skuId) return res.status(400).json({ error: 'skuId query parameter is required for bom downloads' });
+            targetSubmodelId = `https://tiemaccorporation.com/ids/Submodel/BOM_${skuId}_${submodels.suffix}`;
+        } else {
+            return res.status(400).json({ error: 'submodel must be one of: machinery, process-area, maintenance, bom, bom-{skuId}' });
+        }
+
+        const downloadUrl = `${BASYX_BASE_URL}/submodels/${encodeBase64Url(targetSubmodelId)}/submodel-elements/${idShort}/attachment`;
+        return res.redirect(downloadUrl);
+    } catch (err) {
+        return res.status(500).json({ error: err.message });
     }
 });
 
