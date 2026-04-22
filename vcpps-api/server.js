@@ -440,9 +440,9 @@ function resolveDocTypeRoute(docType, skuId) {
     }
     if (normalizedNoSep === 'bom' || normalizedNoSep === 'bomsourcefile' || normalizedNoSep === 'bomfile') {
         if (!skuId) {
-            return { route: 'bom', idShort: 'BOMFile', error: 'skuId is required when docType is BOM' };
+            return { route: 'bom', idShort: 'SourceFile', error: 'skuId is required when docType is BOM' };
         }
-        return { route: 'bom', idShort: 'BOMFile' };
+        return { route: 'bom', idShort: 'SourceFile' };
     }
     const safeIdShort = sanitizeIdShort(docType);
     return { route: 'machinery', idShort: safeIdShort || 'Document' };
