@@ -244,7 +244,7 @@ services:
     build: ./nodered
     container_name: nodered
     ports:
-      - "1880:1880"
+      - "127.0.0.1:1880:1880"
     volumes:
       - nodered_data:/data:z
     restart: unless-stopped

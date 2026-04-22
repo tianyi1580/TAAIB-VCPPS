@@ -43,7 +43,7 @@ const app = createApp({
             });
         });
 
-        uibuilder.onChange('msg', (msg) => {
+        uibuilder.onChange('msg', (msg) => {            
             if (msg.topic === 'logo-data') {
                 logo.value = msg.payload.logo;
             } else if (msg.topic === 'past-vcpps') {
@@ -51,7 +51,7 @@ const app = createApp({
                 vcppsList.value = msg.payload;
             } else if (msg.topic === 'redirect-plc-logic') {
                 window.location.href = msg.payload.url;
-            } else if (msg.topic === 'vcpps-created') {
+            } else if (msg.topic === 'vcpps-created' || msg.topic === 'vcpps-deleted') {
                 uibuilder.send({ 
                     topic: 'get-past-vcpps', 
                     payload: { userId: userId.value, companyId: companyId.value, simulationSMID: simulationSMID.value } 
@@ -104,6 +104,47 @@ const app = createApp({
             });
         };
 
+        const hasDashboard = (vcpps) => {
+            if (!vcpps || typeof vcpps.vcppsId !== 'string') return false;
+            const hasId = vcpps.vcppsId.trim() !== '' && vcpps.vcppsId !== 'N/A';
+            const status = String(vcpps.status || '').trim().toLowerCase();
+            // Dashboard only for simulation-active states, never for draft/in-progress entries.
+            const dashboardStatuses = new Set(['running', 'stopped', 'completed']);
+            return hasId && dashboardStatuses.has(status);
+        };
+
+        const openDashboard = (vcpps) => {
+            if (!hasDashboard(vcpps)) return;
+            const simSmid = vcpps.simulationSMID || simulationSMID.value || 'N/A';
+            const params = new URLSearchParams({
+                userId: userId.value || 'N/A',
+                companyId: companyId.value || 'N/A',
+                simulationSMID: simSmid,
+                vcppsId: vcpps.vcppsId
+            });
+            window.location.href = `../dashboard/?${params.toString()}`;
+        };
+
+        const deleteVcpps = (vcppsId) => {
+            if (confirm('Are you sure you want to delete this vCPPS? This action cannot be undone.')) {
+                console.log('Deleting vCPPS with ID:', vcppsId);
+                uibuilder.send({
+                    topic: 'delete-vcpps',
+                    payload: { 
+                        userId: userId.value, 
+                        companyId: companyId.value, 
+                        simulationSMID: simulationSMID.value, 
+                        vcppsId: vcppsId 
+                    }
+                });
+                console.log('Sent delete request with payload:', {
+                    userId: userId.value, 
+                    companyId: companyId.value, 
+                    simulationSMID: simulationSMID.value, 
+                    vcppsId: vcppsId
+                });
+            }
+        };
         // const createNewVcpps = () => {
         //     uibuilder.send({
         //         topic: 'create-vcpps',
@@ -116,7 +157,9 @@ const app = createApp({
         // };
 
         const createNewVcpps = () => {
-            const userFriendlyName = prompt('Enter a user-friendly name for this vCPPS (max 50 characters):');
+            // For now, just use empty default - we can enhance this later to get simulation name
+            const defaultName = '';
+            const userFriendlyName = prompt('Enter a user-friendly name for this vCPPS (max 50 characters):', defaultName);
             if (!userFriendlyName || userFriendlyName.length > 50) {
                 alert('User-friendly name must be 50 characters or less and cannot be empty.');
                 return;
@@ -147,7 +190,10 @@ const app = createApp({
             uploadLogo,
             triggerLogoUpload,
             loadVcpps,
-            createNewVcpps
+            hasDashboard,
+            openDashboard,
+            createNewVcpps,
+            deleteVcpps
         };
     }
 });
