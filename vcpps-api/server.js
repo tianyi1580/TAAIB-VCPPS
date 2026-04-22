@@ -1921,21 +1921,25 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  * /vcpps/{vcppsId}/documents/{submodel}/{idShort}/download:
  *   get:
  *     summary: Download a document attachment
- *     description: >
+ *     description: |
  *       Redirects to the BaSyx attachment URL for the given document.
  *
- *       Valid combinations:
- *       - `submodel=machinery` + `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
- *       - `submodel=process-area` + `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
- *       - `submodel=maintenance` + `idShort=MaintenanceDoc` (only this idShort is valid for maintenance)
- *       - `submodel=bom-{skuId}` + `idShort=SourceFile` (recommended)
- *       - `submodel=bom` + `idShort=SourceFile` + query `skuId=...` (legacy)
+ *       | What you uploaded | `submodel` value | `idShort` value |
+ *       |---|---|---|
+ *       | OperatingManual to machinery | `machinery` | `OperatingManual` |
+ *       | SafetyDataSheet to machinery | `machinery` | `SafetyDataSheet` |
+ *       | Certifications to machinery | `machinery` | `Certifications` |
+ *       | Drawings to machinery | `machinery` | `Drawings` |
+ *       | SOP to machinery | `machinery` | `SOP` |
+ *       | VendorManual to machinery | `machinery` | `VendorManual` |
+ *       | Other to machinery | `machinery` | `Other` |
+ *       | Any doc to process-area | `process-area` | same `idShort` as above |
+ *       | MaintenanceDoc | `maintenance` | `MaintenanceDoc` |
+ *       | BOMSourceFile for SKU1 | `bom-SKU1` | `SourceFile` |
  *
- *       Copy/paste examples:
- *       - `/vcpps/{vcppsId}/documents/machinery/Certifications/download`
- *       - `/vcpps/{vcppsId}/documents/process-area/OperatingManual/download`
- *       - `/vcpps/{vcppsId}/documents/maintenance/MaintenanceDoc/download`
- *       - `/vcpps/{vcppsId}/documents/bom-SKU1/SourceFile/download`
+ *       BOM formats:
+ *       - `submodel=bom-SKU1` (recommended): `skuId` query is optional
+ *       - `submodel=bom` (legacy): pass `skuId` as query parameter
  *
  *       Note: Swagger UI may show binary response as text preview; use the Download button to save the actual file.
  *     security:
