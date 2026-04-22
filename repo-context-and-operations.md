@@ -1,13 +1,17 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
-- Date: 2026-04-21
-- Includes Georgia Tech document API usability updates in `vcpps-api`:
-  - BOM `skuId` fallback handling
-  - `target` support for non-BOM uploads
-  - `availableSkuIds` in list response
-  - `bom-{skuId}` download path support
-  - Swagger and integration test updates (`11/11` passing)
+- Date: 2026-04-22
+- Session fixes in `vcpps-api`:
+  - `docType` Swagger enum added — renders as dropdown with all 9 valid values
+  - BOM upload `idShort` bug fixed: was `BOMFile`, now `SourceFile` (matches scaffold in `buildBOMSubmodelForSKU`)
+  - All 9 doc types now in Swagger enum matching dashboard `DOC_TYPES` exactly
+  - Download endpoint description now includes full submodel/idShort lookup table in Swagger UI
+  - All optional upload fields now default to empty string in Swagger (no placeholder "string" text)
+  - Upload description notes single-slot overwrite behavior
+- Previous session (2026-04-21):
+  - Georgia Tech document API usability updates in `vcpps-api`
+  - BOM `skuId` fallback handling, `target` support, `availableSkuIds`, `bom-{skuId}` download
 
 ## Scope
 This context reflects:
@@ -99,6 +103,7 @@ Implemented in `vcpps-api/server.js`:
   - If `skuId` is omitted and exactly one SKU exists in payload, server auto-selects that SKU.
   - If `skuId` is omitted and multiple SKUs exist, returns `400` with `availableSkuIds`.
   - BOM target resolves to `BOM_{skuId}_{companyId}_{simName}`.
+  - BOM file element idShort is `SourceFile` (matches scaffold — NOT `BOMFile`).
 - Upload targeting:
   - Non-BOM uploads support optional `target` = `machinery` | `process-area`.
   - Default remains `machinery` for backward compatibility.
@@ -111,6 +116,36 @@ Implemented in `vcpps-api/server.js`:
 - Download endpoint redirects to BaSyx attachment URL and supports:
   - `submodel` = `machinery` | `process-area` | `maintenance` | `bom` | `bom-{skuId}`
   - Legacy `bom` with `skuId` query is still supported.
+  - Auth note: 401 from download = missing `X-API-Key` header, not a code bug. BaSyx attachment endpoint has no auth of its own.
+
+### Document type routing (upload)
+Valid `docType` values and their BaSyx destination:
+
+| docType value | Routes to | idShort in BaSyx |
+|---|---|---|
+| `OperatingManual` | HandoverDocumentation (machinery or process-area) | `OperatingManual` |
+| `SafetyDataSheet` | HandoverDocumentation | `SafetyDataSheet` |
+| `Certifications` | HandoverDocumentation | `Certifications` |
+| `Drawings` | HandoverDocumentation | `Drawings` |
+| `SOP` | HandoverDocumentation | `SOP` |
+| `VendorManual` | HandoverDocumentation | `VendorManual` |
+| `Other` | HandoverDocumentation | `Other` |
+| `MaintenanceDoc` | Maintenance submodel | `MaintenanceDoc` |
+| `BOMSourceFile` | BOM submodel for selected SKU | `SourceFile` |
+
+- Each idShort is a **single fixed slot** — uploading a second file of the same type **overwrites** the previous one (hard replace, not versioned). This is intentional: one active document per type = always the latest revision.
+- The `_Meta` companion (`{idShort}_Meta`) is also overwritten on each upload.
+- Download `idShort` param must match exactly the values in the table above.
+
+### Download parameter guide
+| Document uploaded as | `submodel` param | `idShort` param |
+|---|---|---|
+| OperatingManual to machinery | `machinery` | `OperatingManual` |
+| Any handover doc to process-area | `process-area` | same idShort |
+| MaintenanceDoc | `maintenance` | `MaintenanceDoc` |
+| BOMSourceFile for SKU1 | `bom-SKU1` | `SourceFile` |
+
+`skuId` query param is optional when using `bom-{skuId}` path format (auto-extracted).
 
 ### Supporting updates
 - Added dependencies in `vcpps-api`:
@@ -283,6 +318,11 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
   - Non-BOM uploads can target machinery (default) or process-area via `target`.
 - Metadata behavior:
   - Upload writes File element + attachment + `_Meta` collection with title/version/effectiveDate/uploader/vendor/description/tags/contentType.
+- `resolveDocTypeRoute()` in `server.js`:
+  - `maintenance`/`maintenancedoc` → `{ route: 'maintenance', idShort: 'MaintenanceDoc' }`
+  - `bom`/`bomsourcefile`/`bomfile` → `{ route: 'bom', idShort: 'SourceFile' }` (requires skuId)
+  - anything else → `{ route: 'machinery', idShort: sanitizeIdShort(docType) }` (free-text, becomes the BaSyx element idShort)
+- Swagger `docType` enum (renders as dropdown in Swagger UI): `[OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other, MaintenanceDoc, BOMSourceFile]`
 
 #### `vcpps-api` dependencies that matter
 - `express`, `mongoose`, `swagger-jsdoc`, `swagger-ui-express`

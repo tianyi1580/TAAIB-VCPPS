@@ -1674,6 +1674,7 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
  *       Multipart upload endpoint for Georgia Tech integration.
  *       Proxies file + metadata to BaSyx using submodel IDs derived from vcppsId.
  *       For BOM uploads, `skuId` is required and routes to `BOM_{skuId}_{companyId}_{simName}`.
+ *       NOTE — one slot per docType: uploading a second file of the same type overwrites the previous one permanently (no version history).
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
@@ -1691,15 +1692,15 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
  *             properties:
  *               docType: { type: string, enum: [OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other, MaintenanceDoc, BOMSourceFile], description: 'OperatingManual/SafetyDataSheet/Certifications/Drawings/SOP/VendorManual/Other → HandoverDocumentation; MaintenanceDoc → Maintenance submodel; BOMSourceFile → BOM submodel for selected SKU (requires skuId)' }
  *               target: { type: string, enum: [machinery, process-area], description: Optional for non-BOM uploads; defaults to machinery }
- *               skuId: { type: string, description: Required when docType is BOM, example: SKU1 }
+ *               skuId: { type: string, description: 'Required when docType is BOMSourceFile. If only one SKU exists the server auto-selects it. Get available SKU IDs from GET /vcpps/{vcppsId}/documents response field availableSkuIds.', example: '' }
  *               file: { type: string, format: binary }
- *               docTitle: { type: string }
- *               docVersion: { type: string }
- *               effectiveDate: { type: string }
- *               vendor: { type: string }
- *               description: { type: string }
- *               tags: { type: string }
- *               uploadedBy: { type: string }
+ *               docTitle: { type: string, example: '' }
+ *               docVersion: { type: string, example: '' }
+ *               effectiveDate: { type: string, example: '' }
+ *               vendor: { type: string, example: '' }
+ *               description: { type: string, example: '' }
+ *               tags: { type: string, description: Comma-separated tags, example: '' }
+ *               uploadedBy: { type: string, example: '' }
  *     responses:
  *       200: { description: Document uploaded successfully }
  *       400: { description: Missing/invalid required fields or ambiguous BOM SKU; response includes availableSkuIds when relevant }
@@ -1909,8 +1910,23 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *     summary: Download a document attachment
  *     description: >
  *       Redirects to the BaSyx attachment endpoint for a specific document file.
- *       `submodel` supports: `machinery`, `process-area`, `maintenance`, `bom`, or `bom-{skuId}`.
- *       For `bom`, pass `skuId` query parameter. For `bom-{skuId}`, query parameter is optional.
+ *       Use the table below to find the correct submodel and idShort values for what you uploaded.
+ *
+ *       | What you uploaded | submodel value | idShort value |
+ *       |---|---|---|
+ *       | OperatingManual to machinery | machinery | OperatingManual |
+ *       | SafetyDataSheet to machinery | machinery | SafetyDataSheet |
+ *       | Certifications to machinery | machinery | Certifications |
+ *       | Drawings to machinery | machinery | Drawings |
+ *       | SOP to machinery | machinery | SOP |
+ *       | VendorManual to machinery | machinery | VendorManual |
+ *       | Other to machinery | machinery | Other |
+ *       | Any doc to process-area | process-area | same idShort as above |
+ *       | MaintenanceDoc | maintenance | MaintenanceDoc |
+ *       | BOMSourceFile for SKU1 | bom-SKU1 | SourceFile |
+ *
+ *       For `bom-{skuId}` the `skuId` query parameter is optional (auto-extracted from path).
+ *       For plain `bom`, pass `skuId` as a query parameter.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
