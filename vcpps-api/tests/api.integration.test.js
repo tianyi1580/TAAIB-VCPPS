@@ -295,7 +295,16 @@ describe('vcpps-api integration tests', () => {
             },
         });
 
-        axios.get.mockResolvedValue({ data: { result: [] } });
+        axios.get.mockImplementation((url) => {
+            if (String(url).includes('/attachment')) {
+                return Promise.resolve({
+                    status: 200,
+                    data: Buffer.from('%PDF-1.4\nfake'),
+                    headers: { 'content-type': 'application/pdf' },
+                });
+            }
+            return Promise.resolve({ data: { result: [] } });
+        });
         const listResponse = await request(app)
             .get(`/vcpps/${vcppsId}/documents`)
             .set('X-API-Key', process.env.API_KEY);
@@ -303,9 +312,10 @@ describe('vcpps-api integration tests', () => {
         expect(listResponse.body.availableSkuIds).toEqual(expect.arrayContaining(['SKU1', 'SKU2']));
 
         const dlResponse = await request(app)
-            .get(`/vcpps/${vcppsId}/documents/bom-SKU1/BOMFile/download`)
+            .get(`/vcpps/${vcppsId}/documents/bom-SKU1/SourceFile/download`)
             .set('X-API-Key', process.env.API_KEY);
-        expect(dlResponse.status).toBe(302);
-        expect(dlResponse.headers.location).toMatch(/\/submodels\/.+\/submodel-elements\/BOMFile\/attachment$/);
+        expect(dlResponse.status).toBe(200);
+        expect(dlResponse.headers['content-type']).toMatch(/application\/pdf/);
+        expect(dlResponse.headers['content-disposition']).toMatch(/filename="SourceFile\.pdf"/);
     });
 });

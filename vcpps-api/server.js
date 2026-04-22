@@ -416,6 +416,15 @@ function getDisplayFileName(fileValue, meta, idShort) {
     return raw;
 }
 
+function extensionForContentType(contentType) {
+    const normalized = String(contentType || '').toLowerCase();
+    if (normalized.includes('pdf')) return '.pdf';
+    if (normalized.includes('json')) return '.json';
+    if (normalized.includes('text/plain')) return '.txt';
+    if (normalized.includes('xml')) return '.xml';
+    return '.bin';
+}
+
 function extractSimulationSuffix(payload) {
     const machineryPrefix = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
     const simulationPrefix = 'https://tiemaccorporation.com/ids/SimulationAAS/';
@@ -1965,7 +1974,7 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *         description: Required only when `submodel=bom` (legacy style).
  *         schema: { type: string }
  *     responses:
- *       302: { description: Redirect to BaSyx attachment URL }
+ *       200: { description: Binary file stream from BaSyx attachment endpoint }
  *       400: { description: Invalid submodel or missing skuId for BOM }
  *       401: { description: Unauthorized }
  *       404: { description: vCPPS not found }
@@ -1999,7 +2008,26 @@ app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res
         }
 
         const downloadUrl = `${BASYX_BASE_URL}/submodels/${encodeBase64Url(targetSubmodelId)}/submodel-elements/${idShort}/attachment`;
-        return res.redirect(downloadUrl);
+        const upstream = await axios.get(downloadUrl, {
+            responseType: 'arraybuffer',
+            validateStatus: () => true,
+        });
+
+        if (upstream.status >= 400) {
+            const bodyText = Buffer.isBuffer(upstream.data)
+                ? upstream.data.toString('utf-8')
+                : String(upstream.data || '');
+            return res.status(upstream.status).send(bodyText);
+        }
+
+        const contentType = upstream.headers && upstream.headers['content-type']
+            ? upstream.headers['content-type']
+            : 'application/octet-stream';
+        const safeName = `${sanitizeIdShort(idShort) || 'document'}${extensionForContentType(contentType)}`;
+
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+        return res.status(200).send(Buffer.from(upstream.data));
     } catch (err) {
         return res.status(500).json({ error: err.message });
     }
