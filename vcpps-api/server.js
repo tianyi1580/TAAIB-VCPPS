@@ -1924,15 +1924,18 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *     description: >
  *       Redirects to the BaSyx attachment URL for the given document.
  *
- *       Use these values:
- *       - Machinery docs: `submodel=machinery`, `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
- *       - Process-area docs: `submodel=process-area`, `idShort` same as machinery docs
- *       - Maintenance doc: `submodel=maintenance`, `idShort=MaintenanceDoc`
- *       - BOM doc for SKU1: `submodel=bom-SKU1`, `idShort=SourceFile`
+ *       Valid combinations:
+ *       - `submodel=machinery` + `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
+ *       - `submodel=process-area` + `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
+ *       - `submodel=maintenance` + `idShort=MaintenanceDoc` (only this idShort is valid for maintenance)
+ *       - `submodel=bom-{skuId}` + `idShort=SourceFile` (recommended)
+ *       - `submodel=bom` + `idShort=SourceFile` + query `skuId=...` (legacy)
  *
- *       BOM formats:
- *       - `submodel=bom-SKU1` (recommended): `skuId` query is optional
- *       - `submodel=bom` (legacy): pass `skuId` as query parameter
+ *       Copy/paste examples:
+ *       - `/vcpps/{vcppsId}/documents/machinery/Certifications/download`
+ *       - `/vcpps/{vcppsId}/documents/process-area/OperatingManual/download`
+ *       - `/vcpps/{vcppsId}/documents/maintenance/MaintenanceDoc/download`
+ *       - `/vcpps/{vcppsId}/documents/bom-SKU1/SourceFile/download`
  *
  *       Note: Swagger UI may show binary response as text preview; use the Download button to save the actual file.
  *     security:
@@ -1945,14 +1948,17 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *       - in: path
  *         name: submodel
  *         required: true
- *         schema: { type: string, example: bom-SKU1 }
+ *         description: Use one of `machinery`, `process-area`, `maintenance`, `bom`, or `bom-{skuId}` (e.g. `bom-SKU1`)
+ *         schema: { type: string, example: process-area }
  *       - in: path
  *         name: idShort
  *         required: true
- *         schema: { type: string }
+ *         description: Valid values depend on submodel. For maintenance use only `MaintenanceDoc`; for BOM use only `SourceFile`.
+ *         schema: { type: string, example: MaintenanceDoc }
  *       - in: query
  *         name: skuId
  *         required: false
+ *         description: Required only when `submodel=bom` (legacy style).
  *         schema: { type: string }
  *     responses:
  *       302: { description: Redirect to BaSyx attachment URL }
