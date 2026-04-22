@@ -2023,6 +2023,11 @@ app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res
         const contentType = upstream.headers && upstream.headers['content-type']
             ? upstream.headers['content-type']
             : 'application/octet-stream';
+        if (String(contentType).toLowerCase().includes('application/json')) {
+            // Some BaSyx deployments may return JSON on server-side fetch for attachments.
+            // Fall back to client-side redirect, which has proven reliable for actual file download.
+            return res.redirect(downloadUrl);
+        }
         const safeName = `${sanitizeIdShort(idShort) || 'document'}${extensionForContentType(contentType)}`;
 
         res.setHeader('Content-Type', contentType);
