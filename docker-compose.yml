@@ -243,6 +243,8 @@ services:
   nodered:
     build: ./nodered
     container_name: nodered
+    environment:
+      - NODE_OPTIONS=--max-old-space-size=2048
     ports:
       - "127.0.0.1:1880:1880"
     volumes:

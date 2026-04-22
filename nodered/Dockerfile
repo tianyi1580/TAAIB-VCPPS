@@ -13,16 +13,15 @@ RUN npm install \
     node-red-contrib-uibuilder \
     node-red-mongodb
 
-# Copy flows and settings
-COPY flows.json /data/flows.json
-COPY flows_cred.json /data/flows_cred.json
-COPY settings.js /data/settings.js
-RUN mkdir -p /data/uibuilder/preprocessing/src
-COPY uibuilder/preprocessing/src/ /data/uibuilder/preprocessing/src/
-RUN mkdir -p /data/uibuilder/plc-logic/src
-COPY uibuilder/plc-logic/src/ /data/uibuilder/plc-logic/src/
-RUN mkdir -p /data/uibuilder/dashboard/src
-COPY uibuilder/dashboard/src/ /data/uibuilder/dashboard/src/
+# Copy flows and settings with write permissions for Node-RED runtime.
+COPY --chown=node-red:node-red flows.json /data/flows.json
+COPY --chown=node-red:node-red flows_cred.json /data/flows_cred.json
+COPY --chown=node-red:node-red settings.js /data/settings.js
+RUN mkdir -p /data/uibuilder/preprocessing/src /data/uibuilder/plc-logic/src /data/uibuilder/dashboard/src
+COPY --chown=node-red:node-red uibuilder/preprocessing/src/ /data/uibuilder/preprocessing/src/
+COPY --chown=node-red:node-red uibuilder/plc-logic/src/ /data/uibuilder/plc-logic/src/
+COPY --chown=node-red:node-red uibuilder/dashboard/src/ /data/uibuilder/dashboard/src/
+RUN chown -R node-red:node-red /data/uibuilder
 #Work in Progress
 #RUN mkdir -p /data/uibuilder
 #COPY plclogic /data/uibuilder/plclogic
