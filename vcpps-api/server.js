@@ -403,6 +403,19 @@ function sanitizeIdShort(input) {
     return String(input || '').replace(/[^a-zA-Z0-9_]/g, '').trim();
 }
 
+function getDisplayFileName(fileValue, meta, idShort) {
+    if (meta && meta.OriginalFilename) return meta.OriginalFilename;
+    const raw = String(fileValue || '').split('/').pop() || String(fileValue || '');
+    if (!raw) return '';
+    const marker = `-${idShort}-`;
+    const markerIndex = raw.indexOf(marker);
+    if (markerIndex >= 0) {
+        const parsed = raw.slice(markerIndex + marker.length);
+        if (parsed) return parsed;
+    }
+    return raw;
+}
+
 function extractSimulationSuffix(payload) {
     const machineryPrefix = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
     const simulationPrefix = 'https://tiemaccorporation.com/ids/SimulationAAS/';
@@ -475,7 +488,7 @@ async function fetchSubmodelFiles(submodelId) {
                 return {
                     idShort: el.idShort,
                     submodelId,
-                    fileName: String(el.value).split('/').pop() || el.value,
+                    fileName: getDisplayFileName(el.value, meta, el.idShort),
                     contentType: el.contentType || '',
                     title: meta.Title || '',
                     version: meta.Version || '',
@@ -1909,24 +1922,19 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *   get:
  *     summary: Download a document attachment
  *     description: >
- *       Redirects to the BaSyx attachment endpoint for a specific document file.
- *       Use the table below to find the correct submodel and idShort values for what you uploaded.
+ *       Redirects to the BaSyx attachment URL for the given document.
  *
- *       | What you uploaded | submodel value | idShort value |
- *       |---|---|---|
- *       | OperatingManual to machinery | machinery | OperatingManual |
- *       | SafetyDataSheet to machinery | machinery | SafetyDataSheet |
- *       | Certifications to machinery | machinery | Certifications |
- *       | Drawings to machinery | machinery | Drawings |
- *       | SOP to machinery | machinery | SOP |
- *       | VendorManual to machinery | machinery | VendorManual |
- *       | Other to machinery | machinery | Other |
- *       | Any doc to process-area | process-area | same idShort as above |
- *       | MaintenanceDoc | maintenance | MaintenanceDoc |
- *       | BOMSourceFile for SKU1 | bom-SKU1 | SourceFile |
+ *       Use these values:
+ *       - Machinery docs: `submodel=machinery`, `idShort=OperatingManual|SafetyDataSheet|Certifications|Drawings|SOP|VendorManual|Other`
+ *       - Process-area docs: `submodel=process-area`, `idShort` same as machinery docs
+ *       - Maintenance doc: `submodel=maintenance`, `idShort=MaintenanceDoc`
+ *       - BOM doc for SKU1: `submodel=bom-SKU1`, `idShort=SourceFile`
  *
- *       For `bom-{skuId}` the `skuId` query parameter is optional (auto-extracted from path).
- *       For plain `bom`, pass `skuId` as a query parameter.
+ *       BOM formats:
+ *       - `submodel=bom-SKU1` (recommended): `skuId` query is optional
+ *       - `submodel=bom` (legacy): pass `skuId` as query parameter
+ *
+ *       Note: Swagger UI may show binary response as text preview; use the Download button to save the actual file.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
