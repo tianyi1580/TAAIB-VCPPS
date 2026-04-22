@@ -1689,7 +1689,7 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
  *             type: object
  *             required: [docType, file]
  *             properties:
- *               docType: { type: string, example: OperatingManual }
+ *               docType: { type: string, enum: [OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other, MaintenanceDoc, BOMSourceFile], description: 'OperatingManual/SafetyDataSheet/Certifications/Drawings/SOP/VendorManual/Other → HandoverDocumentation; MaintenanceDoc → Maintenance submodel; BOMSourceFile → BOM submodel for selected SKU (requires skuId)' }
  *               target: { type: string, enum: [machinery, process-area], description: Optional for non-BOM uploads; defaults to machinery }
  *               skuId: { type: string, description: Required when docType is BOM, example: SKU1 }
  *               file: { type: string, format: binary }
