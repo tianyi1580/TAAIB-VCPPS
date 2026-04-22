@@ -362,3 +362,219 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
 - AAS UI routing/nav/auth flow: `basyx-aas-web-ui/aas-web-ui/src/router.ts`
 - Service URL/env/container wiring: `docker-compose.yml`
 
+---
+
+## Recent Code Fixes (not in Walkthrough PDF)
+
+### 1. `resolveSubmodelIds()` — Dashboard.vue
+Critical function used by both `openUploadModal` and `openViewModal`. Decodes `machinarySMID` stored in SimulationHistory to derive all submodel IDs without relying on `companyID` (which could be null in older records).
+```js
+function resolveSubmodelIds(sim) {
+  const MACHINERY_PREFIX = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
+  const BASE_URL = 'https://tiemaccorporation.com/ids/Submodel/';
+  if (sim.machinarySMID) {
+    const b64 = sim.machinarySMID.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = atob(b64 + '='.repeat((4 - b64.length % 4) % 4));
+    if (decoded.startsWith(MACHINERY_PREFIX)) {
+      const suffix = decoded.slice(MACHINERY_PREFIX.length); // '{companyId}_{simName}'
+      return {
+        machinerySmId:   BASE_URL + 'HandoverDocumentation_' + suffix,
+        processAreaSmId: BASE_URL + 'HandoverDocumentationPA_' + suffix,
+        maintenanceSmId: BASE_URL + 'Maintenance_' + suffix,
+        companyId: suffix.slice(0, suffix.indexOf('_')),
+        simName:   suffix.slice(suffix.indexOf('_') + 1),
+      };
+    }
+  }
+  // Fallback: use companyID + simulationName directly
+  const companyId = sim.companyID || '';
+  const simName = sanitizeString(sim.simulationName);
+  const base = (s) => companyId && simName ? BASE_URL + s + '_' + companyId + '_' + simName : null;
+  return { machinerySmId: base('HandoverDocumentation'), processAreaSmId: base('HandoverDocumentationPA'), maintenanceSmId: base('Maintenance'), companyId, simName };
+}
+```
+
+### 2. Live status merge — `dashboard/server/users/users.js` `getsimulations`
+NodeRED updates `status` in the `Vcpps` collection. `SimulationHistory` defaults `status` to `'created'`. Fix merges Vcpps live status into SimulationHistory rows:
+```js
+const vcppsStatusMap = {};
+for (const r of legacyRaw) {
+  if (r.payload?.simulationSMID && r.payload?.status)
+    vcppsStatusMap[r.payload.simulationSMID] = r.payload.status;
+}
+const currentWithStatus = current.map(r => {
+  const obj = r.toObject();
+  return { ...obj, status: vcppsStatusMap[r.simulationSMID] || obj.status };
+});
+res.status(200).json([...currentWithStatus, ...legacy]);
+```
+
+### 3. `SimulationDocPanel.vue` — reusable simulation document panel
+`dashboard/client/src/components/SimulationDocPanel.vue`
+- Fetches user's simulations via `getsimulations`, filters legacy ones
+- Shows table with Upload Doc + View Docs buttons per simulation
+- Embeds both `UploadDocumentModal` and `DocumentViewerModal`
+- Used in: `Processes.vue`, `MainModules.vue`, `AIModelling.vue`
+
+### 4. BaSyx Web UI Upload button fix
+`basyx-aas-web-ui/aas-web-ui/src/components/AppNavigation/AASListDetails.vue`
+- Changed `v-if="singleAas && !isMobile"` → `v-if="!isMobile"`
+- `singleAas` (`envStore.getSingleAas`) is `false` in normal multi-shell browser mode, which was hiding the Upload Doc button entirely
+
+### 5. `DocumentViewerModal.vue` first-click fix
+- Changed `watch(() => props.show, handler)` → `watch(() => props.show, handler, { immediate: true })`
+- Without `immediate`, the modal (mounted with `show=true` via `v-if`) never triggered `loadDocuments()` on first open
+
+### 6. `CreateSimulation.vue` companyID consistency fix (line 4588)
+- Changed `"companyID": localStorage.getItem("companyID")` → `"companyID": _companyId`
+- `_companyId` is the same variable (with `|| 'unknown'` fallback) used to build all BaSyx AAS IDs, ensuring MongoDB always stores a value that matches BaSyx
+
+---
+
+## Full AAS Shell ID Scheme (from Walkthrough Part 3)
+
+All shells and submodels use `_companyId = localStorage.getItem("companyID") || 'unknown'` and `_simName = sanitizeString(processName)` (alphanumeric only).
+
+| Shell | ID |
+|---|---|
+| FrontEndSimulationConfig AAS | `https://tiemaccorporation.com/ids/SimulationAAS/{companyId}_{simName}` |
+| ProcessAreaAAS | `https://tiemaccorporation.com/ids/ProcessAreaAAS/{companyId}_{simName}` |
+| MachineryAAS | `https://tiemaccorporation.com/ids/MachineryAAS/{companyId}_{simName}` |
+| CompanyAAS | `https://tiemaccorporation.com/ids/CompanyAAS/{companyId}` |
+| UsersAAS | `https://tiemaccorporation.com/ids/UsersAAS/{userId}` |
+
+| Submodel | ID |
+|---|---|
+| ProcessAreas | `https://tiemaccorporation.com/ids/Submodel/PA_{companyId}_{simName}` |
+| Sensors | `https://tiemaccorporation.com/ids/Submodel/Sensors_{companyId}_{simName}` |
+| Actuators | `https://tiemaccorporation.com/ids/Submodel/Actuators_{companyId}_{simName}` |
+| Machinery | `https://tiemaccorporation.com/ids/Submodel/Machinery_{companyId}_{simName}` |
+| SimConfig | `https://tiemaccorporation.com/ids/Submodel/SimConfig_{companyId}_{simName}` |
+| PLC | `https://tiemaccorporation.com/ids/Submodel/PLC_{companyId}_{simName}` |
+| CompanyProfile | `https://tiemaccorporation.com/ids/Submodel/CompanyProfile_{companyId}` |
+| Users | `https://tiemaccorporation.com/ids/Submodel/Users_{userId}` |
+| PlantHierarchy | `https://tiemaccorporation.com/ids/Submodel/PlantHierarchy_{companyId}` |
+| Nameplate | `https://tiemaccorporation.com/ids/Submodel/Nameplate_{companyId}_{simName}` |
+| TechnicalData | `https://tiemaccorporation.com/ids/Submodel/TechnicalData_{companyId}_{simName}` |
+| ContactInformation | `https://tiemaccorporation.com/ids/Submodel/ContactInformation_{companyId}_{simName}` |
+| HandoverDocumentation | `https://tiemaccorporation.com/ids/Submodel/HandoverDocumentation_{companyId}_{simName}` |
+| HandoverDocumentationPA | `https://tiemaccorporation.com/ids/Submodel/HandoverDocumentationPA_{companyId}_{simName}` |
+| Maintenance | `https://tiemaccorporation.com/ids/Submodel/Maintenance_{companyId}_{simName}` |
+| SKUs | `https://tiemaccorporation.com/ids/Submodel/SKUs_{companyId}_{simName}` |
+| vCPPS ProcessArea | `https://tiemaccorporation.com/ids/Submodel/vCPPS_PA_{companyId}_{simName}` |
+| vCPPS Machinery | `https://tiemaccorporation.com/ids/Submodel/vCPPS_M_{companyId}_{simName}` |
+| BOM per SKU | `https://tiemaccorporation.com/ids/Submodel/BOM_{skuId}_{companyId}_{simName}` |
+
+**`SimulationHistory` stores these as base64url-encoded fields:** `machinarySMID`, `simulationSMID`, `sensorSMID`, `actuatorSMID`, `processAreaSMID`, `plcSMID`, `vcppsPASMID`, `vcppsMachinarySMID`.
+
+---
+
+## MachineryAAS Scaffold Submodels (from Walkthrough Part 6)
+
+Six submodels built by `buildAASPackage()` in `CreateSimulation.vue` and attached to MachineryAAS:
+
+| Submodel | idShort | Key fields |
+|---|---|---|
+| Nameplate | `Nameplate` | ManufacturerName, ManufacturerProductDesignation, SerialNumber, YearOfConstruction, HardwareVersion, SoftwareVersion |
+| TechnicalData | `TechnicalData` | MaxOperatingTemperature, NominalVoltage, RatedPower, Weight (xs:double) |
+| ContactInformation | `ContactInformation` | SupplierName, SupplierEmail, SupplierPhone |
+| HandoverDocumentation | `HandoverDocumentation` | File elements for docs — upload target for non-maintenance, non-BOM docs |
+| Maintenance | `Maintenance` | LastServiceDate, NextServiceDate, ServiceIntervalDays, MaintenanceHistory (SMC) |
+| SKUs | `SKUs` | One SMC per SKU with name, volume, cycleTime — top-level on MachineryAAS |
+
+vCPPS submodels on MachineryAAS (`vCPPS_M`): `BPProfiles`, `AMBP`, `OperatingEnvelope`, `SafetyEnvelope`, `HealthMonitoring`, `ModelCard` — all start empty, filled by Marek's module.
+
+vCPPS submodels on ProcessAreaAAS (`vCPPS_PA`): `WIPBin`, `FinishedWorkBin`, `AreaOperatingEnvelope`, `AreaSafetyEnvelope` — all start empty, `WIPBin`/`FinishedWorkBin` updated at runtime by Node-RED.
+
+---
+
+## PlantHierarchy and Intelligence Layer Traversal (from Walkthrough Part 5 + Part 10)
+
+PlantHierarchy submodel on CompanyAAS contains ReferenceElements:
+- `FrontEndSimulationConfig` → SimulationAAS shell ID
+- `ProcessAreas` → collection of ReferenceElements to ProcessAreaAAS shell IDs
+- `Machines` → collection of ReferenceElements to MachineryAAS shell IDs
+
+**Two-pass traversal pattern for Intelligence Layer:**
+1. `GET https://aasreg.tiemac.com/shell-descriptors` → find CompanyAAS by `id` containing `CompanyAAS/{companyId}`
+2. `GET https://basyx.tiemac.com/shells/{b64(CompanyAAS_ID)}/submodel-refs` → find PlantHierarchy ref
+3. `GET https://basyx.tiemac.com/submodels/{b64(PlantHierarchy_SM_ID)}` → read ProcessAreas + Machines refs
+4. For each MachineryAAS: fetch Sensors, Actuators, PLC, Nameplate, TechnicalData, Maintenance, SKUs, `vCPPS_M`
+5. For each ProcessAreaAAS: fetch ProcessAreas, `vCPPS_PA`
+
+---
+
+## Node-RED vCPPS Runtime PATCH (from Walkthrough Part 9)
+
+Node-RED "Prepare vCPPS BaSyx PATCHes" function node reads `vcppsMachinarySMID` and `vcppsPASMID` from global context and fires individual PATCHes to BaSyx `/$value` endpoints:
+
+- `vCPPS_M` → `HealthMonitoring.HealthScore`, `HealthMonitoring.AnomalyScore`, `HealthMonitoring.MaintenanceAlert`
+- `vCPPS_PA` → `WIPBin.WIP_{skuId}.quantity`, `FinishedWorkBin.FW_{skuId}.quantity`
+
+Node naming convention matters: WIPBin entries must be named `WIP_{sanitized_sku_id}` and FinishedWorkBin entries `FW_{sanitized_sku_id}` so Node-RED PATCH paths resolve correctly.
+
+---
+
+## Marek API Reference Summary (from Walkthrough Part 10)
+
+BaSyx base: `https://basyx.tiemac.com` (no API key currently required).
+All IDs in URL paths must be base64url-encoded: `btoa(id).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')`.
+Nested idShort paths use dot separator: e.g. `BPProfiles.BP_001.triggerCondition`.
+
+**Step 1 — Discover vCPPS submodel IDs:**
+Compute deterministically: `vCPPS_M_{companyId}_{simName}` and `vCPPS_PA_{companyId}_{simName}`.
+Or read from `GET /vcpps-list` response fields `vcppsMachinarySMID` / `vcppsPASMID`.
+
+**Step 2 — Read scaffold before creating BP entries:**
+- `GET /submodels/{b64(Sensors_SM_ID)}` — sensor elements at S1, S2, etc.
+- `GET /submodels/{b64(Actuators_SM_ID)}` — actuator elements at A1, A2, etc.
+- `GET /submodels/{b64(PLC_SM_ID)}` — PLC submodel
+- `GET /submodels/{b64(SKUs_SM_ID)}` — SKU collections
+
+**Step 3 — Create BP entry:**
+`POST /submodels/{b64(vCPPS_M_SM_ID)}/submodel-elements/BPProfiles`
+Body: SMC with idShort `BP_001` containing:
+- `sensorRef` (ReferenceElement → Sensors submodel, e.g. S1)
+- `actuatorRef` (ReferenceElement → Actuators submodel, e.g. A1)
+- `plcRef` (ReferenceElement → PLC submodel)
+- String properties: `triggerCondition`, `expectedResponse`, `failureInterpretation`, `associatedMachineMode`, `associatedSKUCondition`
+- Double properties: `delayDebounce`, `acceptableRangeMin`, `acceptableRangeMax`
+
+Update single property: `PATCH .../BPProfiles.BP_001.triggerCondition/$value` body: `"S1.SKU1.currentValue > 85"`
+
+**Step 4 — Create AMBP entry:**
+`POST /submodels/{b64(vCPPS_M_SM_ID)}/submodel-elements/AMBP`
+Body: SMC `AMBP_001` with `bpRef_1` (ReferenceElement → BPProfiles.BP_001) + string properties: `machineMode`, `behaviorSignature`, `anomalyState`, `optimizationRule`, `crossVariableRelationship`, `skuRecipeContext`.
+Rule: AMBP references BP entries, never sensors directly.
+
+**Step 5 — OperatingEnvelope:**
+`PUT .../submodel-elements/OperatingEnvelope` — full SMC with double properties: SpeedMin/Max/Nominal, ThroughputMin/Max, CycleTimeMin/Max, TemperatureMin/Max, PressureMin/Max, FlowMin/Max, VibrationLimit, QualityWindowMin/Max + `SKUSpecificRanges` (empty SMC).
+Or patch individual: `PATCH .../OperatingEnvelope.SpeedMax/$value` body: `150.0`
+
+**Step 6 — SafetyEnvelope:**
+`POST .../submodel-elements/SafetyEnvelope.Interlocks` — SMC `IL_001` with string: `condition`, `action`; int: `priority`.
+Same pattern for `EStopConditions`, `ShutdownThresholds`, `OperatorOverrides`, `LockoutStates`, `UnsafeCombinations`.
+Set tags: `PATCH .../SafetyEnvelope.ComplianceTags/$value` body: `"ISO 13849, EN 62061"`
+
+**Step 7 — HealthMonitoring initial values:**
+`PUT .../submodel-elements/HealthMonitoring` — full SMC with: `HealthScore` (double, 100), `AnomalyScore` (double, 0), `WearIndicator` (string, "normal"), `MaintenanceAlert` (boolean, false), `PredictedFailureState`, `Criticality`, `LastServiceTimestamp` (dateTime), `FaultCodeHistory` (empty SMC), `SensorDriftIndicators` (empty SMC).
+Node-RED owns HealthScore/AnomalyScore/MaintenanceAlert at runtime. Marek owns the rest.
+
+**Step 8 — ModelCard:**
+`PUT .../submodel-elements/ModelCard` — SMC with string properties: `ModelName`, `Version`, `Purpose`, `TrainingDataSource`, `TrainingWindow`, `Assumptions`, `Limitations`, `InputFeatures`, `OutputMeaning`, `ValidationStatus`, `ApprovalStatus`, `Owner`; dateTime: `DeploymentTimestamp`.
+
+**Step 9 — WIPBin / FinishedWorkBin entries:**
+`POST /submodels/{b64(vCPPS_PA_SM_ID)}/submodel-elements/WIPBin`
+Body: SMC `WIP_SKU1` with `skuRef` (ReferenceElement → SKUs.SKU1) + properties: `lotBatchId`, `quantity` (double, 0), `unitOfMeasure`, `bufferLocation`, `queueOrder` (int), `residenceTime`, `holdReleaseStatus` (default "release"), `qualityState`.
+Use `WIP_{sanitized_sku_id}` — must match Node-RED PATCH path `WIPBin.WIP_{skuId}.quantity`.
+
+Same pattern for `FinishedWorkBin`: SMC `FW_{sanitized_sku_id}` with `skuRef`, `completedLotBatch`, `productionTimestamp`, `quantity`, `unitOfMeasure`, `dispositionStatus`, `transferDestination`, `qualityReleaseState`.
+Node-RED runtime PATCHes: `PATCH .../WIPBin.WIP_SKU1.quantity/$value` body: `47.0` — Marek should NOT duplicate this.
+
+---
+
+## Post-MVP Items (deliberately not implemented)
+- **One-time migration script** for existing random-ID simulations to gain vCPPS submodels — operational risk, not in client scope
+- **CORS hardening** — replace wildcard `*` in aas-env.properties, aas-registry.yml, sm-registry.yml with explicit origins once all consuming services are known
+- **BaSyx RBAC/Authorization** — `aas.authorization` commented out in aas-env.properties; requires Keycloak client registration + role policy decisions; enabling incorrectly locks out all current access
+
