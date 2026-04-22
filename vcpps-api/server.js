@@ -2020,13 +2020,18 @@ app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res
             return res.status(upstream.status).send(bodyText);
         }
 
-        const contentType = upstream.headers && upstream.headers['content-type']
+        let contentType = upstream.headers && upstream.headers['content-type']
             ? upstream.headers['content-type']
             : 'application/octet-stream';
+        // BaSyx sometimes returns 'application/json' as content-type even for binary files.
+        // When that happens, sniff the buffer for PDF magic bytes; otherwise serve as octet-stream.
         if (String(contentType).toLowerCase().includes('application/json')) {
-            // Some BaSyx deployments may return JSON on server-side fetch for attachments.
-            // Fall back to client-side redirect, which has proven reliable for actual file download.
-            return res.redirect(downloadUrl);
+            const buf = Buffer.isBuffer(upstream.data) ? upstream.data : Buffer.from(upstream.data);
+            if (buf.length >= 4 && buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+                contentType = 'application/pdf';
+            } else {
+                contentType = 'application/octet-stream';
+            }
         }
         const safeName = `${sanitizeIdShort(idShort) || 'document'}${extensionForContentType(contentType)}`;
 
