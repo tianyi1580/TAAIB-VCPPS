@@ -1697,6 +1697,7 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
  *       Proxies file + metadata to BaSyx using submodel IDs derived from vcppsId.
  *       For BOM uploads, `skuId` is required and routes to `BOM_{skuId}_{companyId}_{simName}`.
  *       NOTE — one slot per docType: uploading a second file of the same type overwrites the previous one permanently (no version history).
+ *       Auto-create: if the BaSyx File element for this docType does not yet exist (e.g. VendorManual on older simulations), it is created automatically on first upload — no manual scaffolding needed.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
@@ -1901,11 +1902,11 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
  *                 example: ''
  *     responses:
  *       200:
- *         description: Document deleted successfully
+ *         description: "Deleted successfully. Response includes `deleted: true` if the element existed and was removed, `deleted: false` if it was already absent (idempotent — not an error)."
  *       400:
- *         description: Validation error (missing fields)
+ *         description: Missing docType, invalid target, or ambiguous BOM SKU (includes availableSkuIds when relevant)
  *       404:
- *         description: Document not found in BaSyx
+ *         description: vcppsId not found in the database
  *       500:
  *         description: Server error
  */
@@ -2039,7 +2040,8 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *   get:
  *     summary: Download a document attachment
  *     description: |
- *       Redirects to the BaSyx attachment URL for the given document.
+ *       Proxies the file directly from BaSyx — response is the raw binary with correct `Content-Type` and `Content-Disposition: attachment` headers.
+ *       Swagger UI may display the binary as text in the preview panel; use the **Download** button in Swagger to save the actual file.
  *
  *       | What you uploaded | `submodel` value | `idShort` value |
  *       |---|---|---|
@@ -2058,7 +2060,6 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *       - `submodel=bom-SKU1` (recommended): `skuId` query is optional
  *       - `submodel=bom` (legacy): pass `skuId` as query parameter
  *
- *       Note: Swagger UI may show binary response as text preview; use the Download button to save the actual file.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
