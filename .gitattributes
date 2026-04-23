@@ -1,5 +1,6 @@
 # Force LF for the BaSyx AAS Web UI (Linux-native project, enforces LF via ESLint)
 basyx-aas-web-ui/** text=auto eol=lf
 
-# Treat AASX as binary (no EOL/filter conversions)
+# Binary overrides — must come AFTER the wildcard rule so they take precedence
+*.wasm binary
 *.aasx binary
