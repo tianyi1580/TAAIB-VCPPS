@@ -249,6 +249,7 @@ services:
       - "127.0.0.1:1880:1880"
     volumes:
       - nodered_data:/data:z
+      - ./nodered/settings.js:/data/settings.js:z
     restart: unless-stopped
 
   aas-env:
