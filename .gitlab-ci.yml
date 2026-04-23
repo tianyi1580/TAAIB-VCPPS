@@ -30,6 +30,9 @@ deploy-application:
     - echo "Deploying ApplicationVM stack (including spark-api + oauth2-llm) Grafana, Streamsheets, and Node-RED on ApplicationVM"
     - docker network inspect taaib-vcpps_default >/dev/null 2>&1 || docker network create taaib-vcpps_default
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets spark-master spark-api oauth2-llm oauth2-spark-master
+    - echo "Fixing Node-RED uibuilder permissions on shared volume"
+    - timeout 60 bash -c 'until [ "$(docker inspect --format={{.State.Running}} nodered 2>/dev/null)" = "true" ]; do sleep 2; done'
+    - docker exec -u 0 nodered sh -lc 'mkdir -p /data/uibuilder && chown -R node-red:node-red /data/uibuilder && chmod -R u+rwX,g+rwX /data/uibuilder'
   only:
     - main
 
