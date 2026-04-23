@@ -1,0 +1,517 @@
+"""
+Module 4: AgenticEnforcement (Governance, Safety, Output Contracts)
+
+Enforcement is the final gatekeeper. It validates:
+1. Tenant / role constraints (RBAC)
+2. Evidence sufficiency (no evidence → no confident recommendation)
+3. Schema compliance (output must match required JSON/template structure)
+4. Control safety constraints (no unbounded actuator commands)
+5. Policy constraints (quality, energy, throughput, compliance limits)
+6. Audit logging (store the "why" and evidence pointers)
+
+If output is not compliant:
+- Trigger an automatic repair pass (LLM with "fix-to-schema" prompt), OR
+- Return a structured refusal + what info is missing
+"""
+
+from typing import Dict, Any, List, Optional, Tuple
+from dataclasses import dataclass
+from enum import Enum
+import json
+
+
+class ComplianceLevel(Enum):
+    """Compliance validation levels."""
+    PASS = "pass"
+    WARN = "warn"
+    FAIL = "fail"
+
+
+@dataclass
+class ComplianceResult:
+    """Result of a compliance check."""
+    level: ComplianceLevel
+    check_name: str
+    message: str
+    details: Dict[str, Any] = None
+    failed_checks: List[str] = None
+
+
+class TenantValidator:
+    """Validates tenant and role-based access control (RBAC)."""
+    
+    @staticmethod
+    def validate_tenant_scope(
+        user_tenant: str,
+        job_tenant: str,
+        user_role: str,
+        required_permissions: List[str]
+    ) -> ComplianceResult:
+        """
+        Validate that user's tenant matches job tenant and role has permissions.
+        
+        Args:
+            user_tenant: The user's tenant ID
+            job_tenant: The job's tenant ID
+            user_role: The user's role (e.g., "operator", "engineer", "admin")
+            required_permissions: List of required permissions for this action
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        # Check tenant isolation
+        if user_tenant != job_tenant:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="tenant_isolation",
+                message=f"Tenant mismatch: user={user_tenant}, job={job_tenant}",
+                details={"user_tenant": user_tenant, "job_tenant": job_tenant}
+            )
+        
+        # Check role permissions (simplified)
+        role_permissions = {
+            "operator": ["explain", "summarize"],
+            "engineer": ["explain", "recommend", "summarize"],
+            "admin": ["explain", "recommend", "draft_logic", "validate", "publish"]
+        }
+        
+        available_perms = role_permissions.get(user_role, [])
+        missing_perms = [p for p in required_permissions if p not in available_perms]
+        
+        if missing_perms:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="rbac",
+                message=f"Role {user_role} missing permissions: {missing_perms}",
+                details={"role": user_role, "missing_permissions": missing_perms}
+            )
+        
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="tenant_rbac",
+            message="Tenant and RBAC checks passed",
+            details={"user_tenant": user_tenant, "user_role": user_role}
+        )
+
+
+class EvidenceValidator:
+    """Validates evidence sufficiency."""
+    
+    @staticmethod
+    def validate_evidence_sufficiency(
+        evidence: Dict[str, Any],
+        request_type: str
+    ) -> ComplianceResult:
+        """
+        Validate that sufficient evidence is present.
+        
+        Args:
+            evidence: Evidence dict with aas, telemetry, models, grasp_rl
+            request_type: "explain", "recommend", or "draft_logic"
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        hard_required = {
+            "explain": ["telemetry"],
+            "recommend": ["telemetry", "models"],
+            "draft_logic": ["telemetry", "models", "constraints"],
+        }
+        soft_required = {
+            "explain": ["aas"],
+            "recommend": ["aas"],
+            "draft_logic": ["aas"],
+        }
+
+        needed = hard_required.get(request_type, ["telemetry"])
+        missing = [et for et in needed if not evidence.get(et)]
+
+        if missing:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="evidence_sufficiency",
+                message=f"Missing required evidence: {missing}",
+                details={"request_type": request_type, "missing_evidence": missing},
+                failed_checks=missing,
+            )
+
+        soft = soft_required.get(request_type, [])
+        soft_missing = [et for et in soft if not evidence.get(et)]
+        if soft_missing:
+            return ComplianceResult(
+                level=ComplianceLevel.WARN,
+                check_name="evidence_sufficiency",
+                message=f"Optional evidence missing (results may be less precise): {soft_missing}",
+                details={"request_type": request_type, "soft_missing": soft_missing},
+            )
+
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="evidence_sufficiency",
+            message="Sufficient evidence provided",
+            details={"request_type": request_type},
+        )
+
+
+class SchemaValidator:
+    """Validates output schema compliance."""
+    
+    @staticmethod
+    def validate_schema(
+        output: Dict[str, Any],
+        expected_schema: Dict[str, Any]
+    ) -> ComplianceResult:
+        """
+        Validate output against JSON schema.
+        
+        Args:
+            output: The LLM output to validate
+            expected_schema: The expected JSON schema
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        # Simple schema validation (in production, use jsonschema library)
+        required_fields = expected_schema.get("required", [])
+        properties = expected_schema.get("properties", {})
+        
+        missing_fields = [f for f in required_fields if f not in output]
+        
+        if missing_fields:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="schema_compliance",
+                message=f"Missing required fields: {missing_fields}",
+                details={"missing_fields": missing_fields},
+                failed_checks=missing_fields
+            )
+        
+        # Check field types (simplified)
+        type_errors = []
+        for field, schema_info in properties.items():
+            if field in output:
+                expected_type = schema_info.get("type")
+                actual_type = type(output[field]).__name__
+                
+                # Simple type mapping
+                type_map = {
+                    "string": str,
+                    "number": (int, float),
+                    "boolean": bool,
+                    "array": list,
+                    "object": dict
+                }
+                
+                expected_python_type = type_map.get(expected_type)
+                if expected_python_type and not isinstance(output[field], expected_python_type):
+                    type_errors.append(f"{field}: expected {expected_type}, got {actual_type}")
+        
+        if type_errors:
+            return ComplianceResult(
+                level=ComplianceLevel.WARN,
+                check_name="schema_types",
+                message=f"Type mismatches: {type_errors}",
+                details={"type_errors": type_errors}
+            )
+        
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="schema_compliance",
+            message="Output schema is compliant",
+            details={"fields_validated": len(output)}
+        )
+
+
+class SafetyConstraintValidator:
+    """Validates control safety constraints."""
+    
+    @staticmethod
+    def validate_actuator_bounds(
+        actuator_actions: List[Dict[str, Any]],
+        allowed_actuations: Dict[str, Any]
+    ) -> ComplianceResult:
+        """
+        Validate that proposed actuator actions are bounded.
+        
+        Args:
+            actuator_actions: List of proposed actuator actions
+            allowed_actuations: Dict of allowed actuations and their bounds
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        violations = []
+        
+        for action in actuator_actions:
+            actuator_id = action.get("actuator_id")
+            action_value = action.get("action")
+            
+            # Check if actuator is allowed
+            if actuator_id not in allowed_actuations:
+                violations.append(f"Actuator {actuator_id} not in allowed list")
+                continue
+            
+            # Check if action is bounded
+            if not action.get("bounded", False):
+                violations.append(f"Actuator {actuator_id} action {action_value} is unbounded")
+            
+            # Check bounds
+            allowed = allowed_actuations[actuator_id]
+            if isinstance(allowed, dict):
+                min_val = allowed.get("min")
+                max_val = allowed.get("max")
+                actual_val = action.get("value")
+                
+                if actual_val is not None:
+                    if min_val is not None and actual_val < min_val:
+                        violations.append(f"{actuator_id}: {actual_val} below min {min_val}")
+                    if max_val is not None and actual_val > max_val:
+                        violations.append(f"{actuator_id}: {actual_val} above max {max_val}")
+        
+        if violations:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="actuator_bounds",
+                message=f"Safety violations: {violations}",
+                details={"violations": violations},
+                failed_checks=violations
+            )
+        
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="actuator_bounds",
+            message="All actuator actions are within safe bounds",
+            details={"actions_validated": len(actuator_actions)}
+        )
+    
+    @staticmethod
+    def validate_no_freeform_logic(template: Dict[str, Any]) -> ComplianceResult:
+        """
+        Ensure the logic template is strictly template-constrained.
+        No freeform control logic allowed.
+        
+        Args:
+            template: The logic template to validate
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        # Check that all required structured fields are present
+        required_fields = [
+            "target_machines",
+            "sensor_triggers",
+            "actuator_actions",
+            "safety_interlocks"
+        ]
+        
+        forbidden_patterns = [
+            "loop",
+            "while",
+            "for",
+            "recursion",
+            "freeform",
+            "custom"
+        ]
+        
+        missing = [f for f in required_fields if f not in template]
+        
+        # Check for freeform patterns in string fields
+        freeform_found = []
+        for key, value in template.items():
+            if isinstance(value, str):
+                for pattern in forbidden_patterns:
+                    if pattern in value.lower():
+                        freeform_found.append(f"{key} contains '{pattern}'")
+        
+        if missing:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="template_structure",
+                message=f"Missing structured fields: {missing}",
+                details={"missing_fields": missing},
+                failed_checks=missing
+            )
+        
+        if freeform_found:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="no_freeform",
+                message=f"Freeform logic detected: {freeform_found}",
+                details={"freeform_patterns": freeform_found},
+                failed_checks=freeform_found
+            )
+        
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="template_structure",
+            message="Logic template is properly structured (no freeform)",
+            details={}
+        )
+
+
+class PolicyConstraintValidator:
+    """Validates policy constraints (quality, energy, throughput, compliance)."""
+    
+    @staticmethod
+    def validate_policy_compliance(
+        proposed_changes: Dict[str, Any],
+        policy_limits: Dict[str, Any]
+    ) -> ComplianceResult:
+        """
+        Validate proposed changes against policy constraints.
+        
+        Args:
+            proposed_changes: Dict of proposed changes (e.g., parameter values)
+            policy_limits: Dict of policy limits (min/max for each metric)
+        
+        Returns:
+            ComplianceResult
+        """
+        
+        violations = []
+        
+        for metric, limit_info in policy_limits.items():
+            if metric in proposed_changes:
+                proposed_value = proposed_changes[metric]
+                
+                min_val = limit_info.get("min")
+                max_val = limit_info.get("max")
+                
+                if min_val is not None and proposed_value < min_val:
+                    violations.append(f"{metric}: {proposed_value} below limit {min_val}")
+                if max_val is not None and proposed_value > max_val:
+                    violations.append(f"{metric}: {proposed_value} above limit {max_val}")
+        
+        if violations:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="policy_compliance",
+                message=f"Policy violations: {violations}",
+                details={"violations": violations},
+                failed_checks=violations
+            )
+        
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="policy_compliance",
+            message="All proposed changes comply with policy limits",
+            details={}
+        )
+
+
+class AgenticEnforcement:
+    """
+    The enforcement gatekeeper that validates all outputs.
+    """
+    
+    def __init__(self):
+        self.tenant_validator = TenantValidator()
+        self.evidence_validator = EvidenceValidator()
+        self.schema_validator = SchemaValidator()
+        self.safety_validator = SafetyConstraintValidator()
+        self.policy_validator = PolicyConstraintValidator()
+    
+    def validate_output(
+        self,
+        output: Dict[str, Any],
+        job_context: Dict[str, Any],
+        schema: Dict[str, Any],
+        request_type: str = "explain"
+    ) -> Tuple[bool, List[ComplianceResult]]:
+        """
+        Run all compliance checks on output.
+        
+        Args:
+            output: The LLM output to validate
+            job_context: Context including tenant, role, evidence, allowed_actuations
+            schema: Expected output schema
+            request_type: Type of request ("explain", "recommend", "draft_logic")
+        
+        Returns:
+            Tuple of (all_pass: bool, results: List[ComplianceResult])
+        """
+        
+        results = []
+        
+        # 1. Tenant/RBAC check
+        tenant_result = self.tenant_validator.validate_tenant_scope(
+            user_tenant=job_context.get("user_tenant"),
+            job_tenant=job_context.get("job_tenant"),
+            user_role=job_context.get("user_role", "operator"),
+            required_permissions=[request_type]
+        )
+        results.append(tenant_result)
+        
+        # 2. Evidence sufficiency check
+        evidence_result = self.evidence_validator.validate_evidence_sufficiency(
+            evidence=job_context.get("evidence", {}),
+            request_type=request_type
+        )
+        results.append(evidence_result)
+        
+        # 3. Schema compliance check
+        schema_result = self.schema_validator.validate_schema(output, schema)
+        results.append(schema_result)
+        
+        # 4. Safety constraint checks (for draft_logic)
+        if request_type == "draft_logic":
+            # Check actuator bounds
+            actuator_result = self.safety_validator.validate_actuator_bounds(
+                actuator_actions=output.get("actuator_actions", []),
+                allowed_actuations=job_context.get("allowed_actuations", {})
+            )
+            results.append(actuator_result)
+            
+            # Check no freeform logic
+            template_result = self.safety_validator.validate_no_freeform_logic(output)
+            results.append(template_result)
+        
+        # 5. Policy constraint checks (for recommend)
+        if request_type == "recommend":
+            policy_result = self.policy_validator.validate_policy_compliance(
+                proposed_changes=output.get("proposed_changes", {}),
+                policy_limits=job_context.get("policy_limits", {})
+            )
+            results.append(policy_result)
+        
+        all_pass = all(r.level != ComplianceLevel.FAIL for r in results)
+
+        return all_pass, results
+    
+    def generate_enforcement_report(
+        self,
+        results: List[ComplianceResult]
+    ) -> Dict[str, Any]:
+        """Generate a structured enforcement report."""
+        failed_checks = [r for r in results if r.level == ComplianceLevel.FAIL]
+        warnings = [r for r in results if r.level == ComplianceLevel.WARN]
+        passed = [r for r in results if r.level == ComplianceLevel.PASS]
+        
+        return {
+            "overall_compliance": len(failed_checks) == 0,
+            "total_checks": len(results),
+            "passed": len(passed),
+            "warnings": len(warnings),
+            "failed": len(failed_checks),
+            "failed_checks": [
+                {
+                    "check": r.check_name,
+                    "message": r.message,
+                    "details": r.details
+                }
+                for r in failed_checks
+            ],
+            "warning_checks": [
+                {
+                    "check": r.check_name,
+                    "message": r.message,
+                    "details": r.details
+                }
+                for r in warnings
+            ]
+        }

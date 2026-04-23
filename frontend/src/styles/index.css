@@ -1,0 +1,442 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global design tokens for Tiemac branding. */
+:root {
+  --primary: #ff720d;
+  --primary-hover: #df5f00;
+  --accent: #9d6843;
+  --gold: #ecbe41;
+  --background-dark: #2a2625;
+  --panel-dark: #3a312c;
+  --border-accent: #d2b399;
+  --text-strong: #2f251e;
+  --text-muted: #5f5852;
+  --surface: #ffffff;
+  --surface-soft: #fafbfc;
+  --surface-tint: #f7f4f1;
+  --border-neutral: #dfe3e8;
+  --border-neutral-strong: #c8d0d8;
+  --success: #2f9d67;
+  --warning: #d18b24;
+  --error: #bd3f2f;
+}
+
+.dark {
+  --text-strong: #f4ece5;
+  --text-muted: #cabeb3;
+  --border-accent: #7f6a5b;
+  --surface: #2d2826;
+  --surface-soft: #342e2b;
+  --surface-tint: #3a332f;
+  --border-neutral: #5d5147;
+  --border-neutral-strong: #7a6757;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Segoe UI Variable Text', 'Trebuchet MS', Tahoma, Verdana, sans-serif;
+  color: var(--text-strong);
+  background: linear-gradient(165deg, #f9fbfd 0%, #f6f8fb 52%, #eef3f8 100%);
+}
+
+.dark body {
+  color: var(--text-strong);
+  background:
+    radial-gradient(circle at 14% 10%, rgba(255, 114, 13, 0.05), transparent 40%),
+    radial-gradient(circle at 86% 6%, rgba(236, 190, 65, 0.06), transparent 46%),
+    linear-gradient(160deg, #23201e 0%, #2a2625 50%, #201d1c 100%);
+}
+
+::selection {
+  background: rgba(255, 114, 13, 0.22);
+  color: #2a2625;
+}
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 76%, white);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(255, 114, 13, 0.18);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: 0.01em;
+  }
+
+  select,
+  input[type='text'],
+  input[type='number'],
+  input[type='search'],
+  input[type='datetime-local'],
+  textarea {
+    border-color: var(--border-neutral-strong);
+    border-radius: 0.7rem;
+    background: var(--surface);
+    color: var(--text-strong);
+    transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  }
+
+  .dark select,
+  .dark input[type='text'],
+  .dark input[type='number'],
+  .dark input[type='search'],
+  .dark input[type='datetime-local'],
+  .dark textarea {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 88%, #241f1d 12%);
+    color: var(--text-strong);
+  }
+
+  input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0;
+    border: 1.5px solid var(--border-neutral-strong);
+    border-radius: 0.32rem;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  }
+
+  input[type='checkbox']::before {
+    content: '';
+    width: 0.56rem;
+    height: 0.56rem;
+    transform: scale(0);
+    transform-origin: center;
+    transition: transform 120ms ease;
+    background: var(--primary);
+    clip-path: polygon(14% 54%, 0 68%, 42% 100%, 100% 27%, 85% 12%, 42% 69%);
+  }
+
+  input[type='checkbox']:hover {
+    border-color: color-mix(in srgb, var(--primary) 65%, white);
+  }
+
+  input[type='checkbox']:checked {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+
+  input[type='checkbox']:checked::before {
+    transform: scale(1);
+    background: #ffffff;
+  }
+
+  input[type='checkbox']:active {
+    transform: scale(0.97);
+  }
+
+  input[type='checkbox']:disabled {
+    cursor: not-allowed;
+    opacity: 0.58;
+  }
+
+  .dark input[type='checkbox'] {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 88%, #241f1d 12%);
+  }
+
+  .dark input[type='checkbox']:hover {
+    border-color: color-mix(in srgb, var(--gold) 45%, var(--border-neutral));
+  }
+
+  input[type='radio'] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0;
+    border-radius: 999px;
+    border: 1.5px solid var(--border-neutral-strong);
+    background: #ffffff;
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    transition: border-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  }
+
+  input[type='radio']::before {
+    content: '';
+    width: 0.44rem;
+    height: 0.44rem;
+    border-radius: 999px;
+    transform: scale(0);
+    background: var(--primary);
+    transition: transform 120ms ease;
+  }
+
+  input[type='radio']:hover {
+    border-color: color-mix(in srgb, var(--primary) 65%, white);
+  }
+
+  input[type='radio']:checked {
+    border-color: var(--primary);
+  }
+
+  input[type='radio']:checked::before {
+    transform: scale(1);
+  }
+
+  input[type='radio']:active {
+    transform: scale(0.97);
+  }
+
+  .dark input[type='radio'] {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 88%, #241f1d 12%);
+  }
+}
+
+@layer components {
+  .tiemac-shell {
+    background:
+      radial-gradient(circle at 8% -10%, rgba(255, 114, 13, 0.07), transparent 42%),
+      radial-gradient(circle at 92% -8%, rgba(236, 190, 65, 0.07), transparent 40%);
+  }
+
+  .tiemac-surface {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .dark .tiemac-surface {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .tiemac-topbar {
+    border-bottom: 1px solid rgba(236, 190, 65, 0.18);
+    color: #f8efe8;
+    background:
+      linear-gradient(102deg, rgba(255, 114, 13, 0.12), transparent 45%),
+      linear-gradient(180deg, #2f2a29, #252120);
+  }
+
+  .tiemac-topbar-btn {
+    border: 1px solid rgba(236, 190, 65, 0.14);
+    background: rgba(255, 255, 255, 0.03);
+    color: #f7e6d1;
+    transition: all 180ms ease;
+  }
+
+  .tiemac-topbar-btn:hover {
+    border-color: rgba(255, 114, 13, 0.5);
+    background: rgba(255, 114, 13, 0.1);
+    color: #fff5eb;
+  }
+
+  .tiemac-panel {
+    border: 1px solid var(--border-neutral);
+    border-radius: 1rem;
+    background: var(--surface);
+    box-shadow: 0 14px 26px -20px rgba(15, 23, 42, 0.2);
+  }
+
+  .dark .tiemac-panel {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 89%, #241f1d 11%);
+  }
+
+  .tiemac-kpi-shell {
+    border: 1px solid var(--border-neutral-strong);
+    border-radius: 1rem;
+    /* Use themed surface instead of pure white so the middle block matches the rest of the dashboard */
+    background: color-mix(in srgb, var(--surface-soft) 88%, #fbfdff 12%);
+    box-shadow: 0 18px 32px -22px rgba(15, 23, 42, 0.24);
+  }
+
+  .dark .tiemac-kpi-shell {
+    border-color: var(--border-neutral-strong);
+    background: linear-gradient(180deg, #312b28 0%, #2c2724 100%);
+  }
+
+  .tiemac-feature-shell {
+    border: 1px solid var(--border-neutral);
+    border-radius: 1rem;
+    /* Match feature shells to the same warm surface tone instead of bright white */
+    background: color-mix(in srgb, var(--surface-soft) 92%, #f6f7fa 8%);
+    box-shadow: 0 14px 30px -24px rgba(15, 23, 42, 0.22);
+  }
+
+  .dark .tiemac-feature-shell {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 91%, #24201e 9%);
+  }
+
+  .tiemac-module-shell {
+    border: 1px solid var(--border-neutral);
+    border-radius: 1rem;
+    background: var(--surface-soft);
+    box-shadow: 0 10px 20px -18px rgba(15, 23, 42, 0.18);
+  }
+
+  .dark .tiemac-module-shell {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 86%, #1f1b1a 14%);
+  }
+
+  .tiemac-section-title {
+    color: var(--primary);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .tiemac-muted {
+    color: var(--text-muted);
+  }
+
+  .tiemac-chip {
+    border: 1px solid color-mix(in srgb, var(--accent) 44%, white);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--gold) 16%, white);
+    color: color-mix(in srgb, var(--background-dark) 84%, black);
+    font-weight: 600;
+  }
+
+  .tiemac-chip-active {
+    border-color: color-mix(in srgb, var(--primary) 74%, white);
+    background: color-mix(in srgb, var(--primary) 18%, white);
+    color: color-mix(in srgb, var(--background-dark) 85%, black);
+  }
+
+  .tiemac-btn-primary {
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: white;
+    transition: all 180ms ease;
+  }
+
+  .tiemac-btn-primary:hover {
+    border-color: var(--primary-hover);
+    background: var(--primary-hover);
+  }
+
+  .tiemac-btn-secondary {
+    border: 1px solid var(--border-neutral-strong);
+    background: #ffffff;
+    color: color-mix(in srgb, var(--text-strong) 92%, black);
+    transition: all 180ms ease;
+  }
+
+  .dark .tiemac-btn-secondary {
+    border-color: var(--border-neutral);
+    background: color-mix(in srgb, var(--surface) 92%, #241f1d 8%);
+    color: var(--text-strong);
+  }
+
+  .tiemac-btn-secondary:hover {
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--border-neutral-strong));
+    background: color-mix(in srgb, var(--primary) 6%, white);
+  }
+
+  .tiemac-input {
+    border: 1px solid color-mix(in srgb, var(--border-accent) 45%, white);
+    border-radius: 0.7rem;
+    background: color-mix(in srgb, white 98%, #f8efe7 2%);
+    color: var(--text-strong);
+  }
+
+  .dark .tiemac-input {
+    border-color: color-mix(in srgb, var(--border-accent) 42%, #2a2625);
+    background: color-mix(in srgb, var(--panel-dark) 84%, #241f1d 16%);
+    color: var(--text-strong);
+  }
+
+  .tiemac-input::placeholder {
+    color: color-mix(in srgb, var(--text-muted) 88%, white);
+  }
+
+  .tiemac-data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid color-mix(in srgb, var(--border-accent) 34%, white);
+    border-radius: 0.9rem;
+    overflow: hidden;
+  }
+
+  .tiemac-data-table thead {
+    background: color-mix(in srgb, var(--gold) 16%, white);
+    color: color-mix(in srgb, var(--background-dark) 86%, black);
+  }
+
+  .dark .tiemac-data-table thead {
+    background: color-mix(in srgb, #44382f 85%, #2a2625);
+    color: #f2e7dd;
+  }
+
+  .tiemac-data-table tr:hover td {
+    background: color-mix(in srgb, var(--primary) 7%, white);
+  }
+
+  .dark .tiemac-data-table tr:hover td {
+    background: color-mix(in srgb, var(--primary) 10%, #2a2625);
+  }
+
+  .tiemac-skeleton {
+    background: linear-gradient(90deg, #ebeff3 20%, #f8fafc 50%, #ebeff3 80%);
+    background-size: 200% 100%;
+    animation: tiemac-skeleton-pulse 1.3s ease-in-out infinite;
+  }
+
+  .dark .tiemac-skeleton {
+    background: linear-gradient(90deg, #3b322e 20%, #463a35 50%, #3b322e 80%);
+    background-size: 200% 100%;
+  }
+}
+
+@keyframes tiemac-skeleton-pulse {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* Loading overlay animations */
+@keyframes taaib-bar {
+  0%   { width: 0%; }
+  20%  { width: 28%; }
+  50%  { width: 58%; }
+  80%  { width: 82%; }
+  95%  { width: 94%; }
+  100% { width: 100%; }
+}
+@keyframes taaib-pulse-ring {
+  0%   { transform: scale(0.85); opacity: 0.5; }
+  50%  { transform: scale(1.15); opacity: 0.2; }
+  100% { transform: scale(0.85); opacity: 0.5; }
+}
+@keyframes taaib-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.taaib-loading-bar {
+  animation: taaib-bar 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.taaib-pulse-ring {
+  animation: taaib-pulse-ring 2s ease-in-out infinite;
+}
+.taaib-fade-in {
+  animation: taaib-fade-in 0.3s ease-out both;
+}

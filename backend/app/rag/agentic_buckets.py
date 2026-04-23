@@ -1,0 +1,214 @@
+"""
+Module 1: AgenticBuckets (State & Memory Controller)
+
+A "bucket" is the single source of truth for each GenAI interaction job.
+Each bucket holds:
+- tenant + user + role
+- plant + line + process area + machine(s)
+- time window
+- SKU context
+- current stage in the agentic workflow
+- retrieved evidence (AAS refs, telemetry summaries, model outputs)
+- candidate recommendations
+- candidate logic template draft
+- validation results
+- audit trail pointers
+
+Storage: MongoDB with tenant-scoped keys
+TTL: Automatic expiration for stale sessions (default: 24 hours)
+Concurrency: Thread-safe updates
+"""
+
+from typing import Optional, Dict, Any, List
+from datetime import datetime, timedelta
+from dataclasses import dataclass, asdict, field
+import json
+import uuid
+
+
+@dataclass
+class JobScope:
+    """Defines the scope of a GenAI job."""
+    tenant_id: str
+    user_id: str
+    role: str
+    plant_id: str
+    line_id: str
+    process_area: str
+    machine_ids: List[str]
+    time_window_start: datetime
+    time_window_end: datetime
+    sku_context: Optional[str] = None
+    constraints: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Evidence:
+    """Holds retrieved evidence (AAS, telemetry, model outputs, GRASP+RL)."""
+    aas_references: Dict[str, Any] = field(default_factory=dict)
+    telemetry_summary: Dict[str, Any] = field(default_factory=dict)
+    model_outputs: Dict[str, Any] = field(default_factory=dict)
+    grasp_rl_artifacts: Dict[str, Any] = field(default_factory=dict)
+    maintenance_history: List[Dict] = field(default_factory=list)
+
+
+@dataclass
+class CandidateOutput:
+    """Holds a candidate output (recommendation or logic template)."""
+    output_type: str  # "explain", "recommend", "draft_logic"
+    content: Dict[str, Any]
+    generated_at: datetime = field(default_factory=datetime.utcnow)
+    confidence: Optional[float] = None
+
+
+@dataclass
+class Job:
+    """The core Job/Bucket object representing a single GenAI session."""
+    job_id: str
+    created_at: datetime
+    last_updated_at: datetime
+    scope: JobScope
+    
+    # Workflow progress
+    current_stage: str  # "intake", "scope", "evidence_plan", "retrieve", "reason", "enforce", "output", "publish"
+    stage_history: List[Dict[str, Any]] = field(default_factory=list)
+    
+    # Evidence & outputs
+    evidence: Evidence = field(default_factory=Evidence)
+    candidate_outputs: List[CandidateOutput] = field(default_factory=list)
+    
+    # Validation & audit
+    validation_results: Dict[str, Any] = field(default_factory=dict)
+    audit_trail: List[Dict[str, Any]] = field(default_factory=list)
+    
+    # TTL
+    ttl_seconds: int = 86400  # 24 hours default
+    
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert job to dictionary for MongoDB storage."""
+        data = asdict(self)
+        # Convert datetime objects to ISO format strings
+        data['created_at'] = self.created_at.isoformat()
+        data['last_updated_at'] = self.last_updated_at.isoformat()
+        data['scope']['time_window_start'] = self.scope.time_window_start.isoformat()
+        data['scope']['time_window_end'] = self.scope.time_window_end.isoformat()
+        
+        for output in data.get('candidate_outputs', []):
+            output['generated_at'] = output['generated_at'].isoformat()
+        
+        return data
+    
+    def update_stage(self, stage: str, metadata: Dict[str, Any] = None) -> None:
+        """Update the current stage and record transition."""
+        self.stage_history.append({
+            'stage': self.current_stage,
+            'timestamp': datetime.utcnow().isoformat(),
+            'metadata': metadata or {}
+        })
+        self.current_stage = stage
+        self.last_updated_at = datetime.utcnow()
+    
+    def add_evidence(self, evidence_type: str, data: Any) -> None:
+        """Add evidence to the job."""
+        if evidence_type == "aas":
+            self.evidence.aas_references.update(data)
+        elif evidence_type == "telemetry":
+            self.evidence.telemetry_summary.update(data)
+        elif evidence_type == "model":
+            self.evidence.model_outputs.update(data)
+        elif evidence_type == "grasp_rl":
+            self.evidence.grasp_rl_artifacts.update(data)
+        
+        self.last_updated_at = datetime.utcnow()
+    
+    def add_candidate_output(self, output_type: str, content: Dict[str, Any], confidence: Optional[float] = None) -> None:
+        """Add a candidate output."""
+        candidate = CandidateOutput(
+            output_type=output_type,
+            content=content,
+            confidence=confidence
+        )
+        self.candidate_outputs.append(candidate)
+        self.last_updated_at = datetime.utcnow()
+    
+    def add_audit_entry(self, action: str, result: str, details: Dict[str, Any] = None) -> None:
+        """Add an audit trail entry."""
+        self.audit_trail.append({
+            'timestamp': datetime.utcnow().isoformat(),
+            'action': action,
+            'result': result,
+            'details': details or {}
+        })
+        self.last_updated_at = datetime.utcnow()
+    
+    def is_stale(self, stale_threshold_seconds: int = None) -> bool:
+        """Check if job has exceeded TTL."""
+        threshold = stale_threshold_seconds or self.ttl_seconds
+        age = datetime.utcnow() - self.last_updated_at
+        return age > timedelta(seconds=threshold)
+
+
+class BucketStore:
+    """Abstract interface for bucket storage (MongoDB-based in production)."""
+    
+    def create_job(self, scope: JobScope) -> Job:
+        """Create a new job."""
+        raise NotImplementedError
+    
+    def get_job(self, job_id: str) -> Optional[Job]:
+        """Retrieve a job by ID."""
+        raise NotImplementedError
+    
+    def update_job(self, job: Job) -> None:
+        """Update an existing job."""
+        raise NotImplementedError
+    
+    def delete_job(self, job_id: str) -> None:
+        """Delete a job."""
+        raise NotImplementedError
+    
+    def cleanup_stale_jobs(self, threshold_seconds: int = None) -> int:
+        """Delete jobs that exceed TTL. Returns count of deleted jobs."""
+        raise NotImplementedError
+
+
+class InMemoryBucketStore(BucketStore):
+    """In-memory implementation of BucketStore for testing."""
+    
+    def __init__(self):
+        self.jobs: Dict[str, Job] = {}
+    
+    def create_job(self, scope: JobScope) -> Job:
+        """Create a new job."""
+        job = Job(
+            job_id=str(uuid.uuid4()),
+            created_at=datetime.utcnow(),
+            last_updated_at=datetime.utcnow(),
+            scope=scope,
+            current_stage="intake"
+        )
+        self.jobs[job.job_id] = job
+        return job
+    
+    def get_job(self, job_id: str) -> Optional[Job]:
+        """Retrieve a job by ID."""
+        return self.jobs.get(job_id)
+    
+    def update_job(self, job: Job) -> None:
+        """Update an existing job."""
+        self.jobs[job.job_id] = job
+    
+    def delete_job(self, job_id: str) -> None:
+        """Delete a job."""
+        if job_id in self.jobs:
+            del self.jobs[job_id]
+    
+    def cleanup_stale_jobs(self, threshold_seconds: int = None) -> int:
+        """Delete jobs that exceed TTL."""
+        stale_ids = [
+            job_id for job_id, job in self.jobs.items()
+            if job.is_stale(threshold_seconds)
+        ]
+        for job_id in stale_ids:
+            del self.jobs[job_id]
+        return len(stale_ids)

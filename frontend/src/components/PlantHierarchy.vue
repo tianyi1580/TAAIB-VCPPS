@@ -1,0 +1,627 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { fetchPlantHierarchyV2 } from '../api/dashboard'
+import { useModelingContext } from '../composables/useModelingContext'
+import { formatLocalTimeRange } from '../utils/displayLabels'
+import type {
+  ModelingContextContract,
+  PlantHierarchyV2DetailItem,
+  PlantHierarchyV2Machine,
+  PlantHierarchyV2ProcessArea,
+  PlantHierarchyV2Response,
+} from '../types'
+
+type MachineSectionKey = 'nameplate' | 'sensors' | 'actuators' | 'technical' | 'operating' | 'safety' | 'documentation'
+
+const sectionLabels: Array<{ key: MachineSectionKey; title: string }> = [
+  { key: 'nameplate', title: 'Nameplate' },
+  { key: 'sensors', title: 'Sensors' },
+  { key: 'actuators', title: 'Actuators' },
+  { key: 'technical', title: 'Technical' },
+  { key: 'operating', title: 'Operating' },
+  { key: 'safety', title: 'Safety' },
+  { key: 'documentation', title: 'Documentation' },
+]
+
+const props = defineProps<{
+  context: ModelingContextContract
+}>()
+
+const { setContext } = useModelingContext()
+
+const hierarchy = ref<PlantHierarchyV2Response | null>(null)
+const loading = ref(false)
+const error = ref<string | null>(null)
+const selectedAreaIds = ref<string[]>([])
+const selectedMachineScopeKeys = ref<string[]>([])
+const focusedMachineScopeKey = ref<string | null>(null)
+const applyNotice = ref<string | null>(null)
+const showTechnicalDetails = ref(false)
+const showHierarchyInfo = ref(false)
+
+const isLive = computed(() => hierarchy.value?.source === 'live')
+
+const contextSku = computed(() => hierarchy.value?.context.sku || props.context.sku || 'Not provided')
+const contextHorizon = computed(() => hierarchy.value?.context.horizon || props.context.horizon || 'Not provided')
+const contextWindow = computed(() => {
+  const start = hierarchy.value?.context.time_window_start_utc || props.context.timeRangeStartUtc
+  const end = hierarchy.value?.context.time_window_end_utc || props.context.timeRangeEndUtc
+  return formatLocalTimeRange(start, end)
+})
+
+const totalAreas = computed(() => hierarchy.value?.process_areas.length ?? 0)
+const totalMachines = computed(() => hierarchy.value?.process_areas.reduce((sum, area) => sum + area.machines.length, 0) ?? 0)
+const selectedAreaCount = computed(() => selectedAreaIds.value.length)
+const selectedMachineCount = computed(() => selectedMachineScopeKeys.value.length)
+
+const hierarchyInfoMessages = computed(() => {
+  const messages = new Set<string>()
+  const single = (hierarchy.value?.warning ?? '').trim()
+  if (single) messages.add(single)
+  for (const item of hierarchy.value?.warnings ?? []) {
+    const normalized = String(item ?? '').trim()
+    if (normalized) messages.add(normalized)
+  }
+  return Array.from(messages)
+})
+
+const wholeNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+
+function machineScopeKey(areaId: string, machineId: string): string {
+  return `${areaId}::${machineId}`
+}
+
+function machineIdFromScopeKey(scopeKey: string): string {
+  const delimiterIndex = scopeKey.indexOf('::')
+  if (delimiterIndex === -1) return scopeKey
+  return scopeKey.slice(delimiterIndex + 2)
+}
+
+function areaIdFromScopeKey(scopeKey: string): string {
+  const delimiterIndex = scopeKey.indexOf('::')
+  if (delimiterIndex === -1) return ''
+  return scopeKey.slice(0, delimiterIndex)
+}
+
+function allMachineScopeKeys(): string[] {
+  if (!hierarchy.value) return []
+  return hierarchy.value.process_areas.flatMap((area) => area.machines.map((machine) => machineScopeKey(area.id, machine.id)))
+}
+
+function machineScopeKeysForArea(area: PlantHierarchyV2ProcessArea): string[] {
+  return area.machines.map((machine) => machineScopeKey(area.id, machine.id))
+}
+
+const selectedMachineIds = computed(() => {
+  const ids = new Set<string>()
+  for (const scopeKey of selectedMachineScopeKeys.value) {
+    const machineId = machineIdFromScopeKey(scopeKey)
+    if (machineId) ids.add(machineId)
+  }
+  return Array.from(ids)
+})
+
+const focusedMachineSelectedInScope = computed(() => {
+  if (!focusedMachineScopeKey.value) return false
+  return selectedMachineScopeKeys.value.includes(focusedMachineScopeKey.value)
+})
+
+const appliedFocusedMachineScopeKey = computed(() => {
+  if (!focusedMachineScopeKey.value) return undefined
+  return focusedMachineSelectedInScope.value ? focusedMachineScopeKey.value : undefined
+})
+
+const appliedFocusedMachineId = computed(() => {
+  const scopeKey = appliedFocusedMachineScopeKey.value
+  if (!scopeKey) return undefined
+  const machineId = machineIdFromScopeKey(scopeKey)
+  return machineId || undefined
+})
+
+const focusedMachineWithArea = computed(() => {
+  if (!hierarchy.value || !focusedMachineScopeKey.value) return null
+  const targetAreaId = areaIdFromScopeKey(focusedMachineScopeKey.value)
+  const targetMachineId = machineIdFromScopeKey(focusedMachineScopeKey.value)
+  const area = hierarchy.value.process_areas.find((item) => item.id === targetAreaId)
+  if (!area) return null
+  const machine = area.machines.find((item) => item.id === targetMachineId)
+  if (machine) return { area, machine }
+  return null
+})
+
+function isMachineSelected(area: PlantHierarchyV2ProcessArea, machineId: string): boolean {
+  return selectedMachineScopeKeys.value.includes(machineScopeKey(area.id, machineId))
+}
+
+function isAreaSelected(area: PlantHierarchyV2ProcessArea): boolean {
+  const scopeKeys = machineScopeKeysForArea(area)
+  if (!scopeKeys.length) {
+    return selectedAreaIds.value.includes(area.id)
+  }
+  return scopeKeys.every((scopeKey) => selectedMachineScopeKeys.value.includes(scopeKey))
+}
+
+function isAreaPartiallySelected(area: PlantHierarchyV2ProcessArea): boolean {
+  const scopeKeys = machineScopeKeysForArea(area)
+  if (!scopeKeys.length) return false
+  const selected = scopeKeys.filter((scopeKey) => selectedMachineScopeKeys.value.includes(scopeKey)).length
+  return selected > 0 && selected < scopeKeys.length
+}
+
+function setAreaSelection(area: PlantHierarchyV2ProcessArea, selected: boolean) {
+  const areaSet = new Set(selectedAreaIds.value)
+  const scopeKeySet = new Set(selectedMachineScopeKeys.value)
+  const scopeKeys = machineScopeKeysForArea(area)
+
+  if (selected) {
+    areaSet.add(area.id)
+    scopeKeys.forEach((scopeKey) => scopeKeySet.add(scopeKey))
+  } else {
+    areaSet.delete(area.id)
+    scopeKeys.forEach((scopeKey) => scopeKeySet.delete(scopeKey))
+  }
+
+  selectedAreaIds.value = Array.from(areaSet)
+  selectedMachineScopeKeys.value = Array.from(scopeKeySet)
+}
+
+function setMachineSelection(area: PlantHierarchyV2ProcessArea, machineId: string, selected: boolean) {
+  const scopeKeySet = new Set(selectedMachineScopeKeys.value)
+  const areaSet = new Set(selectedAreaIds.value)
+  const scopeKey = machineScopeKey(area.id, machineId)
+  if (selected) {
+    scopeKeySet.add(scopeKey)
+  } else {
+    scopeKeySet.delete(scopeKey)
+  }
+
+  const scopeKeys = machineScopeKeysForArea(area)
+  const allMachinesSelected = scopeKeys.length > 0 && scopeKeys.every((item) => scopeKeySet.has(item))
+  if (allMachinesSelected || (scopeKeys.length === 0 && selected)) {
+    areaSet.add(area.id)
+  } else {
+    areaSet.delete(area.id)
+  }
+
+  selectedMachineScopeKeys.value = Array.from(scopeKeySet)
+  selectedAreaIds.value = Array.from(areaSet)
+}
+
+function handleAreaCheck(area: PlantHierarchyV2ProcessArea, event: Event) {
+  const checked = (event.target as HTMLInputElement | null)?.checked ?? false
+  setAreaSelection(area, checked)
+}
+
+function handleMachineCheck(area: PlantHierarchyV2ProcessArea, machineId: string, event: Event) {
+  const checked = (event.target as HTMLInputElement | null)?.checked ?? false
+  setMachineSelection(area, machineId, checked)
+}
+
+function focusMachine(area: PlantHierarchyV2ProcessArea, machineId: string) {
+  focusedMachineScopeKey.value = machineScopeKey(area.id, machineId)
+  applyNotice.value = null
+}
+
+function machineSectionItems(machine: PlantHierarchyV2Machine, key: MachineSectionKey): PlantHierarchyV2DetailItem[] {
+  return machine.detail[key]
+}
+
+function formatMachineDetailValue(item: PlantHierarchyV2DetailItem): string | null {
+  const raw = item.value
+  if (raw === undefined || raw === null) return null
+  const text = String(raw).trim()
+  if (!text) return null
+
+  if (/telemetry\s*rows/i.test(item.label)) {
+    const numeric = Number.parseInt(text.replace(/,/g, ''), 10)
+    if (Number.isFinite(numeric)) {
+      return wholeNumberFormatter.format(numeric)
+    }
+  }
+
+  return text
+}
+
+function selectAllScope() {
+  if (!hierarchy.value) return
+  selectedAreaIds.value = hierarchy.value.process_areas.map((area) => area.id)
+  selectedMachineScopeKeys.value = allMachineScopeKeys()
+}
+
+function clearScopeSelection() {
+  selectedAreaIds.value = []
+  selectedMachineScopeKeys.value = []
+}
+
+function initializeSelectionFromContext() {
+  if (!hierarchy.value) return
+
+  const allAreaIds = hierarchy.value.process_areas.map((area) => area.id)
+  const allScopeKeys = allMachineScopeKeys()
+  const allScopeKeySet = new Set(allScopeKeys)
+  const existingScope = props.context.workflowScope
+  const scopedAreaIds = existingScope?.selectedProcessAreaIds ?? []
+  const scopedMachineIds = existingScope?.selectedMachineIds ?? []
+  const scopedMachineScopeKeys = existingScope?.selectedMachineScopeKeys ?? []
+
+  if (existingScope && (scopedAreaIds.length > 0 || scopedMachineIds.length > 0 || scopedMachineScopeKeys.length > 0)) {
+    const areaSet = new Set(scopedAreaIds.filter((id) => allAreaIds.includes(id)))
+    const scopeKeySet = new Set(scopedMachineScopeKeys.filter((key) => allScopeKeySet.has(key)))
+
+    if (!scopeKeySet.size && scopedMachineIds.length) {
+      for (const machineId of scopedMachineIds) {
+        for (const scopeKey of allScopeKeys) {
+          if (machineIdFromScopeKey(scopeKey) === machineId) {
+            scopeKeySet.add(scopeKey)
+          }
+        }
+      }
+    }
+
+    for (const area of hierarchy.value.process_areas) {
+      const scopeKeys = machineScopeKeysForArea(area)
+      if (scopeKeys.length > 0 && scopeKeys.every((key) => scopeKeySet.has(key))) {
+        areaSet.add(area.id)
+      }
+    }
+
+    selectedAreaIds.value = Array.from(areaSet)
+    selectedMachineScopeKeys.value = Array.from(scopeKeySet)
+  } else {
+    selectedAreaIds.value = allAreaIds
+    selectedMachineScopeKeys.value = allScopeKeys
+  }
+
+  const scopeFocusedMachineScopeKey = existingScope?.focusedMachineScopeKey
+  if (scopeFocusedMachineScopeKey && allScopeKeySet.has(scopeFocusedMachineScopeKey)) {
+    focusedMachineScopeKey.value = scopeFocusedMachineScopeKey
+  } else {
+    const scopeFocusedMachineId = existingScope?.focusedMachineId
+    if (scopeFocusedMachineId) {
+      const legacyKey = allScopeKeys.find((scopeKey) => machineIdFromScopeKey(scopeKey) === scopeFocusedMachineId)
+      focusedMachineScopeKey.value = legacyKey ?? selectedMachineScopeKeys.value[0] ?? allScopeKeys[0] ?? null
+    } else {
+      focusedMachineScopeKey.value = selectedMachineScopeKeys.value[0] ?? allScopeKeys[0] ?? null
+    }
+  }
+  applyNotice.value = null
+}
+
+function applySelectedScope() {
+  const scopedMachineIds = selectedMachineIds.value
+  const selectedScope = {
+    selectedProcessAreaIds: selectedAreaIds.value,
+    selectedMachineIds: scopedMachineIds,
+    selectedMachineScopeKeys: selectedMachineScopeKeys.value,
+    focusedMachineId: appliedFocusedMachineId.value,
+    focusedMachineScopeKey: appliedFocusedMachineScopeKey.value,
+    appliedAt: new Date().toISOString(),
+    source: 'plant_hierarchy_v2' as const,
+  }
+  setContext({
+    ...props.context,
+    workflowScope: selectedScope,
+  })
+  applyNotice.value = 'Selected equipment has been applied for the current Intelligence Layer workflow scope.'
+}
+
+async function loadHierarchy() {
+  if (!props.context?.tenantId || !props.context?.vcppsId) {
+    hierarchy.value = null
+    selectedAreaIds.value = []
+    selectedMachineScopeKeys.value = []
+    focusedMachineScopeKey.value = null
+    return
+  }
+
+  loading.value = true
+  error.value = null
+  showTechnicalDetails.value = false
+  try {
+    const requestedSku = props.context.sku || props.context.skuValues?.[0]
+    hierarchy.value = await fetchPlantHierarchyV2({
+      tenant: props.context.tenantId,
+      vcpps: props.context.vcppsId,
+      sku: requestedSku,
+      horizon: props.context.horizon,
+      timeRangeStartUtc: props.context.timeRangeStartUtc,
+      timeRangeEndUtc: props.context.timeRangeEndUtc,
+      runId: props.context.runId,
+    })
+    initializeSelectionFromContext()
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : 'Failed to load plant hierarchy'
+    hierarchy.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => [
+    props.context.tenantId,
+    props.context.vcppsId,
+    props.context.sku,
+    props.context.horizon,
+    props.context.timeRangeStartUtc,
+    props.context.timeRangeEndUtc,
+    props.context.runId,
+  ],
+  () => {
+    void loadHierarchy()
+  },
+  { immediate: true }
+)
+
+watch(
+  () => props.context.workflowScope,
+  () => {
+    if (hierarchy.value) {
+      initializeSelectionFromContext()
+    }
+  },
+  { deep: true }
+)
+</script>
+
+<template>
+  <div class="tiemac-panel rounded-2xl bg-gradient-to-br from-white via-[#fff8f1] to-[#f4e6d8] dark:from-[#332d2a] dark:via-[#2f2926] dark:to-[#252220]">
+    <div class="px-6 py-5 border-b border-[#dbc4b0] dark:border-[#56463a]">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 class="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100">Plant Workflow Scope</h2>
+          <p class="text-sm md:text-base text-slate-600 dark:text-slate-300 mt-1">
+            Choose process areas and machines for this Intelligence Layer run.
+          </p>
+        </div>
+        <div
+          v-if="hierarchy"
+          :class="[
+            'inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm font-medium',
+            isLive
+              ? 'border-emerald-300 text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-900/20'
+              : 'border-amber-300 text-amber-700 dark:text-amber-300 bg-amber-50/70 dark:bg-amber-900/20'
+          ]"
+        >
+          <span class="w-2 h-2 rounded-full" :class="isLive ? 'bg-emerald-500' : 'bg-amber-500'" />
+          {{ isLive ? 'Live data' : 'Fallback data' }}
+        </div>
+      </div>
+    </div>
+
+    <div v-if="loading" class="p-6 text-base text-slate-600 dark:text-slate-300">Loading plant workflow scope...</div>
+
+    <div v-else-if="error" class="p-6 text-base text-red-700 dark:text-red-300">{{ error }}</div>
+
+    <div v-else-if="hierarchy" class="p-6 space-y-5">
+      <div
+        v-if="hierarchyInfoMessages.length"
+        class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/60 px-4 py-3 text-sm text-slate-700 dark:text-slate-200"
+      >
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+          @click="showHierarchyInfo = !showHierarchyInfo"
+        >
+          <span class="inline-flex h-5 w-5 items-center justify-center rounded-full border border-slate-400 text-xs">i</span>
+          About this hierarchy source
+          <span class="text-xs text-slate-500 dark:text-slate-400">{{ showHierarchyInfo ? 'Hide' : 'Show' }}</span>
+        </button>
+        <div v-if="showHierarchyInfo" class="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+          <div v-for="message in hierarchyInfoMessages" :key="message">{{ message }}</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3">
+          <div class="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">vCPPS</div>
+          <div class="text-base font-semibold text-slate-900 dark:text-slate-100 mt-1">{{ hierarchy.context.vcpps }}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3">
+          <div class="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">SKU / Product</div>
+          <div class="text-base font-semibold text-slate-900 dark:text-slate-100 mt-1">{{ contextSku }}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3">
+          <div class="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Production horizon</div>
+          <div class="text-base font-semibold text-slate-900 dark:text-slate-100 mt-1">{{ contextHorizon }}</div>
+        </div>
+        <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3">
+          <div class="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Time window</div>
+          <div class="text-sm font-semibold text-slate-900 dark:text-slate-100 mt-1">{{ contextWindow }}</div>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-950/35 px-4 py-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="text-sm text-amber-900 dark:text-amber-200 font-semibold">Current workflow scope</div>
+            <div class="text-sm text-amber-800 dark:text-amber-100 mt-1">
+              {{ selectedAreaCount }} / {{ totalAreas }} process areas selected · {{ selectedMachineCount }} / {{ totalMachines }} machines selected
+            </div>
+            <div class="text-xs text-amber-700 dark:text-amber-200/90 mt-1">
+              This selection defines the equipment scope for the current Intelligence Layer workflow.
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button
+              type="button"
+              class="tiemac-btn-secondary rounded-lg px-3 py-2 text-sm font-medium"
+              @click="selectAllScope"
+            >
+              Select all
+            </button>
+            <button
+              type="button"
+              class="tiemac-btn-secondary rounded-lg px-3 py-2 text-sm font-medium"
+              @click="clearScopeSelection"
+            >
+              Clear all
+            </button>
+            <button
+              type="button"
+              class="tiemac-btn-primary rounded-lg px-4 py-2 text-sm font-semibold"
+              @click="applySelectedScope"
+            >
+              Apply selected scope
+            </button>
+          </div>
+        </div>
+        <div v-if="applyNotice" class="mt-3 text-sm text-emerald-700 dark:text-emerald-300">{{ applyNotice }}</div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+        <div class="xl:col-span-2 space-y-4">
+          <div
+            v-if="!hierarchy.process_areas.length"
+            class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 px-4 py-5 bg-slate-50/70 dark:bg-slate-900/40"
+          >
+            <div class="text-base font-semibold text-slate-800 dark:text-slate-200">No scoped process areas found</div>
+            <div class="text-sm text-slate-600 dark:text-slate-300 mt-1">
+              The selected tenant, vCPPS, and SKU context did not return plant structure data. Update Step-0 selections or verify source onboarding.
+            </div>
+          </div>
+
+          <div
+            v-for="area in hierarchy.process_areas"
+            :key="area.id"
+            class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm"
+          >
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+              <label class="flex items-center gap-3 min-w-0">
+                <input
+                  type="checkbox"
+                  class="w-5 h-5 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                  :checked="isAreaSelected(area)"
+                  @change="handleAreaCheck(area, $event)"
+                >
+                <div class="min-w-0">
+                  <div class="text-lg font-semibold text-slate-900 dark:text-slate-100 truncate">{{ area.label }}</div>
+                  <div class="text-sm text-slate-600 dark:text-slate-300">{{ area.machine_count }} machines</div>
+                </div>
+              </label>
+              <div class="text-xs font-medium px-2 py-1 rounded-full border"
+                :class="isAreaPartiallySelected(area)
+                  ? 'border-amber-300 text-amber-700 dark:text-amber-300'
+                  : (isAreaSelected(area) ? 'border-emerald-300 text-emerald-700 dark:text-emerald-300' : 'border-slate-300 text-slate-500 dark:text-slate-400')"
+              >
+                {{ isAreaPartiallySelected(area) ? 'Partially selected' : (isAreaSelected(area) ? 'Selected' : 'Not selected') }}
+              </div>
+            </div>
+
+            <div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <button
+                v-for="machine in area.machines"
+                :key="machineScopeKey(area.id, machine.id)"
+                type="button"
+                class="text-left rounded-xl border px-3 py-3 transition-colors"
+                :class="[
+                  isMachineSelected(area, machine.id)
+                    ? 'border-cyan-400 bg-cyan-50/80 dark:bg-cyan-950/20'
+                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40',
+                  focusedMachineScopeKey === machineScopeKey(area.id, machine.id)
+                    ? 'ring-2 ring-cyan-400/60'
+                    : ''
+                ]"
+                @click="focusMachine(area, machine.id)"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        class="w-4 h-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                        :checked="isMachineSelected(area, machine.id)"
+                        @click.stop
+                        @change="handleMachineCheck(area, machine.id, $event)"
+                      >
+                      <span class="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">{{ machine.label }}</span>
+                    </div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">ID: {{ machine.id }}</div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ machine.kind || 'Machine asset' }}</div>
+                  </div>
+                  <span class="text-xs px-2 py-1 rounded-full border"
+                    :class="machine.status === 'paused' ? 'border-amber-300 text-amber-700 dark:text-amber-300' : 'border-emerald-300 text-emerald-700 dark:text-emerald-300'"
+                  >
+                    {{ machine.status === 'paused' ? 'Paused' : 'Ready' }}
+                  </span>
+                </div>
+                <div class="mt-3 flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                  <span class="px-2 py-1 rounded bg-slate-200/70 dark:bg-slate-700/70">Sensors: {{ machine.sensor_count }}</span>
+                  <span class="px-2 py-1 rounded bg-slate-200/70 dark:bg-slate-700/70">Actuators: {{ machine.actuator_count }}</span>
+                </div>
+              </button>
+
+              <div
+                v-if="!area.machines.length"
+                class="rounded-xl border border-dashed border-slate-300 dark:border-slate-600 px-3 py-4 text-sm text-slate-500 dark:text-slate-400"
+              >
+                No machines available for this process area.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 h-fit xl:sticky xl:top-4">
+          <h3 class="text-lg font-semibold text-slate-900 dark:text-slate-100">Viewed machine details</h3>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            This panel shows the machine card you last opened. Scope checkboxes define what is selected for workflow execution.
+          </div>
+          <div v-if="focusedMachineWithArea" class="mt-3 space-y-3">
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 px-3 py-3">
+              <div class="text-base font-semibold text-slate-900 dark:text-slate-100">{{ focusedMachineWithArea.machine.label }}</div>
+              <div class="text-sm text-slate-600 dark:text-slate-300">Process area: {{ focusedMachineWithArea.area.label }}</div>
+              <div class="text-sm text-slate-600 dark:text-slate-300">Machine ID: {{ focusedMachineWithArea.machine.id }}</div>
+              <div
+                class="text-xs mt-1"
+                :class="focusedMachineSelectedInScope ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'"
+              >
+                {{ focusedMachineSelectedInScope ? 'Selected for workflow scope' : 'Viewing details only (not selected for workflow scope)' }}
+              </div>
+              <div class="text-sm text-slate-600 dark:text-slate-300 mt-1">
+                {{ focusedMachineWithArea.machine.detail.summary || 'Machine detail is partially available.' }}
+              </div>
+            </div>
+
+            <div
+              v-for="section in sectionLabels"
+              :key="section.key"
+              class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-3"
+            >
+              <div class="text-sm font-semibold text-slate-800 dark:text-slate-200">{{ section.title }}</div>
+              <div v-if="machineSectionItems(focusedMachineWithArea.machine, section.key).length" class="mt-2 space-y-1.5">
+                <div
+                  v-for="item in machineSectionItems(focusedMachineWithArea.machine, section.key)"
+                  :key="`${section.key}-${item.label}-${item.value || 'na'}`"
+                  class="text-sm text-slate-700 dark:text-slate-300"
+                >
+                  <span class="font-medium">{{ item.label }}</span>
+                  <span v-if="formatMachineDetailValue(item) !== null">: {{ formatMachineDetailValue(item) }}</span>
+                </div>
+              </div>
+              <div v-else class="mt-2 text-sm text-slate-500 dark:text-slate-400">Not provided.</div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 px-3 py-3">
+              <button
+                type="button"
+                class="text-sm font-semibold text-[#ff720d] dark:text-[#ecbe41]"
+                @click="showTechnicalDetails = !showTechnicalDetails"
+              >
+                {{ showTechnicalDetails ? 'Hide technical details' : 'Show technical details' }}
+              </button>
+              <pre
+                v-if="showTechnicalDetails"
+                class="mt-2 text-xs text-slate-600 dark:text-slate-300 overflow-x-auto whitespace-pre-wrap break-all"
+              >{{ JSON.stringify(focusedMachineWithArea.machine.detail.technical_details, null, 2) }}</pre>
+            </div>
+          </div>
+          <div v-else class="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            Select a machine card to view details. Scope checkboxes above determine workflow selection.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div v-else class="p-6 text-base text-slate-600 dark:text-slate-300">No hierarchy data available.</div>
+  </div>
+</template>

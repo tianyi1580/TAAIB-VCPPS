@@ -1,0 +1,568 @@
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 1 of 17 
+ 
+1 TAAIB – VCPPS PLATFORM INTELLIGENCE LAYER GUIDE (FOR GEORGIA TECH CAPSTONE 
+STUDENT TEAM) 3 
+1.1 PRACTICAL DEVELOPMENT GUIDE FOR THE GENAI WORKSTREAM, USING AN AGENTIC ORCHESTRATION 
+FRAMEWORK ALIGNED TO ZYPPS PATTERN — AND INTEGRATING GRASP + RL UPSTREAM IN DESCRIPTIVE AI 3 
+1.2 WHAT THE GENAI WORKSTREAM MUST ACCOMPLISH (IN PLAIN, TESTABLE TERMS) 4 
+1.2.1 MISSION 4 
+1.2.2 “DEFINITION OF DONE” (CAPSTONE-READY ACCEPTANCE TESTS) 4 
+1.3 WHERE GENAI SITS IN THE INTELLIGENCE LAYER (AND WHY IT MUST BE AGENTIC) 5 
+1.4 ANCHOR USE CASE (GRAIN & CEREALS PLANT) — THE REFERENCE TEMPLATE THAT THE TEAM SHOULD 
+IMPLEMENT AGAINST 6 
+1.4.1 PLANT-LEVEL STRUCTURE (EXAMPLE) 6 
+1.4.2 BP AND AMBP 6 
+1.4.3 AI LOOPBACK EXPECTATION 6 
+1.5 THE 7-MODULE AGENTIC ORCHESTRATION FRAMEWORK (MANUFACTURING VERSION) 6 
+1.5.1 MODULE 1 — AGENTICBUCKETS (STATE & MEMORY CONTROLLER) 7 
+1.5.2 MODULE 2 — AGENTICDIRECTOR (THE ORCHESTRATOR / STATE MACHINE) 9 
+1.5.3 MODULE 3 — AGENTICBOOSTER (CONTEXT BUILDER + EVIDENCE COMPRESSOR) 10 
+1.5.4 MODULE 4 — AGENTICENFORCEMENT (GOVERNANCE, SAFETY, OUTPUT CONTRACTS) 10 
+1.5.5 MODULE 5 — AGENTICHELPERS (TOOL LAYER / PLANT DATA ACCESS) 11 
+1.5.6 MODULE 6 — AGENTICHELPERS_UTILS (UTILITIES: VALIDATION, FORMATTING, LOGGING) 12 
+1.5.7 MODULE 7 — AGENTICSTORYGAME (CONVERSATION UX + CLARIFICATION STRATEGY) 12 
+1.6 THE PRACTICAL GENAI WORKFLOW (END-TO-END) THAT SHOULD BE IMPLEMENTED 13 
+1.6.1 STAGE PROGRESSION 13 
+1.6.1.1 Stage 1 — Intake & classify 13 
+1.6.1.2 Stage 2 — Resolve scope 13 
+1.6.1.3 Stage 3— Build evidence plan 13 
+1.6.1.4 Stage 4 — Retrieve evidence 14 
+1.6.1.5 Stage 5 — LLM inference (governed) 14 
+1.6.1.6 Stage 6 — Enforcement 14 
+1.6.1.7 Stage 7 — Output 14 
+1.6.1.8 Stage 8 —publish step 14 
+1.7 OUTPUT CONTRACTS (THE KEY TO MAKING THIS SYSTEM REAL) 14 
+1.7.1 “EXPLAIN” OUTPUT (HUMAN-FACING) 14 
+1.7.2 “RECOMMEND” OUTPUT (HUMAN-FACING + ACTION-READY) 14 
+1.7.3 “DRAFT NO-CODE PLC LOGIC TEMPLATE” OUTPUT (MACHINE-FACING) 15 
+1.8 HOW GRASP + RL MUST FEED GENAI (MANDATORY UPSTREAM LINKAGE) 15 
+1.9 SUGGESTED IMPLEMENTATION ROADMAP 16 
+1.9.1 PHASE 1: CONTRACTS + SCAFFOLDING 16 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 2 of 17 
+ 
+1.9.2 PHASE 2: BOOSTER + EVIDENCE COMPRESSION 16 
+1.9.3 PHASE 3: ENFORCEMENT 16 
+1.9.4 PHASE 4: INTEGRATE WORKSTREAM A OUTPUTS 16 
+1.9.5 PHASE 5: LOGIC TEMPLATE GENERATION 16 
+1.9.6 PHASE 6: DEMO HARDENING 16 
+1.10 PORTABILITY TO OTHER PLANTS (DISCRETE, CONTINUOUS, POWER GENERATION) 17 
+1.11 WHAT TO KEEP IN MIND 17 
+1.11.1 STUDENT BUILD SPEC SUMMARY 17 
+  
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 3 of 17 
+ 
+1 TAAIB – vCPPS Platform Intelligence Layer Guide (For 
+Georgia Tech Capstone Student Team) 
+1.1 Practical Development Guide for the GenAI Workstream, using an 
+Agentic Orchestration Framework aligned to Zypps pattern — and 
+integrating GRASP + RL upstream in Descriptive AI 
+As we begin building the TAAIB – vCPPS Platform Intelligence Layer with the Georgia Tech Capstone 
+team, we want to be explicit about why we are directing the GenAI workstream to adopt an agentic 
+orchestration framework modeled after the approach Dr. Treasure developed and deployed for 
+Zypps.  
+Zypps is not a theoretical construct —its agentic layer has been built, deployed, and proven 
+operational in production-like conditions. That effort taught Dr. Treasure, in a practical way, what it 
+takes to turn probabilistic inference into reliable outcomes: you cannot simply “call an LLM” and 
+expect consistency, traceability, or control. You need a disciplined orchestration pattern that breaks 
+complex requests into sta ged steps, validates context and completeness, enforces rules, and 
+produces outputs that can be checked deterministically. 
+In building TAAIB – vCPPS Platform Intelligence Layer, the core insight Dr. Treasure is bringing into 
+TAAIB – vCPPS Platform is that manufacturing is inherently deterministic , while LLMs are 
+inherently probabilistic. This mismatch is precisely why agentic structure matters. In a factory 
+setting—whether discrete manufacturing, continuous processing, or even power generation —
+recommendations must be constrained by physics, safety , quality, compliance, and machine 
+behavior envelopes. The GenAI system must therefore operate inside a governed workflow: retrieve 
+plant-grounded evidence (AAS, telemetry, model outputs), reason within explicit constraints 
+(BP/AMBP , allowable actuator tri ggers), and produce structured, auditable artifacts —not 
+unconstrained prose. The goal is not to “make the LLM smart, ” but to make the overall system 
+reliable, by surrounding the model with deterministic control layers. 
+Finally, this approach is strengthened by Dr. Treasure’s background in GRASP and optimization—
+where the objective is not merely to find an answer, but to find an answer that is repeatable, 
+explainable, and performant under constraints. By integrating GRASP + RL upstream in descriptive 
+analytics and pairing that with an agentic Gen AI orchestration layer downstream, we create an 
+Intelligence Layer that can continuously learn from plant data while still behaving predictably at the 
+point of decision. This is the architecture and innovation behind TAAIB – vCPPS Platform: a practical 
+pathway for making probabilistic AI work effectively —and safely —inside deterministic industrial 
+environments. 
+ 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 4 of 17 
+ 
+1.2 What the GenAI Workstream must accomplish (in plain, testable 
+terms) 
+1.2.1 Mission 
+Build a governed, AAS-grounded, model-assisted GenAI capability that: 
+1. Answers operator/engineer questions about the plant using real telemetry + descriptive 
+model outputs + AAS context (not hallucinations). 
+2. Produces actionable outputs in two parallel forms: 
+o Human output: explanation + recommended actions + why + risk/assumptions 
+o Machine-ready output : a draft No -Code PLC Logic Template  (structured, 
+constrained, reviewable) that can be pushed into the platform’s logic workflow 
+(human-in-the-loop). 
+3. Never bypasses governance: 
+o Always tenant-safe, role-safe, audit-logged. 
+o Never outputs unconstrained “freeform control logic. ” It must produce template-
+constrained logic aligned to BP/AMBP rules and allowed actuator triggers. 
+1.2.2 “Definition of Done” (Capstone-ready acceptance tests) 
+The GenAI workstream is “done” when the team can demo: 
+• Demo A (Explain) : “Why did throughput drop in Mixing over the last 2 hours?”  
+Output must cite: affected assets, telemetry windows, descriptive model results, and AAS 
+constraints. 
+• Demo B (Recommend) : “What should we change to restore nominal throughput while 
+maintaining defect rate thresholds?” 
+Output must include: options + tradeoffs + safety/quality constraints + what evidence 
+supports each. 
+• Demo C (Draft Logic): “Generate a draft no-code PLC logic template to reduce clogging risk 
+in Bagging while maintaining line rate. ” 
+Output must produce a structured logic template tied to: 
+o machine(s), sensor(s), actuator(s) 
+o trigger conditions (bounded) 
+o effect and rollback conditions 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 5 of 17 
+ 
+o validation checklist and simulation pre-checks (digital twin) 
+ 
+1.3 Where GenAI sits in the Intelligence Layer (and why it must be 
+agentic) 
+You have three workstreams: 
+• Workstream A – Descriptive AI  (Spark pipelines, models)  
+   Now includes mandatory GRASP + RL  as part of ETL/EDA (regime separation, feature 
+selection, policy discovery, data-quality strategy). 
+• Workstream B – AAS Digital Twins  (BaSyx AAS structures and data references)  
+   Must supply “ground truth context” and constraints, plus canonical asset references. 
+• Workstream C – GenAI (this guide) 
+   Must be a governed agentic layer that orchestrates: 
+o retrieval of AAS context 
+o retrieval/aggregation of telemetry 
+o retrieval of model outputs (including GRASP+RL outputs) 
+o deterministic validation and templating 
+o LLM inference (local/private) 
+o post-check enforcement + logging 
+Why “agentic” (not just “call the LLM”)? 
+Because manufacturing questions are rarely single-shot. They require: 
+• staged information gathering, 
+• tool use, 
+• constraint enforcement, 
+• and producing outputs that can safely become control logic templates. 
+So, the architecture must be a stateful orchestrator, not a stateless chatbot. 
+ 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 6 of 17 
+ 
+1.4 Anchor Use Case (Grain & Cereals plant) — the reference template 
+that the team should implement against 
+Use the Grain & Cereals simulation as the “gold standard demo plant, ” but implement the GenAI 
+pipeline in a way that is portable to any discrete or continuous process. 
+1.4.1 Plant-level structure (example) 
+Process areas (typical as in the reference): 
+• Receiving → Cleaning → Storage → Milling → Mixing → Bagging → Inspection → Palletizing (+ 
+Utilities) 
+1.4.2 BP and AMBP 
+• BP (Behavior Profile): defined at sensor/actuator level, sitting on top of the no-code PLC 
+logic. 
+• AMBP (Advanced Machine Behavior Profile) : sits above BP; machine -level composite 
+behavior patterns. 
+GenAI must not “invent” new BP/AMBP semantics. It should: 
+• read BP/AMBP definitions from AAS 
+• propose updates as drafts 
+• require validation (enforcement + simulation checks) before adoption 
+1.4.3 AI loopback expectation 
+GenAI outputs can feed loopback into: 
+• operator guidance, 
+• BP/AMBP refinement proposals, 
+• and structured no-code logic drafts. 
+But always under governance. 
+ 
+1.5 The 7-module Agentic Orchestration Framework (manufacturing 
+version) 
+Below is the practical mapping of the seven modules as developed by Dr. Treasure and employed in 
+Zypps, which is now to be parallelly implemented directly into TAAIB – vCPPS Platform. 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 7 of 17 
+ 
+1.5.1 Module 1 — AgenticBuckets (State & Memory Controller) 
+What it must do 
+Buckets are the single source of truth for the “live job” state of each GenAI interaction. 
+Manufacturing equivalent of a ride booking session: 
+A “job” is a structured object representing: 
+• tenant + user + role 
+• plant + line + process area + machine(s) 
+• time window 
+• SKU context 
+• current stage in the agentic workflow 
+• retrieved evidence (AAS refs, telemetry summaries, model outputs) 
+• candidate recommendations 
+• candidate logic template draft 
+• validation results 
+• audit trail pointers 
+Why it matters 
+Without buckets: 
+• the system becomes a stateless chatbot, 
+• tool calls become inconsistent, 
+• and you can’t reliably produce a template-safe logic draft. 
+Implementation requirements 
+a) Stored in MongoDB (tenant-scoped keys) 
+b) TTL for stale sessions 
+“TTL for stale sessions ” means we put an automatic expiration timer  on each GenAI 
+job/session record (the “bucket”) so it doesn’t live forever. 
+In practical terms: 
+• Every user interaction creates a session/job in MongoDB (the bucket) that holds: scope, 
+evidence, stage, drafts, and audit pointers. 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 8 of 17 
+ 
+• If the user stops mid-way (walks away, browser closes, network drop, etc.), that session 
+becomes stale. 
+• A TTL (Time -To-Live) policy ensures stale sessions are auto-deleted after a set time 
+window, so you don’t accumulate: 
+o thousands of abandoned sessions, 
+o outdated context that could be accidentally reused, 
+o unnecessary storage cost, 
+o and risk of mixing old state into new work. 
+What “stale” means here 
+A session is stale when it hasn’t been updated in a defined period (e.g., 30 minutes, 2 hours, 
+24 hours—whatever you choose based on usage). 
+How it’s implemented (conceptually) 
+• Each bucket record has a timestamp like lastUpdatedAt. 
+• The database is configured with a TTL rule: “delete records where lastUpdatedAt is older 
+than X. ” 
+• The Director can also treat sessions as invalid if they exceed TTL, forcing the user to 
+restart with fresh scope. 
+Why this matters in manufacturing GenAI 
+• Safety & correctness:  you don’t want the system using yesterday’s context to answer 
+today’s question about a live line. 
+• Tenant isolation hygiene:  stale sessions are a common source of state leaks if not 
+managed carefully. 
+• Operational stability: keeps the platform clean and predictable over time. 
+Therefore, “TTL for stale sessions means every GenAI session has an expiration time; if it’s 
+inactive past that time, it’s automatically removed so outdated context can’t linger or be 
+reused. ” 
+c) Concurrency safe (avoid two parallel tool calls corrupting state) 
+d) Every stage transition updates the job record with: 
+o inputs 
+o outputs 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 9 of 17 
+ 
+o evidence pointers 
+o timestamps 
+ 
+1.5.2 Module 2 — AgenticDirector (The Orchestrator / State Machine) 
+What it must do 
+The Director is the brain that decides “what happens next” for each user request. 
+It should implement a deterministic stage progression (from a  manufacturing perspective), for 
+example: 
+1. Intake: classify request type 
+o explain / recommend / draft-logic / compare / summarize / validate / publish 
+2. Scope: identify missing scope fields 
+o which plant/line/process area/machine? 
+o which time window? which SKU(s)? which constraints? 
+3. Evidence Plan: decide which tools are needed 
+o AAS context? telemetry? models? GRASP+RL regime separation? maintenance 
+history? 
+4. Retrieve & Summarize (via Helpers + Booster – see below for what these are) 
+5. Reason & Compose (LLM call with constrained prompt) 
+6. Enforce & Validate (via Enforcement) 
+7. Finalize Output 
+8. Pusblish: publish draft logic to the next workflow step (not auto-actuate) 
+Why it matters 
+This is what prevents: 
+• hallucinations (because it forces retrieval before inference), 
+• unsafe outputs, 
+• and “looping conversations” that never converge. 
+ 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 10 of 17 
+ 
+1.5.3 Module 3 — AgenticBooster (Context Builder + Evidence 
+Compressor) 
+What it must do 
+The Booster prepares the best possible model-grounded prompt package for the LLM by: 
+• selecting the right AAS slices (only relevant assets) 
+• compressing telemetry into digestible summaries 
+• injecting descriptive model outputs 
+• injecting GRASP+RL outputs (regimes, feature importance, learned policies) 
+• attaching constraints (allowed triggers, actuator bounds, safety rules) 
+• selecting the right output schema (explain vs recommend vs draft logic template) 
+Why it matters 
+LLMs fail in manufacturing when you feed them: 
+• too much raw telemetry, 
+• no constraints, 
+• no stable identifiers for assets, 
+• or no required output structure. 
+The Booster is how you make GenAI reliable and portable. 
+ 
+1.5.4 Module 4 — AgenticEnforcement (Governance, Safety, Output 
+Contracts) 
+What it must do 
+Enforcement is the gatekeeper. It validates: 
+1. Tenant / role constraints (RBAC) 
+2. Evidence sufficiency (no evidence → no confident recommendation) 
+3. Schema compliance (output must match required JSON/template structure) 
+4. Control safety constraints (no unbounded actuator commands) 
+5. Policy constraints (quality, energy, throughput, compliance limits) 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 11 of 17 
+ 
+6. Audit logging (store the “why” and evidence pointers) 
+The enforcement “rule” 
+If output is not compliant, Enforcement must: 
+• either trigger an automatic repair pass (LLM with “fix-to-schema” prompt), or 
+• return a structured refusal + what info is missing. 
+Why it matters 
+This is what makes the system deployable in a real plant environment. 
+ 
+1.5.5 Module 5 — AgenticHelpers (Tool Layer / Plant Data Access) 
+What it must do 
+Helpers are the callable “tools” the Director uses to fetch and compute facts. 
+Manufacturing tool categories: 
+A) AAS tools 
+• getPlantHierarchy(tenant, plantId) 
+• getAssetDetails(aasId) 
+• getBPDefinitions(machineId) 
+• getAMBPDefinitions(machineId) 
+• getAllowedActuations(machineId) 
+B) Telemetry tools 
+• getTelemetryWindow(machineId, sensors[], tStart, tEnd) 
+• summarizeTelemetry(telemetry, method=stats+events) 
+C) Model tools (Workstream A) 
+• getModelOutputs(modelId, assetId, window) 
+• runInference(modelId, features) 
+• getAnomalyExplanation(assetId, anomalyId) 
+• getForecast(assetId, horizon) 
+D) GRASP+RL tools (mandatory upstream integration) 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 12 of 17 
+ 
+• getRegimeSegmentation(assetId, window) 
+• getGRASPSelectedFeatures(assetId, modelId) 
+• getRLPolicyInsights(assetId, goal) 
+• getWhatActionImprovesGoalUnderConstraints(...) 
+E) Logic-template tools 
+• buildLogicTemplateSkeleton(machineId, category) 
+• validateTemplateAgainstConstraints(template, constraints) 
+• packageTemplateForWorkflow(template) 
+Helpers must be deterministic and testable. They are not “LLM logic. ” 
+ 
+1.5.6 Module 6 — AgenticHelpers_Utils (Utilities: validation, formatting, 
+logging) 
+What it must do 
+This module keeps the entire agentic pipeline consistent by centralizing: 
+• JSON schema validation 
+• ID normalization (AAS IDs, machine IDs, sensor tags) 
+• safe string handling (prompt injection resistance) 
+• logging helpers (structured logs) 
+• redaction (remove secrets, tenant-private identifiers from outputs) 
+• telemetry summarization utilities (stat windows, spikes, drift, missingness) 
+Why it matters: Without it, every module re -implements validation and formatting—and the system 
+becomes brittle. 
+ 
+1.5.7 Module 7 — AgenticStoryGame (Conversation UX + Clarification 
+Strategy) 
+What it must do 
+This is the user-facing flow manager that makes the system usable. 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 13 of 17 
+ 
+In manufacturing, operators and engineers often ask vague questions. StoryGame ensures the 
+system: 
+• asks only the minimal clarifying questions 
+• keeps continuity across turns (“we’re still talking about Mixing Line 2, last 4 hours”) 
+• prevents repetitive questioning 
+• preserves a professional, plant-appropriate tone 
+• provides “confidence + evidence” framing, not just answers 
+You can think of StoryGame as: 
+• the “interaction contract” 
+• plus the “human-friendly wrapper” around the Director’s deterministic state machine. 
+ 
+1.6 The practical GenAI workflow (end-to-end) that should be 
+implemented 
+1.6.1 Stage progression 
+Here’s a manufacturing-optimized stage sequence the Director should enforce: 
+1.6.1.1 Stage 1 — Intake & classify 
+• explain / recommend / draft logic / validate / compare / summarize 
+1.6.1.2 Stage 2 — Resolve scope 
+• plant/line/process area/machine 
+• time window 
+• SKU(s) 
+• operational constraints (quality, throughput, energy) 
+1.6.1.3 Stage 3— Build evidence plan 
+• AAS slice needed 
+• telemetry windows 
+• descriptive model outputs needed 
+• GRASP+RL outputs needed 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 14 of 17 
+ 
+1.6.1.4 Stage 4 — Retrieve evidence 
+• Helpers fetch + Booster compresses 
+1.6.1.5 Stage 5 — LLM inference (governed) 
+• prompt includes: evidence + constraints + output schema 
+1.6.1.6 Stage 6 — Enforcement 
+• schema validation 
+• safety constraints 
+• “no evidence → no action” rule 
+• attach audit summary 
+1.6.1.7 Stage 7 — Output 
+• human explanation + recommended actions 
+• optional draft logic template (structured) 
+1.6.1.8 Stage 8 —publish step 
+• export the draft template into the next workflow stage (review queue) 
+ 
+1.7 Output contracts (the key to making this system real) 
+1.7.1 “Explain” output (human-facing) 
+Minimum fields: 
+• What happened 
+• Where (asset IDs + names) 
+• When (time window) 
+• Evidence summary (telemetry patterns + model outputs + GRASP/RL insights) 
+• Likely causes (ranked) 
+• Confidence + assumptions 
+• Next checks (what data to inspect) 
+1.7.2 “Recommend” output (human-facing + action-ready) 
+Minimum fields: 
+• Goal (restore throughput, reduce defects, reduce energy, etc.) 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 15 of 17 
+ 
+• Options (ranked) 
+• Constraints acknowledged (quality bounds, actuator limits, BP/AMBP rules) 
+• Predicted impact (using model outputs where available) 
+• Validation checklist (must run sim / must confirm sensor health / etc.) 
+1.7.3 “Draft No-Code PLC Logic Template” output (machine-facing) 
+This must be template constrained. Even if the UI later converts it to another format, GenAI must 
+produce something like: 
+• Target machine(s) 
+• Sensor triggers (bounded, explicit) 
+• Actuator actions (bounded, explicit) 
+• Timing rules (debounce, cooldown, dwell) 
+• Rollback conditions 
+• Safety interlocks 
+• Simulation pre-check requirement 
+• Approval required (explicit) 
+This is where Enforcement must be strict: no freeform control logic. 
+ 
+1.8 How GRASP + RL must feed GenAI (mandatory upstream linkage) 
+GRASP+RL should be treated as producing structured intelligence artifacts that GenAI can safely 
+reuse, for example: 
+• Regime segmentation: “good run vs bad run” operating modes 
+• Feature sets: which sensors and derived features matter most for anomalies, maintenance, 
+throughput 
+• Policy candidates: suggested parameter adjustments under constraints 
+• Exploration results: what interventions improved KPI in simulation 
+GenAI should not “reinvent” these. It should: 
+• retrieve them via Helpers, 
+• explain them in human terms, 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 16 of 17 
+ 
+• and convert them into constrained recommendations and draft templates. 
+ 
+1.9 Suggested implementation roadmap 
+1.9.1 Phase 1: Contracts + scaffolding 
+• Define Job schema (Buckets) 
+• Define stage machine (Director) 
+• Define output schemas (Explain/Recommend/Template) 
+• Implement minimal AAS + telemetry retrieval Helpers 
+1.9.2 Phase 2: Booster + Evidence compression 
+• Telemetry summarizers 
+• AAS slicing rules 
+• Prompt packaging rules 
+• Golden prompt variants per output type 
+1.9.3 Phase 3: Enforcement 
+• Schema validation + repair loop 
+• Safety constraints (actuator bounds, interlocks) 
+• Audit logging (evidence pointers) 
+1.9.4 Phase 4: Integrate Workstream A outputs 
+• Pull anomaly/forecast/maintenance model outputs 
+• Pull GRASP+RL artifacts (regimes, features, policy candidates) 
+• Demonstrate Explain + Recommend 
+1.9.5 Phase 5: Logic template generation 
+• Draft template generator (LLM) + strict enforcement 
+• Validation rules tied to BP/AMBP constraints 
+• “publish to review queue” capability 
+1.9.6 Phase 6: Demo hardening 
+• End-to-end demo on Grain & Cereals 
+
+Practical Development Guide for the GenAI Workstream, using an Agentic 
+Orchestration Framework — and integrating GRASP + RL upstream in Descriptive AI 
+ 
+Confidential - Page 17 of 17 
+ 
+• Edge cases: missing sensors, model unavailable, conflicting constraints 
+• Performance: caching AAS slices, windowed telemetry summarization 
+ 
+1.10 Portability to other plants (discrete, continuous, power generation) 
+To generalize beyond Grain & Cereals, the framework must treat the plant as: 
+• AAS-defined asset graph 
+• telemetry streams 
+• event streams 
+• model outputs 
+• constraints 
+Nothing in the GenAI orchestration should be “Grain-specific” except the demo data. 
+For a Power Generation context, for example, combined-cycle plant or refinery, the same stages 
+apply—only the AAS hierarchy and constraints differ. 
+ 
+1.11 What to keep in mind 
+1.11.1 Student build spec summary 
+1. Implement a 7-module agentic orchestration layer: 
+• Buckets, Director, Booster, Enforcement, StoryGame, Helpers, Helpers_Utils 
+2. Use AAS as grounding truth; never answer without evidence. 
+3. Integrate descriptive AI outputs + GRASP+RL artifacts as first-class evidence. 
+4. Produce two outputs: human explanation + constrained no-code logic template draft. 
+5. Enforce tenant isolation, RBAC, schema validation, safety bounds, and audit logs. 
+6. Demonstrate on Grain & Cereals use case, but keep it portable. 
+ 
+ 
+ 

@@ -1,0 +1,1268 @@
+{
+    _id: ObjectId('69b316fb12ebd35fc177f1cf'),
+    payload: {
+        userId: '39bcacc3-93b1-44d0-ae1f-625b042f9ca7',
+        companyId: '69b0024381090138e37b8376',
+        vcppsId: 'VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344507887',
+        userFriendlyName: 'bottle-example',
+        simulationSMID: 'aHR0cHM6Ly90aWVtYWNjb3Jwb3JhdGlvbi5jb20vaWRzL1NpbXVsYXRpb24vMjQ1OV8zNDQxXzc1MTNfMzM1Mg==',
+        status: 'running',
+        activeSku: 'SKU1',
+        actualTime: 76193,
+        skuSwitchingMode: 'total',
+        skuProduction: {
+            SKU1: {
+                total: 2,
+                dailyTotal: 2,
+                defects: 0,
+                defaultPercentage: 10,
+                volume: 5000,
+                dailyVolume: 0,
+                minimumSimulationVolume: 5000,
+                dailyMinimumVolume: 0,
+                maximumSimulationVolume: 2000,
+                lastDayChecked: 0
+            },
+            SKU2: {
+                total: 0,
+                dailyTotal: 0,
+                defects: 0,
+                defaultPercentage: 10,
+                volume: 5000,
+                dailyVolume: 0,
+                minimumSimulationVolume: 5000,
+                dailyMinimumVolume: 0,
+                maximumSimulationVolume: 2000,
+                lastDayChecked: 0
+            }
+        },
+        data: {
+            processAreas: {
+                SKU1: [
+                    {
+                        id: 'P1',
+                        name: 'Rinsing and Decontaminationtion',
+                        skuName: 'SKU1',
+                        skuDisplayName: 'still water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'Rotary Rinser',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S1',
+                                        name: 'Proximity Sensors',
+                                        from: '0',
+                                        to: '1',
+                                        unit: 'Custom',
+                                        randomness: '5',
+                                        errorRate: '2',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 0.3707309901911425,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A1',
+                                        name: 'Solenoid Water Valve',
+                                        unit: 'liters/minute',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 10,
+                                        currentValue: 1,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'wipBin',
+                                        name: 'Process Start',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Rotary Rinser',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: true,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: [
+                            {
+                                name: 'Process Start',
+                                capacity: 5000,
+                                type: 'input'
+                            }
+                        ]
+                    },
+                    {
+                        id: 'P2',
+                        name: 'Volumetric Filling',
+                        skuName: 'SKU1',
+                        skuDisplayName: 'still water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'Linear Gravity Filler',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S2',
+                                        name: 'Ultrasonic Level Sensor',
+                                        from: 0,
+                                        to: '100',
+                                        unit: 'Custom',
+                                        randomness: '5',
+                                        errorRate: '10',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 47.558647884160614,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A2',
+                                        name: 'Filling Nozzle Cylinder',
+                                        unit: 'liters/minute',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 10,
+                                        currentValue: 3.1252874017038446,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Rotary Rinser',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Linear Gravity Filler',
+                                        processArea: 'Volumetric Filling'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: false,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: []
+                    },
+                    {
+                        id: 'P3',
+                        name: 'Hermetic Sealing',
+                        skuName: 'SKU1',
+                        skuDisplayName: 'still water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'High-Torque Capper',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S3',
+                                        name: 'Proximity Sensors',
+                                        from: 0,
+                                        to: '10',
+                                        unit: '',
+                                        randomness: '5',
+                                        errorRate: '2',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 0.1689630531603017,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A3',
+                                        name: 'Electric Motors/Servo Motors',
+                                        unit: 'Custom',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 15,
+                                        currentValue: 8.70098092664641,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Linear Gravity Filler',
+                                        processArea: 'Volumetric Filling'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'wipBin',
+                                        name: 'Process End',
+                                        processArea: 'Hermetic Sealing'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: false,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: true,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: [
+                            {
+                                name: 'Process End',
+                                capacity: 5000,
+                                type: 'finished'
+                            }
+                        ]
+                    }
+                ],
+                SKU2: [
+                    {
+                        id: 'P1',
+                        name: 'Rinsing and Decontaminationtion',
+                        skuName: 'SKU2',
+                        skuDisplayName: 'sparkling water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'Rotary Rinser',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S1',
+                                        name: 'Proximity Sensors',
+                                        from: '0',
+                                        to: '1',
+                                        unit: 'Custom',
+                                        randomness: '5',
+                                        errorRate: '2',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 0.3707309901911425,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A1',
+                                        name: 'Solenoid Water Valve',
+                                        unit: 'liters/minute',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 15,
+                                        currentValue: 1,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'wipBin',
+                                        name: 'Process Start',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Rotary Rinser',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: true,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: [
+                            {
+                                name: 'Process Start',
+                                capacity: 5000,
+                                type: 'input'
+                            }
+                        ]
+                    },
+                    {
+                        id: 'P2',
+                        name: 'Volumetric Filling',
+                        skuName: 'SKU2',
+                        skuDisplayName: 'sparkling water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'Linear Gravity Filler',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S2',
+                                        name: 'Ultrasonic Level Sensor',
+                                        from: 0,
+                                        to: '100',
+                                        unit: 'Custom',
+                                        randomness: '5',
+                                        errorRate: '10',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 47.558647884160614,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A2',
+                                        name: 'Filling Nozzle Cylinder',
+                                        unit: 'liters/minute',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 15,
+                                        currentValue: 3.1252874017038446,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Rotary Rinser',
+                                        processArea: 'Rinsing and Decontaminationtion'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Linear Gravity Filler',
+                                        processArea: 'Volumetric Filling'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: false,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: []
+                    },
+                    {
+                        id: 'P3',
+                        name: 'Hermetic Sealing',
+                        skuName: 'SKU2',
+                        skuDisplayName: 'sparkling water 500ml',
+                        isContinuous: false,
+                        wipBinCapacity: 100,
+                        outputType: 'discrete',
+                        machineries: [
+                            {
+                                name: 'High-Torque Capper',
+                                capacity: 10,
+                                sensors: [
+                                    {
+                                        id: 'S3',
+                                        name: 'Proximity Sensors',
+                                        from: 0,
+                                        to: '10',
+                                        unit: '',
+                                        randomness: '5',
+                                        errorRate: '2',
+                                        behaviorType: 'random',
+                                        linkParams: {
+                                            multiplier: 1,
+                                            offset: 0
+                                        },
+                                        timeParams: {
+                                            rate: 1,
+                                            min: 0,
+                                            max: 100
+                                        },
+                                        faultParams: {
+                                            driftAmount: 5,
+                                            stuckValue: 0,
+                                            noiseLevel: 2
+                                        },
+                                        enableFaults: false,
+                                        faultProbability: 5,
+                                        faultType: 'drift',
+                                        currentValue: 0.1689630531603017,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                actuators: [
+                                    {
+                                        id: 'A3',
+                                        name: 'Electric Motors/Servo Motors',
+                                        unit: 'Custom',
+                                        motionType: 'random',
+                                        motionParams: {},
+                                        from: 0,
+                                        to: 10,
+                                        currentValue: 8.70098092664641,
+                                        lastUpdated: '2026-03-17T06:38:06.620Z'
+                                    }
+                                ],
+                                inputSources: [
+                                    {
+                                        type: 'machine',
+                                        name: 'Linear Gravity Filler',
+                                        processArea: 'Volumetric Filling'
+                                    }
+                                ],
+                                outputDestinations: [
+                                    {
+                                        type: 'wipBin',
+                                        name: 'Process End',
+                                        processArea: 'Hermetic Sealing'
+                                    }
+                                ],
+                                randomness: 0,
+                                errorRate: 0,
+                                isGrouped: false,
+                                groupWith: '',
+                                batchSize: 1,
+                                isCollapsed: false,
+                                mbpConfig: {
+                                    type: '',
+                                    actuators: {},
+                                    sensors: {}
+                                },
+                                ambp: {
+                                    mttf: {
+                                        enabled: false,
+                                        distribution: 'weibull',
+                                        beta: 1.5,
+                                        eta: 50000,
+                                        lambda: 0.00002
+                                    },
+                                    liquidFlow: {
+                                        enabled: false,
+                                        distribution: 'normal',
+                                        mean: 100,
+                                        stdDev: 5,
+                                        shape: 2,
+                                        scale: 50
+                                    },
+                                    energy: {
+                                        enabled: true,
+                                        distribution: 'normal',
+                                        mean: 500,
+                                        stdDev: 20,
+                                        shape: 3,
+                                        scale: 100,
+                                        lambda: 0.00001
+                                    },
+                                    quality: {
+                                        enabled: false,
+                                        distribution: 'binomial',
+                                        trials: 100,
+                                        probability: 0.02,
+                                        lambda: 0.005
+                                    },
+                                    supplyChain: {
+                                        enabled: false,
+                                        distribution: 'exponential',
+                                        lambda: 0.0001,
+                                        mean: 100,
+                                        stdDev: 10
+                                    }
+                                }
+                            }
+                        ],
+                        skuData: {
+                            minSimulationVolume: 5000,
+                            dailyMinSimulationVolume: 0,
+                            defaultPercentage: 10,
+                            maximumSimulationVolume: 2000
+                        },
+                        wipBins: [
+                            {
+                                name: 'Process End',
+                                capacity: 5000,
+                                type: 'finished'
+                            }
+                        ]
+                    }
+                ]
+            },
+            productionTime: 10,
+            simulationSpeedMultiplier: 0.01,
+            totalProductionTarget: 10000,
+            communicationProtocol: 'OPC-UA',
+            plcs: [
+                {
+                    id: 'PLC1',
+                    type: '',
+                    name: '',
+                    productionAreas: [
+                        'P1',
+                        'P2',
+                        'P3'
+                    ],
+                    skus: [
+                        'SKU1',
+                        'SKU2'
+                    ],
+                    protocol: 'OPC UA',
+                    templates: 'Sequencing Control'
+                }
+            ]
+        },
+        plcLogic: [
+            {
+                id: 1773346548223,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P1',
+                        machine: 'Rotary Rinser',
+                        sensor: 'Proximity Sensors',
+                        comparison: 'gt',
+                        value: 0.2,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P1',
+                        machine: 'Rotary Rinser',
+                        actuator: 'Solenoid Water Valve',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU1',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            },
+            {
+                id: 1773346564235,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P2',
+                        machine: 'Linear Gravity Filler',
+                        sensor: 'Ultrasonic Level Sensor',
+                        comparison: 'gt',
+                        value: 50,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P2',
+                        machine: 'Linear Gravity Filler',
+                        actuator: 'Filling Nozzle Cylinder',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU1',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            },
+            {
+                id: 1773346580467,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P3',
+                        machine: 'High-Torque Capper',
+                        sensor: 'Proximity Sensors',
+                        comparison: 'gt',
+                        value: 5,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P3',
+                        machine: 'High-Torque Capper',
+                        actuator: 'Electric Motors/Servo Motors',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU1',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            },
+            {
+                id: 1773346642990,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P1',
+                        machine: 'Rotary Rinser',
+                        sensor: 'Proximity Sensors',
+                        comparison: 'gt',
+                        value: 0.5,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P1',
+                        machine: 'Rotary Rinser',
+                        actuator: 'Solenoid Water Valve',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU2',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            },
+            {
+                id: 1773346661590,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P2',
+                        machine: 'Linear Gravity Filler',
+                        sensor: 'Ultrasonic Level Sensor',
+                        comparison: 'gt',
+                        value: 75,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P2',
+                        machine: 'Linear Gravity Filler',
+                        actuator: 'Filling Nozzle Cylinder',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU2',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            },
+            {
+                id: 1773346679598,
+                groupLogic: 'AND',
+                conditions: [
+                    {
+                        processArea: 'P3',
+                        machine: 'High-Torque Capper',
+                        sensor: 'Proximity Sensors',
+                        comparison: 'gt',
+                        value: 2,
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }
+                ],
+                actions: [
+                    {
+                        processArea: 'P3',
+                        machine: 'High-Torque Capper',
+                        actuator: 'Electric Motors/Servo Motors',
+                        command: 'true',
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }
+                ],
+                sku: 'SKU2',
+                plc: '',
+                priority: 1,
+                comment: '',
+                isContinuous: false,
+                wipBinCapacity: 100
+            }
+        ],
+        createdAt: '2026-03-12T20:18:53.279Z',
+        updatedAt: '2026-03-17T06:38:06.620Z',
+        mode: 'operations',
+        wipBinCounts: {
+            'Process Start': 4996.000000007916,
+            'Process End': 2
+        },
+        skuHistory: {
+            currentSku: 'SKU1',
+            timestamp: '2026-03-12T20:18:54.574Z',
+            dailyStats: {
+                lastReset: 0,
+                skuSwitches: {
+                    SKU1: {
+                        total: 0,
+                        dailyTotal: 0,
+                        defects: 0,
+                        defaultPercentage: 50,
+                        volume: 5000,
+                        dailyVolume: 500,
+                        minimumSimulationVolume: 5000,
+                        dailyMinimumVolume: 500,
+                        maximumSimulationVolume: 5000,
+                        lastDayChecked: 0
+                    },
+                    SKU2: {
+                        total: 0,
+                        dailyTotal: 0,
+                        defects: 0,
+                        defaultPercentage: 50,
+                        volume: 5000,
+                        dailyVolume: 500,
+                        minimumSimulationVolume: 5000,
+                        dailyMinimumVolume: 500,
+                        maximumSimulationVolume: 5000,
+                        lastDayChecked: 0
+                    }
+                }
+            }
+        },
+        verificationData: {
+            timestamp: '2026-03-12T20:18:54.574Z',
+            rulesProcessed: 0,
+            successfulRules: 0,
+            failedRules: 0,
+            performance: {
+                executionTime: 0,
+                lastChecked: '2026-03-12T20:18:54.574Z'
+            }
+        },
+        executionHistory: [],
+        defectStatus: {
+            SKU1: {
+                P1: {
+                    'Rotary Rinser': {
+                        count: 0,
+                        lastSku: 'SKU1'
+                    }
+                },
+                P2: {
+                    'Linear Gravity Filler': {
+                        count: 0,
+                        lastSku: 'SKU1'
+                    }
+                },
+                P3: {
+                    'High-Torque Capper': {
+                        count: 0,
+                        lastSku: 'SKU1'
+                    }
+                }
+            },
+            SKU2: {
+                P1: {
+                    'Rotary Rinser': {
+                        count: 0,
+                        lastSku: 'SKU2'
+                    }
+                },
+                P2: {
+                    'Linear Gravity Filler': {
+                        count: 0,
+                        lastSku: 'SKU2'
+                    }
+                },
+                P3: {
+                    'High-Torque Capper': {
+                        count: 0,
+                        lastSku: 'SKU2'
+                    }
+                }
+            }
+        },
+        machineOccupancy: {
+            SKU1: {
+                P1: {
+                    'Rotary Rinser': 0.4166666666664661
+                },
+                P2: {
+                    'Linear Gravity Filler': 0
+                },
+                P3: {
+                    'High-Torque Capper': 0
+                }
+            },
+            SKU2: {
+                P1: {
+                    'Rotary Rinser': 0
+                },
+                P2: {
+                    'Linear Gravity Filler': 0
+                },
+                P3: {
+                    'High-Torque Capper': 0
+                }
+            }
+        },
+        partTransfers: {},
+        pausedMachines: [
+            'Rinsing and Decontaminationtion.Rotary Rinser'
+        ],
+        productionCounts: {
+            SKU1: {
+                P1: {
+                    'Rotary Rinser': {
+                        count: 4,
+                        unit: 'parts',
+                        mode: 'discrete'
+                    }
+                },
+                P2: {
+                    'Linear Gravity Filler': {
+                        count: 3,
+                        unit: 'parts',
+                        mode: 'discrete'
+                    }
+                },
+                P3: {
+                    'High-Torque Capper': {
+                        count: 2,
+                        unit: 'parts',
+                        mode: 'discrete'
+                    }
+                }
+            },
+            SKU2: {
+                P1: {
+                    'Rotary Rinser': 0
+                },
+                P2: {
+                    'Linear Gravity Filler': 0
+                },
+                P3: {
+                    'High-Torque Capper': 0
+                }
+            }
+        },
+        workProgress: {
+            SKU1: {
+                P1: {
+                    'Rotary Rinser': 9.836575998178887e-13
+                },
+                P2: {
+                    'Linear Gravity Filler': 0.5833333333334867
+                },
+                P3: {
+                    'High-Torque Capper': 0.9999999999999998,
+                    FP_BIN: 0
+                }
+            },
+            SKU2: {
+                P1: {
+                    'Rotary Rinser': 0
+                },
+                P2: {
+                    'Linear Gravity Filler': 0
+                },
+                P3: {
+                    'High-Torque Capper': 0
+                }
+            }
+        }
+    }
+}

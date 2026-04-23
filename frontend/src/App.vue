@@ -1,0 +1,653 @@
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useModelingContext } from './composables/useModelingContext'
+import { useDashboardData } from './composables/useDashboardData'
+import { insightResponseToViewModel } from './utils/insightMapper'
+import { fetchReviewRequests, fetchVcppsList } from './api/dashboard'
+import ContextSelector from './views/ContextSelector.vue'
+import KPICards from './components/KPICards.vue'
+import ZoneStatus from './components/ZoneStatus.vue'
+import AIInsight from './components/AIInsight.vue'
+import TrendAnalysis from './components/TrendAnalysis.vue'
+import MaintenancePanel from './components/MaintenancePanel.vue'
+import HealthMonitoring from './components/HealthMonitoring.vue'
+import BehaviorProfiles from './components/BehaviorProfiles.vue'
+import PlantHierarchy from './components/PlantHierarchy.vue'
+import TopNav from './components/TopNav.vue'
+import BrandMark from './components/BrandMark.vue'
+import GenAIAssistant from './components/GenAIAssistant.vue'
+import ReviewQueue from './components/ReviewQueue.vue'
+import RootCauseAnalysis from './components/RootCauseAnalysis.vue'
+import OptimizationStudio from './components/OptimizationStudio.vue'
+import SettingsPanel from './components/SettingsPanel.vue'
+import type { ModelingContextContract } from './types'
+import { displayPlantLabel } from './utils/displayLabels'
+
+const activePage = ref('Overview')
+const theme = ref<'light' | 'dark'>('dark')
+const isConfigOpen = ref(false)
+const contentViewport = ref<HTMLElement | null>(null)
+const mountedPages = ref<string[]>(['Overview'])
+const hasHealthData = ref(false)
+const hasBehaviorData = ref(false)
+const selectedRootCauseZoneId = ref<string | null>(null)
+const { context, setContext } = useModelingContext()
+const { data: dashboardData, loading: isLoading, error: dashboardError, refresh } = useDashboardData(context)
+
+const DESCRIPTIVE_MODELS = ['anomaly_detection', 'predictive_maintenance', 'forecasting'] as const
+const AGENTIC_GOALS = [
+  'sop_retrieval',
+  'maintenance_guidance',
+  'incident_recall',
+  'constraint_lookup',
+  'explain_system_behavior',
+  'recommend_actions',
+  'draft_control_logic',
+  'validate_constraints',
+] as const
+
+const selectedDescriptiveModels = computed(() => {
+  const ctx = context.value
+  if (!ctx) return [] as string[]
+  if (ctx.selectedDescriptiveModels?.length) {
+    return Array.from(new Set(ctx.selectedDescriptiveModels.filter((model) => DESCRIPTIVE_MODELS.includes(model as typeof DESCRIPTIVE_MODELS[number]))))
+  }
+  const fromGoals = (ctx.modelingGoals ?? []).filter((goal) => DESCRIPTIVE_MODELS.includes(goal as typeof DESCRIPTIVE_MODELS[number]))
+  if (fromGoals.length) {
+    return Array.from(new Set(fromGoals))
+  }
+  if (ctx.modelingTypeId === 'descriptive_ai_ml') {
+    return [...DESCRIPTIVE_MODELS]
+  }
+  return [] as string[]
+})
+
+const showAnomalyOutputs = computed(() => selectedDescriptiveModels.value.includes('anomaly_detection'))
+const showMaintenanceOutputs = computed(() => selectedDescriptiveModels.value.includes('predictive_maintenance'))
+const showForecastOutputs = computed(() => selectedDescriptiveModels.value.includes('forecasting'))
+const showHealthOutputs = computed(() => showMaintenanceOutputs.value)
+const showBehaviorOutputs = computed(() => showAnomalyOutputs.value)
+const showGenAITab = computed(() => {
+  const ctx = context.value
+  if (!ctx) return false
+  if (typeof ctx.agenticEnabled === 'boolean') return ctx.agenticEnabled
+  if (ctx.modelingTypeId === 'agentic_orchestration' || ctx.modelingTypeId === 'governed_knowledge') return true
+  return (ctx.modelingGoals ?? []).some((goal) => AGENTIC_GOALS.includes(goal as typeof AGENTIC_GOALS[number]))
+})
+const showRootCauseTab = computed(() => showAnomalyOutputs.value)
+const showReviewQueueTab = computed(() => showGenAITab.value)
+const pendingReviewCount = ref(0)
+const reviewQueuePollHandle = ref<number | null>(null)
+const headerPlantOptionName = ref('')
+const headerPlantLookupToken = ref(0)
+
+function applyTheme(nextTheme: 'light' | 'dark') {
+  const darkEnabled = nextTheme === 'dark'
+  const root = document.documentElement
+  const body = document.body
+  const app = document.getElementById('app')
+  root.classList.toggle('dark', darkEnabled)
+  body.classList.toggle('dark', darkEnabled)
+  if (app) app.classList.toggle('dark', darkEnabled)
+  window.localStorage.setItem('taaib_theme', nextTheme)
+}
+
+async function resolveHeaderPlantOptionName(tenantId?: string, vcppsId?: string) {
+  if (!vcppsId) {
+    headerPlantOptionName.value = ''
+    return
+  }
+
+  const requestToken = ++headerPlantLookupToken.value
+  try {
+    const response = await fetchVcppsList(tenantId)
+    if (requestToken !== headerPlantLookupToken.value) return
+    const match = response.items.find((item) => item.id === vcppsId)
+    headerPlantOptionName.value = (match?.name ?? '').trim()
+  } catch {
+    if (requestToken !== headerPlantLookupToken.value) return
+    headerPlantOptionName.value = ''
+  }
+}
+
+onMounted(async () => {
+  const storedTheme = window.localStorage.getItem('taaib_theme')
+  if (storedTheme === 'light' || storedTheme === 'dark') {
+    theme.value = storedTheme
+  }
+  applyTheme(theme.value)
+  void resolveHeaderPlantOptionName(context.value?.tenantId, context.value?.vcppsId)
+})
+
+function toggleTheme() {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+}
+
+watch(theme, (nextTheme) => applyTheme(nextTheme))
+
+const kpis = computed(() => dashboardData.value?.kpis ?? [])
+const zones = computed(() => dashboardData.value?.zoneStatus ?? [])
+const forecast = computed(() => dashboardData.value?.forecast ?? null)
+const maintenance = computed(() => dashboardData.value?.maintenance ?? [])
+const runComputeFallback = computed(() => Boolean(dashboardData.value?.meta?.run_compute_fallback))
+const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => zone.source === 'live_influx'))
+const hasOnlyFallbackZones = computed(() => zones.value.length > 0 && zones.value.every((zone) => zone.source === 'fallback'))
+const insightAvailable = computed(() => {
+  const raw = dashboardData.value?.insight
+  if (!raw) return false
+  if (!runComputeFallback.value) return true
+  return raw.modelUsed === 'LIVE_HEURISTIC' || raw.modelUsed === 'LIVE_INFLUX_IF'
+})
+const insightUnavailableMessage = computed(() => {
+  if (isLoading.value || insightAvailable.value) return null
+  if (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value) {
+    return 'AI insight is unavailable until live telemetry is connected.'
+  }
+  if (runComputeFallback.value) {
+    return 'AI insight is still being generated for this run. Refresh shortly.'
+  }
+  return null
+})
+const insightViewModel = computed(() => {
+  const raw = dashboardData.value?.insight
+  if (!raw || !insightAvailable.value) return null
+  return insightResponseToViewModel(raw)
+})
+const forecastForDisplay = computed(() => {
+  if (!forecast.value) return null
+  return runComputeFallback.value ? null : forecast.value
+})
+const forecastUnavailableMessage = computed(() => {
+  if (!showForecastOutputs.value || isLoading.value) return null
+  if (forecastForDisplay.value?.points?.length) return null
+  if (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value) {
+    return 'Trend outlook is unavailable until live telemetry is connected.'
+  }
+  return 'Trend outlook is still being generated for this run. Refresh shortly.'
+})
+const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : maintenance.value))
+const maintenanceUnavailableMessage = computed(() => {
+  if (!showMaintenanceOutputs.value || isLoading.value) return null
+  if (maintenanceForDisplay.value.length > 0) return null
+  if (runComputeFallback.value && (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value)) {
+    return 'Predictive maintenance is unavailable until live telemetry is connected.'
+  }
+  if (runComputeFallback.value) {
+    return 'Predictive maintenance results are still being generated for this run.'
+  }
+  return null
+})
+const showHealthSection = computed(() => showHealthOutputs.value && (isLoading.value || hasHealthData.value))
+const showBehaviorSection = computed(() => showBehaviorOutputs.value && (isLoading.value || hasBehaviorData.value))
+const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || maintenanceForDisplay.value.length > 0))
+const kpiUnavailableMessage = computed(() => {
+  if (isLoading.value || dashboardError.value || kpis.value.length > 0) return null
+  const scopedReason = String(dashboardData.value?.meta?.kpi_unavailable_reason ?? '').trim()
+  return scopedReason || 'No KPI data is available for this run yet.'
+})
+const zoneUnavailableMessage = computed(() => {
+  if (isLoading.value || zones.value.length > 0) return null
+  return 'No process area status is available for this run yet.'
+})
+const rootCauseZones = computed(() => zones.value)
+const zonesRenderKey = computed(() => {
+  const first = zones.value[0]
+  return `${zones.value.length}|${first?.zoneId ?? 'none'}|${first?.zoneName ?? 'none'}|${first?.source ?? 'none'}`
+})
+watch(
+  [
+    () => context.value?.tenantId,
+    () => context.value?.vcppsId,
+  ],
+  ([tenantId, vcppsId]) => {
+    void resolveHeaderPlantOptionName(tenantId, vcppsId)
+  },
+  { immediate: true }
+)
+
+onUnmounted(() => {
+  if (reviewQueuePollHandle.value !== null) {
+    window.clearInterval(reviewQueuePollHandle.value)
+    reviewQueuePollHandle.value = null
+  }
+})
+
+const headerPlantLabel = computed(() => {
+  const optionName = headerPlantOptionName.value.trim()
+  if (optionName) return optionName
+  return displayPlantLabel(context.value?.vcppsId)
+})
+
+const rootCauseZone = computed(() => {
+  const selected = selectedRootCauseZoneId.value
+  if (selected) {
+    const bySelected = rootCauseZones.value.find((zone) => zone.zoneId === selected)
+    if (bySelected) return bySelected
+  }
+  const insightZoneId = dashboardData.value?.insight?.zoneId
+  const byInsight = rootCauseZones.value.find((zone) => zone.zoneId === insightZoneId) ?? zones.value.find((zone) => zone.zoneId === insightZoneId)
+  if (byInsight) return byInsight
+  return [...rootCauseZones.value].sort((a, b) => {
+    const weight = { critical: 4, high: 3, medium: 2, low: 1 }
+    return (weight[b.severity as keyof typeof weight] ?? 0) - (weight[a.severity as keyof typeof weight] ?? 0)
+  })[0] ?? null
+})
+function setActivePage(page: string) {
+  if (page === 'GenAI Assistant' && !showGenAITab.value) {
+    activePage.value = 'Overview'
+    return
+  }
+  if (page === 'Review Queue' && !showReviewQueueTab.value) {
+    activePage.value = 'Overview'
+    return
+  }
+  if (page === 'Root Cause Analysis' && !showRootCauseTab.value) {
+    activePage.value = 'Overview'
+    return
+  }
+  activePage.value = page
+}
+
+function onSetContext(ctx: ModelingContextContract) {
+  setContext(ctx)
+  isConfigOpen.value = false
+  setActivePage('Overview')
+}
+
+function openConfiguration() {
+  isConfigOpen.value = !isConfigOpen.value
+}
+
+function closeConfiguration() {
+  isConfigOpen.value = false
+}
+
+function openRootCause(zoneId?: string | null) {
+  if (!showRootCauseTab.value) {
+    return
+  }
+  selectedRootCauseZoneId.value = zoneId ?? rootCauseZone.value?.zoneId ?? null
+  setActivePage('Root Cause Analysis')
+}
+
+function selectRootCauseZone(zoneId: string | null) {
+  selectedRootCauseZoneId.value = zoneId
+}
+
+function onHealthAvailabilityChange(available: boolean) {
+  hasHealthData.value = available
+}
+
+function onBehaviorAvailabilityChange(available: boolean) {
+  hasBehaviorData.value = available
+}
+
+function ensurePageMounted(page: string) {
+  if (!mountedPages.value.includes(page)) {
+    mountedPages.value = [...mountedPages.value, page]
+  }
+}
+
+async function scrollToTop() {
+  await nextTick()
+  window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  document.documentElement.scrollTop = 0
+  document.body.scrollTop = 0
+  if (contentViewport.value) {
+    contentViewport.value.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }
+}
+
+watch(activePage, async (page) => {
+  ensurePageMounted(page)
+  await scrollToTop()
+})
+
+watch(
+  () => context.value?.runId,
+  async (runId) => {
+    if (!runId) return
+    ensurePageMounted('Overview')
+    selectedRootCauseZoneId.value = null
+    hasHealthData.value = false
+    hasBehaviorData.value = false
+    await scrollToTop()
+  }
+)
+
+watch([showGenAITab, showRootCauseTab], ([genAiVisible, rootCauseVisible]) => {
+  if (!genAiVisible && activePage.value === 'GenAI Assistant') {
+    activePage.value = 'Overview'
+  }
+  if (!genAiVisible && activePage.value === 'Review Queue') {
+    activePage.value = 'Overview'
+  }
+  if (!rootCauseVisible && activePage.value === 'Root Cause Analysis') {
+    activePage.value = 'Overview'
+  }
+})
+
+async function refreshPendingReviewCount() {
+  if (!context.value?.tenantId || !context.value?.vcppsId || !showReviewQueueTab.value) {
+    pendingReviewCount.value = 0
+    return
+  }
+  try {
+    const response = await fetchReviewRequests({
+      tenantId: context.value.tenantId,
+      plantId: context.value.vcppsId,
+      status: 'pending_review',
+      limit: 500,
+    })
+    pendingReviewCount.value = response.count
+  } catch {
+    pendingReviewCount.value = 0
+  }
+}
+
+watch(
+  () => [context.value?.tenantId, context.value?.vcppsId, showReviewQueueTab.value],
+  () => {
+    void refreshPendingReviewCount()
+    if (reviewQueuePollHandle.value !== null) {
+      window.clearInterval(reviewQueuePollHandle.value)
+      reviewQueuePollHandle.value = null
+    }
+    if (showReviewQueueTab.value) {
+      reviewQueuePollHandle.value = window.setInterval(() => {
+        void refreshPendingReviewCount()
+      }, 15000)
+    }
+  },
+  { immediate: true }
+)
+
+const contextSwitching = ref(false)
+
+watch(
+  () => context.value?.vcppsId,
+  (newVcpps, oldVcpps) => {
+    if (newVcpps && oldVcpps && newVcpps !== oldVcpps) {
+      contextSwitching.value = true
+    }
+  }
+)
+
+watch(isLoading, (loading) => {
+  if (!loading) contextSwitching.value = false
+})
+
+const showLoadingOverlay = computed(() => {
+  if (!context.value) return false
+  if (isLoading.value && !dashboardData.value) return true
+  if (isLoading.value && contextSwitching.value) return true
+  return false
+})
+
+const loadingLabel = computed(() => {
+  if (!context.value) return ''
+  const vcpps = headerPlantLabel.value
+  return `Loading ${vcpps} intelligence data`
+})
+</script>
+
+<template>
+  <ContextSelector
+    v-if="!context || isConfigOpen"
+    :theme="theme"
+    :can-exit-configuration="Boolean(context)"
+    @set-context="onSetContext"
+    @exit-configuration="closeConfiguration"
+    @toggle-theme="toggleTheme"
+  />
+
+  <div v-else class="min-h-screen tiemac-shell">
+    <div class="tiemac-surface w-full min-h-screen flex flex-col overflow-hidden">
+      <div class="tiemac-topbar min-h-[86px] md:min-h-[90px] px-5 md:px-7 py-3.5 md:py-4 flex items-center justify-between gap-4 md:gap-6">
+        <div class="flex items-center gap-4 min-w-0">
+          <BrandMark subtitle="Manufacturing Intelligence Dashboard" />
+          <div class="min-w-0 hidden md:block">
+            <div class="text-[10px] uppercase tracking-[0.09em] text-amber-100/60">Active Plant</div>
+            <div class="text-[14px] font-semibold text-amber-50 truncate">{{ headerPlantLabel }}</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 md:gap-2.5">
+          <button
+            type="button"
+            class="tiemac-topbar-btn inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-medium whitespace-nowrap"
+            title="Open or close modeling configuration"
+            @click="openConfiguration()"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+            {{ isConfigOpen ? 'Back to Dashboard' : 'Configuration' }}
+          </button>
+        </div>
+      </div>
+
+      <TopNav
+        :active-page="activePage"
+        :theme="theme"
+        :showGenAI="showGenAITab"
+        :show-review-queue="false"
+        :pending-review-count="pendingReviewCount"
+        :show-root-cause="showRootCauseTab"
+        @update:active-page="setActivePage"
+        @open-settings="() => setActivePage('Settings')"
+      />
+      <div :class="[
+        'h-px',
+        theme === 'dark'
+          ? 'bg-gradient-to-r from-transparent via-brand-amber/55 to-transparent'
+          : 'bg-transparent',
+      ]" />
+
+      <div
+        ref="contentViewport"
+        :class="[
+          'flex-1 overflow-y-auto pb-4 relative transition-[filter] duration-200',
+          showLoadingOverlay ? 'overflow-hidden' : '',
+        ]"
+      >
+
+        <!-- Full-page loading overlay -->
+        <Transition name="fade">
+          <div
+            v-if="showLoadingOverlay"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F5F7]/70 dark:bg-[#0F0F10]/72 backdrop-blur-sm"
+          >
+            <div class="taaib-fade-in flex flex-col items-center gap-6 max-w-sm w-full px-8 py-7 rounded-2xl border border-amber-200/60 dark:border-white/15 bg-white/95 dark:bg-[rgba(20,20,20,0.92)] shadow-2xl">
+              <!-- Pulsing icon ring -->
+              <div class="relative w-16 h-16 flex items-center justify-center">
+                <div class="absolute inset-0 rounded-full border-2 border-brand-amber/35 dark:border-brand-amber/30 taaib-pulse-ring" />
+                <svg class="w-8 h-8 text-brand-burnt dark:text-brand-amber" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                </svg>
+              </div>
+
+              <!-- Label -->
+              <div class="text-center">
+                <div class="text-sm font-semibold text-gray-900 dark:text-slate-100">{{ loadingLabel }}</div>
+                <div class="mt-1 text-xs text-gray-500 dark:text-slate-400">Connecting to telemetry sources and running models</div>
+              </div>
+
+              <!-- Progress bar -->
+              <div class="w-full">
+                <div class="h-1.5 w-full rounded-full bg-gray-200 dark:bg-white/10 overflow-hidden">
+                  <div class="h-full rounded-full bg-gradient-to-r from-brand-burnt to-brand-amber dark:from-brand-amber dark:to-brand-hover taaib-loading-bar" />
+                </div>
+                <div class="flex justify-between mt-2 text-[10px] text-gray-400 dark:text-slate-500 uppercase tracking-wider">
+                  <span>Telemetry</span>
+                  <span>Models</span>
+                  <span>KPIs</span>
+                  <span>Ready</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Transition>
+
+        <div :class="[
+          'transition-opacity duration-200',
+          showLoadingOverlay ? 'opacity-40 pointer-events-none' : 'opacity-100',
+        ]">
+        <!-- Overview -->
+        <div v-if="mountedPages.includes('Overview')" v-show="activePage === 'Overview'" class="px-6 py-6 md:py-7 space-y-7 md:space-y-8">
+          <div class="tiemac-panel px-6 py-6 md:px-7">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 class="text-2xl md:text-[1.72rem] font-semibold text-gray-900 dark:text-slate-100">Operational Overview</h2>
+                <p class="mt-2 text-[15px] md:text-base text-gray-600 dark:text-slate-300 max-w-3xl">
+                  Live KPI status, process area conditions, AI insight, and model outputs for the selected run.
+                </p>
+              </div>
+              <div class="flex items-start md:items-center gap-2.5 text-sm pt-1 md:pt-0">
+                <span
+                  :class="[
+                    'inline-flex items-center rounded-full border px-3 py-1.5 font-medium',
+                    isLoading
+                      ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-300'
+                      : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/20 dark:text-emerald-300',
+                  ]"
+                >
+                  {{ isLoading ? 'Refreshing' : 'Current' }}
+                </span>
+                <span class="inline-flex items-center rounded-full border border-gray-300 dark:border-slate-600 px-3 py-1.5 font-medium text-gray-600 dark:text-slate-300">
+                  Active run
+                </span>
+              </div>
+            </div>
+            <div v-if="dashboardError" class="mt-4 rounded-lg border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-950/20 px-4 py-3 text-base text-red-700 dark:text-red-300">
+              {{ dashboardError }}
+            </div>
+          </div>
+
+          <div class="tiemac-kpi-shell p-5">
+            <div class="px-1 pb-3.5">
+              <h3 class="text-base font-semibold text-[#9d6843] dark:text-[#ecbe41]">Production Snapshot</h3>
+              <p class="text-sm text-gray-600 dark:text-slate-300">Core KPIs for throughput, quality, and utilization in the active run.</p>
+            </div>
+            <KPICards :stats="kpis" :loading="isLoading" :error="dashboardError" :unavailable-message="kpiUnavailableMessage" />
+          </div>
+
+          <div v-if="showAnomalyOutputs" class="tiemac-feature-shell space-y-3 p-5">
+            <div class="px-1 pb-1.5">
+              <div class="text-base font-semibold uppercase tracking-wide text-[#ff720d] dark:text-[#ecbe41]">Process Area Health & Insight</div>
+              <p class="text-sm text-gray-600 dark:text-slate-300">Live process area conditions paired with an explainable insight summary.</p>
+            </div>
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <ZoneStatus
+              :key="zonesRenderKey"
+              :zones="zones"
+              :loading="isLoading"
+              :context="context"
+              :unavailable-message="zoneUnavailableMessage"
+              @select-zone="(zoneId) => selectRootCauseZone(zoneId)"
+              @navigate-to-root-cause="(zoneId) => openRootCause(zoneId)"
+            />
+            <AIInsight
+              :insight="insightViewModel"
+              :unavailable-message="insightUnavailableMessage"
+              :zone-name="rootCauseZone?.zoneName"
+              :loading="isLoading"
+              @navigate-to-root-cause="() => openRootCause(selectedRootCauseZoneId ?? dashboardData?.insight?.zoneId ?? rootCauseZone?.zoneId)"
+              @navigate-to-gen-a-i="() => showGenAITab && setActivePage('GenAI Assistant')"
+            />
+            </div>
+          </div>
+
+          <div v-if="showForecastOutputs" class="tiemac-feature-shell p-5">
+            <div class="px-1 pb-3.5">
+              <h3 class="text-base font-semibold text-[#8c661e] dark:text-[#ecbe41]">Trend Outlook</h3>
+              <p class="text-sm text-gray-600 dark:text-slate-300">Forecast trajectory and recent baseline trend for quick operational checks.</p>
+            </div>
+            <TrendAnalysis
+              :forecast="forecastForDisplay"
+              :loading="isLoading"
+              :unavailable-message="forecastUnavailableMessage"
+              :theme="theme"
+              :time-range-start-utc="context.timeRangeStartUtc"
+              :time-range-end-utc="context.timeRangeEndUtc"
+            />
+          </div>
+
+          <div v-if="showHealthSection" class="tiemac-module-shell p-5">
+            <HealthMonitoring :context="context" @availability-change="onHealthAvailabilityChange" />
+          </div>
+          <div v-if="showBehaviorSection" class="tiemac-module-shell p-5">
+            <BehaviorProfiles :context="context" @availability-change="onBehaviorAvailabilityChange" />
+          </div>
+          <div
+            v-if="showMaintenanceSection"
+            class="tiemac-module-shell p-5"
+          >
+            <MaintenancePanel
+              :items="maintenanceForDisplay"
+              :loading="isLoading"
+              :unavailable-message="maintenanceUnavailableMessage"
+            />
+          </div>
+        </div>
+
+        <div v-if="mountedPages.includes('Plant Hierarchy')" v-show="activePage === 'Plant Hierarchy'" class="px-6 py-4">
+          <PlantHierarchy :context="context" />
+        </div>
+
+        <div v-if="showGenAITab && mountedPages.includes('GenAI Assistant')" v-show="activePage === 'GenAI Assistant'" class="min-h-full">
+          <GenAIAssistant
+            @navigate-to-optimization="() => setActivePage('Optimization Studio')"
+            @navigate-to-root-cause="() => setActivePage('Root Cause Analysis')"
+            @navigate-to-review-queue="() => setActivePage('Review Queue')"
+          />
+        </div>
+
+        <div v-if="showReviewQueueTab && mountedPages.includes('Review Queue')" v-show="activePage === 'Review Queue'" class="min-h-full">
+          <ReviewQueue :context="context" @navigate-to-genai="() => setActivePage('GenAI Assistant')" />
+        </div>
+
+        <div v-if="showRootCauseTab && mountedPages.includes('Root Cause Analysis')" v-show="activePage === 'Root Cause Analysis'">
+          <RootCauseAnalysis
+            :zone="rootCauseZone"
+            :zones="rootCauseZones"
+            :context="context"
+            :insight="dashboardData?.insight ?? null"
+            :maintenance-items="maintenanceForDisplay"
+            :forecast="forecastForDisplay"
+            :dashboard-meta="dashboardData?.meta ?? null"
+            @select-zone="(zoneId) => selectRootCauseZone(zoneId)"
+            @back="() => setActivePage('Overview')"
+          />
+        </div>
+
+        <div v-if="mountedPages.includes('Settings')" v-show="activePage === 'Settings'" class="px-6 py-4">
+          <SettingsPanel
+            :theme="theme"
+            :context="context"
+            :is-loading="isLoading"
+            @toggle-theme="toggleTheme"
+            @change-configuration="openConfiguration"
+            @refresh-overview="() => refresh(true)"
+          />
+        </div>
+
+        <div v-if="mountedPages.includes('Optimization Studio')" v-show="activePage === 'Optimization Studio'">
+          <OptimizationStudio :context="context" />
+        </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.35s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+</style>
