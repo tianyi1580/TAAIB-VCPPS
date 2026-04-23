@@ -4238,6 +4238,8 @@ const handleSubmit = async (event) => {
       { idShort: 'Certifications',   modelType: 'File', contentType: 'application/octet-stream', value: '' },
       { idShort: 'Drawings',         modelType: 'File', contentType: 'application/octet-stream', value: '' },
       { idShort: 'SOP',              modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'VendorManual',     modelType: 'File', contentType: 'application/octet-stream', value: '' },
+      { idShort: 'Other',            modelType: 'File', contentType: 'application/octet-stream', value: '' },
     ]
 
     function buildHandoverDocumentationSubmodel(smId?: string) {
@@ -4297,7 +4299,8 @@ const handleSubmit = async (event) => {
           {idShort: 'LastServiceDate', modelType: 'Property', valueType: 'xs:dateTime', value: ''},
           {idShort: 'NextServiceDate', modelType: 'Property', valueType: 'xs:dateTime', value: ''},
           {idShort: 'ServiceIntervalDays', modelType: 'Property', valueType: 'xs:int', value: ''},
-          smc('MaintenanceHistory', [])
+          smc('MaintenanceHistory', []),
+          {idShort: 'MaintenanceDoc', modelType: 'File', contentType: 'application/octet-stream', value: ''},
         ]
       }
     }

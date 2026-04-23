@@ -52,14 +52,25 @@
                   </div>
                 </div>
               </div>
-              <a
-                :href="downloadUrl(section.submodelId, doc.idShort)"
-                target="_blank"
-                rel="noopener"
-                class="shrink-0 text-xs font-medium bg-orange-600 hover:bg-orange-700 text-white px-3 py-1.5 rounded"
-              >
-                Download
-              </a>
+              <div class="flex shrink-0 gap-2">
+                <a
+                  :href="downloadUrl(section.submodelId, doc.idShort)"
+                  target="_blank"
+                  rel="noopener"
+                  class="text-xs font-medium bg-orange-600 hover:bg-orange-700 text-white px-3 py-1.5 rounded"
+                >
+                  Download
+                </a>
+                <button
+                  @click="deleteDoc(section, doc)"
+                  :disabled="doc._deleting"
+                  title="Delete document"
+                  class="flex items-center gap-1 text-xs font-medium bg-red-700 hover:bg-red-800 disabled:opacity-50 text-white px-3 py-1.5 rounded"
+                >
+                  <TrashIcon class="w-3.5 h-3.5" />
+                  {{ doc._deleting ? '…' : 'Delete' }}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -70,7 +81,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { XMarkIcon, DocumentIcon } from '@heroicons/vue/24/outline';
+import { XMarkIcon, DocumentIcon, TrashIcon } from '@heroicons/vue/24/outline';
 
 const props = defineProps<{
   show: boolean;
@@ -96,6 +107,7 @@ interface DocFile {
   vendor: string;
   description: string;
   tags: string;
+  _deleting?: boolean;
 }
 
 interface Section {
@@ -161,6 +173,19 @@ async function fetchSubmodelFiles(submodelId: string): Promise<DocFile[]> {
     return files;
   } catch {
     return [];
+  }
+}
+
+async function deleteDoc(section: Section, doc: DocFile) {
+  if (!confirm(`Delete "${doc.title || doc.idShort}" (${doc.fileName})? This cannot be undone.`)) return;
+  doc._deleting = true;
+  try {
+    const encodedSmId = b64url(section.submodelId);
+    await fetch(`${BASYX}/submodels/${encodedSmId}/submodel-elements/${doc.idShort}`, { method: 'DELETE' });
+    await fetch(`${BASYX}/submodels/${encodedSmId}/submodel-elements/${doc.idShort}_Meta`, { method: 'DELETE' });
+    section.files = section.files.filter(f => f.idShort !== doc.idShort);
+  } catch {
+    doc._deleting = false;
   }
 }
 

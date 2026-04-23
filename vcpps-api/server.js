@@ -1797,9 +1797,15 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             contentType: resolvedContentType,
             value: '',
         };
-        await axios.put(`${baseUrl}/${route.idShort}`, fileElement, {
-            headers: { 'Content-Type': 'application/json' },
-        });
+        try {
+            await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+        } catch (createErr) {
+            if (createErr && createErr.response && createErr.response.status === 409) {
+                await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
+            } else {
+                throw createErr;
+            }
+        }
 
         const formData = new FormData();
         formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });
@@ -1851,6 +1857,108 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             target: route.route === 'bom'
                 ? 'bom'
                 : (submodelId === submodels.processArea ? 'process-area' : 'machinery'),
+        });
+    } catch (err) {
+        const details = err && err.response ? err.response.data : undefined;
+        return res.status(500).json({ error: err.message, details });
+    }
+});
+
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/documents/delete:
+ *   delete:
+ *     summary: Delete a document from a simulation
+ *     description: "Removes a File element and its associated _Meta collection from the BaSyx submodel.\n\n**docType values and their submodel targets:**\n\n- OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other → machinery or process-area HandoverDocumentation submodel\n- MaintenanceDoc → Maintenance submodel\n- BOMSourceFile → BOM submodel for the specified SKU (skuId required)"
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *         description: The simulation ID (vcppsId)
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [docType]
+ *             properties:
+ *               docType:
+ *                 type: string
+ *                 enum: [OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other, MaintenanceDoc, BOMSourceFile]
+ *                 description: Type of document to delete
+ *               target:
+ *                 type: string
+ *                 enum: [machinery, process-area]
+ *                 description: Handover submodel target (non-BOM, non-maintenance only). Defaults to machinery.
+ *                 example: ''
+ *               skuId:
+ *                 type: string
+ *                 description: Required when docType is BOMSourceFile
+ *                 example: ''
+ *     responses:
+ *       200:
+ *         description: Document deleted successfully
+ *       400:
+ *         description: Validation error (missing fields)
+ *       404:
+ *         description: Document not found in BaSyx
+ *       500:
+ *         description: Server error
+ */
+app.delete('/vcpps/:vcppsId/documents/delete', requireApiKey, async (req, res) => {
+    try {
+        const { vcppsId } = req.params;
+        const { docType, target, skuId: rawSkuId } = req.body;
+        let skuId = rawSkuId;
+
+        if (!docType) return res.status(400).json({ error: 'docType is required' });
+
+        const doc = await getVcppsDoc(vcppsId);
+        if (!doc) return res.status(404).json({ error: `vcppsId '${vcppsId}' not found` });
+
+        const submodels = deriveDocumentSubmodels(doc.payload || {});
+        if (!submodels) return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
+
+        const route = resolveDocTypeRoute(docType, skuId);
+        const skuList = getSkuListFromPayload(doc.payload || {});
+
+        let resolvedSkuId = skuId;
+        if (route.route === 'bom' && !resolvedSkuId) {
+            if (skuList.length === 1) {
+                resolvedSkuId = skuList[0];
+            } else {
+                return res.status(400).json({ error: 'skuId is required when docType is BOMSourceFile and multiple SKUs are available', availableSkuIds: skuList });
+            }
+        }
+        if (route.error && route.route !== 'bom') return res.status(400).json({ error: route.error });
+
+        const normalizedTarget = String(target || '').trim().toLowerCase();
+        let submodelId = normalizedTarget === 'process-area' || normalizedTarget === 'processarea'
+            ? submodels.processArea
+            : submodels.machinery;
+        if (route.route === 'maintenance') submodelId = submodels.maintenance;
+        if (route.route === 'bom') submodelId = `https://tiemaccorporation.com/ids/Submodel/BOM_${resolvedSkuId}_${submodels.suffix}`;
+
+        const encodedSmId = encodeBase64Url(submodelId);
+        const baseUrl = `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`;
+
+        const fileDelRes = await axios.delete(`${baseUrl}/${route.idShort}`, { validateStatus: () => true });
+        if (fileDelRes.status >= 400 && fileDelRes.status !== 404) {
+            return res.status(fileDelRes.status).json({ error: 'BaSyx delete failed', details: fileDelRes.data });
+        }
+
+        await axios.delete(`${baseUrl}/${route.idShort}_Meta`, { validateStatus: () => true });
+
+        return res.json({
+            ok: true,
+            vcppsId,
+            submodelId,
+            idShort: route.idShort,
+            deleted: fileDelRes.status !== 404,
         });
     } catch (err) {
         const details = err && err.response ? err.response.data : undefined;
