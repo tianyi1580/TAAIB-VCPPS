@@ -36,3 +36,4 @@ spark-api/.env
 
 /docu/*
 
+/temp/*

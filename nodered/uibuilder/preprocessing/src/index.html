@@ -29,10 +29,13 @@
                     </div>
                     <div class="vcpps-list">
                         <input v-model="searchQuery" placeholder="Search by user-friendly name" />
-                        <ul>
-                            <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
-                                {{ vcpps.userFriendlyName }} ({{ vcpps.vcppsId }}) - Created: {{ vcpps.createdAt }}
-                                <button @click="loadVcpps(vcpps.vcppsId)">Load</button>
+                        <ul>                            <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
+                                <span>{{ vcpps.userFriendlyName }} ({{ vcpps.vcppsId }}) — Created: {{ vcpps.createdAt }} — Status: {{ vcpps.status }} — AI control: {{ vcpps.aiControl || 'no' }}</span>
+                                <span>
+                                    <button v-if="hasDashboard(vcpps)" @click="openDashboard(vcpps)">Dashboard</button>
+                                    <button @click="deleteVcpps(vcpps.vcppsId)">Delete</button>                                    
+                                    <button @click="loadVcpps(vcpps.vcppsId)">Load</button>
+                                </span>
                             </li>
                         </ul>
                     </div>

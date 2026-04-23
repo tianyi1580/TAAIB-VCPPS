@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -8,6 +9,7 @@
     <script src="/uibuilder/uibuilder.iife.min.js"></script>
     <link rel="stylesheet" href="index.css">
 </head>
+
 <body>
     <div id="app" class="plc-logic-page">
         <!-- Header with Tiemac Branding -->
@@ -20,7 +22,12 @@
             </div>
             <hr class="tiemac-divider" />
         </header>
-        <div class="main-content">
+        <div class="main-content" :class="{ collapsed: leftPanelCollapsed }">
+            <!-- Panel Toggle Button -->
+            <button class="panel-toggle" @click="toggleLeftPanel" :title="leftPanelCollapsed ? 'Show Left Panel' : 'Hide Left Panel'">
+                {{ leftPanelCollapsed ? '☰ Show' : '✕ Hide' }}
+            </button>
+            
             <!-- Left Panel: vCPPS Hierarchy -->
             <div class="left-panel">
                 <h2>vCPPS Hierarchy (ID: {{ vcppsId }})</h2>
@@ -40,34 +47,46 @@
                     <!-- Section B: Available Components -->
                     <div class="section">
                         <h3>Available Components</h3>
-                        <div v-for="processArea in vcppsData.availableComponents" :key="processArea.name">
-                            <h4>{{ processArea.name }}</h4>
+                        <!-- SKU Selection -->
+                        <div class="sku-selector" style="margin-bottom: 10px;">
+                            <label><strong>View SKU: </strong></label>
+                            <select v-model="leftPanelViewSku" @change="setLeftPanelViewSku(leftPanelViewSku)" style="margin-left: 5px;">
+                                <option v-for="sku in allUniqueSkus" :key="sku.name" :value="sku.name">
+                                    {{ sku.name }} - {{ sku.displayName }}
+                                </option>
+                            </select>
+                        </div>
+                        <!-- Process Areas for Selected SKU -->
+                        <div v-for="processArea in leftPanelAreas" :key="processArea.id">
+                            <h4>{{ processArea.id }} - {{ processArea.name }} 
+                                <span style="font-size: 0.8em; color: #666;">({{ processArea.skuDisplayName }})</span>
+                            </h4>
                             <div class="sub-section">
                                 <h5>Machineries</h5>
                                 <ul>
                                     <li v-for="machinery in processArea.machineries" :key="machinery.name">
-                                        {{ machinery.name }}
+                                        <div class="machine-name">
+                                            <span v-if="machinery.id" class="machine-id-chip">{{ machinery.id }}</span>
+                                            <span>{{ machinery.name }}</span>
+                                        </div>
                                         <ul>
-                                            <li v-for="sensor in machinery.sensors" :key="sensor.name">
-                                                Sensor: {{ sensor.name }} (Range: {{ sensor.from }} to {{ sensor.to }}, Randomness: {{ sensor.randomness }}%, Error Rate: {{ sensor.errorRate }}%)
+                                            <li v-for="sensor in machinery.sensors" :key="sensor.name" class="sensor-item">
+                                                <strong>Sensor:</strong> {{ sensor.id }} - {{ sensor.name }} 
+                                                <span class="sensor-details">(Range: {{ sensor.from }} to {{ sensor.to }}, Randomness: {{ sensor.randomness }}%, Error Rate: {{ sensor.errorRate }}%, Unit: {{ sensor.unit || '-' }})</span>
                                             </li>
-                                            <li v-for="actuator in machinery.actuators" :key="actuator.name">
-                                                Actuator: {{ actuator.name }}
+                                            <li v-for="actuator in machinery.actuators" :key="actuator.name" class="actuator-item">
+                                                <strong>Actuator:</strong> {{ actuator.id }} - {{ actuator.name }} 
+                                                <span class="actuator-details">(Unit: {{ actuator.unit || '-' }})</span>
                                             </li>
                                         </ul>
                                     </li>
                                 </ul>
                             </div>
                             <div class="sub-section">
-                                <h5>SKUs</h5>
-                                <ul>
-                                    <li v-for="sku in processArea.skus" :key="sku.name">
-                                        {{ sku.name }} (Min Simulation Volume: {{ sku.minSimulationVolume }}, Daily Min Volume: {{ sku.dailyMinSimulationVolume }})
-                                    </li>
-                                </ul>
+                                <h5>SKU Information</h5>
+                                <p>This process area configuration is for: <strong>{{ leftPanelViewSku }}</strong></p>
+                                <p>Display Name: {{ vcppsData.skuProduction?.[leftPanelViewSku]?.name || leftPanelViewSku }}</p>
                             </div>
-                            <p><strong>Randomness:</strong> {{ processArea.randomness }}%</p>
-                            <p><strong>Error Rate:</strong> {{ processArea.errorRate }}%</p>
                         </div>
                     </div>
                     <!-- Section C: Communication Protocol -->
@@ -90,70 +109,272 @@
             </div>
             <!-- Right Panel: PLC Logic Editor -->
             <div class="right-panel">
-                <h2>PLC Logic Editor</h2>
+                <h2>PLC Logic Editor ({{ getCurrentSku()?.name || 'Loading SKU' }})</h2>
                 <div class="rule-editor">
                     <!-- Tabs for Configuration Flow -->
                     <div class="tabs">
                         <button :class="{ active: currentTab === 'skus' }" @click="currentTab = 'skus'">SKUs</button>
                         <button :class="{ active: currentTab === 'processAreas' }" @click="currentTab = 'processAreas'" :disabled="!skusConfigured">Process Areas</button>
                         <button :class="{ active: currentTab === 'rules' }" @click="currentTab = 'rules'" :disabled="!processAreasConfigured">Rules</button>
-                        <button :class="{ active: currentTab === 'protocol' }" @click="currentTab = 'protocol'" :disabled="!rulesConfigured">Protocol</button>
+                        <button :class="{ active: currentTab === 'behaviorProfile' }" @click="currentTab = 'behaviorProfile'" :disabled="!rulesConfigured">Behavior Profile</button>
+                        <button :class="{ active: currentTab === 'ambp' }" @click="currentTab = 'ambp'" :disabled="!behaviorProfileConfigured">AMBP Analytics</button>
+                        <button :class="{ active: currentTab === 'protocol' }" @click="currentTab = 'protocol'" :disabled="!ambpConfigured">Protocol</button>
                         <button :class="{ active: currentTab === 'review' }" @click="currentTab = 'review'" :disabled="!protocolConfigured">Review & Edit</button>
+                    </div>
+                    <div class="draft-action-bar">
+                        <label class="draft-sku-jump-label">Edit SKU:</label>
+                        <select class="draft-sku-jump-select" v-model="quickEditSku" @change="jumpToSkuForEditing(quickEditSku)">
+                            <option v-for="sku in allUniqueSkus" :key="sku.name" :value="sku.name">
+                                {{ sku.name }} - {{ sku.displayName }}
+                            </option>
+                        </select>
+                        <button class="save-draft-btn" @click="saveDraft" :disabled="isDraftSaving">
+                            {{ isDraftSaving ? 'Saving Draft...' : 'Save Draft' }}
+                        </button>
+                        <span v-if="draftStatusMessage" class="draft-status-message">{{ draftStatusMessage }}</span>
                     </div>
                     <!-- Tab 1: SKUs -->
                     <div v-if="currentTab === 'skus'" class="tab-content">
-                        <h3>Configure SKUs</h3>
-                        <div v-if="vcppsData?.availableComponents?.[0]?.skus">
-                            <div v-for="(sku, index) in vcppsData.availableComponents[0].skus" :key="index">
-                                <p>{{ sku.name }}</p>
-                                <label>Minimum Simulation Volume:</label>
-                                <input v-model.number="sku.minSimulationVolume" type="number" min="0" :value="sku.minSimulationVolume" />
-                                <label>Daily Minimum Simulation Volume:</label>
-                                <input v-model.number="sku.dailyMinSimulationVolume" type="number" min="0" :value="sku.dailyMinSimulationVolume" />
+                        <h3>Configure SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
+                        
+                        <!-- SKU Switching Mode (only shown for first SKU) -->
+                        <div v-if="isFirstSku" class="mb-4">
+                            <h4>SKU Switching Mode</h4>
+                            <div class="radio-group">
+                                <label class="radio-label">
+                                    <input type="radio" v-model="vcppsData.skuSwitchingMode" value="total" checked>
+                                    Total Mode - Switch when total target is reached
+                                </label>
+                                <label class="radio-label">
+                                    <input type="radio" v-model="vcppsData.skuSwitchingMode" value="daily">
+                                    Daily Mode - Switch when daily target is reached
+                                </label>
+                            </div>
+                            <p class="mode-description">
+                                <strong>Current Mode:</strong> {{ vcppsData.skuSwitchingMode === 'daily' ? 'Daily Mode' : 'Total Mode' }}
+                            </p>
+                        </div>
+
+                        <!-- Copy Settings Prompt (only shown for subsequent SKUs) -->
+                        <div v-if="!isFirstSku" class="copy-settings-prompt mb-4">
+                            <div class="copy-prompt-box">
+                                <h4>Copy Settings from First SKU?</h4>
+                                <p>Do you want to copy the settings from <strong>{{ allUniqueSkus[0].name }} ({{ allUniqueSkus[0].displayName }})</strong>?</p>
+                                <div class="copy-buttons">
+                                    <button @click="promptCopyFromFirstSku()" class="copy-yes-btn">Yes, Copy Settings</button>
+                                    <button class="copy-no-btn">No, Configure Manually</button>
+                                </div>
+                                <p class="copy-note">
+                                    <small><em>Note: Settings will only be copied if the process and machine structures exactly match.</em></small>
+                                </p>
                             </div>
                         </div>
-                        <p v-else>Loading SKU data...</p>
-                        <button @click="nextTab('skus')">Next</button>
+
+                        <!-- Current SKU Configuration -->
+                        <div v-if="getCurrentSku()" class="current-sku-config">
+                            <h4>Configuring: {{ getCurrentSku().name }} - {{ getCurrentSku().displayName }}</h4>
+                            
+                            <!-- Progress Indicator -->
+                            <div class="sku-progress mb-3">
+                                <div class="progress-bar">
+                                    <div class="progress-fill" :style="{ width: (currentSkuNumber / totalSkuCount) * 100 + '%' }"></div>
+                                </div>
+                                <span class="progress-text">SKU {{ currentSkuNumber }} of {{ totalSkuCount }}</span>
+                            </div>
+
+                            <div v-if="allUniqueSkus && allUniqueSkus.length > 0">
+                                <div v-for="(sku, index) in allUniqueSkus" :key="sku.name">
+                                    <div v-if="sku.name === getCurrentSku().name" class="sku-details">
+                                        <p><strong>{{ sku.name }}</strong> - {{ sku.displayName }}</p>
+                                        <label>Minimum Simulation Volume:</label>
+                                        <input v-model.number="sku.minSimulationVolume" type="number" min="0" :value="sku.minSimulationVolume" />
+                                        <label>Daily Minimum Simulation Volume:</label>
+                                        <input v-model.number="sku.dailyMinSimulationVolume" type="number" min="0" :value="sku.dailyMinSimulationVolume" />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p v-else>Loading SKU data... (Found {{ allUniqueSkus ? allUniqueSkus.length : 0 }} SKUs)</p>
+
+                            <!-- Navigation Buttons -->
+                            <div class="sku-navigation mt-4">
+                                <button v-if="!isFirstSku" @click="prevSku()" class="prev-sku-btn">← Previous SKU</button>
+                                <button @click="nextSku()" class="next-sku-btn">
+                                    Continue to Process Areas →
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- Fallback when no SKUs available -->
+                        <div v-else class="no-skus-message">
+                            <p>Loading SKU data... (Found {{ allUniqueSkus ? allUniqueSkus.length : 0 }} SKUs)</p>
+                        </div>
+
+                        <!-- Configuration History -->
+                        <div v-if="skuConfigHistory.length > 0" class="config-history mt-4">
+                            <h5>Configuration History</h5>
+                            <ul class="history-list">
+                                <li v-for="entry in skuConfigHistory" :key="entry.skuName" class="history-item">
+                                    ✓ {{ entry.skuName }} configured at {{ new Date(entry.timestamp).toLocaleTimeString() }}
+                                </li>
+                            </ul>
+                        </div>
                     </div>
                     <!-- Tab 2: Process Areas -->
                     <div v-if="currentTab === 'processAreas'" class="tab-content">
                         <h3>Configure Process Areas</h3>
-                        <div v-for="(processArea, paIndex) in vcppsData.availableComponents" :key="paIndex">
-                            <h4>{{ processArea.name }}</h4>
-                            <div v-for="(machine, mIndex) in processArea.machineries" :key="mIndex">
-                                <h5>{{ machine.name }}</h5>
-                                <label>Randomness (%):</label>
-                                <input v-model.number="machine.randomness" type="number" min="0" max="100" />
-                                <label>Error Rate (%):</label>
-                                <input v-model.number="machine.errorRate" type="number" min="0" max="100" />
-                                <label>Does this machinery perform the same function?</label>
-                                <input type="checkbox" v-model="machine.isGrouped" @change="updateMachineGroup(paIndex, mIndex)" />
-                                <div v-if="machine.isGrouped">
-                                    <label>Group with:</label>
-                                    <select v-model="machine.groupWith">
-                                        <option v-for="otherMachine in getOtherMachines(paIndex, mIndex)" :key="otherMachine.name" :value="otherMachine.name">
-                                            {{ otherMachine.name }}
-                                        </option>
-                                    </select>
-                                    <label>Batch Size:</label>
-                                    <input v-model.number="machine.batchSize" type="number" min="1" />
-                                </div>
+                        <div style="margin-bottom: 12px;">
+                            <button @click="applyDefaultSequentialFlow">Apply Safe Default Flow (Source-Buffer Chain)</button>
+                        </div>
+                        <div v-for="(processArea, paIndex) in currentSkuAreas" :key="paIndex">
+                            <h4>{{ processArea.id }} - {{ processArea.name }}</h4>
+
+                            <!-- Output Type Selection -->
+                            <div class="output-type">
+                                <label>Output Type:</label>
+                                <select v-model="processArea.outputType" @change="updateWipBin(paIndex)">
+                                    <option value="discrete">Discrete</option>
+                                    <option value="continuous">Continuous</option>
+                                </select>
                             </div>
-                            <label>Output Type:</label>
-                            <label><input type="radio" v-model="processArea.outputType" value="discrete" @change="updateWipBin(paIndex)" /> Discrete</label>
-                            <label><input type="radio" v-model="processArea.outputType" value="continuous" @change="updateWipBin(paIndex)" /> Continuous</label>
+
+                            <!-- WIP BIN Configuration -->
                             <div class="wip-bin">
                                 <h5>Work in Progress BIN</h5>
                                 <label>Capacity ({{ processArea.outputType === 'discrete' ? 'Quantity' : 'Volume' }}):</label>
                                 <input v-model.number="processArea.wipBinCapacity" type="number" min="1" />
                             </div>
+
+                            <!-- Machineries Configuration -->
+                            <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
+                                class="machinery">
+                                <h5><span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}</h5>
+                                <!-- Basic Machine Settings -->
+                                <div class="settings">
+                                    <div>
+                                        <label>Capacity (units/hour):</label>
+                                        <input v-model.number="machine.capacity" type="number" min="0" />
+                                    </div>
+                                </div>
+                                <!-- Machine Grouping - only show if there are other machines in this process area -->
+                                <div class="grouping" v-if="getOtherMachines(paIndex, mIndex).length > 0">
+                                    <label>
+                                        <input type="checkbox" v-model="machine.isGrouped" @change="updateMachineGroup(paIndex, mIndex)" />
+                                        Group with another machine
+                                    </label>
+
+                                    <div v-if="machine.isGrouped">
+                                        <select v-model="machine.groupWith" @change="updateMachineGroup(paIndex, mIndex)">
+                                            <option v-for="otherMachine in getOtherMachines(paIndex, mIndex)"
+                                                    :key="otherMachine.name"
+                                                    :value="otherMachine.name">
+                                                {{ formatMachineDisplayName(otherMachine) }}
+                                            </option>
+                                        </select>
+
+                                        <label>Batch Size:</label>
+                                        <input v-model.number="machine.batchSize" type="number" min="1" />
+                                    </div>
+                                </div>
+                                <!-- Input Sources -->
+                                <div class="input-sources">
+                                    <label>Input Sources:</label>
+                                    <div v-for="(source, sIndex) in machine.inputSources" :key="sIndex"
+                                        class="source-selection">
+                                        <select v-model="source.type">
+                                            <option value="wipBin">WIP BIN</option>
+                                            <option value="machine">Machine</option>
+                                        </select>
+
+                                        <template v-if="source.type === 'wipBin'">
+                                            <select v-model="source.name">
+                                                <option value="">Select WIP BIN</option>
+                                                <option v-for="bin in getAvailableWipBins(processArea.name, machine.name)"
+                                                        :key="bin.processArea + bin.name" 
+                                                        :value="bin.name">
+                                                    {{ bin.processArea }} - {{ bin.name }}
+                                                </option>
+                                            </select>
+                                        </template>
+                                        <template v-if="source.type === 'machine'">
+                                            <select v-model="source.name" @change="updateSourceProcessArea($event, paIndex, mIndex, sIndex)">
+                                                <option value="">Select Machine</option>
+                                                <option v-for="m in getAvailableMachines(processArea.name, machine.name)"
+                                                        :key="m.processArea + m.name" 
+                                                        :value="m.name"
+                                                        :data-process-area="m.processArea">
+                                                    {{ m.displayName }}
+                                                </option>
+                                            </select>
+                                            <input type="hidden" v-model="source.processArea" />
+                                        </template>
+
+                                        <button @click="removeInputSource(paIndex, mIndex, sIndex)">Remove</button>
+                                    </div>
+                                    <button @click="addInputSource(paIndex, mIndex)">Add Input Source</button>
+                                </div>
+
+                                <!-- Output Destinations -->
+                                <div class="output-destinations">
+                                    <label>
+                                        Output Destinations:
+                                        <span
+                                            title="Flow styles: (1) Source-buffer: non-final machines use output -> same machine, downstream input <- upstream; final machine should output only to Process End. (2) Destination-buffer: output -> downstream machine. Use one style consistently across the full line and avoid mixing styles."
+                                            style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:6px;border-radius:50%;background:#1f6feb;color:#fff;font-size:11px;font-weight:700;cursor:help;"
+                                        >i</span>
+                                    </label>
+                                    <div v-for="(dest, dIndex) in machine.outputDestinations" :key="dIndex"
+                                        class="dest-selection">
+                                        <select v-model="dest.type">
+                                            <option value="wipBin">WIP BIN</option>
+                                            <option value="machine">Machine</option>
+                                        </select>
+
+                                        <template v-if="dest.type === 'wipBin'">
+                                            <select v-model="dest.name">
+                                                <option value="">Select WIP BIN</option>
+                                                <option v-for="bin in getAvailableWipBins(processArea.name, machine.name)"
+                                                        :key="bin.processArea + bin.name" 
+                                                        :value="bin.name">
+                                                    {{ bin.processArea }} - {{ bin.name }}
+                                                </option>
+                                            </select>
+                                        </template>
+                                        <template v-if="dest.type === 'machine'">
+                                            <select v-model="dest.name" @change="updateDestProcessArea($event, paIndex, mIndex, dIndex)">
+                                                <option value="">Select Machine</option>
+                                                <option v-for="m in getAvailableMachines(processArea.name, machine.name)"
+                                                        :key="m.processArea + m.name" 
+                                                        :value="m.name"
+                                                        :data-process-area="m.processArea">
+                                                    {{ m.displayName }}
+                                                </option>
+                                            </select>
+                                            <input type="hidden" v-model="dest.processArea" />
+                                        </template>
+
+                                        <button @click="removeOutputDest(paIndex, mIndex, dIndex)">Remove</button>
+                                    </div>
+                                    <button @click="addOutputDest(paIndex, mIndex)">Add Output Destination</button>
+                                </div>
+                            </div>
                         </div>
                         <button @click="prevTab('processAreas')">Back</button>
                         <button @click="nextTab('processAreas')">Next</button>
                     </div>
+
                     <!-- Tab 3: Rules -->
                     <div v-if="currentTab === 'rules'" class="tab-content">
                         <h3>Add PLC Logic Rule</h3>
+                        
+                        <!-- Current SKU Info -->
+                        <div class="current-sku-info" style="background: #f0f8ff; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
+                            <p><strong>Creating rules for current SKU: {{ getCurrentSku()?.name }} - {{ getCurrentSku()?.displayName }}</strong></p>
+                            <p style="margin: 5px 0 0 0; font-size: 0.9em; color: #666;">
+                                Rules will only apply to process areas and machines available for this SKU.
+                            </p>
+                        </div>
+                        
                         <div class="rule-form">
                             <!-- Rule Group for Nested Conditions -->
                             <div class="rule-group">
@@ -166,14 +387,14 @@
                                 <div v-for="(condition, cIndex) in newRule.conditions" :key="cIndex" class="condition">
                                     <label>Process Area:</label>
                                     <select v-model="condition.processArea" @change="clearConditionFields(cIndex)">
-                                        <option v-for="processArea in vcppsData.availableComponents" :key="processArea.name" :value="processArea.name">
-                                            {{ processArea.name }}
+                                        <option v-for="processArea in currentSkuAreas" :key="processArea.id" :value="processArea.id">
+                                            {{ processArea.id }} - {{ processArea.name }}
                                         </option>
                                     </select>
                                     <label>Machine:</label>
                                     <select v-model="condition.machine" :disabled="!condition.processArea" @change="clearConditionFields(cIndex, 'machine')">
                                         <option v-for="machine in machinesForProcessArea(condition.processArea)" :key="machine.name" :value="machine.name">
-                                            {{ machine.name }}
+                                            {{ formatMachineDisplayName(machine) }}
                                         </option>
                                     </select>
                                     <label>Sensor:</label>
@@ -204,8 +425,11 @@
                                     <input v-if="condition.evaluationMode === 'time-based'" v-model.number="condition.duration" type="number" min="0" />
                                     <label>Hysteresis:</label>
                                     <input v-model.number="condition.hysteresis" type="number" min="0" />
-                                    <label>Fuzzy Threshold (0-1):</label>
-                                    <input v-model.number="condition.fuzzyThreshold" type="number" min="0" max="1" step="0.01" />
+                                    <label v-if="condition.comparison === 'eq'">Fuzzy Threshold (0-1):</label>
+                                    <input v-if="condition.comparison === 'eq'" v-model.number="condition.fuzzyThreshold" type="number" min="0" max="1" step="0.01" />
+                                    <div v-if="condition.comparison === 'eq'" style="display:block;width:100%;color:#666;font-size:0.9em;line-height:1.4;margin:6px 0 12px 0;">
+                                        Applies only to Equal To comparison. Use 0 to disable fuzzy behavior.
+                                    </div>
                                     <label>SPC Rule:</label>
                                     <select v-model="condition.spcRule">
                                         <option value="none">None</option>
@@ -223,14 +447,14 @@
                                 <div v-for="(action, aIndex) in newRule.actions" :key="aIndex" class="action">
                                     <label>Process Area:</label>
                                     <select v-model="action.processArea" @change="clearActionFields(aIndex)">
-                                        <option v-for="processArea in vcppsData.availableComponents" :key="processArea.name" :value="processArea.name">
-                                            {{ processArea.name }}
+                                        <option v-for="processArea in currentSkuAreas" :key="processArea.id" :value="processArea.id">
+                                            {{ processArea.id }} - {{ processArea.name }}
                                         </option>
                                     </select>
                                     <label>Machine:</label>
                                     <select v-model="action.machine" :disabled="!action.processArea" @change="clearActionFields(aIndex, 'machine')">
                                         <option v-for="machine in machinesForProcessArea(action.processArea)" :key="machine.name" :value="machine.name">
-                                            {{ machine.name }}
+                                            {{ formatMachineDisplayName(machine) }}
                                         </option>
                                     </select>
                                     <label>Actuator:</label>
@@ -243,7 +467,8 @@
                                     <select v-model="action.command">
                                         <option value="true">Turn ON</option>
                                         <option value="false">Turn OFF</option>
-                                        <option value="pulse">Pulse</option>
+                                        <!-- Pulse disabled: runtime support intentionally not enabled yet -->
+                                        <!-- <option value="pulse">Pulse</option> -->
                                     </select>
                                     <label v-if="action.command === 'pulse'">Pulse Duration (ms):</label>
                                     <input v-if="action.command === 'pulse'" v-model.number="action.pulseDuration" type="number" min="0" />
@@ -258,13 +483,10 @@
                                 <button @click="addAction">Add Action</button>
                             </div>
                             <!-- Rule Metadata -->
-                            <label>SKU (Optional):</label>
-                            <select v-model="newRule.sku">
-                                <option value="">None</option>
-                                <option v-for="sku in vcppsData.availableComponents[0].skus" :key="sku.name" :value="sku.name">
-                                    {{ sku.name }}
-                                </option>
-                            </select>
+                            <div class="rule-metadata">
+                                <label>SKU: {{ getCurrentSku()?.name || 'None' }}</label>
+                                <p class="sku-info">Rules will be automatically assigned to the current SKU: <strong>{{ getCurrentSku()?.name }}</strong></p>
+                            </div>
                             <label>PLC (Optional):</label>
                             <select v-model="newRule.plc">
                                 <option value="">None</option>
@@ -295,7 +517,7 @@
                             <li v-for="(rule, index) in plcLogic" :key="index">
                                 If {{ rule.groupLogic }} (
                                 <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
-                                    {{ condition.processArea }}/{{ condition.machine }}/{{ condition.sensor }}
+                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ condition.sensor }}
                                     {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
                                     (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
@@ -305,10 +527,10 @@
                                 <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
-                                    set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
+                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ action.actuator }} to
                                     {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
                                     <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
-                                    <span v-if="aIndex < rule.actions.length - 1">, </span>
+                                <span v-if="aIndex < rule.actions.length - 1">, </span>
                                 </span>
                                 <span v-if="rule.comment"> - {{ rule.comment }}</span>
                                 <span v-if="rule.isContinuous"> - Continuous (WIP: {{ rule.wipBinCapacity }})</span>
@@ -316,26 +538,530 @@
                                 <button @click="removeRule(index)">Remove</button>
                             </li>
                         </ul>
-                        <h3>Real-Time Monitoring</h3>
-                        <div v-if="monitoringData">
-                            <p v-for="(value, key) in monitoringData" :key="key">
-                                {{ key }}: {{ value }}
-                            </p>
-                            <p>Parts Count: {{ partsCount }} ({{ vcppsData.availableComponents[0].outputType === 'discrete' ? 'Units' : 'Volume' }})</p>
-                            <p>WIP Bin Status: {{ wipBinStatus }}</p>
-                        </div>
-                        <p v-else>No monitoring data available.</p>
-                        <h3>Execution Logs</h3>
+                        <h3>Configuration Log</h3>
                         <div v-if="executionLogs.length">
                             <p v-for="log in executionLogs" :key="log.id">
                                 [{{ log.timestamp }}] {{ log.message }}
                             </p>
                         </div>
-                        <p v-else>No execution logs available.</p>
+                        <p v-else>No configuration activities logged yet.</p>
                         <button @click="prevTab('rules')">Back</button>
                         <button @click="nextTab('rules')">Next</button>
                     </div>
-                    <!-- Tab 4: Protocol Selection -->
+
+                    <!-- Tab 3: Behavior Profile -->
+                    <div v-if="currentTab === 'behaviorProfile'" class="tab-content">
+                        <h3>Configure Behavior Profiles</h3>
+                        <p class="description">Define realistic behavior for each sensor and actuator to enhance
+                            simulation realism.</p>
+
+                        <div v-for="(processArea, paIndex) in currentSkuAreas" :key="paIndex">
+                            <h4>{{ processArea.id }} - {{ processArea.name }}</h4>
+
+                            <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
+                                class="machine-behavior">
+                                <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
+                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
+                                </h5>
+
+                                <div class="machine-content" :class="{ collapsed: machine.isCollapsed }">
+
+                                    <!-- Actuators Section -->
+                                    <div class="actuators-behavior">
+                                        <h6>Actuators</h6>
+                                        <div v-for="(actuator, aIndex) in machine.actuators" :key="actuator.name"
+                                            class="behavior-item">
+                                            <div class="item-header">
+                                                <strong>{{ actuator.name }}</strong>
+                                                <span class="unit">({{ actuator.unit || 'No unit' }})</span>
+                                            </div>
+
+                                            <div class="behavior-config">
+                                                <div class="config-row">
+                                                    <label>Motion Type:</label>
+                                                    <select v-model="actuator.motionType" @change="updateMotionParams(paIndex, mIndex, aIndex, 'actuator')">
+                                                    <option value="random">Random (Default)</option>
+                                                    <option value="linear">Linear</option>
+                                                    <option value="sinusoidal">Sinusoidal</option>
+                                                    <option value="stepped">Stepped</option>
+                                                    <option value="constant">Constant</option>
+                                                </select>
+                                                </div>
+
+                                                <!-- Linear Motion Parameters -->
+                                                <div v-if="actuator.motionType === 'linear'" class="motion-params">
+                                                    <div class="param-row">
+                                                        <label>Start Position:</label>
+                                                        <input v-model.number="actuator.motionParams.start" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>End Position:</label>
+                                                        <input v-model.number="actuator.motionParams.end" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Step Size (per cycle):</label>
+                                                        <input v-model.number="actuator.motionParams.step" type="number" min="0.1" step="0.1" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Sinusoidal Motion Parameters -->
+                                                <div v-if="actuator.motionType === 'sinusoidal'" class="motion-params">
+                                                    <div class="param-row">
+                                                        <label>Amplitude:</label>
+                                                        <input v-model.number="actuator.motionParams.amplitude" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Period (cycles):</label>
+                                                        <input v-model.number="actuator.motionParams.period" type="number" min="1" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Offset:</label>
+                                                        <input v-model.number="actuator.motionParams.offset" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Stepped Motion Parameters -->
+                                                <div v-if="actuator.motionType === 'stepped'" class="motion-params">
+                                                    <div class="param-row">
+                                                        <label>Step Size:</label>
+                                                        <input v-model.number="actuator.motionParams.stepSize" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Steps per Cycle:</label>
+                                                        <input v-model.number="actuator.motionParams.stepsPerCycle" type="number" min="1" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Min Value:</label>
+                                                        <input v-model.number="actuator.motionParams.min" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Max Value:</label>
+                                                        <input v-model.number="actuator.motionParams.max" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Constant Motion Parameters -->
+                                                <div v-if="actuator.motionType === 'constant'" class="motion-params">
+                                                    <div class="param-row">
+                                                        <label>Fixed Value:</label>
+                                                        <input v-model.number="actuator.motionParams.value" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Random Motion Parameters (fallback to existing ranges) -->
+                                                <div v-if="actuator.motionType === 'random'" class="motion-params">
+                                                    <div class="param-row">
+                                                        <label>Min Value:</label>
+                                                        <input v-model.number="actuator.from" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Max Value:</label>
+                                                        <input v-model.number="actuator.to" type="number" />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Sensors Section -->
+                                    <div class="sensors-behavior">
+                                        <h6>Sensors</h6>
+                                        <div v-for="(sensor, sIndex) in machine.sensors" :key="sensor.name"
+                                            class="behavior-item">
+                                            <div class="item-header">
+                                                <strong>{{ sensor.name }}</strong>
+                                                <span class="unit">({{ sensor.unit || 'No unit' }})</span>
+                                            </div>
+
+                                            <div class="behavior-config">
+                                                <div class="config-row">
+                                                    <label>Behavior Type:</label>
+                                                    <select v-model="sensor.behaviorType" @change="updateSensorBehavior(paIndex, mIndex, sIndex)">
+                                                    <option value="random">Random (Default)</option>
+                                                    <option value="linked">Linked to Actuator</option>
+                                                    <option value="time-based">Time-Based</option>
+                                                    <option value="constant">Constant</option>
+                                                </select>
+                                                </div>
+
+                                                <!-- Linked to Actuator -->
+                                                <div v-if="sensor.behaviorType === 'linked'" class="behavior-params">
+                                                    <div class="param-row">
+                                                        <label>Link to Actuator:</label>
+                                                        <select v-model="sensor.linkedActuator">
+                                                        <option value="">Select Actuator</option>
+                                                        <option v-for="actuator in machine.actuators" :key="actuator.name" :value="actuator.name">
+                                                            {{ actuator.name }}
+                                                        </option>
+                                                    </select>
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Link Function:</label>
+                                                        <select v-model="sensor.linkFunction">
+                                                        <option value="direct">Direct (sensor = actuator)</option>
+                                                        <option value="inverse">Inverse (sensor = max - actuator)</option>
+                                                        <option value="linear">Linear (sensor = a * actuator + b)</option>
+                                                        <option value="percentage">Percentage (sensor = actuator / max * 100)</option>
+                                                    </select>
+                                                    </div>
+                                                    <div v-if="sensor.linkFunction === 'linear'" class="param-row">
+                                                        <label>Multiplier (a):</label>
+                                                        <input v-model.number="sensor.linkParams.multiplier" type="number" step="0.1" />
+                                                        <label>Offset (b):</label>
+                                                        <input v-model.number="sensor.linkParams.offset" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Time-Based -->
+                                                <div v-if="sensor.behaviorType === 'time-based'"
+                                                    class="behavior-params">
+                                                    <div class="param-row">
+                                                        <label>Pattern:</label>
+                                                        <select v-model="sensor.timePattern">
+                                                        <option value="linear">Linear Increase/Decrease</option>
+                                                        <option value="sinusoidal">Sinusoidal</option>
+                                                        <option value="stepped">Stepped Changes</option>
+                                                    </select>
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Change Rate (per cycle):</label>
+                                                        <input v-model.number="sensor.timeParams.rate" type="number" step="0.1" />
+                                                    </div>
+                                                    <div v-if="sensor.timePattern === 'sinusoidal'" class="param-row">
+                                                        <label>Frequency Multiplier:</label>
+                                                        <input v-model.number="sensor.timeParams.frequencyMultiplier" type="number" step="0.1" min="0.1" max="10" placeholder="0.2" />
+                                                        <small>Controls oscillation speed (0.1 = slow, 2.0 = fast)</small>
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Min Value:</label>
+                                                        <input v-model.number="sensor.timeParams.min" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Max Value:</label>
+                                                        <input v-model.number="sensor.timeParams.max" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Constant -->
+                                                <div v-if="sensor.behaviorType === 'constant'" class="behavior-params">
+                                                    <div class="param-row">
+                                                        <label>Fixed Value:</label>
+                                                        <input v-model.number="sensor.constantValue" type="number" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Random (existing behavior) -->
+                                                <div v-if="sensor.behaviorType === 'random'" class="behavior-params">
+                                                    <div class="param-row">
+                                                        <label>Min Value:</label>
+                                                        <input v-model.number="sensor.from" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Max Value:</label>
+                                                        <input v-model.number="sensor.to" type="number" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Randomness (%):</label>
+                                                        <input v-model.number="sensor.randomness" type="number" step="1" min="0" max="100" placeholder="10" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Error Rate (%):</label>
+                                                        <input v-model.number="sensor.errorRate" type="number" step="1" min="0" max="100" placeholder="5" />
+                                                    </div>
+                                                    <div class="param-row">
+                                                        <label>Start Value:</label>
+                                                        <input v-model.number="sensor.currentValue" type="number" step="1" :min="sensor.from || 0" :max="sensor.to || 100" :placeholder="Math.floor(((sensor.from || 0) + (sensor.to || 100)) / 2)" @blur="validateSensorStartValue(sensor, $event)" />
+                                                    </div>
+                                                </div>
+
+                                                <!-- Fault Modeling -->
+                                                <div class="fault-config">
+                                                    <h7>Fault Modeling</h7>
+                                                    <div class="param-row">
+                                                        <label>
+                                                        <input type="checkbox" v-model="sensor.enableFaults" />
+                                                        Enable Fault Simulation
+                                                    </label>
+                                                    </div>
+                                                    <div v-if="sensor.enableFaults" class="fault-params">
+                                                        <div class="param-row">
+                                                            <label>Fault Probability (%):</label>
+                                                            <input v-model.number="sensor.faultProbability" type="number" min="0" max="100" />
+                                                        </div>
+                                                        <div class="param-row">
+                                                            <label>Fault Type:</label>
+                                                            <select v-model="sensor.faultType">
+                                                            <option value="drift">Sensor Drift</option>
+                                                            <option value="stuck">Stuck Value</option>
+                                                            <option value="noise">Noise/Fluctuation</option>
+                                                            <option value="outOfRange">Out of Range</option>
+                                                        </select>
+                                                        </div>
+                                                        <div v-if="sensor.faultType === 'drift'" class="param-row">
+                                                            <label>Drift Amount (±):</label>
+                                                            <input v-model.number="sensor.faultParams.driftAmount" type="number" />
+                                                        </div>
+                                                        <div v-if="sensor.faultType === 'stuck'" class="param-row">
+                                                            <label>Stuck Value:</label>
+                                                            <input v-model.number="sensor.faultParams.stuckValue" type="number" />
+                                                        </div>
+                                                        <div v-if="sensor.faultType === 'noise'" class="param-row">
+                                                            <label>Noise Level (±):</label>
+                                                            <input v-model.number="sensor.faultParams.noiseLevel" type="number" />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div> <!-- Close machine-content -->
+                            </div> <!-- Close machine-behavior -->
+                        </div> <!-- Close processArea -->
+
+                        <button @click="prevTab('behaviorProfile')">Back</button>
+                        <button @click="nextTab('behaviorProfile')">Next</button>
+                    </div>
+
+                    <!-- Tab 4: AMBP Analytics -->
+                    <div v-if="currentTab === 'ambp'" class="tab-content">
+                        <h3>Advanced Machine Behavior Profile (AMBP) Analytics</h3>
+                        <p class="description">Configure statistical analytics and modeling for each machine to enhance
+                            simulation realism and enable AI-driven optimization.</p>
+
+                        <div v-for="(processArea, paIndex) in currentSkuAreas" :key="paIndex">
+                            <h4>{{ processArea.id }} - {{ processArea.name }}</h4>
+
+                            <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
+                                class="machine-behavior">
+                                <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
+                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
+                                </h5>
+
+                                <div class="machine-content" :class="{ collapsed: machine.isCollapsed }">
+
+                                    <!-- MTTF Modeling -->
+                                    <div class="ambp-section">
+                                        <h6>Mean Time to Failure (MTTF)</h6>
+                                        <div class="config-row">
+                                            <label>
+                                                <input type="checkbox" v-model="machine.ambp.mttf.enabled" />
+                                                Enable MTTF Modeling
+                                            </label>
+                                        </div>
+                                        <div v-if="machine.ambp.mttf.enabled" class="ambp-params">
+                                            <div class="param-row">
+                                                <label>Distribution:</label>
+                                                <select v-model="machine.ambp.mttf.distribution">
+                                                    <option value="weibull">Weibull (wear-out failures)</option>
+                                                    <option value="poisson">Poisson (random failures)</option>
+                                                </select>
+                                                <small class="info-text">Note: Component templates provide baseline parameters</small>
+                                            </div>
+                                            <div class="param-row">
+                                                <label>Machine MTTF Target (cycles):</label>
+                                                <input v-model.number="machine.ambp.mttf.eta" type="number" placeholder="15000" 
+                                                       title="Target MTTF for entire machine - components will automatically scale" />
+                                                <small class="info-text">Components automatically scale from templates to achieve this machine-level target</small>
+                                            </div>
+                                            <div class="hierarchical-info">
+                                                <small>🔧 <strong>Hierarchical MTTF:</strong> Individual component parameters (β, λ) are managed by templates. 
+                                                       You only need to set the machine-level target above.</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Liquid Flow Modeling -->
+                                    <div class="ambp-section">
+                                        <h6>Liquid Flow Modeling</h6>
+                                        <div class="config-row">
+                                            <label>
+                                                <input type="checkbox" v-model="machine.ambp.liquidFlow.enabled" />
+                                                Enable Liquid Flow Modeling
+                                            </label>
+                                        </div>
+                                        <div v-if="machine.ambp.liquidFlow.enabled" class="ambp-params">
+                                            <div class="param-row">
+                                                <label>Distribution:</label>
+                                                <select v-model="machine.ambp.liquidFlow.distribution">
+                                                    <option value="normal">Normal (steady-state flow)</option>
+                                                    <option value="gamma">Gamma (flow surges)</option>
+                                                </select>
+                                            </div>
+                                            <div v-if="machine.ambp.liquidFlow.distribution === 'normal'"
+                                                class="param-row">
+                                                <label>Mean (μ) L/min:</label>
+                                                <input v-model.number="machine.ambp.liquidFlow.mean" type="number" placeholder="100" />
+                                                <label>Std Dev (σ) L/min:</label>
+                                                <input v-model.number="machine.ambp.liquidFlow.stdDev" type="number" placeholder="5" />
+                                            </div>
+                                            <div v-if="machine.ambp.liquidFlow.distribution === 'gamma'"
+                                                class="param-row">
+                                                <label>Shape:</label>
+                                                <input v-model.number="machine.ambp.liquidFlow.shape" type="number" placeholder="2" />
+                                                <label>Scale L/min:</label>
+                                                <input v-model.number="machine.ambp.liquidFlow.scale" type="number" placeholder="50" />
+                                            </div>
+                                            <!-- Valve Interdependency (ISO 10218 compliance) -->
+                                            <div class="param-row">
+                                                <label>
+                                                    <input type="checkbox" v-model="machine.ambp.liquidFlow.valveInterdependency" />
+                                                    Enable Valve Interdependency (ISO 10218)
+                                                </label>
+                                            </div>
+                                            <div v-if="machine.ambp.liquidFlow.valveInterdependency" class="param-row">
+                                                <label>Valve Position (%):</label>
+                                                <input v-model.number="machine.ambp.liquidFlow.valvePosition" type="number" min="0" max="100" placeholder="80" />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Energy Consumption -->
+                                    <div class="ambp-section">
+                                        <h6>Energy Consumption</h6>
+                                        <div class="config-row">
+                                            <label>
+                                                <input type="checkbox" v-model="machine.ambp.energy.enabled" />
+                                                Enable Energy Modeling
+                                            </label>
+                                        </div>
+                                        <div v-if="machine.ambp.energy.enabled" class="ambp-params">
+                                            <div class="param-row">
+                                                <label>Distribution:</label>
+                                                <select v-model="machine.ambp.energy.distribution">
+                                                    <option value="normal">Normal (steady-state power)</option>
+                                                    <option value="gamma">Gamma (peak loads)</option>
+                                                    <option value="exponential">Exponential (efficiency decay)</option>
+                                                </select>
+                                            </div>
+                                            <div v-if="machine.ambp.energy.distribution === 'normal'" class="param-row">
+                                                <label>Mean (μ) kW:</label>
+                                                <input v-model.number="machine.ambp.energy.mean" type="number" placeholder="500" />
+                                                <label>Std Dev (σ) kW:</label>
+                                                <input v-model.number="machine.ambp.energy.stdDev" type="number" placeholder="20" />
+                                            </div>
+                                            <div v-if="machine.ambp.energy.distribution === 'gamma'" class="param-row">
+                                                <label>Shape:</label>
+                                                <input v-model.number="machine.ambp.energy.shape" type="number" placeholder="3" />
+                                                <label>Scale kW:</label>
+                                                <input v-model.number="machine.ambp.energy.scale" type="number" placeholder="100" />
+                                            </div>
+                                            <div v-if="machine.ambp.energy.distribution === 'exponential'"
+                                                class="param-row">
+                                                <label>Lambda (λ) per cycle:</label>
+                                                <input v-model.number="machine.ambp.energy.lambda" type="number" step="0.0001" placeholder="0.0002" />
+                                                <label>Base Power (kW):</label>
+                                                <input v-model.number="machine.ambp.energy.basePower" type="number" placeholder="500" />
+                                                <label>Cycle Count:</label>
+                                                <input v-model.number="machine.ambp.energy.cycleCount" type="number" placeholder="1" />
+                                            </div>
+                                            <!-- Motor Efficiency (ISO 50001 compliance) -->
+                                            <div class="param-row">
+                                                <label>Motor Efficiency:</label>
+                                                <input v-model.number="machine.ambp.energy.motorEfficiency" type="number" step="0.01" min="0.1" max="1.0" placeholder="0.85" />
+                                                <small>ISO 50001 energy management (0.1-1.0)</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Quality Control -->
+                                    <div class="ambp-section">
+                                        <h6>Quality Control & Defects</h6>
+                                        <div class="config-row">
+                                            <label>
+                                                <input type="checkbox" v-model="machine.ambp.quality.enabled" />
+                                                Enable Quality Modeling
+                                            </label>
+                                        </div>
+                                        <div v-if="machine.ambp.quality.enabled" class="ambp-params">
+                                            <div class="param-row">
+                                                <label>Distribution:</label>
+                                                <select v-model="machine.ambp.quality.distribution">
+                                                    <option value="binomial">Binomial (defect probability)</option>
+                                                    <option value="poisson">Poisson (defect occurrences)</option>
+                                                </select>
+                                            </div>
+                                            <div v-if="machine.ambp.quality.distribution === 'binomial'"
+                                                class="param-row">
+                                                <label>Trials (n):</label>
+                                                <input v-model.number="machine.ambp.quality.trials" type="number" placeholder="100" />
+                                                <label>Probability (p):</label>
+                                                <input v-model.number="machine.ambp.quality.probability" type="number" step="0.01" placeholder="0.02" />
+                                            </div>
+                                            <div v-if="machine.ambp.quality.distribution === 'poisson'"
+                                                class="param-row">
+                                                <label>Lambda (λ) per cycle:</label>
+                                                <input v-model.number="machine.ambp.quality.lambda" type="number" step="0.001" placeholder="0.005" />
+                                            </div>
+                                            <!-- BP Fault Linking (ISO 9001 compliance) -->
+                                            <div class="param-row">
+                                                <label>
+                                                    <input type="checkbox" v-model="machine.ambp.quality.bpFaultMultiplier" />
+                                                    Link to BP Faults (ISO 9001)
+                                                </label>
+                                            </div>
+                                            <div v-if="machine.ambp.quality.bpFaultMultiplier" class="param-row">
+                                                <label>Fault Multiplier:</label>
+                                                <input v-model.number="machine.ambp.quality.faultIncrease" type="number" step="0.01" min="1.0" max="2.0" placeholder="1.05" />
+                                                <small>Defect increase when BP faults occur (1.0-2.0)</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Supply Chain & Material Flow -->
+                                    <div class="ambp-section">
+                                        <h6>Supply Chain & Material Flow</h6>
+                                        <div class="config-row">
+                                            <label>
+                                                <input type="checkbox" v-model="machine.ambp.supplyChain.enabled" />
+                                                Enable Supply Chain Modeling
+                                            </label>
+                                        </div>
+                                        <div v-if="machine.ambp.supplyChain.enabled" class="ambp-params">
+                                            <div class="param-row">
+                                                <label>Distribution:</label>
+                                                <select v-model="machine.ambp.supplyChain.distribution">
+                                                    <option value="exponential">Exponential (inter-arrival times)</option>
+                                                    <option value="normal">Normal (material volume)</option>
+                                                </select>
+                                            </div>
+                                            <div v-if="machine.ambp.supplyChain.distribution === 'exponential'"
+                                                class="param-row">
+                                                <label>Lambda (λ) per cycle:</label>
+                                                <input v-model.number="machine.ambp.supplyChain.lambda" type="number" step="0.0001" placeholder="0.0001" />
+                                            </div>
+                                            <div v-if="machine.ambp.supplyChain.distribution === 'normal'"
+                                                class="param-row">
+                                                <label>Mean (μ) kg:</label>
+                                                <input v-model.number="machine.ambp.supplyChain.mean" type="number" placeholder="100" />
+                                                <label>Std Dev (σ) kg:</label>
+                                                <input v-model.number="machine.ambp.supplyChain.stdDev" type="number" placeholder="10" />
+                                            </div>
+                                            <!-- Bottleneck Interdependencies (SCOR model compliance) -->
+                                            <div class="param-row">
+                                                <label>
+                                                    <input type="checkbox" v-model="machine.ambp.supplyChain.bottleneckMultiplier" />
+                                                    Enable Bottleneck Effects (SCOR model)
+                                                </label>
+                                            </div>
+                                            <div v-if="machine.ambp.supplyChain.bottleneckMultiplier" class="param-row">
+                                                <label>Bottleneck Reduction:</label>
+                                                <input v-model.number="machine.ambp.supplyChain.reductionFactor" type="number" step="0.01" min="0.1" max="1.0" placeholder="0.8" />
+                                                <small>Material flow reduction due to bottlenecks (0.1-1.0)</small>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                </div> <!-- Close machine-content -->
+                            </div> <!-- Close machine-behavior -->
+                        </div> <!-- Close processArea -->
+
+                        <button @click="prevTab('ambp')">Back</button>
+                        <button @click="nextTab('ambp')">Next</button>
+                    </div>
+
+                    <!-- Tab 5: Protocol Selection -->
                     <div v-if="currentTab === 'protocol'" class="tab-content">
                         <h3>Select PLC-to-PLC Communication Protocol</h3>
                         <label v-for="protocol in ['MQTT', 'OPC-UA', 'Modbus TCP/RTU', 'EtherNet/IP']" :key="protocol">
@@ -345,35 +1071,40 @@
                         <button @click="prevTab('protocol')">Back</button>
                         <button @click="nextTab('protocol')">Next</button>
                     </div>
-                    <!-- Tab 5: Review & Edit -->
+                    <!-- Tab 6: Review & Edit -->
                     <div v-if="currentTab === 'review'" class="tab-content">
-                        <h3>Review & Edit</h3>
-                        <h4>SKUs</h4>
-                        <ul v-if="vcppsData?.availableComponents?.[0]?.skus">
-                            <li v-for="sku in vcppsData.availableComponents[0].skus" :key="sku.name">
-                                {{ sku.name }} (Min Simulation Volume: {{ sku.minSimulationVolume }}, Daily Min: {{ sku.dailyMinSimulationVolume }})
-                            </li>
-                        </ul>
-                        <p v-else>No SKU data available</p>
+                        <h3>Review & Edit - SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
+                        
+                        <div class="review-notice mb-4">
+                            <p><strong>Note:</strong> You are reviewing configuration for <em>{{ getCurrentSku()?.name }}</em> only. {{ isLastSku ? 'This is the final SKU.' : 'After saving, you will configure the next SKU.' }}</p>
+                        </div>
+                        
+                        <h4>Current SKU Details</h4>
+                        <div v-if="getCurrentSku()">
+                            <p><strong>{{ getCurrentSku().name }}</strong> - {{ getCurrentSku().displayName }}</p>
+                            <p>Min Simulation Volume: {{ getCurrentSku().minSimulationVolume }}</p>
+                            <p>Daily Min Volume: {{ getCurrentSku().dailyMinSimulationVolume }}</p>
+                        </div>
+                        
                         <h4>Process Areas</h4>
-                        <div v-for="processArea in vcppsData.availableComponents" :key="processArea.name">
-                            <h5>{{ processArea.name }}</h5>
+                        <div v-for="processArea in currentSkuAreas" :key="processArea.id">
+                            <h5>{{ processArea.id }} - {{ processArea.name }}</h5>
                             <p>Output Type: {{ processArea.outputType }}</p>
                             <p>WIP Bin Capacity: {{ processArea.wipBinCapacity }} ({{ processArea.outputType === 'discrete' ? 'Quantity' : 'Volume' }})</p>
                             <h6>Machineries:</h6>
                             <ul>
                                 <li v-for="machine in processArea.machineries" :key="machine.name">
-                                    {{ machine.name }} (Randomness: {{ machine.randomness }}%, Error Rate: {{ machine.errorRate }}%)
-                                    <span v-if="machine.isGrouped"> - Grouped with {{ machine.groupWith }} (Batch Size: {{ machine.batchSize }})</span>
+                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <span v-if="machine.isGrouped"> - Grouped with {{ formatMachineInArea(processArea.id, machine.groupWith) }} (Batch Size: {{ machine.batchSize }})</span>
                                 </li>
                             </ul>
                         </div>
-                        <h4>PLC Logic Rules</h4>
+                        <h4>PLC Logic Rules for {{ getCurrentSku()?.name }}</h4>
                         <ul>
-                            <li v-for="rule in plcLogic" :key="rule.id">
+                            <li v-for="rule in plcLogic.filter(r => !r.sku || r.sku === getCurrentSku()?.name)" :key="rule.id">
                                 If {{ rule.groupLogic }} (
                                 <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
-                                    {{ condition.processArea }}/{{ condition.machine }}/{{ condition.sensor }}
+                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ condition.sensor }}
                                     {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
                                     (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
@@ -383,10 +1114,10 @@
                                 <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
-                                    set {{ action.processArea }}/{{ action.machine }}/{{ action.actuator }} to
+                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ action.actuator }} to
                                     {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
                                     <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
-                                    <span v-if="aIndex < rule.actions.length - 1">, </span>
+                                <span v-if="aIndex < rule.actions.length - 1">, </span>
                                 </span>
                                 <span v-if="rule.comment"> - {{ rule.comment }}</span>
                                 <span v-if="rule.isContinuous"> - Continuous (WIP: {{ rule.wipBinCapacity }})</span>
@@ -396,7 +1127,7 @@
                         <h4>Communication Protocol</h4>
                         <p>{{ vcppsData.communicationProtocol }}</p>
                         <button @click="prevTab('review')">Back</button>
-                        <button @click="commitAndSave">Commit and Save vCPPS</button>
+                        <button @click="commitAndSave">{{ isLastSku ? 'Save Final Configuration' : 'Save & Continue to Next SKU' }}</button>
                     </div>
                 </div>
             </div>
@@ -410,4 +1141,5 @@
     </div>
     <script src="index.js"></script>
 </body>
+
 </html>
