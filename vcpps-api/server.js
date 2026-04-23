@@ -1801,7 +1801,9 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
         try {
             await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
         } catch (createErr) {
-            if (createErr && createErr.response && createErr.response.status === 409) {
+            const status = createErr && createErr.response && createErr.response.status;
+            if (status >= 400 && status < 500) {
+                // BaSyx returns 400 (not 409) when the element already exists — fall back to PUT
                 await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
             } else {
                 throw createErr;
