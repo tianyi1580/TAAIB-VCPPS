@@ -1799,13 +1799,12 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             value: '',
         };
         try {
-            await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
-        } catch (putErr) {
-            if (putErr && putErr.response && putErr.response.status === 404) {
-                // Element does not exist yet — create it via POST
-                await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+            await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+        } catch (createErr) {
+            if (createErr && createErr.response && createErr.response.status === 409) {
+                await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
             } else {
-                throw putErr;
+                throw createErr;
             }
         }
 
@@ -1862,7 +1861,8 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
         });
     } catch (err) {
         const details = err && err.response ? err.response.data : undefined;
-        return res.status(500).json({ error: err.message, details });
+        const failedUrl = err && err.config ? err.config.url : undefined;
+        return res.status(500).json({ error: err.message, details, failedUrl });
     }
 });
 
