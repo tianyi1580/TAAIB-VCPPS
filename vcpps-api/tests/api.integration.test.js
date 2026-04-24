@@ -283,6 +283,75 @@ describe('vcpps-api integration tests', () => {
         expect(response.body.target).toBe('process-area');
     });
 
+    test('POST /vcpps/:vcppsId/documents/upload succeeds for all docType enum values (handles ElementDoesNotExistException-404)', async () => {
+        const vcppsId = 'VCPPS-doc-all-doctypes';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYQ_SIMQ').toString('base64')
+                    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {} },
+                data: { processAreas: { SKU1: [] } },
+            },
+        });
+
+        const docTypes = [
+            'OperatingManual',
+            'SafetyDataSheet',
+            'Certifications',
+            'Drawings',
+            'SOP',
+            'VendorManual',
+            'Other',
+            'MaintenanceDoc',
+            'BOMSourceFile',
+        ];
+
+        for (const dt of docTypes) {
+            jest.resetAllMocks();
+            axios.get.mockResolvedValue({ status: 200, data: {} }); // ensureSubmodelExists() sees submodel exists
+
+            // First PUT fails with 404; retry PUT fails with ElementDoesNotExistException-404; POST creates element.
+            axios.put
+                .mockRejectedValueOnce({
+                    response: { status: 404, data: [{ correlationId: 'ElementDoesNotExistException-404', text: `Element with Id ${dt} does not exist` }] },
+                })
+                .mockRejectedValueOnce({
+                    response: { status: 404, data: [{ correlationId: 'ElementDoesNotExistException-404', text: `Element with Id ${dt} does not exist` }] },
+                })
+                .mockResolvedValue({ data: {} }); // attachment PUT
+
+            axios.post.mockResolvedValue({ data: {} }); // create element + meta POST
+
+            const req = request(app)
+                .post(`/vcpps/${vcppsId}/documents/upload`)
+                .set('X-API-Key', process.env.API_KEY)
+                .field('docType', dt)
+                .field('docTitle', `Test ${dt}`)
+                .attach('file', Buffer.from('%PDF-1.4\nfake'), 'test.pdf');
+
+            if (dt === 'BOMSourceFile') {
+                // skuId omitted: server should auto-select SKU1
+                const res = await req;
+                expect(res.status).toBe(200);
+                expect(res.body.ok).toBe(true);
+                expect(res.body.skuId).toBe('SKU1');
+                expect(res.body.idShort).toBe('SourceFile');
+            } else if (dt === 'MaintenanceDoc') {
+                const res = await req;
+                expect(res.status).toBe(200);
+                expect(res.body.ok).toBe(true);
+                expect(res.body.idShort).toBe('MaintenanceDoc');
+            } else {
+                const res = await req;
+                expect(res.status).toBe(200);
+                expect(res.body.ok).toBe(true);
+                expect(res.body.idShort).toBe(dt);
+            }
+        }
+    });
+
     test('GET /vcpps/:vcppsId/documents returns availableSkuIds and GET download supports bom-{skuId}', async () => {
         const vcppsId = 'VCPPS-doc-list-and-download';
         await Vcpps.create({

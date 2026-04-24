@@ -1,18 +1,20 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
-- Date: 2026-04-23
-- Session fixes:
-  - **Upload 404 for VendorManual / Other / MaintenanceDoc**: Server was doing a bare `PUT /{idShort}` (update-only) which fails with 404 if the element was never scaffolded. Changed to POST-first, fallback to PUT on 409. Existing simulations now auto-create missing slots on first upload.
-  - **Scaffold gaps in `CreateSimulation.vue`**: `HANDOVER_FILE_ELEMENTS` was missing `VendorManual` and `Other`. `buildMaintenanceSubmodel()` had no `MaintenanceDoc` File element. Both added — new simulations now have all 9 doc type slots pre-created.
-  - **Download returns wrong file type**: `res.redirect(downloadUrl)` caused Swagger UI to save binary as `.json`. Changed to proxy: sniffs PDF magic bytes (`%PDF`) when BaSyx returns `application/json` content-type, overrides to `application/pdf`. All downloads now served with correct `Content-Type` and `Content-Disposition: attachment` headers.
-  - **Delete endpoint added**: `DELETE /vcpps/:vcppsId/documents/delete` with full Swagger docs. Accepts same `docType`/`target`/`skuId` as upload, deletes File element + `_Meta` companion from BaSyx.
-  - **Delete button on dashboard**: `DocumentViewerModal.vue` now has a red Delete button per document. Calls BaSyx DELETE directly (same pattern as the viewer fetch). Includes confirm dialog. Removes doc from list immediately on success.
-- Previous session (2026-04-22):
+- Date: 2026-04-22
+- Session fixes in `vcpps-api`:
   - `docType` Swagger enum added — renders as dropdown with all 9 valid values
   - BOM upload `idShort` bug fixed: was `BOMFile`, now `SourceFile` (matches scaffold in `buildBOMSubmodelForSKU`)
+  - All 9 doc types now in Swagger enum matching dashboard `DOC_TYPES` exactly
   - Download endpoint description now includes full submodel/idShort lookup table in Swagger UI
   - All optional upload fields now default to empty string in Swagger (no placeholder "string" text)
+  - Upload description notes single-slot overwrite behavior
+  - Download endpoint now proxies BaSyx attachment bytes (sets `Content-Disposition` filename) and sniffs `application/json` responses for PDF magic bytes
+  - List endpoint `fileName` now prefers `_Meta.OriginalFilename` (clean human filename)
+  - Upload endpoints (dashboard + `vcpps-api`) now auto-create missing target submodels in BaSyx when BaSyx returns 404 (self-heals broken/missing scaffolds)
+  - Upload now robustly handles BaSyx 404 for missing File elements (`ElementDoesNotExistException-404`) by falling back to `POST` create element (applies to all 9 docTypes)
+  - Dashboard UI BOM upload now maps `docType=BOMSourceFile` → BaSyx `idShort=SourceFile` (matches scaffold + `vcpps-api`)
+  - Create Simulation now fails fast if any BaSyx shell/submodel upsert fails, and verifies critical document submodels exist (prevents “simulation saved but submodels missing”)
 - Previous session (2026-04-21):
   - Georgia Tech document API usability updates in `vcpps-api`
   - BOM `skuId` fallback handling, `target` support, `availableSkuIds`, `bom-{skuId}` download
@@ -59,6 +61,16 @@ This context reflects:
 - Runtime derivation pattern:
   - Decode base64url `machinarySMID` to extract `Machinery_{companyId}_{simName}` suffix.
   - Fallback can use decoded `simulationSMID` (`SimulationAAS/{companyId}_{simName}`).
+
+## Legacy vs current ID schemes (important)
+- Legacy (pre-fix): `CreateSimulation.vue` used `generateRandomIdentifier()` producing IDs like `2847_5931_1024_7392`.
+  - Consequence: duplicate shells/submodels on every re-submit; external services (Marek/Intelligence) could not compute IDs.
+- Current (deterministic): IDs follow `https://tiemaccorporation.com/ids/{Type}/{companyId}_{simName}` (and user/company variants).
+  - Inputs:
+    - `companyId` from `localStorage.companyID` (fallback `unknown`)
+    - `simName` from `sanitizeString(processName)`
+    - `userId` from Keycloak subject
+  - Consequence: re-submitting updates existing BaSyx records; IDs are computable externally.
 
 ## Document Hub (Existing in Dashboard)
 - Upload API (existing):
@@ -117,13 +129,17 @@ Implemented in `vcpps-api/server.js`:
   - Maintenance
   - All BOM submodels for discovered SKU list
   - Response now includes top-level `availableSkuIds`.
-- Download endpoint **proxies** the file through `vcpps-api` (not a redirect). Behavior:
-  - Fetches from BaSyx as `arraybuffer` via `axios`.
-  - If BaSyx returns `application/json` content-type (known BaSyx quirk for binary files), sniffs first 4 bytes for PDF magic bytes (`%PDF` = `0x25504446`) and overrides to `application/pdf`. Otherwise falls back to `application/octet-stream`.
-  - Sets `Content-Disposition: attachment; filename="{idShort}.{ext}"` so browser/Swagger saves with correct extension.
-  - Supports `submodel` = `machinery` | `process-area` | `maintenance` | `bom` | `bom-{skuId}`.
+- Download endpoint supports:
+  - `submodel` = `machinery` | `process-area` | `maintenance` | `bom` | `bom-{skuId}`
   - Legacy `bom` with `skuId` query is still supported.
-  - Auth note: 401 from download = missing `X-API-Key` header, not a code bug.
+  - Auth note: 401 from download = missing `X-API-Key` header, not a code bug. BaSyx attachment endpoint has no auth of its own.
+  - Response behavior:
+    - Proxies BaSyx `/attachment` bytes with `Content-Disposition: attachment; filename="..."` (better Swagger “Download” UX).
+    - If BaSyx returns `content-type: application/json` for an attachment, server sniffs the payload:
+      - If it starts with `%PDF` magic bytes → serves as `application/pdf`
+      - Otherwise serves as `application/octet-stream`
+  - Upload error recovery:
+    - If BaSyx returns 404 because the target submodel does not exist, API attempts to create the missing submodel (`PUT /submodels/{b64(submodelId)}`) and then retries the file upsert + attachment upload.
 
 ### Document type routing (upload)
 Valid `docType` values and their BaSyx destination:
@@ -143,6 +159,19 @@ Valid `docType` values and their BaSyx destination:
 - Each idShort is a **single fixed slot** — uploading a second file of the same type **overwrites** the previous one (hard replace, not versioned). This is intentional: one active document per type = always the latest revision.
 - The `_Meta` companion (`{idShort}_Meta`) is also overwritten on each upload.
 - Download `idShort` param must match exactly the values in the table above.
+
+### Dashboard vs vcpps-api upload field mapping (important)
+- Dashboard upload (`dashboard/client` → `POST /api/uploaddocument`) sends:
+  - `submodelId` (full BaSyx submodel ID string)
+  - `idShort` (BaSyx element idShort)
+  - `contentType` (optional override)
+  - `file` + metadata fields (`docTitle`, `docVersion`, `effectiveDate`, `vendor`, `description`, `tags`, `uploadedBy`)
+- `vcpps-api` upload (`POST /vcpps/{vcppsId}/documents/upload`) sends:
+  - `docType` (enum) + optional `target` and `skuId`
+  - Server derives `submodelId` + BaSyx `idShort` internally and then uploads file + metadata to BaSyx.
+- BOM naming note:
+  - External `docType` is `BOMSourceFile` but BaSyx element idShort is `SourceFile`.
+  - Dashboard UI now maps `BOMSourceFile` → `SourceFile` when posting to `/api/uploaddocument`.
 
 ### Download parameter guide
 | Document uploaded as | `submodel` param | `idShort` param |
@@ -243,7 +272,6 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
   - Resolves document submodels using decoded `machinarySMID` suffix.
   - BOM requires SKU selection and routes to `BOM_{skuId}_{companyId}_{simName}`.
   - Viewer fetches BaSyx submodel-elements directly and reads `_Meta` SMC siblings for metadata.
-  - Each document row now has Download + Delete buttons. Delete calls BaSyx DELETE for the File element and its `_Meta` companion, with a confirm dialog before proceeding.
 
 #### `dashboard/server` (Express API)
 - Entry point: `dashboard/server/index.js`.
@@ -309,7 +337,6 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
   - `POST /vcpps/:vcppsId/documents/upload`
   - `GET /vcpps/:vcppsId/documents`
   - `GET /vcpps/:vcppsId/documents/:submodel/:idShort/download`
-  - `DELETE /vcpps/:vcppsId/documents/delete`
 
 #### Document API implementation notes
 - Base URL for BaSyx defaults to `https://basyx.tiemac.com` (override with `BASYX_BASE_URL` env var).
@@ -325,12 +352,6 @@ This section is intentionally detailed so future AI can avoid broad repo reads.
   - Download: supports both `submodel=bom&skuId=...` and `submodel=bom-{skuId}`.
 - External routing rule:
   - Non-BOM uploads can target machinery (default) or process-area via `target`.
-- Upload element creation:
-  - Server attempts `POST /submodel-elements` to create the File element. If 409 (already exists), falls back to `PUT /submodel-elements/{idShort}` to update. This means missing slots in existing simulations are auto-created on first upload — no manual migration needed.
-- Delete behavior:
-  - `DELETE /vcpps/:vcppsId/documents/delete` accepts `docType`, `target`, `skuId` (same as upload).
-  - Deletes the File element and its `_Meta` companion from BaSyx. 404 on element is treated as success (already gone). 404 on `_Meta` is also silently ignored.
-  - Response: `{ ok, vcppsId, submodelId, idShort, deleted: bool }` where `deleted` is false if element was already absent.
 - Metadata behavior:
   - Upload writes File element + attachment + `_Meta` collection with title/version/effectiveDate/uploader/vendor/description/tags/contentType.
 - `resolveDocTypeRoute()` in `server.js`:
@@ -533,8 +554,8 @@ Six submodels built by `buildAASPackage()` in `CreateSimulation.vue` and attache
 | Nameplate | `Nameplate` | ManufacturerName, ManufacturerProductDesignation, SerialNumber, YearOfConstruction, HardwareVersion, SoftwareVersion |
 | TechnicalData | `TechnicalData` | MaxOperatingTemperature, NominalVoltage, RatedPower, Weight (xs:double) |
 | ContactInformation | `ContactInformation` | SupplierName, SupplierEmail, SupplierPhone |
-| HandoverDocumentation | `HandoverDocumentation` | File elements: OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other — upload target for non-maintenance, non-BOM docs |
-| Maintenance | `Maintenance` | LastServiceDate, NextServiceDate, ServiceIntervalDays, MaintenanceHistory (SMC), **MaintenanceDoc** (File) |
+| HandoverDocumentation | `HandoverDocumentation` | File elements for docs — upload target for non-maintenance, non-BOM docs |
+| Maintenance | `Maintenance` | LastServiceDate, NextServiceDate, ServiceIntervalDays, MaintenanceHistory (SMC) |
 | SKUs | `SKUs` | One SMC per SKU with name, volume, cycleTime — top-level on MachineryAAS |
 
 vCPPS submodels on MachineryAAS (`vCPPS_M`): `BPProfiles`, `AMBP`, `OperatingEnvelope`, `SafetyEnvelope`, `HealthMonitoring`, `ModelCard` — all start empty, filled by Marek's module.
