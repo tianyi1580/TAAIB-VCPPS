@@ -22,5 +22,10 @@ async function bootstrapGatewaySession() {
   }
 }
 
-await bootstrapGatewaySession()
-createApp(App).mount('#app')
+bootstrapGatewaySession()
+  .catch(() => {
+    // Ignore bootstrap failures and continue startup.
+  })
+  .finally(() => {
+    createApp(App).mount('#app')
+  })
