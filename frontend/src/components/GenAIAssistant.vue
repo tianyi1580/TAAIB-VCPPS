@@ -480,7 +480,10 @@ function buildModelOutputsContext() {
     anomaly_score: dashboardData.value.insight?.anomalyScore ?? 0,
     anomaly_detected: dashboardData.value.insight?.isAnomaly ?? false,
     anomaly_regime: dashboardData.value.insight?.regime,
-    forecast_next_hour: dashboardData.value.forecast?.points?.map((p) => p.predicted) ?? [],
+    forecast_next_hour:
+      dashboardData.value.forecast?.points
+        ?.map((p) => (p.predicted == null ? null : Number(p.predicted)))
+        .filter((v): v is number => v != null && Number.isFinite(v)) ?? [],
     maintenance_health: dashboardData.value.maintenance?.map((m) => ({ asset: m.assetId, health: m.healthScore })),
   }
 }

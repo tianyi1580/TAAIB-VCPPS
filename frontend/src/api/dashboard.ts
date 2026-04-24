@@ -2,7 +2,7 @@ import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, Dashboa
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
-type ScopeQuery = Partial<Pick<ModelingContextContract, 'tenantId' | 'vcppsId' | 'streamId' | 'horizon' | 'sku' | 'runId' | 'workflowScope'>>
+type ScopeQuery = Partial<Pick<ModelingContextContract, 'tenantId' | 'vcppsId' | 'streamId' | 'horizon' | 'sku' | 'skuMode' | 'skuValues' | 'runId' | 'workflowScope'>>
 
 function toScopeParams(scope?: ScopeQuery): Record<string, string> | undefined {
   if (!scope) return undefined
@@ -12,6 +12,8 @@ function toScopeParams(scope?: ScopeQuery): Record<string, string> | undefined {
   if (scope.streamId) params.streamId = scope.streamId
   if (scope.horizon) params.horizon = scope.horizon
   if (scope.sku) params.sku = scope.sku
+  if (scope.skuMode) params.skuMode = scope.skuMode
+  if (scope.skuValues?.length) params.skuValues = scope.skuValues.join(',')
   if (scope.runId) params.runId = scope.runId
   if (scope.workflowScope?.selectedProcessAreaIds?.length) {
     params.workflowProcessAreaIds = scope.workflowScope.selectedProcessAreaIds.join(',')
@@ -67,6 +69,15 @@ function apiUrl(path: string, params?: Record<string, string>): string {
     return `${url}?${new URLSearchParams(params).toString()}`
   }
   return url
+}
+
+function resolveBackendSkuMode(mode: string | undefined, skuValues: string[]): 'single' | 'family' | 'all' {
+  const raw = String(mode ?? '').trim().toLowerCase()
+  if (raw === 'single' || raw === 'family' || raw === 'all') return raw
+  if (raw === 'multi') {
+    return skuValues.length > 1 ? 'all' : 'single'
+  }
+  return 'single'
 }
 
 async function parseApiError(res: Response): Promise<string> {
@@ -459,6 +470,7 @@ type ModelingContextHistoryResponse = {
 
 export async function createModelingContext(ctx: ModelingContextContract): Promise<ModelingContextContract> {
   const skuValues = ctx.skuValues?.length ? ctx.skuValues : (ctx.sku ? [ctx.sku] : [])
+  const resolvedSkuMode = resolveBackendSkuMode(ctx.skuMode, skuValues)
   const payload = {
     tenant: ctx.tenantId,
     vcpps: ctx.vcppsId,
@@ -468,8 +480,8 @@ export async function createModelingContext(ctx: ModelingContextContract): Promi
     selected_descriptive_models: ctx.selectedDescriptiveModels ?? [],
     agentic_enabled: Boolean(ctx.agenticEnabled),
     horizon: ctx.horizon,
-    sku: ctx.sku || skuValues[0] || '',
-    sku_mode: ctx.skuMode ?? 'single',
+    sku: resolvedSkuMode === 'all' ? '' : (ctx.sku || skuValues[0] || ''),
+    sku_mode: resolvedSkuMode,
     sku_values: skuValues,
     target_skus: ctx.targetSkus ?? skuValues,
     time_window: {
@@ -512,8 +524,8 @@ export async function createModelingContext(ctx: ModelingContextContract): Promi
     selectedDescriptiveModels: ((record.selected_descriptive_models ?? ctx.selectedDescriptiveModels ?? []) as ModelingContextContract['selectedDescriptiveModels']),
     agenticEnabled: (typeof record.agentic_enabled === 'boolean' ? record.agentic_enabled : Boolean(ctx.agenticEnabled)),
     horizon: record.horizon,
-    sku: record.sku ?? resolvedSkuValues[0] ?? ctx.sku,
-    skuMode: (record.sku_mode as ModelingContextContract['skuMode']) ?? ctx.skuMode ?? 'single',
+    sku: record.sku ?? (record.sku_mode === 'all' ? '' : (resolvedSkuValues[0] ?? ctx.sku)),
+    skuMode: (record.sku_mode as ModelingContextContract['skuMode']) ?? resolvedSkuMode,
     skuValues: resolvedSkuValues,
     targetSkus: record.target_skus ?? resolvedSkuValues,
     timeRangeStartUtc: record.time_window?.start_utc ?? ctx.timeRangeStartUtc,

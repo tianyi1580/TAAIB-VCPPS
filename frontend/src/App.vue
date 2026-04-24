@@ -20,6 +20,7 @@ import ReviewQueue from './components/ReviewQueue.vue'
 import RootCauseAnalysis from './components/RootCauseAnalysis.vue'
 import OptimizationStudio from './components/OptimizationStudio.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
+import TenantLogo from './components/TenantLogo.vue'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
 
@@ -110,6 +111,30 @@ async function resolveHeaderPlantOptionName(tenantId?: string, vcppsId?: string)
   }
 }
 
+const tenantLogoUrl = ref<string | null>(null)
+const tenantName = ref<string | null>(null)
+
+async function loadSessionProfile() {
+  try {
+    const response = await fetch('/intelligence/api/session', {
+      credentials: 'include',
+    })
+
+    if (!response.ok) return
+
+    const data = await response.json()
+    tenantLogoUrl.value = data.logoDataUrl || null
+    tenantName.value = data.tenantName || null
+  } catch (_err) {
+    tenantLogoUrl.value = null
+    tenantName.value = null
+  }
+}
+
+onMounted(() => {
+  loadSessionProfile()
+})
+
 onMounted(async () => {
   const storedTheme = window.localStorage.getItem('taaib_theme')
   if (storedTheme === 'light' || storedTheme === 'dark') {
@@ -124,6 +149,30 @@ function toggleTheme() {
 }
 
 watch(theme, (nextTheme) => applyTheme(nextTheme))
+
+function humanizeUnavailableReason(rawReason?: string | null): string | null {
+  const raw = String(rawReason ?? '').trim()
+  if (!raw) return null
+  const normalized = raw.toLowerCase()
+
+  if (normalized.includes('no_rows_after_scope_validation') || normalized.includes('empty_query_result')) {
+    return 'No telemetry rows matched the selected tenant, plant, SKU scope, and time window. Try widening the time window or loosening the SKU filter.'
+  }
+  if (normalized.includes('no_telemetry_rows_in_window')) {
+    return 'No live telemetry rows were found in the selected time window. Try a wider historical window.'
+  }
+  if (normalized.includes('spark_materialization_failed')) {
+    return 'The scoped data pipeline could not build results for this run. Please verify that the selected scope has live telemetry.'
+  }
+  if (normalized.includes('context_missing_fields')) {
+    return 'This run is missing required context such as tenant, plant, stream, or time window.'
+  }
+  if (normalized.includes('invalid_time_window')) {
+    return 'The selected time window is invalid. Please choose a start time that is earlier than the end time.'
+  }
+
+  return raw
+}
 
 const kpis = computed(() => dashboardData.value?.kpis ?? [])
 const zones = computed(() => dashboardData.value?.zoneStatus ?? [])
@@ -140,6 +189,9 @@ const insightAvailable = computed(() => {
 })
 const insightUnavailableMessage = computed(() => {
   if (isLoading.value || insightAvailable.value) return null
+  const backendReason = String(dashboardData.value?.meta?.insight_unavailable_reason ?? '').trim()
+  const humanReason = humanizeUnavailableReason(backendReason)
+  if (humanReason) return humanReason
   if (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value) {
     return 'AI insight is unavailable until live telemetry is connected.'
   }
@@ -160,6 +212,9 @@ const forecastForDisplay = computed(() => {
 const forecastUnavailableMessage = computed(() => {
   if (!showForecastOutputs.value || isLoading.value) return null
   if (forecastForDisplay.value?.points?.length) return null
+  const backendReason = String(dashboardData.value?.meta?.forecast_unavailable_reason ?? '').trim()
+  const humanReason = humanizeUnavailableReason(backendReason)
+  if (humanReason) return humanReason
   if (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value) {
     return 'Trend outlook is unavailable until live telemetry is connected.'
   }
@@ -169,6 +224,9 @@ const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : ma
 const maintenanceUnavailableMessage = computed(() => {
   if (!showMaintenanceOutputs.value || isLoading.value) return null
   if (maintenanceForDisplay.value.length > 0) return null
+  const backendReason = String(dashboardData.value?.meta?.maintenance_unavailable_reason ?? '').trim()
+  const humanReason = humanizeUnavailableReason(backendReason)
+  if (humanReason) return humanReason
   if (runComputeFallback.value && (hasOnlyFallbackZones.value || !hasLiveZoneTelemetry.value)) {
     return 'Predictive maintenance is unavailable until live telemetry is connected.'
   }
@@ -183,7 +241,19 @@ const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (i
 const kpiUnavailableMessage = computed(() => {
   if (isLoading.value || dashboardError.value || kpis.value.length > 0) return null
   const scopedReason = String(dashboardData.value?.meta?.kpi_unavailable_reason ?? '').trim()
-  return scopedReason || 'No KPI data is available for this run yet.'
+  return humanizeUnavailableReason(scopedReason) || 'No KPI data is available for this run yet.'
+})
+const runScopeFailureNotice = computed(() => {
+  const meta = dashboardData.value?.meta
+  if (!meta?.served_from_previous_successful_run) return null
+  const rawReason = String(meta.run_compute_status ?? meta.kpi_unavailable_reason ?? '').trim()
+  const reason = rawReason.length > 240 ? `${rawReason.slice(0, 240)}…` : rawReason
+  const servedRunId = String(meta.served_from_run_id ?? '').trim()
+  const servedRunLabel = servedRunId ? ` (${servedRunId})` : ''
+  if (reason) {
+    return `Current run failed (${reason}). Showing latest successful scoped run${servedRunLabel}.`
+  }
+  return `Showing latest successful scoped run${servedRunLabel} while current run is still unavailable.`
 })
 const zoneUnavailableMessage = computed(() => {
   if (isLoading.value || zones.value.length > 0) return null
@@ -424,6 +494,11 @@ const loadingLabel = computed(() => {
             </svg>
             {{ isConfigOpen ? 'Back to Dashboard' : 'Configuration' }}
           </button>
+
+          <TenantLogo
+            :src="tenantLogoUrl"
+            :tenant-name="tenantName"
+          />
         </div>
       </div>
 
@@ -522,6 +597,9 @@ const loadingLabel = computed(() => {
             <div v-if="dashboardError" class="mt-4 rounded-lg border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-950/20 px-4 py-3 text-base text-red-700 dark:text-red-300">
               {{ dashboardError }}
             </div>
+            <div v-else-if="runScopeFailureNotice" class="mt-4 rounded-lg border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-base text-amber-800 dark:text-amber-300">
+              {{ runScopeFailureNotice }}
+            </div>
           </div>
 
           <div class="tiemac-kpi-shell p-5">
@@ -559,10 +637,6 @@ const loadingLabel = computed(() => {
           </div>
 
           <div v-if="showForecastOutputs" class="tiemac-feature-shell p-5">
-            <div class="px-1 pb-3.5">
-              <h3 class="text-base font-semibold text-[#8c661e] dark:text-[#ecbe41]">Trend Outlook</h3>
-              <p class="text-sm text-gray-600 dark:text-slate-300">Forecast trajectory and recent baseline trend for quick operational checks.</p>
-            </div>
             <TrendAnalysis
               :forecast="forecastForDisplay"
               :loading="isLoading"

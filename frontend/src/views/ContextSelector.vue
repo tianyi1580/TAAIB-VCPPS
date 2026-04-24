@@ -28,6 +28,7 @@ import type {
 import { ENABLE_DEV_FALLBACK_DATA } from '../config/runtimeFlags'
 import { humanizeIdentifier } from '../utils/displayLabels'
 import BrandMark from '../components/BrandMark.vue'
+import TenantLogo from '../components/TenantLogo.vue'
 
 const props = withDefaults(defineProps<{
   theme: 'light' | 'dark'
@@ -119,8 +120,8 @@ const DEFAULT_PRODUCT_FAMILY_OPTIONS = [
 
 const SKU_MODE_OPTIONS: Array<{ id: SKUModeId; label: string; description: string }> = [
   { id: 'single', label: 'Single SKU', description: 'Analyze one SKU only.' },
-  { id: 'multi', label: 'Multiple SKUs', description: 'Analyze a selected SKU set.' },
   { id: 'family', label: 'Product Family', description: 'Analyze at product family scope.' },
+  { id: 'all', label: 'All SKUs', description: 'Analyze all available SKUs in scope.' },
 ]
 
 const USER_OPTIONS = [
@@ -129,7 +130,13 @@ const USER_OPTIONS = [
   { id: 'user-3', label: 'User 3 - Plant Manager' },
 ]
 
-const DRAFT_STORAGE_KEY = 'taaib_modeling_context_draft_v2'
+const DEFAULT_MODELING_STREAM_ID = 'stream-1'
+// Hidden until real tenant/vCPPS stream definitions are available from the platform.
+const SHOW_MODELING_STREAM_SELECTOR = false
+// User identity should come from the platform session/auth context, not a manual demo selector.
+const SHOW_MANUAL_USER_SELECTOR = false
+
+const DRAFT_STORAGE_KEY = 'taaib_modeling_context_draft_v3'
 const MANUAL_TENANT_FALLBACK_ENABLED = (import.meta.env.VITE_ENABLE_MANUAL_TENANT_FALLBACK ?? 'true').toLowerCase() !== 'false'
 const SHOW_STEP0_DEBUG = (import.meta.env.VITE_SHOW_STEP0_DEBUG ?? 'false').toLowerCase() === 'true'
 
@@ -160,6 +167,14 @@ function uniqueStrings(values: string[]): string[] {
   return Array.from(new Set(values.filter(Boolean))).sort()
 }
 
+function normalizeSkuMode(mode: unknown, skuValues: string[]): SKUModeId {
+  const raw = String(mode ?? '').trim().toLowerCase()
+  if (raw === 'single' || raw === 'family' || raw === 'all') return raw
+  // Legacy compatibility: historical "multi" maps to explicit-set semantics.
+  if (raw === 'multi') return skuValues.length > 1 ? 'all' : 'single'
+  return 'single'
+}
+
 function toTenantOption(id: string, isDemo: boolean): TenantOption {
   if (isDemo) {
     const fallback = FALLBACK_TENANT_OPTIONS.find((item) => item.id === id)
@@ -167,6 +182,39 @@ function toTenantOption(id: string, isDemo: boolean): TenantOption {
   }
   return { id, label: humanizeIdentifier(id), isDemo: false }
 }
+
+const tenantLogoUrl = ref<string | null>(null)
+const tenantName = ref<string | null>(null)
+const sessionUserId = ref<string | null>(null)
+const sessionUserDisplayName = ref<string | null>(null)
+
+async function loadSessionProfile() {
+  try {
+    const response = await fetch('/intelligence/api/session', {
+      credentials: 'include',
+    })
+
+    if (!response.ok) return
+
+    const data = await response.json()
+    tenantLogoUrl.value = data.logoDataUrl || null
+    tenantName.value = data.tenantName || null
+    sessionUserId.value = data.userId || data.userUsername || null
+    sessionUserDisplayName.value = data.userName || data.userUsername || data.email || null
+    if (sessionUserId.value) {
+      userId.value = sessionUserId.value
+    }
+  } catch (_err) {
+    tenantLogoUrl.value = null
+    tenantName.value = null
+    sessionUserId.value = null
+    sessionUserDisplayName.value = null
+  }
+}
+
+onMounted(() => {
+  loadSessionProfile()
+})
 
 const defaultRange = defaultTimeRange()
 const inheritedTenantId = ref(getInheritedTenantId() ?? '')
@@ -188,10 +236,10 @@ const modelingTypeId = ref<ModelingTypeId>('descriptive_ai_ml')
 const selectedDescriptiveModels = ref<DescriptiveModelId[]>(DESCRIPTIVE_MODEL_OPTIONS.map((model) => model.id))
 const agenticEnabled = ref(true)
 const goals = ref<ModelingGoalId[]>([])
-const streamId = ref('stream-1')
+const streamId = ref(DEFAULT_MODELING_STREAM_ID)
 const horizonOptions = ref([...DEFAULT_HORIZON_OPTIONS])
 const horizon = ref(DEFAULT_HORIZON_OPTIONS[0].id)
-const skuMode = ref<SKUModeId>('single')
+const skuMode = ref<SKUModeId>('all')
 const skuOptions = ref([...DEFAULT_SKU_OPTIONS])
 const productFamilyOptions = ref([...DEFAULT_PRODUCT_FAMILY_OPTIONS])
 const singleSku = ref(DEFAULT_SKU_OPTIONS[0].id)
@@ -354,7 +402,6 @@ const baselineSummary = computed(() => {
   if (!selectedVcppsOption.value) {
     return []
   }
-  const selectedUser = USER_OPTIONS.find((u) => u.id === userId.value)?.label ?? 'Unassigned User'
   const summary = [
     { label: 'Platform status', value: selectedVcppsContext.value?.status ?? selectedVcppsOption.value.status ?? 'unknown' },
     { label: 'Active SKU', value: selectedVcppsContext.value?.active_sku ?? 'Not provided' },
@@ -362,7 +409,6 @@ const baselineSummary = computed(() => {
       label: 'Production horizon options',
       value: selectedVcppsContext.value?.production_horizon_options?.join(', ') || 'Shift, Day, Week, Month',
     },
-    { label: 'Operator view', value: selectedUser },
   ]
 
   if (SHOW_STEP0_DEBUG) {
@@ -380,8 +426,8 @@ const availableStreams = computed(() => {
 
 const resolvedSkuValues = computed<string[]>(() => {
   if (skuMode.value === 'single') return singleSku.value ? [singleSku.value] : []
-  if (skuMode.value === 'multi') return uniqueStrings(multiSkus.value)
-  return productFamily.value ? [productFamily.value] : []
+  if (skuMode.value === 'family') return productFamily.value ? [productFamily.value] : []
+  return uniqueStrings(skuOptions.value.map((item) => item.id))
 })
 
 function formatDateTime(value?: string | null): string {
@@ -416,7 +462,6 @@ function resolveVcppsLabel(vcpps: string): string {
 function formatSessionSummary(session: ModelingContextHistoryItem): string {
   const parts = [
     formatModelingTypeLabel(session.modeling_type),
-    humanizeIdentifier(session.stream),
     humanizeIdentifier(session.horizon),
   ].filter(Boolean)
   return parts.join(' · ')
@@ -429,6 +474,21 @@ function formatTenantOptionLabel(option: TenantOption): string {
 function toSkuOptions(values: string[], fallback: Array<{ id: string; label: string }>) {
   if (!values.length) return [...fallback]
   return values.map((value) => ({ id: value, label: value }))
+}
+
+function humanizeRunSetupError(rawMessage: string): string {
+  const raw = String(rawMessage || '').trim()
+  const normalized = raw.toLowerCase()
+  if (normalized.includes('no_rows_after_scope_validation') || normalized.includes('empty_query_result')) {
+    return 'No telemetry rows matched the selected tenant, plant, SKU scope, and time window. Try All SKUs, widen the time window, or choose a running plant with live telemetry.'
+  }
+  if (normalized.includes('no_telemetry_rows_in_window')) {
+    return 'No live telemetry rows were found in the selected time window. Choose a window inside the available telemetry range.'
+  }
+  if (normalized.includes('spark_materialization_failed')) {
+    return 'The scoped data pipeline could not build this run. Verify the selected plant, SKU scope, and time window have live telemetry.'
+  }
+  return raw || 'Modeling context persistence failed'
 }
 
 function resumeSession(session: ModelingContextHistoryItem) {
@@ -462,16 +522,14 @@ function resumeSession(session: ModelingContextHistoryItem) {
   }
 
   const resolvedSkuValues = Array.isArray(session.sku_values) ? uniqueStrings(session.sku_values) : []
-  const mode = session.sku_mode as SKUModeId | undefined
-  if (mode === 'single' || mode === 'multi' || mode === 'family') {
-    skuMode.value = mode
-  }
+  const mode = normalizeSkuMode(session.sku_mode, resolvedSkuValues)
+  skuMode.value = mode
   if (skuMode.value === 'single') {
     singleSku.value = session.sku || resolvedSkuValues[0] || singleSku.value
-  } else if (skuMode.value === 'multi') {
-    multiSkus.value = resolvedSkuValues.length ? resolvedSkuValues : (session.sku ? [session.sku] : multiSkus.value)
-  } else {
+  } else if (skuMode.value === 'family') {
     productFamily.value = session.sku || resolvedSkuValues[0] || productFamily.value
+  } else {
+    multiSkus.value = resolvedSkuValues.length ? resolvedSkuValues : multiSkus.value
   }
 
   submitNotice.value = `Loaded session from ${formatDateTime(session.created_at)}. Review details and open dashboard when ready.`
@@ -482,6 +540,7 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
     horizonOptions.value = [...DEFAULT_HORIZON_OPTIONS]
     skuOptions.value = [...DEFAULT_SKU_OPTIONS]
     productFamilyOptions.value = [...DEFAULT_PRODUCT_FAMILY_OPTIONS]
+    skuMode.value = 'all'
     return
   }
 
@@ -490,6 +549,9 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
 
   const skuHints = uniqueStrings(contextPayload.available_skus ?? [])
   skuOptions.value = toSkuOptions(skuHints, DEFAULT_SKU_OPTIONS)
+  if (skuHints.length === 0 || skuMode.value === 'single') {
+    skuMode.value = 'all'
+  }
 
   const familyHints = uniqueStrings(contextPayload.product_families ?? [])
   productFamilyOptions.value = toSkuOptions(familyHints, DEFAULT_PRODUCT_FAMILY_OPTIONS)
@@ -718,25 +780,20 @@ function toggleGoal(id: ModelingGoalId) {
   syncGoalsWithConfiguration(false)
 }
 
-function toggleMultiSku(id: string) {
-  if (multiSkus.value.includes(id)) {
-    multiSkus.value = multiSkus.value.filter((sku) => sku !== id)
-  } else {
-    multiSkus.value = [...multiSkus.value, id]
-  }
-}
-
 const emit = defineEmits<{ setContext: [ctx: ModelingContextContract]; toggleTheme: []; exitConfiguration: [] }>()
 
 function buildContract(overrides?: Partial<ModelingContextContract>): ModelingContextContract {
   const nextRunId = generateFrontendRunId()
   const skuValues = resolvedSkuValues.value
+  const selectedUser = USER_OPTIONS.find((u) => u.id === userId.value)
+  const effectiveUserId = sessionUserId.value || userId.value || USER_OPTIONS[0].id
+  const effectiveUserDisplayName = sessionUserDisplayName.value || selectedUser?.label || 'Local Demo User'
   return {
     tenantId: effectiveTenantId.value,
     vcppsId: vcppsId.value,
-    streamId: streamId.value,
+    streamId: streamId.value || DEFAULT_MODELING_STREAM_ID,
     horizon: horizon.value,
-    sku: skuValues[0] ?? '',
+    sku: skuMode.value === 'all' ? '' : (skuValues[0] ?? ''),
     skuMode: skuMode.value,
     skuValues,
     targetSkus: skuValues,
@@ -747,8 +804,8 @@ function buildContract(overrides?: Partial<ModelingContextContract>): ModelingCo
     timeRangeStartUtc: new Date(timeStart.value).toISOString(),
     timeRangeEndUtc: new Date(timeEnd.value).toISOString(),
     runId: nextRunId,
-    userId: userId.value,
-    userDisplayName: USER_OPTIONS.find((u) => u.id === userId.value)?.label,
+    userId: effectiveUserId,
+    userDisplayName: effectiveUserDisplayName,
     schemaVersion: '1.0',
     contractVersion: '1.0',
     ...overrides,
@@ -907,7 +964,8 @@ onMounted(async () => {
       goals.value = Array.isArray(draft.goals) ? draft.goals as ModelingGoalId[] : goals.value
       streamId.value = String(draft.streamId ?? streamId.value)
       horizon.value = String(draft.horizon ?? horizon.value)
-      skuMode.value = (draft.skuMode as SKUModeId) ?? skuMode.value
+      const draftSkus = Array.isArray(draft.multiSkus) ? (draft.multiSkus as string[]) : []
+      skuMode.value = normalizeSkuMode(draft.skuMode, draftSkus)
       singleSku.value = String(draft.singleSku ?? singleSku.value)
       multiSkus.value = Array.isArray(draft.multiSkus) ? draft.multiSkus as string[] : multiSkus.value
       productFamily.value = String(draft.productFamily ?? productFamily.value)
@@ -971,7 +1029,7 @@ async function submitContract(contract: ModelingContextContract) {
     window.localStorage.removeItem(DRAFT_STORAGE_KEY)
     emit('setContext', persisted)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Modeling context persistence failed'
+    const msg = humanizeRunSetupError(e instanceof Error ? e.message : 'Modeling context persistence failed')
     errors.value = [
       'Could not save configuration to the server.',
       'Run compute did not complete for this context. Please fix the issue and retry.',
@@ -1005,11 +1063,15 @@ async function handleProduce() {
     errs.push('Select at least one descriptive Modeling Goal for the selected descriptive AI/ML models.')
   }
   if (goals.value.length === 0) errs.push('Select at least one Modeling Goal.')
-  if (!streamId.value) errs.push('Please select a Modeling Stream.')
+  if (!SHOW_MODELING_STREAM_SELECTOR && !streamId.value) streamId.value = DEFAULT_MODELING_STREAM_ID
+  if (SHOW_MODELING_STREAM_SELECTOR && !streamId.value) errs.push('Please select a Modeling Stream.')
   if (!horizon.value) errs.push('Please select a Production Horizon.')
   if (resolvedSkuValues.value.length === 0) errs.push('Please select at least one SKU value for the selected SKU mode.')
   if (!timeStart.value || !timeEnd.value) errs.push('Please set a time window.')
   if (timeStart.value >= timeEnd.value) errs.push('Start time must be before end time.')
+  if (vcppsId.value && !telemetryWindowLoading.value && telemetryWindow.value && Number(telemetryWindow.value.row_count ?? 0) <= 0) {
+    errs.push('Selected plant has no live telemetry in the discovery window. Choose another plant instance.')
+  }
   if (telemetryWindow.value?.available_start_utc && telemetryWindow.value?.available_end_utc) {
     const minLocal = new Date(telemetryWindow.value.available_start_utc)
     const maxLocal = new Date(telemetryWindow.value.available_end_utc)
@@ -1080,6 +1142,12 @@ async function handleProduce() {
           </svg>
           Settings
         </button>
+
+        <TenantLogo
+          :src="tenantLogoUrl"
+          :tenant-name="tenantName"
+          compact
+        />
       </div>
     </div>
 
@@ -1135,8 +1203,9 @@ async function handleProduce() {
         </p>
         <div class="mt-3 flex flex-wrap gap-2 text-sm">
           <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">1. Select Plant</span>
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">2. Choose Models & Scope</span>
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">3. Set Time Window</span>
+          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">2. Choose Models</span>
+          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">3. Set Scope</span>
+          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">4. Set Time Window</span>
         </div>
       </div>
     </div>
@@ -1435,7 +1504,7 @@ async function handleProduce() {
             </div>
           </div>
 
-          <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
+          <div v-if="SHOW_MODELING_STREAM_SELECTOR" class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
             <div class="text-base font-semibold text-gray-700 dark:text-slate-200 mb-1">
               4. Modeling Stream <span class="text-red-500">*</span>
             </div>
@@ -1465,7 +1534,7 @@ async function handleProduce() {
 
           <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
             <label class="block text-base font-semibold text-gray-700 dark:text-slate-200 mb-1.5">
-              5. Production Horizon <span class="text-red-500">*</span>
+              4. Production Horizon <span class="text-red-500">*</span>
               <span class="ml-2 text-sm font-normal text-gray-500 dark:text-slate-400">Scope only (time window remains explicit below)</span>
             </label>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2">Use horizon to indicate planning intent while keeping an explicit telemetry window below.</div>
@@ -1479,9 +1548,9 @@ async function handleProduce() {
 
           <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
             <div class="text-base font-semibold text-gray-700 dark:text-slate-200 mb-1">
-              6. SKU Selection Mode <span class="text-red-500">*</span>
+              5. SKU Selection Mode <span class="text-red-500">*</span>
             </div>
-            <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-3">Choose whether this run targets one SKU, multiple SKUs, or a product family.</div>
+            <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-3">Choose whether this run targets one SKU, one product family, or all SKUs.</div>
             <div class="space-y-2">
               <label
                 v-for="mode in SKU_MODE_OPTIONS"
@@ -1510,7 +1579,7 @@ async function handleProduce() {
 
           <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
             <label class="block text-base font-semibold text-gray-700 dark:text-slate-200 mb-1.5">
-              7. SKU Values <span class="text-red-500">*</span>
+              6. SKU Values <span class="text-red-500">*</span>
             </label>
             <select
               v-if="skuMode === 'single'"
@@ -1519,34 +1588,22 @@ async function handleProduce() {
             >
               <option v-for="s in skuOptions" :key="s.id" :value="s.id">{{ s.label }}</option>
             </select>
-            <div v-else-if="skuMode === 'multi'" class="space-y-2">
-              <label
-                v-for="s in skuOptions"
-                :key="s.id"
-                class="flex items-center gap-2.5 cursor-pointer text-gray-900 dark:text-slate-100"
-              >
-                <input
-                  type="checkbox"
-                  :checked="multiSkus.includes(s.id)"
-                  class="w-4 h-4"
-                  @change="toggleMultiSku(s.id)"
-                />
-                <span class="text-base">{{ s.label }}</span>
-              </label>
-            </div>
             <select
-              v-else
+              v-else-if="skuMode === 'family'"
               v-model="productFamily"
               class="w-full px-3 py-2.5 border border-gray-300 dark:border-slate-700 rounded text-base bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#9d6843] dark:focus:border-[#ecbe41]/70"
             >
               <option v-for="f in productFamilyOptions" :key="f.id" :value="f.id">{{ f.label }}</option>
             </select>
+            <div v-else class="rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/60 px-3 py-2.5 text-[15px] text-gray-600 dark:text-slate-300">
+              Using all available SKUs for this selected plant context.
+            </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mt-1.5">Selected scope: {{ selectedScopeSummary }}</div>
           </div>
 
           <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 px-4 py-4">
             <div class="text-base font-semibold text-gray-700 dark:text-slate-200 mb-2">
-              8. Time Window <span class="text-red-500">*</span>
+              7. Time Window <span class="text-red-500">*</span>
             </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
               <span v-if="telemetryWindowLoading">Checking available telemetry…</span>
@@ -1576,7 +1633,7 @@ async function handleProduce() {
             </div>
           </div>
 
-          <div class="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 px-4 py-3.5">
+          <div v-if="SHOW_MANUAL_USER_SELECTOR" class="rounded-xl border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/40 px-4 py-3.5">
             <div class="text-base font-semibold text-gray-600 dark:text-slate-300 mb-1.5">
               User
             </div>

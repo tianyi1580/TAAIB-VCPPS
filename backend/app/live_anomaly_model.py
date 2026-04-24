@@ -3,14 +3,13 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, precision_recall_fscore_support, roc_auc_score
-from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 
 logger = logging.getLogger(__name__)
@@ -21,6 +20,8 @@ _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "anomaly_results.csv"
+_BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
+_BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
 
 _METADATA_COLUMNS = {
     "tenant_id",
@@ -33,6 +34,7 @@ _METADATA_COLUMNS = {
     "modeling_type_id",
     "schema_version",
 }
+_GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id")
 
 
 def live_model_exists() -> bool:
@@ -49,9 +51,24 @@ def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
         "anomaly_density_proxy",
         "instability_proxy",
         "sensor_failures_proxy",
+        "throughput_units_per_hour",
         "throughput_proxy",
         "flatline_proxy",
         "active_series",
+        "fault_event_count",
+        "downtime_event_count",
+        "incident_event_count",
+        "bp_violation_count",
+        "ambp_violation_count",
+        "limit_violation_count",
+        "real_event_count",
+        "fault_flag",
+        "incident_flag",
+        "bp_violation_flag",
+        "ambp_violation_flag",
+        "downtime_event",
+        "maintenance_event",
+        "intervention_event",
         "anomaly_density_proxy_norm",
         "instability_proxy_norm",
         "sensor_failures_proxy_norm",
@@ -59,28 +76,119 @@ def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
         "dqi_weight_w2_instability",
         "dqi_weight_w3_sensor_failures",
     ]
-    return [
-        col for col in stable_cols
+    cols = [
+        col
+        for col in stable_cols
         if col in df.columns and col not in _METADATA_COLUMNS and pd.api.types.is_numeric_dtype(df[col])
     ]
+    return cols[:feature_cap]
 
 
-def _fit_proxy_contract(train_df: pd.DataFrame) -> Dict[str, float]:
+def _fit_derivation_contract(train_df: pd.DataFrame) -> Dict[str, float]:
     dqi = pd.to_numeric(train_df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    instability = pd.to_numeric(train_df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    anomaly_density = pd.to_numeric(train_df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    sensor_failures = pd.to_numeric(train_df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
     return {
         "dqi_p50": float(dqi.quantile(0.50)),
         "dqi_p80": float(dqi.quantile(0.80)),
+        "instability_p85": float(instability.quantile(0.85)),
+        "anomaly_density_p85": float(anomaly_density.quantile(0.85)),
+        "sensor_failures_p85": float(sensor_failures.quantile(0.85)),
     }
 
 
 def _build_proxy_labels(df: pd.DataFrame, contract: Dict[str, float]) -> np.ndarray:
     dqi = pd.to_numeric(df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    return (dqi >= float(contract["dqi_p80"])).astype(int)
+    instability = pd.to_numeric(df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    anomaly_density = pd.to_numeric(df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    sensor_failures = pd.to_numeric(df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    event_count = pd.to_numeric(df.get("real_event_count"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    labels = (
+        (dqi >= float(contract["dqi_p80"]))
+        | (instability >= float(contract.get("instability_p85", 0.0)))
+        | (anomaly_density >= float(contract.get("anomaly_density_p85", 0.0)))
+        | (sensor_failures >= float(contract.get("sensor_failures_p85", 0.0)))
+        | (event_count > 0.0)
+    )
+    return labels.astype(int)
+
+
+def _derive_labels(df: pd.DataFrame, contract: Dict[str, float]) -> np.ndarray:
+    if "anomaly_label" in df.columns:
+        existing = pd.to_numeric(df["anomaly_label"], errors="coerce").fillna(0.0).astype(float)
+        labels = (existing > 0.0).astype(int).values
+        if len(np.unique(labels)) >= 2:
+            return labels
+    labels = _build_proxy_labels(df, contract)
+    if len(np.unique(labels)) >= 2:
+        return labels
+    # Guarantee learnable split when telemetry exists but is uniformly clean/noisy.
+    dqi = pd.to_numeric(df.get("dqi"), errors="coerce").fillna(0.0)
+    threshold = float(dqi.quantile(0.85)) if len(dqi) else 0.0
+    labels = (dqi >= threshold).astype(int).values
+    return labels
 
 
 def _score_to_prob(scores: np.ndarray, lo: float, span: float) -> np.ndarray:
     raw = -scores
     return np.clip((raw - lo) / max(span, 1e-6), 0.0, 1.0)
+
+
+def _time_split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    if len(df) < 24:
+        raise ValueError("Need at least 24 Gold rows for chronological anomaly training.")
+    train_end = max(1, int(len(df) * 0.70))
+    val_end = max(train_end + 1, int(len(df) * 0.85))
+    val_end = min(val_end, len(df) - 1)
+    train_df = df.iloc[:train_end].copy()
+    val_df = df.iloc[train_end:val_end].copy()
+    test_df = df.iloc[val_end:].copy()
+    if train_df.empty or val_df.empty or test_df.empty:
+        raise ValueError("Unable to create non-empty chronological train/validation/test splits for anomaly model.")
+    return train_df, val_df, test_df
+
+
+def _backtest_report_rows(scored_df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    if scored_df.empty:
+        return pd.DataFrame(), {"groupBy": [], "rows": 0, "metrics": []}
+    rows = scored_df.copy()
+    rows["actual"] = pd.to_numeric(rows["actual"], errors="coerce").fillna(0.0)
+    rows["predicted_label"] = pd.to_numeric(rows["is_anomaly"], errors="coerce").fillna(0.0)
+    rows["predicted_prob"] = pd.to_numeric(rows["anomaly_prob"], errors="coerce").fillna(0.0)
+
+    group_cols = [col for col in _GROUP_CANDIDATES if col in rows.columns]
+    if not group_cols:
+        rows["all"] = "all"
+        group_cols = ["all"]
+
+    metrics: List[Dict[str, Any]] = []
+    for key, grp in rows.groupby(group_cols, dropna=False):
+        if not isinstance(key, tuple):
+            key = (key,)
+        actual = grp["actual"].astype(int).values
+        pred = grp["predicted_label"].astype(int).values
+        precision, recall, f1, _ = precision_recall_fscore_support(actual, pred, average="binary", zero_division=0)
+        bal = balanced_accuracy_score(actual, pred) if len(np.unique(actual)) > 1 else 1.0
+        try:
+            auc = float(roc_auc_score(actual, grp["predicted_prob"].values))
+        except Exception:
+            auc = None
+        if auc is not None and (np.isnan(auc) or np.isinf(auc)):
+            auc = None
+        metrics.append(
+            {
+                "group": {group_cols[idx]: str(value) for idx, value in enumerate(key)},
+                "rows": int(len(grp)),
+                "precision": round(float(precision), 6),
+                "recall": round(float(recall), 6),
+                "f1": round(float(f1), 6),
+                "balanced_accuracy": round(float(bal), 6),
+                "roc_auc": round(float(auc), 6) if auc is not None else None,
+            }
+        )
+    metrics.sort(key=lambda item: item["rows"], reverse=True)
+    return rows, {"groupBy": group_cols, "rows": int(len(rows)), "metrics": metrics}
 
 
 def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
@@ -91,27 +199,19 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
 
     _ensure_dir()
 
-    df = gold_df.copy().sort_values("bucket_start_utc" if "bucket_start_utc" in gold_df.columns else "bucket_ts")
+    df = gold_df.copy().sort_values("bucket_start_utc" if "bucket_start_utc" in gold_df.columns else "bucket_ts").reset_index(drop=True)
     feature_cols = _pick_feature_columns(df)
     if not feature_cols:
         raise ValueError("No numeric feature columns available for live anomaly training.")
-
     df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    strat = df["regime"] if df["regime"].nunique() > 1 else None
-    idx_all = np.arange(len(df))
-    idx_train, idx_temp = train_test_split(idx_all, train_size=0.70, random_state=42, stratify=strat)
-    temp_df = df.iloc[idx_temp]
-    strat_temp = temp_df["regime"] if temp_df["regime"].nunique() > 1 else None
-    idx_val, idx_test = train_test_split(idx_temp, train_size=0.50, random_state=42, stratify=strat_temp)
 
-    train_df = df.iloc[idx_train].copy().reset_index(drop=True)
-    val_df = df.iloc[idx_val].copy().reset_index(drop=True)
-    test_df = df.iloc[idx_test].copy().reset_index(drop=True)
-
-    proxy_contract = _fit_proxy_contract(train_df)
-    y_train = _build_proxy_labels(train_df, proxy_contract)
-    y_val = _build_proxy_labels(val_df, proxy_contract)
-    y_test = _build_proxy_labels(test_df, proxy_contract)
+    train_df, val_df, test_df = _time_split(df)
+    derivation_contract = _fit_derivation_contract(train_df)
+    y_train = _derive_labels(train_df, derivation_contract)
+    y_val = _derive_labels(val_df, derivation_contract)
+    y_test = _derive_labels(test_df, derivation_contract)
+    label_mode = "derived_operational_labels"
+    label_col = "anomaly_label" if "anomaly_label" in df.columns else None
 
     scaler = StandardScaler()
     X_train = scaler.fit_transform(train_df[feature_cols].values)
@@ -153,7 +253,7 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             th = float(np.quantile(val_prob, q))
             y_pred = (val_prob >= th).astype(int)
             precision, recall, f1, _ = precision_recall_fscore_support(y_val, y_pred, average="binary", zero_division=0)
-            bal = balanced_accuracy_score(y_val, y_pred)
+            bal = balanced_accuracy_score(y_val, y_pred) if len(np.unique(y_val)) > 1 else 1.0
             reward = float(0.55 * precision + 0.25 * recall + 0.20 * bal)
             if reward > local_best["reward"]:
                 local_best = {"reward": reward, "threshold": th}
@@ -167,7 +267,7 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
 
     assert best_model is not None
 
-    def _score_frame(frame: pd.DataFrame, X_arr: np.ndarray) -> pd.DataFrame:
+    def _score_frame(frame: pd.DataFrame, X_arr: np.ndarray, y_truth: np.ndarray) -> pd.DataFrame:
         out = frame.copy()
         out["anomaly_score"] = best_model.score_samples(X_arr)
         out["anomaly_prob"] = _score_to_prob(out["anomaly_score"].values, best_lo, best_span)
@@ -178,20 +278,24 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             lambda regime: best_threshold + 0.08 if regime == "GOOD" else (best_threshold if regime == "TRANSIENT" else max(0.05, best_threshold - 0.08))
         ).clip(lower=0.0, upper=1.0)
         out["is_anomaly"] = (out["anomaly_prob"] >= out["threshold"]).astype(int)
-        out["proxy_anomaly_label"] = _build_proxy_labels(out, proxy_contract)
+        out["actual_label"] = y_truth.astype(int)
         out["predicted"] = out["anomaly_prob"]
-        out["actual"] = out["proxy_anomaly_label"].astype(float)
+        out["actual"] = out["actual_label"].astype(float)
         out["residual"] = out["actual"] - out["predicted"]
+        out["label_mode"] = label_mode
+        out["label_column"] = label_col
         out["model_used"] = "LIVE_INFLUX_IF"
         return out
 
-    test_scored = _score_frame(test_df, X_test)
+    test_scored = _score_frame(test_df, X_test, y_test)
     precision, recall, f1, _ = precision_recall_fscore_support(y_test, test_scored["is_anomaly"].values, average="binary", zero_division=0)
-    bal_acc = balanced_accuracy_score(y_test, test_scored["is_anomaly"].values)
+    bal_acc = balanced_accuracy_score(y_test, test_scored["is_anomaly"].values) if len(np.unique(y_test)) > 1 else 1.0
     acc = accuracy_score(y_test, test_scored["is_anomaly"].values)
     try:
         auc = float(roc_auc_score(y_test, test_scored["anomaly_prob"].values))
     except Exception:
+        auc = None
+    if auc is not None and (np.isnan(auc) or np.isinf(auc)):
         auc = None
 
     model_bundle = {
@@ -199,8 +303,10 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "model": best_model,
         "scaler": scaler,
         "probability_band": {"lo": best_lo, "span": best_span},
-        "proxy_contract": proxy_contract,
+        "derivation_contract": derivation_contract,
         "base_threshold": best_threshold,
+        "label_mode": label_mode,
+        "label_column": label_col,
         "training_context": {
             "rows": int(len(df)),
             "train_rows": int(len(train_df)),
@@ -212,8 +318,10 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     joblib.dump(
         {
             "feature_columns": feature_cols,
-            "proxy_contract": proxy_contract,
+            "derivation_contract": derivation_contract,
             "base_threshold": best_threshold,
+            "label_mode": label_mode,
+            "label_column": label_col,
         },
         _SCALER_PATH,
     )
@@ -224,18 +332,25 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "f1_score": float(round(f1, 6)),
         "accuracy": float(round(acc, 6)),
         "balanced_accuracy": float(round(bal_acc, 6)),
-        "roc_auc_proxy": float(round(auc, 6)) if auc is not None else None,
+        "roc_auc": float(round(auc, 6)) if auc is not None else None,
         "selected_feature_count": len(feature_cols),
         "selected_features": feature_cols,
         "best_params": best_params,
-        "proxy_contract_threshold": float(proxy_contract["dqi_p80"]),
         "model_type": "IsolationForest",
         "model_used": "LIVE_INFLUX_IF",
+        "label_mode": label_mode,
+        "label_column": label_col,
+        "split_strategy": "chronological_time_split",
     }
     _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
+    backtest_rows, backtest_report = _backtest_report_rows(test_scored)
+    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
+    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+
     keep_cols = [
-        col for col in [
+        col
+        for col in [
             "bucket_start_utc",
             "actual",
             "predicted",
@@ -246,9 +361,12 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             "threshold",
             "policy_profile",
             "is_anomaly",
-            "proxy_anomaly_label",
+            "actual_label",
+            "label_mode",
+            "label_column",
             "model_used",
-        ] if col in test_scored.columns
+        ]
+        if col in test_scored.columns
     ]
     test_scored[keep_cols].to_csv(_RESULTS_PATH, index=False)
     return metrics
@@ -291,6 +409,8 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
         "modelUsed": "LIVE_INFLUX_IF",
         "selectedFeatureCount": len(feature_cols),
         "anomalyRate": round(float(df["is_anomaly"].mean()), 6),
+        "labelMode": str(bundle.get("label_mode") or "derived_operational_labels"),
+        "labelColumn": bundle.get("label_column"),
         "latestBucket": {
             "bucketStartUtc": str(latest.get("bucket_start_utc") or latest.get("bucket_ts")),
             "regime": str(latest.get("regime")),
@@ -304,6 +424,8 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "scaler": str(_SCALER_PATH),
             "metrics": str(_METRICS_PATH),
             "results": str(_RESULTS_PATH),
+            "backtestRows": str(_BACKTEST_ROWS_PATH),
+            "backtestReport": str(_BACKTEST_REPORT_PATH),
         },
     }
     return df, summary

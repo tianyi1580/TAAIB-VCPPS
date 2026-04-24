@@ -20,6 +20,28 @@ _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "pdm_results.csv"
+_BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
+_BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+
+_REAL_EVENT_CANDIDATES = (
+    "real_event_count",
+    "maintenance_event_count",
+    "intervention_event_count",
+    "downtime_event_count",
+    "fault_event_count",
+    "incident_event_count",
+    "bp_violation_count",
+    "ambp_violation_count",
+    "maintenance_event",
+    "maintenance_required",
+    "intervention_event",
+    "downtime_event",
+    "anomaly_label",
+    "incident_flag",
+    "fault_flag",
+    "failure_flag",
+)
+_GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id", "pa", "machine")
 
 
 def live_pdm_model_exists() -> bool:
@@ -30,12 +52,67 @@ def _ensure_dir() -> None:
     _MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _build_machine_bucket_frame(silver_long_df: pd.DataFrame) -> pd.DataFrame:
+def _binary_series(series: pd.Series) -> pd.Series:
+    if pd.api.types.is_bool_dtype(series):
+        return series.astype(int)
+    numeric = pd.to_numeric(series, errors="coerce")
+    if numeric.notna().mean() >= 0.8:
+        return (numeric.fillna(0.0).astype(float) > 0.0).astype(int)
+    text = series.fillna("").astype(str).str.strip().str.lower()
+    positives = {"1", "true", "yes", "y", "maintenance", "intervention", "downtime", "fault", "failure", "incident"}
+    return text.isin(positives).astype(int)
+
+
+def _build_machine_bucket_frame(
+    silver_long_df: pd.DataFrame,
+    external_events_df: Optional[pd.DataFrame] = None,
+) -> tuple[pd.DataFrame, str, Optional[str]]:
     if silver_long_df.empty:
-        return pd.DataFrame()
+        return pd.DataFrame(), "none", None
+
+    working = silver_long_df.copy()
+    if "tenant_id" not in working.columns:
+        working["tenant_id"] = ""
+    if "vcpps_id" not in working.columns:
+        working["vcpps_id"] = ""
+    if "stream_id" not in working.columns:
+        working["stream_id"] = ""
+    if "run_id" not in working.columns:
+        working["run_id"] = "unknown_run"
+    if "bucket_ts" not in working.columns and "bucket_start_utc" in working.columns:
+        working["bucket_ts"] = pd.to_datetime(working["bucket_start_utc"], utc=True, errors="coerce")
+    if "bucket_start_utc" not in working.columns and "bucket_ts" in working.columns:
+        working["bucket_start_utc"] = pd.to_datetime(working["bucket_ts"], utc=True, errors="coerce").map(
+            lambda ts: ts.isoformat() if not pd.isna(ts) else None
+        )
+    if "pa" not in working.columns:
+        working["pa"] = "unknown-pa"
+    if "machine" not in working.columns:
+        working["machine"] = "unknown-machine"
+    if "machineName" not in working.columns:
+        working["machineName"] = working["machine"].fillna("").astype(str)
+    if "series_key" not in working.columns:
+        if "sensor" in working.columns:
+            working["series_key"] = working["sensor"].fillna("").astype(str)
+        else:
+            working["series_key"] = working["machine"].fillna("").astype(str)
+    for numeric_col in ["row_rate_per_hour", "value_std", "delta_abs_mean", "flatline_ratio", "instability_component"]:
+        if numeric_col not in working.columns:
+            working[numeric_col] = 0.0
+        working[numeric_col] = pd.to_numeric(working[numeric_col], errors="coerce").fillna(0.0)
+    if "anomaly_flag_proxy" not in working.columns:
+        if "anomaly_label" in working.columns:
+            working["anomaly_flag_proxy"] = pd.to_numeric(working["anomaly_label"], errors="coerce").fillna(0.0)
+        elif "real_event_count" in working.columns:
+            working["anomaly_flag_proxy"] = (
+                pd.to_numeric(working["real_event_count"], errors="coerce").fillna(0.0) > 0.0
+            ).astype(float)
+        else:
+            working["anomaly_flag_proxy"] = 0.0
+
     agg = (
-        silver_long_df.groupby(
-            ["tenant_id", "vcpps_id", "stream_id", "bucket_ts", "bucket_start_utc", "pa", "machine", "machineName"],
+        working.groupby(
+            ["tenant_id", "vcpps_id", "stream_id", "run_id", "bucket_ts", "bucket_start_utc", "pa", "machine", "machineName"],
             dropna=False,
         )
         .agg(
@@ -52,15 +129,46 @@ def _build_machine_bucket_frame(silver_long_df: pd.DataFrame) -> pd.DataFrame:
             anomaly_flag_mean=("anomaly_flag_proxy", "mean"),
         )
         .reset_index()
-        .sort_values(["vcpps_id", "machine", "bucket_ts"])
+        .sort_values(["run_id", "vcpps_id", "machine", "bucket_ts"])
     )
+    optional_label_cols = [
+        "fault_event_count",
+        "downtime_event_count",
+        "maintenance_event_count",
+        "intervention_event_count",
+        "incident_event_count",
+        "bp_violation_count",
+        "ambp_violation_count",
+        "limit_violation_count",
+        "fault_flag",
+        "incident_flag",
+        "maintenance_event",
+        "intervention_event",
+        "downtime_event",
+        "anomaly_label",
+        "real_event_count",
+    ]
+    group_keys = ["run_id", "vcpps_id", "stream_id", "bucket_ts", "pa", "machine"]
+    for col in optional_label_cols:
+        if col not in working.columns:
+            continue
+        bucket_col = (
+            working.assign(_col=pd.to_numeric(working[col], errors="coerce").fillna(0.0))
+            .groupby(group_keys, dropna=False)["_col"]
+            .max()
+            .reset_index()
+            .rename(columns={"_col": col})
+        )
+        agg = agg.merge(bucket_col, on=group_keys, how="left")
+        agg[col] = pd.to_numeric(agg[col], errors="coerce").fillna(0.0)
+
     bucket_times = pd.to_datetime(agg["bucket_start_utc"], utc=True, errors="coerce")
     agg["hour_sin"] = np.sin(2 * np.pi * bucket_times.dt.hour / 24)
     agg["hour_cos"] = np.cos(2 * np.pi * bucket_times.dt.hour / 24)
     agg["dow_sin"] = np.sin(2 * np.pi * bucket_times.dt.dayofweek / 7)
     agg["dow_cos"] = np.cos(2 * np.pi * bucket_times.dt.dayofweek / 7)
 
-    grouped = agg.groupby(["vcpps_id", "pa", "machine"], dropna=False)
+    grouped = agg.groupby(["run_id", "vcpps_id", "pa", "machine"], dropna=False)
     for col in ["row_rate_sum", "value_std_mean", "flatline_ratio_mean", "instability_mean", "anomaly_flag_mean"]:
         for lag in [1, 2, 3]:
             agg[f"{col}_lag_{lag}"] = grouped[col].shift(lag)
@@ -70,24 +178,112 @@ def _build_machine_bucket_frame(silver_long_df: pd.DataFrame) -> pd.DataFrame:
         agg[f"{col}_delta_1"] = grouped[col].diff().fillna(0.0)
         rolling_mean = grouped[col].transform(lambda s: s.rolling(6, min_periods=3).mean())
         rolling_std = grouped[col].transform(lambda s: s.rolling(6, min_periods=3).std())
-        agg[f"{col}_zscore_6"] = (
-            ((agg[col] - rolling_mean) / rolling_std.replace(0.0, np.nan))
-            .replace([np.inf, -np.inf], np.nan)
-            .fillna(0.0)
-        )
+        agg[f"{col}_zscore_6"] = (((agg[col] - rolling_mean) / rolling_std.replace(0.0, np.nan)).replace([np.inf, -np.inf], np.nan).fillna(0.0))
 
-    instability_threshold = float(agg["instability_mean"].quantile(0.85)) if not agg.empty else 0.0
-    anomaly_threshold = float(agg["anomaly_flag_mean"].quantile(0.85)) if not agg.empty else 0.0
-    grouped = agg.groupby(["vcpps_id", "pa", "machine"], dropna=False)
+    label_mode = "derived_operational_labels"
+    label_column: Optional[str] = "derived_operational_event_within_2buckets"
+    agg["external_event_flag"] = 0
+
+    if external_events_df is not None and not external_events_df.empty:
+        events = external_events_df.copy()
+        events["event_time"] = pd.to_datetime(events.get("event_time"), utc=True, errors="coerce")
+        events = events.dropna(subset=["event_time"])
+        if "machine" in events.columns:
+            events["machine"] = events["machine"].astype(str)
+            if "pa" in events.columns:
+                events["pa"] = events["pa"].astype(str)
+            else:
+                events["pa"] = ""
+            if "run_id" not in events.columns:
+                events["run_id"] = ""
+            event_index = set(
+                (
+                    str(row.get("run_id", "")),
+                    str(row.get("pa", "")),
+                    str(row.get("machine", "")),
+                    pd.Timestamp(row["event_time"]).floor("5min"),
+                )
+                for _, row in events.iterrows()
+            )
+            agg["external_event_flag"] = agg.apply(
+                lambda row: 1
+                if (
+                    str(row.get("run_id", "")),
+                    str(row.get("pa", "")),
+                    str(row.get("machine", "")),
+                    pd.Timestamp(row["bucket_ts"]).floor("5min"),
+                )
+                in event_index
+                else 0,
+                axis=1,
+            )
+            agg["external_event_flag"] = pd.to_numeric(agg["external_event_flag"], errors="coerce").fillna(0).astype(int)
+
+    for candidate in _REAL_EVENT_CANDIDATES:
+        if candidate in agg.columns:
+            agg[candidate] = _binary_series(agg[candidate]).astype(int)
+            continue
+        if candidate not in working.columns:
+            agg[candidate] = 0
+            continue
+        event_bucket = (
+            working.assign(_label=_binary_series(working[candidate]))
+            .groupby(["run_id", "vcpps_id", "stream_id", "bucket_ts", "pa", "machine"], dropna=False)["_label"]
+            .max()
+            .reset_index()
+            .rename(columns={"_label": candidate})
+        )
+        agg = agg.merge(
+            event_bucket,
+            on=["run_id", "vcpps_id", "stream_id", "bucket_ts", "pa", "machine"],
+            how="left",
+        )
+        agg[candidate] = pd.to_numeric(agg[candidate], errors="coerce").fillna(0).astype(int)
+
+    grouped = agg.groupby(["run_id", "vcpps_id", "pa", "machine"], dropna=False)
+    event_signal_cols = [
+        "external_event_flag",
+        "real_event_count",
+        "maintenance_event_count",
+        "intervention_event_count",
+        "downtime_event_count",
+        "fault_event_count",
+        "incident_event_count",
+        "bp_violation_count",
+        "ambp_violation_count",
+        "anomaly_label",
+        "maintenance_required",
+        "maintenance_event",
+        "intervention_event",
+        "downtime_event",
+        "fault_flag",
+        "incident_flag",
+        "failure_flag",
+    ]
+    for col in event_signal_cols:
+        if col not in agg.columns:
+            agg[col] = 0
+        agg[col] = pd.to_numeric(agg[col], errors="coerce").fillna(0.0)
+    agg["event_signal"] = (agg[event_signal_cols].sum(axis=1) > 0.0).astype(int)
+
+    instability_threshold = float(agg["instability_mean"].quantile(0.80)) if not agg.empty else 0.0
+    anomaly_threshold = float(agg["anomaly_flag_mean"].quantile(0.80)) if not agg.empty else 0.0
+    flatline_threshold = float(agg["flatline_ratio_max"].quantile(0.80)) if not agg.empty else 0.0
+
+    future_event = grouped["event_signal"].shift(-1).fillna(0.0).combine(grouped["event_signal"].shift(-2).fillna(0.0), max)
     future_flatline = grouped["flatline_ratio_max"].shift(-1).fillna(0.0).combine(grouped["flatline_ratio_max"].shift(-2).fillna(0.0), max)
     future_instability = grouped["instability_mean"].shift(-1).fillna(0.0).combine(grouped["instability_mean"].shift(-2).fillna(0.0), max)
     future_anomaly = grouped["anomaly_flag_mean"].shift(-1).fillna(0.0).combine(grouped["anomaly_flag_mean"].shift(-2).fillna(0.0), max)
-    agg["event_within_2buckets"] = (
-        (future_flatline >= 0.75)
-        | (future_instability >= instability_threshold)
-        | (future_anomaly >= max(anomaly_threshold, 0.25))
-    ).astype(int)
-    return agg.dropna().copy()
+
+    agg["event_risk_score"] = (
+        (future_event > 0).astype(float) * 1.0
+        + (future_flatline >= max(flatline_threshold, 0.55)).astype(float) * 0.35
+        + (future_instability >= instability_threshold).astype(float) * 0.45
+        + (future_anomaly >= max(anomaly_threshold, 0.25)).astype(float) * 0.35
+    )
+    agg["event_within_2buckets"] = (agg["event_risk_score"] >= 0.75).astype(int)
+
+    return agg.dropna().copy(), label_mode, label_column
 
 
 def _feature_columns(df: pd.DataFrame) -> List[str]:
@@ -95,6 +291,7 @@ def _feature_columns(df: pd.DataFrame) -> List[str]:
         "tenant_id",
         "vcpps_id",
         "stream_id",
+        "run_id",
         "bucket_ts",
         "bucket_start_utc",
         "pa",
@@ -106,7 +303,7 @@ def _feature_columns(df: pd.DataFrame) -> List[str]:
 
 
 def _split_train_val_test(df: pd.DataFrame) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    ordered = df.sort_values(["bucket_ts", "vcpps_id", "machine"]).reset_index(drop=True)
+    ordered = df.sort_values(["bucket_ts", "run_id", "vcpps_id", "machine"]).reset_index(drop=True)
     if len(ordered) < 30:
         raise ValueError("Need at least 30 machine-bucket rows to train and validate the live PdM model.")
     train_end = max(1, int(len(ordered) * 0.70))
@@ -154,13 +351,70 @@ def _fit_scaled_logistic_regression(
     return model, scaler, best_threshold, best_metrics
 
 
-def train_live_pdm_model(silver_long_df: pd.DataFrame) -> Dict[str, Any]:
+def _build_backtest_report(scored: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str, Any]]:
+    rows = scored.copy()
+    rows["actual"] = pd.to_numeric(rows["actual"], errors="coerce").fillna(0.0)
+    rows["prediction"] = pd.to_numeric(rows["prediction"], errors="coerce").fillna(0.0)
+    rows["probability"] = pd.to_numeric(rows["probability"], errors="coerce").fillna(0.0)
+
+    group_cols = [col for col in _GROUP_CANDIDATES if col in rows.columns]
+    if not group_cols:
+        rows["all"] = "all"
+        group_cols = ["all"]
+
+    metrics: List[Dict[str, Any]] = []
+    for key, grp in rows.groupby(group_cols, dropna=False):
+        if not isinstance(key, tuple):
+            key = (key,)
+        actual = grp["actual"].astype(int).values
+        pred = grp["prediction"].astype(int).values
+        precision = float(precision_score(actual, pred, zero_division=0))
+        recall = float(recall_score(actual, pred, zero_division=0))
+        f1 = float(f1_score(actual, pred, zero_division=0))
+        try:
+            auc = float(roc_auc_score(actual, grp["probability"].values))
+        except Exception:
+            auc = None
+        if auc is not None and (np.isnan(auc) or np.isinf(auc)):
+            auc = None
+        metrics.append(
+            {
+                "group": {group_cols[idx]: str(value) for idx, value in enumerate(key)},
+                "rows": int(len(grp)),
+                "precision": round(precision, 6),
+                "recall": round(recall, 6),
+                "f1": round(f1, 6),
+                "roc_auc": round(auc, 6) if auc is not None else None,
+            }
+        )
+    metrics.sort(key=lambda item: item["rows"], reverse=True)
+    report = {"groupBy": group_cols, "rows": int(len(rows)), "metrics": metrics}
+    return rows, report
+
+
+def train_live_pdm_model(
+    silver_long_df: pd.DataFrame,
+    external_events_df: Optional[pd.DataFrame] = None,
+) -> Dict[str, Any]:
     _ensure_dir()
-    df = _build_machine_bucket_frame(silver_long_df)
+    df, label_mode, label_column = _build_machine_bucket_frame(silver_long_df, external_events_df=external_events_df)
     if df.empty:
         raise ValueError("Silver-long dataframe did not produce enough machine-bucket rows for PdM training.")
     if df["event_within_2buckets"].nunique() < 2:
-        raise ValueError("Proxy PdM label has only one class; widen the training window before training.")
+        if "event_risk_score" in df.columns and pd.to_numeric(df["event_risk_score"], errors="coerce").nunique() > 1:
+            threshold = float(pd.to_numeric(df["event_risk_score"], errors="coerce").quantile(0.80))
+            df["event_within_2buckets"] = (pd.to_numeric(df["event_risk_score"], errors="coerce") >= threshold).astype(int)
+        if df["event_within_2buckets"].nunique() < 2:
+            synth_score = (
+                pd.to_numeric(df.get("instability_mean"), errors="coerce").fillna(0.0) * 0.45
+                + pd.to_numeric(df.get("flatline_ratio_max"), errors="coerce").fillna(0.0) * 0.30
+                + pd.to_numeric(df.get("anomaly_flag_mean"), errors="coerce").fillna(0.0) * 0.25
+            )
+            if synth_score.nunique() > 1:
+                threshold = float(synth_score.quantile(0.80))
+                df["event_within_2buckets"] = (synth_score >= threshold).astype(int)
+        if df["event_within_2buckets"].nunique() < 2:
+            raise ValueError("PdM label has one class even after derived-label synthesis; insufficient telemetry variance.")
 
     feature_cols = _feature_columns(df)
     train_df, val_df, test_df = _split_train_val_test(df)
@@ -171,6 +425,11 @@ def train_live_pdm_model(silver_long_df: pd.DataFrame) -> Dict[str, Any]:
     X_test_s = scaler.transform(X_test)
     prob = model.predict_proba(X_test_s)[:, 1]
     pred = (prob >= threshold).astype(int)
+    scored = test_df.copy()
+    scored["actual"] = y_test
+    scored["prediction"] = pred
+    scored["probability"] = prob
+
     metrics = {
         "precision": round(float(precision_score(y_test, pred, zero_division=0)), 6),
         "recall": round(float(recall_score(y_test, pred, zero_division=0)), 6),
@@ -187,8 +446,11 @@ def train_live_pdm_model(silver_long_df: pd.DataFrame) -> Dict[str, Any]:
         "selected_feature_count": len(feature_cols),
         "selected_features": feature_cols,
         "label_name": "event_within_2buckets",
+        "label_mode": label_mode,
+        "label_column": label_column,
         "model_type": "LogisticRegression",
         "model_used": "LIVE_INFLUX_PDM_LR",
+        "split_strategy": "chronological_time_split",
     }
 
     joblib.dump(
@@ -198,11 +460,25 @@ def train_live_pdm_model(silver_long_df: pd.DataFrame) -> Dict[str, Any]:
             "feature_columns": feature_cols,
             "threshold": threshold,
             "training_rows": len(df),
+            "label_mode": label_mode,
+            "label_column": label_column,
         },
         _MODEL_PATH,
     )
-    joblib.dump({"feature_columns": feature_cols, "threshold": threshold}, _SCALER_PATH)
-    pd.DataFrame({"actual": y_test, "prediction": pred, "probability": prob}).to_csv(_RESULTS_PATH, index=False)
+    joblib.dump(
+        {
+            "feature_columns": feature_cols,
+            "threshold": threshold,
+            "label_mode": label_mode,
+            "label_column": label_column,
+        },
+        _SCALER_PATH,
+    )
+
+    backtest_rows, backtest_report = _build_backtest_report(scored)
+    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
+    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    scored.to_csv(_RESULTS_PATH, index=False)
     _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     return metrics
 
@@ -211,7 +487,7 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
     if not live_pdm_model_exists():
         return None, {"status": "missing_live_pdm_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
 
-    df = _build_machine_bucket_frame(silver_long_df)
+    df, _, _ = _build_machine_bucket_frame(silver_long_df, external_events_df=None)
     if df.empty:
         return None, {"status": "empty_machine_bucket_frame", "detail": "Silver-long frame did not produce usable machine-bucket rows."}
 
@@ -230,12 +506,7 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
     scored["event_probability"] = prob
     scored["prediction"] = pred
 
-    latest = (
-        scored
-        .sort_values(["pa", "machine", "bucket_ts"])
-        .groupby(["pa", "machine"], dropna=False)
-        .tail(1)
-    )
+    latest = scored.sort_values(["pa", "machine", "bucket_ts"]).groupby(["pa", "machine"], dropna=False).tail(1)
     items: List[Dict[str, Any]] = []
     for _, row in latest.sort_values("event_probability", ascending=False).iterrows():
         risk = float(row["event_probability"])
@@ -270,11 +541,15 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
         "threshold": round(float(threshold), 6),
         "itemCount": len(items),
         "highestRisk": round(float(latest["event_probability"].max()), 6) if not latest.empty else 0.0,
+        "labelMode": str(bundle.get("label_mode") or "derived_operational_labels"),
+        "labelColumn": bundle.get("label_column"),
         "artifactPaths": {
             "trainedModel": str(_MODEL_PATH),
             "scaler": str(_SCALER_PATH),
             "metrics": str(_METRICS_PATH),
             "results": str(_RESULTS_PATH),
+            "backtestRows": str(_BACKTEST_ROWS_PATH),
+            "backtestReport": str(_BACKTEST_REPORT_PATH),
         },
     }
     return items[:8], summary

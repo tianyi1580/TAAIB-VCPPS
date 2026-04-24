@@ -191,11 +191,22 @@ def _assess_influx_native_pipeline(live_profile: Dict[str, Any]) -> Dict[str, An
         blockers.append("No live telemetry rows were returned for the selected vCPPS/lookback.")
     if int(live_profile.get("rowCount") or 0) < 1000:
         blockers.append("Live telemetry sample is too small to build stable Silver/Gold distributions.")
+    spark_script = _REPO_ROOT / "pipelines" / "bronze-materializer" / "spark_materialize.py"
+    if not spark_script.exists():
+        blockers.append("Spark materialization entrypoint is missing: pipelines/bronze-materializer/spark_materialize.py")
+    try:
+        import pyspark  # type: ignore  # noqa: F401
+        spark_runtime = "available"
+    except Exception as exc:
+        spark_runtime = f"missing:{exc}"
+        blockers.append("PySpark runtime is not installed; Spark materialization cannot execute.")
     return {
         "compatibilityStatus": "ready" if not blockers else "requires_attention",
         "blockers": blockers,
         "requiredColumns": required_columns,
-        "detail": "Influx-native Bronze/Silver/Gold uses real `pa/machine/sensor/value` telemetry rather than FF signal names.",
+        "sparkEntrypoint": str(spark_script),
+        "sparkRuntime": spark_runtime,
+        "detail": "Influx-native Bronze/Silver/Gold uses real `pa/machine/sensor/value` telemetry, and Spark is the required scale path.",
     }
 
 
@@ -238,10 +249,11 @@ def build_model_compatibility_report(vcpps_id: str, lookback_hours: int = 72) ->
         overall_status = "anomaly_forecast_ready_maintenance_pending"
 
     recommended_actions = [
-        "Use the Influx-native `pa/machine/sensor/value` stream as the Bronze source of truth and persist run-scoped Parquet layers for Bronze, Silver, and Gold.",
+        "Run Spark materialization as the primary path for Bronze/Silver/Gold so Influx telemetry and Mongo context are compiled under the same governed contract.",
+        "Use the Influx-native `pa/machine/sensor/value` stream as telemetry Bronze source while also ingesting Influx faults/states/BP-AMBP observations and Mongo events/tag dictionaries.",
         "Train new anomaly/forecast/PdM models on Influx-native Silver/Gold features rather than remapping live data into the FF demo schema.",
-        "Use `throughput_proxy` as the live forecast target and the notebook-inspired `event_within_2buckets` interruption proxy as the interim PdM label until true maintenance events are available in Mongo/platform history.",
-        "Define durable live target/label contracts from Influx + Mongo context before enabling production governance for forecast and predictive-maintenance scoring.",
+        "Use `throughput_units_per_hour` as the primary forecast target and only fall back to `throughput_proxy` when production counters are unavailable.",
+        "Prioritize real labels from fault/downtime/maintenance/intervention/BP-AMBP violation events; enable explicit proxy fallback only when those labels are absent in the scoped window.",
         "Regenerate and version trained artifacts under `models/live/` on the live-compatible feature contract before enabling true runtime inference.",
         "Continue writing run-scoped telemetry summaries and inference outputs to MongoDB so dashboard reads stay traceable and cacheable.",
     ]
@@ -279,7 +291,7 @@ def build_model_compatibility_report(vcpps_id: str, lookback_hours: int = 72) ->
             },
             "targetDefinition": {
                 "label": "event_within_2buckets",
-                "description": "Proxy interruption-risk label derived from future flatline, anomaly-density, and instability signals.",
+                "description": "Future interruption risk using real maintenance/downtime/intervention/fault events when available, with explicit instability/flatline proxy fallback.",
             },
             "trainingContext": {"source": "predictive maintenance notebooks -> live machine-bucket classifier"},
             "blockers": maintenance_blockers,

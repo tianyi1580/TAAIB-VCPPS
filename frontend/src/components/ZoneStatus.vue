@@ -234,7 +234,7 @@ function onClick(zone: ZoneCard) {
               v-if="zone.throughput > 0"
               class="text-[15px] text-gray-700 dark:text-slate-200 font-semibold pt-2.5 border-t border-gray-200 dark:border-slate-700"
             >
-              {{ zone.source === 'live_influx' ? 'Telemetry Rate: ' : 'Current Throughput: ' }}{{ formatThroughput(zone.throughput) }}{{ zone.source === 'live_influx' ? ' rows/hr' : ' units/hr' }}
+              Current Throughput: {{ formatThroughput(zone.throughput) }} units/hr
             </div>
           </div>
         </div>

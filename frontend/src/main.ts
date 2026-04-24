@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import App from './App.vue'
 import './styles/index.css'
 
+
 async function bootstrapGatewaySession() {
   const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
   const sessionPath = apiBase ? `${apiBase}/api/session` : '/api/session'

@@ -4,7 +4,7 @@ import importlib
 import logging
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,50 @@ class RunOutputStore:
         doc = col.find_one({"run_id": run_id}, {"_id": 0})
         return doc, "ok" if doc else "missing"
 
+    def get_latest_for_scope(
+        self,
+        *,
+        tenant: str,
+        vcpps: str,
+        stream: Optional[str] = None,
+        horizon: Optional[str] = None,
+        sku_mode: Optional[str] = None,
+        sku_values: Optional[List[str]] = None,
+        exclude_run_id: Optional[str] = None,
+        limit: int = 100,
+    ) -> Tuple[Optional[Dict[str, Any]], str]:
+        col, err = self._get_collection()
+        if col is None:
+            return None, f"unavailable: {err}"
+
+        query: Dict[str, Any] = {"tenant": tenant, "vcpps": vcpps}
+        if exclude_run_id:
+            query["run_id"] = {"$ne": exclude_run_id}
+        if stream:
+            query["meta.scope_contract.stream"] = stream
+        if horizon:
+            query["meta.scope_contract.horizon"] = horizon
+
+        docs = list(col.find(query, {"_id": 0}).sort("created_at", -1).limit(max(1, int(limit))))
+        requested_mode = str(sku_mode or "").strip().lower()
+        requested_values = sorted({str(v).strip() for v in (sku_values or []) if str(v).strip()})
+        for doc in docs:
+            payload = doc.get("payload") if isinstance(doc, dict) else None
+            if not isinstance(payload, dict):
+                continue
+            scope_contract = (((doc or {}).get("meta") or {}).get("scope_contract") or {})
+            candidate_mode = str(scope_contract.get("sku_mode") or "").strip().lower()
+            candidate_values = sorted({str(v).strip() for v in (scope_contract.get("sku_values") or []) if str(v).strip()})
+            if requested_mode and candidate_mode and requested_mode != "all" and requested_mode != candidate_mode:
+                continue
+            if requested_values and candidate_values and requested_values != candidate_values:
+                continue
+            if requested_values and candidate_mode == "all":
+                continue
+            if isinstance(payload, dict):
+                return doc, "ok"
+        return None, "missing"
+
     def upsert(self, *, run_id: str, tenant: str, vcpps: str, payload: Dict[str, Any], meta: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
         col, err = self._get_collection()
         if col is None:
@@ -73,4 +117,3 @@ class RunOutputStore:
         }
         col.replace_one({"run_id": run_id}, doc, upsert=True)
         return True, "ok"
-

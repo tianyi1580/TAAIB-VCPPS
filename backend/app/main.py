@@ -8,6 +8,7 @@ import json
 import os
 import logging
 import re
+import shutil
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from pathlib import Path
@@ -34,6 +35,7 @@ from .model_compatibility import build_model_compatibility_report
 from .run_compute import compute_and_persist_run_dashboard
 from .run_pipeline_store import RunPipelineStore
 from .agentic_service import AgenticService
+from .sku_mode import normalize_sku_values, resolve_sku_mode
 from .schemas import (
     BasyxShellsResponse,
     BasyxSubmodelDetailResponse,
@@ -112,6 +114,7 @@ from .services import (
     build_maintenance,
     build_optimization_comparison,
     build_zone_status,
+    _humanize_unavailable_reason,
 )
 
 
@@ -325,7 +328,9 @@ def _build_request_context(
     stream_id: Optional[str],
     horizon: Optional[str],
     sku: Optional[str],
-    run_id: Optional[str],
+    sku_mode: Optional[str] = None,
+    sku_values: Optional[str] = None,
+    run_id: Optional[str] = None,
     workflow_process_area_ids: Optional[str] = None,
     workflow_machine_ids: Optional[str] = None,
     workflow_machine_scope_keys: Optional[str] = None,
@@ -340,10 +345,14 @@ def _build_request_context(
             ("streamId", stream_id),
             ("horizon", horizon),
             ("sku", sku),
+            ("sku_mode", sku_mode),
             ("runId", run_id),
         )
         if v
     }
+    parsed_sku_values = _parse_csv_query(sku_values)
+    if parsed_sku_values:
+        context["sku_values"] = parsed_sku_values
     area_ids = _parse_csv_query(workflow_process_area_ids)
     machine_ids = _parse_csv_query(workflow_machine_ids)
     machine_scope_keys = _parse_csv_query(workflow_machine_scope_keys)
@@ -380,6 +389,10 @@ def _enrich_context_from_run_session(context: dict[str, Any], run_id: Optional[s
         context["horizon"] = str(record.get("horizon"))
     if not context.get("sku") and record.get("sku"):
         context["sku"] = str(record.get("sku"))
+    if not context.get("sku_mode") and record.get("sku_mode"):
+        context["sku_mode"] = str(record.get("sku_mode"))
+    if not context.get("sku_values") and record.get("sku_values"):
+        context["sku_values"] = list(record.get("sku_values") or [])
 
     if "modeling_type" in record:
         context["modeling_type"] = str(record.get("modeling_type") or "")
@@ -389,6 +402,10 @@ def _enrich_context_from_run_session(context: dict[str, Any], run_id: Optional[s
         context["selected_descriptive_models"] = list(record.get("selected_descriptive_models") or [])
     if "agentic_enabled" in record:
         context["agentic_enabled"] = bool(record.get("agentic_enabled"))
+    if "user_id" in record and record.get("user_id"):
+        context["user_id"] = str(record.get("user_id"))
+    if "user_type" in record and record.get("user_type"):
+        context["user_type"] = str(record.get("user_type"))
 
     return context
 
@@ -697,6 +714,17 @@ def ready():
         missing.append("INFLUX_DATABASE")
     if not os.getenv("INFLUX_TOKEN"):
         missing.append("INFLUX_TOKEN")
+    spark_enabled = str(os.getenv("SPARK_MATERIALIZE_ON_RUN", "1")).strip().lower() in {"1", "true", "yes", "on"}
+    spark_required = str(os.getenv("RUN_COMPUTE_SPARK_REQUIRED", "1")).strip().lower() in {"1", "true", "yes", "on"}
+    spark_missing_dependencies: list[str] = []
+    if spark_enabled and spark_required:
+        try:
+            if importlib.util.find_spec("pyspark") is None:
+                spark_missing_dependencies.append("pyspark")
+        except Exception:
+            spark_missing_dependencies.append("pyspark")
+        if shutil.which("java") is None:
+            spark_missing_dependencies.append("java_runtime")
 
     peer_urls = _peer_ready_urls()
     peer_timeout = _peer_ready_timeout_seconds()
@@ -710,7 +738,13 @@ def ready():
         "missing_live_config": missing,
         "peer_ready_requirements_enabled": WS_A_READY_REQUIRE_PEERS,
         "peer_ready_checks": peer_results,
+        "spark_required": spark_required,
+        "spark_enabled": spark_enabled,
+        "spark_missing_dependencies": spark_missing_dependencies,
     }
+    if spark_enabled and spark_required and spark_missing_dependencies:
+        payload["status"] = "not_ready"
+        return JSONResponse(status_code=503, content=payload)
     if READINESS_REQUIRE_LIVE_CONFIG and missing:
         payload["status"] = "not_ready"
         return JSONResponse(status_code=503, content=payload)
@@ -882,6 +916,8 @@ def get_dashboard(
     streamId: Optional[str] = Query(default=None),
     horizon: Optional[str] = Query(default=None),
     sku: Optional[str] = Query(default=None),
+    skuMode: Optional[str] = Query(default=None),
+    skuValues: Optional[str] = Query(default=None),
     runId: Optional[str] = Query(default=None),
     workflowProcessAreaIds: Optional[str] = Query(default=None),
     workflowMachineIds: Optional[str] = Query(default=None),
@@ -899,6 +935,8 @@ def get_dashboard(
         stream_id=streamId,
         horizon=horizon,
         sku=sku,
+        sku_mode=skuMode,
+        sku_values=skuValues,
         run_id=runId,
         workflow_process_area_ids=workflowProcessAreaIds,
         workflow_machine_ids=workflowMachineIds,
@@ -916,6 +954,13 @@ def get_dashboard(
     try:
         if runId:
             payload, status = compute_and_persist_run_dashboard(runId, force_refresh=refresh)
+            if not payload and not refresh:
+                retry_payload, retry_status = compute_and_persist_run_dashboard(runId, force_refresh=True)
+                if retry_payload:
+                    payload = retry_payload
+                    status = f"retry_success:{retry_status}"
+                else:
+                    status = f"{status}; retry_failed:{retry_status}"
             if payload:
                 logger.warning("Dashboard served from run compute path: runId=%s status=%s", runId, status)
                 payload = _attach_dashboard_selection_meta(dict(payload), context, frontend_selected_hint)
@@ -932,8 +977,11 @@ def get_dashboard(
         dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
         if runId and context.get("run_compute_status"):
             dashboard_payload.setdefault("meta", {})
-            dashboard_payload["meta"]["run_compute_fallback"] = True
             dashboard_payload["meta"]["run_compute_status"] = str(context.get("run_compute_status"))
+            if dashboard_payload["meta"].get("served_from_previous_successful_run"):
+                dashboard_payload["meta"]["run_compute_fallback"] = False
+            else:
+                dashboard_payload["meta"]["run_compute_fallback"] = True
         dashboard_payload = enrich_dashboard_payload_for_rca(dashboard_payload, context)
         first_source = dashboard.zoneStatus[0].source if dashboard.zoneStatus else "none"
         logger.warning("Dashboard zoneStatus source resolved: %s (zones=%s)", first_source, len(dashboard.zoneStatus))
@@ -1585,8 +1633,22 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     created_at = datetime.now(timezone.utc).isoformat()
     run_id = _generate_run_id(body.tenant, body.vcpps)
 
-    sku_values = body.sku_values or body.target_skus or ([body.sku] if body.sku else [])
+    sku_values = normalize_sku_values(body.sku_values or body.target_skus, body.sku)
+    try:
+        resolved_sku_mode, sku_mode_info = resolve_sku_mode(body.sku_mode, sku_values)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Invalid SKU mode in modeling context. "
+                f"received sku_mode={body.sku_mode!r}; "
+                "allowed values are ['single', 'family', 'all']; "
+                f"sku_values={sku_values}; error={exc}"
+            ),
+        )
     target_skus = body.target_skus or sku_values
+    if resolved_sku_mode == "all":
+        sku_values = []
     time_window = body.time_window or {
         "start_utc": None,
         "end_utc": None,
@@ -1604,7 +1666,7 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         "agentic_enabled": body.agentic_enabled,
         "horizon": body.horizon,
         "sku": body.sku or (sku_values[0] if sku_values else None),
-        "sku_mode": body.sku_mode or "single",
+        "sku_mode": resolved_sku_mode,
         "sku_values": sku_values,
         "target_skus": target_skus,
         "time_window": time_window if isinstance(time_window, dict) else time_window.model_dump(),
@@ -1612,8 +1674,15 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         "storage_backend": "pending",
         "persistence_status": "pending",
         "notes": body.notes,
+        "user_id": body.user_id,
+        "user_display_name": body.user_display_name,
+        "user_type": body.user_type,
         "warnings": [],
     }
+    if sku_mode_info.get("legacy_mapped"):
+        record["warnings"].append(
+            "Legacy sku_mode was normalized to a supported mode before run compute."
+        )
 
     _, backend, status, warnings = context_store.create_session(record)
     record["storage_backend"] = backend
@@ -1623,6 +1692,7 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     # Step-0 contract submission must materialize run-scoped model outputs immediately.
     payload, compute_status = compute_and_persist_run_dashboard(run_id, force_refresh=True)
     if not payload:
+        human_status = _humanize_unavailable_reason(compute_status)
         record["warnings"].append(f"Run compute failed: {compute_status}")
         logger.warning(
             "Modeling context compute failed: run_id=%s tenant=%s vcpps=%s compute_status=%s",
@@ -1631,11 +1701,14 @@ def create_modeling_context(body: ModelingContextCreateRequest):
             body.vcpps,
             compute_status,
         )
+        record["warnings"].append(
+            "Run compute is currently unavailable; configuration was saved and can be retried."
+        )
         raise HTTPException(
             status_code=503,
             detail=(
-                f"Modeling context saved but run compute failed for run_id={run_id}: {compute_status}. "
-                "Please verify telemetry/time-window/source readiness and retry."
+                "Modeling context saved, but run compute did not complete. "
+                f"{human_status}"
             ),
         )
     record["warnings"].append(f"Run compute status: {compute_status}")
@@ -1684,6 +1757,9 @@ def get_modeling_context_history(
             sku=r.get("sku"),
             sku_mode=r.get("sku_mode"),
             sku_values=r.get("sku_values") or r.get("target_skus") or ([r.get("sku")] if r.get("sku") else []),
+            user_id=r.get("user_id"),
+            user_display_name=r.get("user_display_name"),
+            user_type=r.get("user_type"),
             created_at=r.get("created_at", ""),
             storage_backend=r.get("storage_backend", backend),
             persistence_status=r.get("persistence_status", "unknown"),

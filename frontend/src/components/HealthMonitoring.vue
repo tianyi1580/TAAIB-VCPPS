@@ -51,6 +51,8 @@ async function load() {
       streamId: props.context.streamId,
       horizon: props.context.horizon,
       sku: props.context.sku,
+      skuMode: props.context.skuMode,
+      skuValues: props.context.skuValues,
       runId: props.context.runId,
       workflowScope: props.context.workflowScope,
     })

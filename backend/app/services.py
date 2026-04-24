@@ -286,6 +286,28 @@ def _apply_horizon_to_forecast_payload(payload: Dict[str, Any], context: Optiona
         return
 
     limit = _horizon_point_limit((context or {}).get("horizon"))
+    has_phased_series = any(isinstance(item, dict) and str(item.get("phase") or "").strip() for item in points)
+    if has_phased_series:
+        history = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("history")]
+        future = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("forecast")]
+        if limit:
+            history = history[-limit:] if len(history) > limit else history
+            future = future[:limit] if len(future) > limit else future
+        trimmed_points = history + future
+        forecast["points"] = trimmed_points
+        forecast["historyPoints"] = len(history)
+        forecast["futurePoints"] = len(future)
+        try:
+            actual_values = [float(item.get("actual")) for item in history if item.get("actual") is not None]
+            pred_values = [float(item.get("predicted")) for item in future if item.get("predicted") is not None]
+            resid_values = [float(item.get("residual")) for item in trimmed_points if item.get("residual") is not None]
+            forecast["avgActual"] = round((sum(actual_values) / max(len(actual_values), 1)) if actual_values else 0.0, 3)
+            forecast["avgPredicted"] = round((sum(pred_values) / max(len(pred_values), 1)) if pred_values else 0.0, 3)
+            forecast["avgResidual"] = round((sum(resid_values) / max(len(resid_values), 1)) if resid_values else 0.0, 3)
+        except Exception:
+            pass
+        return
+
     if not limit or len(points) <= limit:
         return
 
@@ -413,7 +435,7 @@ def _apply_scope_aware_kpis(
 
     if scoped_throughput > 0:
         throughput_kpi["value"] = float(round(scoped_throughput, 0))
-        throughput_kpi["unit"] = "rows/hr"
+        throughput_kpi["unit"] = "units/hr"
         if scope_applied and baseline_throughput > 0:
             throughput_kpi["deltaValue"] = float(round(scoped_throughput - baseline_throughput, 0))
             throughput_kpi["deltaLabel"] = "vs full-run throughput"
@@ -988,11 +1010,61 @@ def enrich_dashboard_payload_for_rca(payload: Dict[str, Any], context: Optional[
     return enriched_payload
 
 
+def _humanize_unavailable_reason(reason: Optional[str]) -> str:
+    raw = str(reason or "").strip()
+    if not raw:
+        return "No computed results are available for the selected run and scope."
+
+    normalized = raw.lower()
+
+    if "no_rows_after_scope_validation" in normalized or "empty_query_result" in normalized:
+        return (
+            "No telemetry rows matched the selected tenant, plant, SKU scope, and time window. "
+            "Try widening the time window, loosening the SKU filter, or choosing a plant with live telemetry."
+        )
+    if "no_telemetry_rows_in_window" in normalized:
+        return (
+            "No live telemetry rows were found in the selected time window. "
+            "Try a wider historical window or a plant with active telemetry."
+        )
+    if "no_valid_rows_after_normalization" in normalized:
+        return (
+            "Telemetry was found, but none of the rows passed validation for this run. "
+            "Check required fields such as timestamps, sensor values, and scope columns."
+        )
+    if normalized.startswith("invalid_time_window"):
+        return "The selected time window is invalid. Please choose a start time that is earlier than the end time."
+    if normalized.startswith("context_missing_fields"):
+        return "The run context is incomplete. Please reselect the tenant, plant, stream, and time window."
+    if normalized.startswith("context_unavailable"):
+        return "The saved run context could not be loaded. Please recreate the run and try again."
+    if "spark_materializer_missing" in normalized:
+        return "The Spark materialization pipeline is not available in this environment."
+    if "pyspark_missing" in normalized:
+        return "Spark dependencies are missing in this environment, so the scoped data pipeline could not run."
+    if normalized.startswith("spark_materialization_failed"):
+        return (
+            "The scoped Spark materialization step failed for this run. "
+            "Please verify that the selected scope has live data and that the Spark pipeline is healthy."
+        )
+    if normalized.startswith("spark_materialized_layers_unavailable"):
+        return "The Spark pipeline did not produce the scoped Bronze, Silver, and Gold layers needed for this run."
+    if normalized.startswith("influx_unavailable"):
+        return "The live telemetry source is unavailable right now. Please verify the Influx connection and credentials."
+    if normalized.startswith("influx_query_failed"):
+        return "The live telemetry query failed. Please verify the selected scope and the Influx connection."
+    if normalized.startswith("invalid_sku_mode"):
+        return "The selected SKU mode is invalid for this run context."
+
+    return raw
+
+
 def _unavailable_insight(context: Optional[Dict[str, Any]] = None, reason: Optional[str] = None) -> InsightResponse:
     _ = context
     message = "AI insight is unavailable for the selected run and scope."
-    if reason:
-        message = f"{message} Status: {reason}."
+    human_reason = _humanize_unavailable_reason(reason)
+    if human_reason:
+        message = f"{message} {human_reason}"
     return InsightResponse(
         zoneId="n/a",
         zoneName="Unavailable",
@@ -1015,17 +1087,64 @@ def _unavailable_insight(context: Optional[Dict[str, Any]] = None, reason: Optio
 
 def _unavailable_forecast(context: Optional[Dict[str, Any]] = None, reason: Optional[str] = None) -> ForecastResponse:
     _ = context
-    summary = "Trend outlook is unavailable for the selected run and scope."
-    if reason:
-        summary = f"{summary} Status: {reason}."
+    summary = "Not enough recent plant data to forecast. Choose a larger time window or run the model again."
+    human_reason = _humanize_unavailable_reason(reason)
+    if human_reason:
+        summary = "Forecast could not be loaded. Check the selected plant/time window and try again."
     return ForecastResponse(
         points=[],
         summary=summary,
+        metricLabel="Throughput forecast",
+        unit="units/hr",
         avgActual=0.0,
         avgPredicted=0.0,
         avgResidual=0.0,
-        trend="unavailable",
+        trend="uncertain",
+        horizonLabel="selected horizon",
+        confidenceScore=0.0,
     )
+
+
+def _kpi_snapshot_from_payload(payload: Dict[str, Any]) -> Dict[str, float]:
+    out: Dict[str, float] = {}
+    for item in payload.get("kpis") or []:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("id") or "").strip()
+        if not key:
+            continue
+        try:
+            out[key] = float(item.get("value") or 0.0)
+        except Exception:
+            out[key] = 0.0
+    return out
+
+
+def _operator_kpi_row(item: Dict[str, Any]) -> Dict[str, Any]:
+    row = dict(item or {})
+    kpi_id = str(row.get("id") or "").strip().lower()
+    labels = {
+        "oee": "Overall Equipment Effectiveness",
+        "throughput": "Throughput",
+        "downtime": "Downtime",
+        "quality-yield": "Quality Yield",
+        "quality_yield": "Quality Yield",
+    }
+    if kpi_id in labels:
+        row["label"] = labels[kpi_id]
+    else:
+        row["label"] = str(row.get("label") or "KPI").replace("Proxy ", "").replace("proxy ", "").strip()
+    delta_label = str(row.get("deltaLabel") or "").strip()
+    if delta_label and any(token in delta_label.lower() for token in ("proxy", "gold", "bucket", "model")):
+        row["deltaLabel"] = "Estimated from available plant data."
+    return row
+
+
+def _sanitize_operator_kpis(payload: Dict[str, Any]) -> Dict[str, Any]:
+    if isinstance(payload.get("kpis"), list):
+        payload = dict(payload)
+        payload["kpis"] = [_operator_kpi_row(item) for item in payload.get("kpis") or [] if isinstance(item, dict)]
+    return payload
 
 
 def _emit_vcpps_debug(message: str) -> None:
@@ -1140,6 +1259,73 @@ def _query_influx_zone_rows(
     except Exception as exc:
         logger.warning("Zone status fallback reason: live query failed for vcppsId=%s: %s", vcpps_id, exc)
         return None
+
+
+def _query_influx_available_skus(
+    vcpps_id: str,
+    tenant_id: Optional[str],
+    *,
+    lookback_hours: int = 168,
+    limit: int = 64,
+) -> List[str]:
+    influx_host = os.getenv("INFLUX_HOST")
+    influx_database = os.getenv("INFLUX_DATABASE")
+    influx_token = os.getenv("INFLUX_TOKEN")
+    if not influx_host or not influx_database or not influx_token:
+        return []
+
+    try:
+        from influxdb_client_3 import InfluxDBClient3
+    except Exception:
+        return []
+
+    client = InfluxDBClient3(host=influx_host, database=influx_database, token=influx_token)
+    safe_vcpps = _safe_sql_literal(vcpps_id)
+    tenant_clause = ""
+    tenant_token = str(tenant_id or "").strip()
+    if tenant_token:
+        tenant_clause = f" AND \"companyId\" = '{_safe_sql_literal(tenant_token)}'"
+    tenant_clauses = [tenant_clause, ""] if tenant_clause else [""]
+
+    table_candidates = [
+        str(os.getenv("INFLUX_TELEMETRY_TABLE") or "").strip(),
+        "simulation_telemetry",
+        "iox.simulation_telemetry",
+        "iox.sensor",
+        "sensor",
+    ]
+    table_candidates = [item for item in dict.fromkeys(table_candidates) if item]
+    sku_candidates = ['"activeSku"', '"sku"', '"skuId"']
+    detected: List[str] = []
+    for table_name in table_candidates:
+        for sku_col in sku_candidates:
+            for scoped_clause in tenant_clauses:
+                query = f"""
+                SELECT {sku_col} AS sku_value
+                FROM {table_name}
+                WHERE "vcppsId" = '{safe_vcpps}'
+                      {scoped_clause}
+                      AND time >= now() - interval '{int(max(1, lookback_hours))} hours'
+                      AND {sku_col} IS NOT NULL
+                ORDER BY time DESC
+                LIMIT {int(max(10, limit))}
+                """.strip()
+                try:
+                    table = client.query(query=query, language="sql")
+                    if table is None:
+                        continue
+                    frame = table.to_pandas()
+                except Exception:
+                    continue
+                if frame is None or frame.empty or "sku_value" not in frame.columns:
+                    continue
+                for token in frame["sku_value"].dropna().astype(str):
+                    sku = token.strip()
+                    if sku and sku not in detected:
+                        detected.append(sku)
+                if detected:
+                    return detected
+    return detected
 
 
 def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> Optional[List[ZoneCard]]:
@@ -1267,7 +1453,7 @@ def build_kpis(context: Optional[Dict[str, Any]] = None) -> List[KPIStat]:
     result: List[KPIStat] = []
     for item in raw_items:
         try:
-            result.append(KPIStat(**item))
+            result.append(KPIStat(**_operator_kpi_row(item)))
         except Exception as exc:
             logger.warning("Skipping invalid KPI row from run payload: %s", exc)
     return result
@@ -1419,6 +1605,8 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     regime_info = grasp_rl_artifacts.get("regime_segmentation") if isinstance(grasp_rl_artifacts.get("regime_segmentation"), dict) else {}
     feature_info = grasp_rl_artifacts.get("feature_importance") if isinstance(grasp_rl_artifacts.get("feature_importance"), dict) else {}
     policy_info = grasp_rl_artifacts.get("policy_candidates") if isinstance(grasp_rl_artifacts.get("policy_candidates"), list) else []
+    selected_policy = grasp_rl_artifacts.get("selected_policy") if isinstance(grasp_rl_artifacts.get("selected_policy"), dict) else {}
+    selected_effect = selected_policy.get("expected_improvement") if isinstance(selected_policy.get("expected_improvement"), dict) else {}
     regime_context = str(regime_info.get("current_regime") or "unknown")
     grasp_status = "available" if grasp_rl_artifacts else "unavailable"
     zone_rows = payload.get("zoneStatus") if isinstance(payload.get("zoneStatus"), list) else []
@@ -1429,32 +1617,42 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     horizon_key = _normalize_token(ctx.get("horizon") or "")
     modeling_goals = [str(goal).strip().lower() for goal in (ctx.get("modelingGoals") or []) if str(goal).strip()]
 
-    stream_gain_base = 0.06
-    stream_energy_base = 0.01
+    stream_gain_factor = 1.0
     stream_label = "normal_operations"
     if "bottleneck" in stream_key or stream_key.endswith("2") or "stream-2" in stream_key:
-        stream_gain_base = 0.12
-        stream_energy_base = 0.035
+        stream_gain_factor = 1.18
         stream_label = "bottleneck_analysis"
     elif "critical" in stream_key or "recovery" in stream_key or stream_key.endswith("3") or "stream-3" in stream_key:
-        stream_gain_base = 0.08
-        stream_energy_base = 0.018
+        stream_gain_factor = 0.88
         stream_label = "critical_recovery"
 
     horizon_multiplier = {
         "shift": 1.0,
-        "day": 0.9,
-        "week": 0.75,
-        "month": 0.62,
+        "day": 0.94,
+        "week": 0.82,
+        "month": 0.74,
     }.get(horizon_key, 0.9)
 
-    health_multiplier = max(0.45, min(1.05, avg_health + 0.1))
-    scope_multiplier = 1.06 if scope_narrowed or scoped_zone_count <= 2 else 1.0
+    scope_multiplier = 1.05 if scope_narrowed or scoped_zone_count <= 2 else 1.0
+    low_health_assets = len([score for score in health_scores if score < 0.72])
+    maintenance_first = bool(health_scores) and (
+        avg_health < 0.74 or low_health_assets >= max(1, len(health_scores) // 3)
+    )
 
-    throughput_change_pct = stream_gain_base * horizon_multiplier * health_multiplier * scope_multiplier * 100.0
-    if "restore_throughput" in modeling_goals or "recommend_actions" in modeling_goals:
-        throughput_change_pct *= 1.08
-    throughput_change_pct = max(1.5, min(18.0, throughput_change_pct))
+    base_throughput_gain = 10.5 * stream_gain_factor * horizon_multiplier * scope_multiplier
+    if "restore_throughput" in modeling_goals:
+        base_throughput_gain += 1.2
+    if "recommend_actions" in modeling_goals:
+        base_throughput_gain += 0.8
+    if maintenance_first:
+        base_throughput_gain -= 2.0
+
+    throughput_change_pct = max(8.0, min(18.0, base_throughput_gain))
+    if avg_health < 0.62:
+        throughput_change_pct = min(throughput_change_pct, 8.5)
+    selected_throughput_pct = float(selected_effect.get("throughput_pct") or 0.0)
+    if selected_throughput_pct > 0:
+        throughput_change_pct = max(1.5, min(18.0, selected_throughput_pct))
 
     quality_baseline = _kpi_value("quality-yield", 95.0)
     throughput_baseline = _kpi_value("throughput", 0.0)
@@ -1491,38 +1689,89 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             runId=run_id or "unavailable",
         )
 
-    energy_baseline_index = max(1.0, throughput_baseline * (1.0 + max(0.0, 1.0 - avg_health)))
-    energy_change_pct = stream_energy_base * horizon_multiplier * (1.1 - max(0.2, avg_health)) * 100.0
-    if "improve_energy" in modeling_goals:
-        energy_change_pct *= -0.8
-    energy_change_pct = max(-9.0, min(9.0, energy_change_pct))
-
-    quality_delta = 0.0
-    if stream_label == "bottleneck_analysis":
-        quality_delta = -0.35
-    elif stream_label == "critical_recovery":
-        quality_delta = -0.2
+    quality_required = 95.0
+    quality_gain = 0.35
+    if "quality_delta_pct" in selected_effect:
+        quality_gain = max(-1.5, min(1.5, float(selected_effect.get("quality_delta_pct") or 0.0)))
     if "reduce_defects" in modeling_goals or "validate_constraints" in modeling_goals:
-        quality_delta += 0.3
+        quality_gain += 0.45
+    if maintenance_first:
+        quality_gain += 0.2
+    quality_gain = max(0.0, min(1.5, quality_gain))
+
+    optimized_quality = min(100.0, quality_baseline + quality_gain)
+    if optimized_quality < quality_required:
+        throughput_change_pct = max(6.0, throughput_change_pct - 2.0)
+        quality_recovery = min(1.2, quality_required - quality_baseline)
+        optimized_quality = min(100.0, quality_baseline + max(0.0, quality_recovery))
+    quality_below_required = optimized_quality < quality_required
+
+    if downtime_baseline > 0:
+        downtime_reduction_pct = 7.0 + (throughput_change_pct * 0.55)
+        if maintenance_first:
+            downtime_reduction_pct += 2.0
+        downtime_reduction_pct = max(5.0, min(20.0, downtime_reduction_pct))
+        optimized_downtime = max(0.0, downtime_baseline * (1.0 - downtime_reduction_pct / 100.0))
+    else:
+        downtime_reduction_pct = 0.0
+        optimized_downtime = 0.0
+
+    energy_baseline_index = max(1.0, throughput_baseline * (1.0 + max(0.0, 1.0 - avg_health)))
+    energy_goals = {
+        "improve_energy",
+        "optimize_energy",
+        "reduce_energy",
+        "energy_efficiency",
+    }
+    energy_aware = any(goal in energy_goals for goal in modeling_goals)
+    energy_reduction_pct = 3.0 + min(3.0, throughput_change_pct / 6.0)
+    if energy_aware:
+        energy_reduction_pct += 2.0
+    if maintenance_first:
+        energy_reduction_pct -= 0.8
+    energy_reduction_pct = max(2.0, min(8.0, energy_reduction_pct))
+    energy_change_pct = -energy_reduction_pct
+    optimized_energy_index = energy_baseline_index * (1.0 + energy_change_pct / 100.0)
+    if "downtime_delta_pct" in selected_effect:
+        optimized_downtime = max(0.0, downtime_baseline * (1.0 + float(selected_effect.get("downtime_delta_pct") or 0.0) / 100.0))
+
+    if oee_baseline <= 0:
+        uptime_proxy = max(50.0, 100.0 - min(40.0, downtime_baseline))
+        oee_baseline = max(35.0, min(95.0, (quality_baseline * 0.55) + (uptime_proxy * 0.25)))
+    oee_gain_pct = 3.0 + min(7.0, (throughput_change_pct * 0.3) + (downtime_reduction_pct * 0.25))
+    if maintenance_first:
+        oee_gain_pct = max(3.0, oee_gain_pct - 1.0)
+    oee_gain_pct = max(3.0, min(10.0, oee_gain_pct))
+
+    risk_score = 22.0 + max(0.0, 0.8 - max(0.0, min(1.0, avg_health))) * 52.0
+    risk_score += max(0.0, throughput_change_pct - 12.0) * 1.4
+    if stream_label == "critical_recovery":
+        risk_score += 5.0
+    if maintenance_first:
+        risk_score += 6.0
+    if quality_below_required:
+        risk_score += 12.0
+
+    if risk_score >= 60.0:
+        throughput_change_pct = min(throughput_change_pct, 9.0)
+        if downtime_baseline > 0:
+            downtime_reduction_pct = max(5.0, min(downtime_reduction_pct, 11.0))
+            optimized_downtime = max(0.0, downtime_baseline * (1.0 - downtime_reduction_pct / 100.0))
 
     optimized_throughput = throughput_baseline * (1.0 + throughput_change_pct / 100.0)
-    optimized_quality = max(80.0, min(99.9, quality_baseline + quality_delta))
-    optimized_energy_index = energy_baseline_index * (1.0 + energy_change_pct / 100.0)
-    optimized_downtime = max(0.0, downtime_baseline * (1.0 - min(0.4, throughput_change_pct / 30.0)))
-    optimized_oee = max(0.0, min(100.0, oee_baseline * (1.0 + (throughput_change_pct / 100.0) * 0.65)))
+    optimized_oee = max(0.0, min(100.0, oee_baseline * (1.0 + oee_gain_pct / 100.0)))
 
-    risk_score = 18.0 + (1.0 - max(0.0, min(1.0, avg_health))) * 46.0 + (throughput_change_pct / 18.0) * 24.0
-    if stream_label == "critical_recovery":
-        risk_score += 8.0
-    if "validate_constraints" in modeling_goals:
-        risk_score -= 5.0
-    risk_score = max(5.0, min(95.0, risk_score))
+    risk_score = max(12.0, min(82.0, risk_score))
+    if not quality_below_required and avg_health >= 0.72 and throughput_change_pct <= 14.0:
+        risk_score = min(risk_score, 34.0)
     if risk_score < 35:
         risk_label = "Low operational risk"
     elif risk_score < 60:
         risk_label = "Medium operational risk"
     else:
         risk_label = "High operational risk"
+
+    safety_status = "safe_to_review" if risk_score <= 45.0 and not quality_below_required else "needs_review"
 
     model_confidence = 66.0 + max(0.0, min(1.0, avg_health)) * 18.0
     if scope_narrowed:
@@ -1531,36 +1780,98 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
         model_confidence += 4.0
     model_confidence = max(35.0, min(95.0, model_confidence))
 
-    recommended_actions = [
-        "Increase setpoint incrementally in the constrained process area while monitoring throughput every 5 minutes.",
-        "Prioritize low-health assets for maintenance check before aggressive throughput ramp-up.",
-        "Apply bounded no-code logic in vCPPS with human approval and simulation precheck.",
-    ]
-    if stream_label == "bottleneck_analysis":
-        recommended_actions[0] = "Relieve bottleneck area first (line balancing + bounded throughput setpoint increase), then propagate downstream."
-    if stream_label == "critical_recovery":
-        recommended_actions[0] = "Run recovery sequence first: stabilize throughput gap, then perform staged ramp-up after anomaly clears."
+    if maintenance_first:
+        recommended_actions = [
+            "Check weak machines before increasing output.",
+            "Increase speed slowly in the selected process area.",
+            "Send the plan for supervisor review.",
+        ]
+        recommended_action_details = [
+            {
+                "actionId": "maintenance_first",
+                "displayLabel": "Check weak machines before increasing output",
+                "plainDescription": "Inspect low-health assets first so the line does not fail during the ramp-up.",
+                "whyThisHelps": "Prevents avoidable downtime while preparing for higher output.",
+                "rawAction": "Prioritize low-health assets for maintenance check before throughput increase.",
+                "requiresReview": True,
+            },
+            {
+                "actionId": "ramp_up_safely",
+                "displayLabel": "Increase speed slowly in the selected process area",
+                "plainDescription": "Raise the setpoint in small steps and check throughput every 5 minutes.",
+                "whyThisHelps": "Improves output while keeping process stability in check.",
+                "rawAction": "Increase setpoint incrementally in the selected process area and monitor throughput every 5 minutes.",
+                "requiresReview": True,
+            },
+            {
+                "actionId": "approval_gate",
+                "displayLabel": "Send the plan for supervisor review",
+                "plainDescription": "A supervisor must approve the action before it can be applied.",
+                "whyThisHelps": "Ensures safer rollout with human oversight.",
+                "rawAction": "Submit selected recommendation for supervisor approval in the review queue.",
+                "requiresReview": True,
+            },
+        ]
+    else:
+        recommended_actions = [
+            "Increase speed slowly in the selected process area.",
+            "Check weak machines before increasing output.",
+            "Send the plan for supervisor review.",
+        ]
+        recommended_action_details = [
+            {
+                "actionId": "ramp_up_safely",
+                "displayLabel": "Increase speed slowly in the selected process area",
+                "plainDescription": "Raise the setpoint in small steps and check throughput every 5 minutes.",
+                "whyThisHelps": "Improves output while limiting sudden process shocks.",
+                "rawAction": "Increase setpoint incrementally in the selected process area and monitor throughput every 5 minutes.",
+                "requiresReview": True,
+            },
+            {
+                "actionId": "maintenance_sanity_check",
+                "displayLabel": "Check weak machines before increasing output",
+                "plainDescription": "Inspect low-health assets first so the line does not fail during the ramp-up.",
+                "whyThisHelps": "Keeps uptime stable during production increase.",
+                "rawAction": "Inspect low-health assets before final throughput ramp-up.",
+                "requiresReview": True,
+            },
+            {
+                "actionId": "approval_gate",
+                "displayLabel": "Send the plan for supervisor review",
+                "plainDescription": "A supervisor must approve the action before it can be applied.",
+                "whyThisHelps": "Keeps changes controlled and accountable.",
+                "rawAction": "Submit selected recommendation for supervisor approval in the review queue.",
+                "requiresReview": True,
+            },
+        ]
+    if selected_policy:
+        selected_desc = str(selected_policy.get("description") or "").strip()
+        policy_id = str(selected_policy.get("policy_id") or "policy").strip()
+        if selected_desc:
+            recommended_actions[0] = f"Execute selected policy {policy_id}: {selected_desc}"
+            if recommended_action_details:
+                recommended_action_details[0]["rawAction"] = recommended_actions[0]
 
     guardrails = [
-        "Keep quality yield at or above 95% before and after any apply action.",
-        "Do not apply directly to BaSyx runtime; apply through vCPPS control mechanisms (PLC/BP/AMBP).",
-        "Require approved review-queue decision and simulation_precheck_passed=true prior to apply.",
+        "Keep quality above the required limit.",
+        "Do not apply changes until a supervisor approves them.",
+        "Run a simulation check before applying the action.",
+        "Stop if risk increases.",
     ]
     constraints_acknowledged = [
-        "Quality bounds and OEE guardrails are enforced before operational apply.",
-        "Actuator changes must remain within BP/AMBP and safety envelope constraints.",
-        "No direct runtime actuator write to BaSyx; apply only through vCPPS operational surfaces.",
-        "Tenant/stream scoped context isolation is required for all generated recommendations.",
+        "Quality limit stays protected during recommendation generation.",
+        "Human approval is required before any execution.",
+        "Simulation precheck is required before execution.",
+        "Risk is monitored and aggressive changes are reduced when needed.",
     ]
     validation_checklist = [
-        "Confirm recommendation evidence references telemetry + model + AAS/constraint context.",
-        "Confirm reviewer decision is approved in review queue (human-in-the-loop).",
-        "Confirm simulation precheck passes before apply to vCPPS.",
-        "Confirm target mapping fields are valid (apply_target, rule_id/sku/process_area_id/machine_id).",
-        "Capture audit trail and execution response for attestation.",
+        "Confirm the recommendation matches the selected plant and SKU.",
+        "Confirm quality stays within the required limit.",
+        "Run the simulation precheck.",
+        "Supervisor approves in the review queue.",
     ]
     assumptions = [
-        f"Optimization computed from run-scoped telemetry and model outputs for stream '{stream_label}'.",
+        f"Optimization used run-scoped telemetry and model outputs for stream '{stream_label}'.",
         "Energy is represented as an operational proxy index when direct kWh telemetry is unavailable.",
         "Projection reflects selected SKU/scope/horizon context and should be re-run when context changes.",
     ]
@@ -1579,6 +1890,8 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
         )
     if policy_info:
         grasp_evidence.append(f"RL policy candidates available: {len(policy_info)}")
+    if selected_policy:
+        grasp_evidence.append(f"RL selected policy: {selected_policy.get('policy_id')}")
 
     policy_candidates_text: list[str] = []
     for candidate in policy_info[:4]:
@@ -1591,20 +1904,76 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
         else:
             policy_candidates_text.append(policy_id)
     execution_notes = [
-        f"Horizon policy: {horizon_key or 'default'}",
+        f"Horizon: {horizon_key or 'default'}",
         f"Workflow scope narrowed: {'yes' if scope_narrowed else 'no'}",
         f"Average maintenance health score: {avg_health:.3f}",
-        f"GRASP+RL status: {grasp_status}",
-        f"Regime context: {regime_context}",
     ]
 
     metrics = [
-        OptimizationMetric(metric="Throughput", unit="rows/hr", baseline=round(throughput_baseline, 2), optimized=round(optimized_throughput, 2)),
+        OptimizationMetric(metric="Throughput", unit="units/hr", baseline=round(throughput_baseline, 2), optimized=round(optimized_throughput, 2)),
         OptimizationMetric(metric="Quality Yield", unit="%", baseline=round(quality_baseline, 2), optimized=round(optimized_quality, 2)),
         OptimizationMetric(metric="Downtime", unit="min", baseline=round(downtime_baseline, 2), optimized=round(optimized_downtime, 2)),
         OptimizationMetric(metric="Energy Proxy Index", unit="idx", baseline=round(energy_baseline_index, 2), optimized=round(optimized_energy_index, 2)),
         OptimizationMetric(metric="OEE", unit="%", baseline=round(oee_baseline, 2), optimized=round(optimized_oee, 2)),
     ]
+
+    def _scenario_metrics(
+        *,
+        throughput_delta_pct: float,
+        quality_delta_points: float,
+        downtime_reduction_percent: float,
+        energy_change_percent: float,
+        oee_delta_pct: float,
+    ) -> List[OptimizationMetric]:
+        scenario_throughput = throughput_baseline * (1.0 + throughput_delta_pct / 100.0)
+        scenario_quality = max(0.0, min(100.0, quality_baseline + quality_delta_points))
+        if downtime_baseline > 0:
+            scenario_downtime = max(0.0, downtime_baseline * (1.0 - max(0.0, downtime_reduction_percent) / 100.0))
+        else:
+            scenario_downtime = 0.0
+        scenario_energy = max(0.0, energy_baseline_index * (1.0 + energy_change_percent / 100.0))
+        scenario_oee = max(0.0, min(100.0, oee_baseline * (1.0 + oee_delta_pct / 100.0)))
+        return [
+            OptimizationMetric(metric="Throughput", unit="rows/hr", baseline=round(throughput_baseline, 2), optimized=round(scenario_throughput, 2)),
+            OptimizationMetric(metric="Quality Yield", unit="%", baseline=round(quality_baseline, 2), optimized=round(scenario_quality, 2)),
+            OptimizationMetric(metric="Downtime", unit="min", baseline=round(downtime_baseline, 2), optimized=round(scenario_downtime, 2)),
+            OptimizationMetric(metric="Energy Proxy Index", unit="idx", baseline=round(energy_baseline_index, 2), optimized=round(scenario_energy, 2)),
+            OptimizationMetric(metric="OEE", unit="%", baseline=round(oee_baseline, 2), optimized=round(scenario_oee, 2)),
+        ]
+
+    ramp_scenario = _scenario_metrics(
+        throughput_delta_pct=min(18.0, max(8.0, throughput_change_pct + 2.5)),
+        quality_delta_points=max(0.1, min(1.0, quality_gain - 0.05)),
+        downtime_reduction_percent=max(3.0, downtime_reduction_pct),
+        energy_change_percent=-max(2.0, min(7.0, energy_reduction_pct - 0.8)),
+        oee_delta_pct=min(10.0, oee_gain_pct + 1.0),
+    )
+    maintenance_scenario = _scenario_metrics(
+        throughput_delta_pct=max(6.0, min(12.0, throughput_change_pct - 2.0)),
+        quality_delta_points=max(0.3, min(1.5, quality_gain + 0.4)),
+        downtime_reduction_percent=max(5.0, min(20.0, downtime_reduction_pct + 5.0)),
+        energy_change_percent=-max(2.5, min(8.0, energy_reduction_pct + 1.2)),
+        oee_delta_pct=min(10.0, oee_gain_pct + 1.5),
+    )
+    approval_scenario = _scenario_metrics(
+        throughput_delta_pct=max(4.0, min(10.0, throughput_change_pct - 4.0)),
+        quality_delta_points=max(0.0, min(0.8, quality_gain)),
+        downtime_reduction_percent=max(3.0, min(12.0, downtime_reduction_pct)),
+        energy_change_percent=-max(1.0, min(5.0, energy_reduction_pct)),
+        oee_delta_pct=max(2.0, min(6.0, oee_gain_pct - 1.0)),
+    )
+
+    scenario_by_action_id = {
+        "ramp_up_safely": ramp_scenario,
+        "maintenance_first": maintenance_scenario,
+        "maintenance_sanity_check": maintenance_scenario,
+        "approval_gate": approval_scenario,
+    }
+    for action_detail in recommended_action_details:
+        action_id = str(action_detail.get("actionId") or "")
+        scenario = scenario_by_action_id.get(action_id)
+        if scenario:
+            action_detail["metricScenario"] = [metric.model_dump() for metric in scenario]
 
     return OptimizationComparisonResponse(
         metrics=metrics,
@@ -1628,6 +1997,20 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             validationChecklist=validation_checklist,
             simulationPrecheckRequired=True,
             approvalRequired=True,
+            operatorSummary=(
+                f"Projected throughput improvement is {round(throughput_change_pct, 1)}% "
+                f"with quality expected at {round(optimized_quality, 2)}%."
+            ),
+            safetyStatus=safety_status,
+            sourceLabel="latest plant data",
+            recommendedActionDetails=recommended_action_details,
+            metricHelpText={
+                "throughput": "How much product the line can move.",
+                "quality yield": "Percent expected to meet quality target.",
+                "downtime": "Expected stopped time.",
+                "energy proxy index": "Estimated energy use.",
+                "oee": "Overall line effectiveness.",
+            },
         ),
         source="run_output_live",
         runId=run_id or "unavailable",
@@ -1775,6 +2158,7 @@ def _extract_vcpps_items(payload: Any) -> List[Dict[str, Any]]:
 
         if isinstance(candidate, dict):
             for key in (
+                "value",
                 "items",
                 "data",
                 "result",
@@ -1860,6 +2244,26 @@ def _filter_by_tenant(items: List[VCPPSListItem], tenant_id: Optional[str]) -> L
     return filtered
 
 
+def _sort_vcpps_for_live_use(items: List[VCPPSListItem]) -> List[VCPPSListItem]:
+    status_rank = {
+        "running": 0,
+        "stopped": 1,
+        "finished": 2,
+        "creation_in_progress": 3,
+        "created": 4,
+    }
+
+    def _key(item: VCPPSListItem) -> tuple[int, str, str]:
+        status = (item.status or "").strip().lower()
+        return (
+            status_rank.get(status, 9),
+            (item.name or "").strip().lower(),
+            (item.id or "").strip().lower(),
+        )
+
+    return sorted(items, key=_key)
+
+
 def _fetch_vcpps_live_items() -> List[VCPPSListItem]:
     base_url = (os.getenv("TIEMAC_API_BASE_URL") or "").strip().rstrip("/")
     api_key = (os.getenv("TIEMAC_API_KEY") or "").strip()
@@ -1920,7 +2324,7 @@ def _fetch_vcpps_live_items() -> List[VCPPSListItem]:
         len(raw_items),
         len(normalized),
     )
-    return normalized
+    return _sort_vcpps_for_live_use(normalized)
 
 
 def build_vcpps_list(tenant_id: Optional[str] = None) -> VCPPSListResponse:
@@ -1933,13 +2337,13 @@ def build_vcpps_list(tenant_id: Optional[str] = None) -> VCPPSListResponse:
 
         filtered_live = _filter_by_tenant(live_items, tenant_id)
         if filtered_live:
-            return VCPPSListResponse(items=filtered_live, source="live")
+            return VCPPSListResponse(items=_sort_vcpps_for_live_use(filtered_live), source="live")
 
         logger.warning(
             "vCPPS live fetch tenant filter returned no matches for tenant_id=%s; returning unfiltered live items",
             tenant_id,
         )
-        return VCPPSListResponse(items=live_items, source="live")
+        return VCPPSListResponse(items=_sort_vcpps_for_live_use(live_items), source="live")
     except Exception as exc:
         _emit_vcpps_debug(f"vCPPS fallback triggered due to live fetch failure: {exc}")
         return VCPPSListResponse(items=_filter_by_tenant(_VCPPS_FALLBACK_ITEMS, tenant_id), source="fallback")
@@ -2041,6 +2445,13 @@ def build_vcpps_context(vcpps_id: str, tenant_id: Optional[str] = None) -> VCPPS
 
     if not available_skus and active_sku:
         available_skus = [str(active_sku)]
+    if not available_skus:
+        influx_skus = _query_influx_available_skus(vcpps_id, resolved_tenant)
+        for sku in influx_skus:
+            if sku not in available_skus:
+                available_skus.append(sku)
+        if influx_skus:
+            warnings.append("SKU options were derived from scoped live telemetry because payload metadata had no SKU keys.")
 
     if not product_families:
         product_families = ["Default Family"]
@@ -2487,14 +2898,68 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
                 "model_execution_status",
                 stored_meta.get("model_execution_status") or execution_status,
             )
+            payload_meta.setdefault("run_output_lookup_status", status)
+            payload_meta.setdefault("kpi_payload_after_load", _kpi_snapshot_from_payload(payload))
             payload["meta"] = payload_meta
             payload = apply_context_filters_to_dashboard_payload(payload, context)
+            payload = _sanitize_operator_kpis(payload)
             try:
                 return DashboardResponse(**payload)
             except Exception as exc:
                 logger.warning("Run output store payload invalid for run_id=%s: %s", run_id, exc)
+        tenant = str((context or {}).get("tenantId") or (context or {}).get("tenant") or "").strip()
+        vcpps = str((context or {}).get("vcppsId") or (context or {}).get("vcpps") or "").strip()
+        stream = str((context or {}).get("streamId") or (context or {}).get("stream") or "").strip() or None
+        horizon = str((context or {}).get("horizon") or "").strip() or None
+        if tenant and vcpps:
+            requested_sku_mode = str((context or {}).get("sku_mode") or "").strip() or None
+            raw_sku_values = (context or {}).get("sku_values") or []
+            if isinstance(raw_sku_values, str):
+                requested_sku_values = [item.strip() for item in raw_sku_values.split(",") if item.strip()]
+            elif isinstance(raw_sku_values, list):
+                requested_sku_values = [str(item).strip() for item in raw_sku_values if str(item).strip()]
+            else:
+                requested_sku_values = []
+            latest_doc, latest_status = _run_output_store.get_latest_for_scope(
+                tenant=tenant,
+                vcpps=vcpps,
+                stream=stream,
+                horizon=horizon,
+                sku_mode=requested_sku_mode,
+                sku_values=requested_sku_values,
+                exclude_run_id=str(run_id),
+            )
+            if latest_doc and isinstance(latest_doc.get("payload"), dict):
+                payload = apply_descriptive_model_gating_to_payload(latest_doc["payload"], effective_selected_models)
+                payload_meta = dict(payload.get("meta") or {})
+                payload_meta["served_from_previous_successful_run"] = True
+                payload_meta["served_from_run_id"] = str(latest_doc.get("run_id") or "")
+                payload_meta["active_run_id"] = str(run_id)
+                payload_meta["latest_scope_lookup_status"] = latest_status
+                if (context or {}).get("run_compute_status"):
+                    payload_meta["kpi_unavailable_reason"] = str((context or {}).get("run_compute_status"))
+                    payload_meta["insight_unavailable_reason"] = str((context or {}).get("run_compute_status"))
+                    payload_meta["forecast_unavailable_reason"] = str((context or {}).get("run_compute_status"))
+                    payload_meta["maintenance_unavailable_reason"] = str((context or {}).get("run_compute_status"))
+                payload_meta.setdefault(
+                    "effective_selected_descriptive_models",
+                    (latest_doc.get("meta") or {}).get("selected_descriptive_models") or effective_selected_models,
+                )
+                payload_meta.setdefault(
+                    "model_execution_status",
+                    (latest_doc.get("meta") or {}).get("model_execution_status") or execution_status,
+                )
+                payload_meta.setdefault("kpi_payload_after_load", _kpi_snapshot_from_payload(payload))
+                payload["meta"] = payload_meta
+                payload = apply_context_filters_to_dashboard_payload(payload, context)
+                payload = _sanitize_operator_kpis(payload)
+                try:
+                    return DashboardResponse(**payload)
+                except Exception as exc:
+                    logger.warning("Scoped latest run payload invalid for run_id=%s fallback=%s: %s", run_id, latest_doc.get("run_id"), exc)
 
     unavailable_reason = str((context or {}).get("run_compute_status") or "no_computed_results_available")
+    human_unavailable_reason = _humanize_unavailable_reason(unavailable_reason)
     payload = {
         "kpis": [],
         "zoneStatus": [],
@@ -2505,12 +2970,18 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
             "effective_selected_descriptive_models": effective_selected_models,
             "model_execution_status": execution_status,
             "data_status": "unavailable",
-            "data_reason": unavailable_reason,
+            "data_reason": human_unavailable_reason,
+            "data_reason_raw": unavailable_reason,
+            "kpi_unavailable_reason": human_unavailable_reason,
+            "insight_unavailable_reason": human_unavailable_reason,
+            "forecast_unavailable_reason": human_unavailable_reason,
+            "maintenance_unavailable_reason": human_unavailable_reason,
             "context_scope": _context_scope_label(context),
         },
     }
     payload = apply_descriptive_model_gating_to_payload(payload, effective_selected_models)
     payload = apply_context_filters_to_dashboard_payload(payload, context)
+    payload = _sanitize_operator_kpis(payload)
     return DashboardResponse(**payload)
 
 

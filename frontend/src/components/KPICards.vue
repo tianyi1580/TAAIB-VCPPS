@@ -27,18 +27,36 @@ function formatKpiValue(kpi: KPIStat): string {
   const value = Number(kpi.value ?? 0)
   const unit = (kpi.unit ?? '').toLowerCase()
   if (!Number.isFinite(value)) return '0'
-  if (unit === 'rows/hr') return wholeNumberFormatter.format(Math.round(value))
+  if (unit === 'units/hr' || unit === 'rows/hr') return wholeNumberFormatter.format(Math.round(value))
   if (unit === '%' || unit === 'min') return oneDecimalFormatter.format(value)
   if (Number.isInteger(value)) return wholeNumberFormatter.format(value)
   return twoDecimalFormatter.format(value)
 }
 
+function displayKpiLabel(kpi: KPIStat): string {
+  const clean = String(kpi.label ?? '').replace(/\bproxy\b/gi, '').replace(/\s+/g, ' ').trim()
+  const normalizedId = String(kpi.id ?? '').toLowerCase()
+  if (normalizedId === 'oee') return 'Overall Equipment Effectiveness'
+  if (normalizedId === 'throughput') return 'Throughput'
+  if (normalizedId === 'downtime') return 'Downtime'
+  if (normalizedId === 'quality-yield' || normalizedId === 'quality_yield') return 'Quality Yield'
+  return clean || 'KPI'
+}
+
+function displayDeltaLabel(kpi: KPIStat): string {
+  const raw = String(kpi.deltaLabel ?? '').trim()
+  if (!raw) return ''
+  if (/proxy|gold|bucket|model|debug/i.test(raw)) return 'Estimated from available plant data.'
+  return raw
+}
+
 function isMeaningfulDelta(kpi: KPIStat): boolean {
   const delta = Number(kpi.deltaValue)
   if (!Number.isFinite(delta)) return false
-  const label = (kpi.deltaLabel ?? '').toLowerCase()
+  const label = displayDeltaLabel(kpi).toLowerCase()
   if (label.includes('proxy')) return false
-  const threshold = (kpi.unit ?? '').toLowerCase() === 'rows/hr' ? 1 : 0.1
+  const unit = (kpi.unit ?? '').toLowerCase()
+  const threshold = unit === 'rows/hr' || unit === 'units/hr' ? 1 : 0.1
   return Math.abs(delta) >= threshold
 }
 
@@ -46,7 +64,7 @@ function formatDelta(kpi: KPIStat): string {
   const delta = Number(kpi.deltaValue)
   if (!Number.isFinite(delta)) return '0'
   const unit = (kpi.unit ?? '').toLowerCase()
-  if (unit === 'rows/hr') {
+  if (unit === 'rows/hr' || unit === 'units/hr') {
     const rounded = Math.round(delta)
     const prefix = rounded > 0 ? '+' : ''
     return `${prefix}${wholeNumberFormatter.format(rounded)}`
@@ -57,7 +75,7 @@ function formatDelta(kpi: KPIStat): string {
 }
 
 function hasDeltaNote(kpi: KPIStat): boolean {
-  const label = (kpi.deltaLabel ?? '').trim()
+  const label = displayDeltaLabel(kpi)
   if (!label) return false
   if (label.toLowerCase().includes('proxy')) return false
   return !isMeaningfulDelta(kpi)
@@ -83,7 +101,7 @@ function hasDeltaNote(kpi: KPIStat): boolean {
       :key="kpi.id"
       class="tiemac-panel p-5"
     >
-      <div class="text-[12px] uppercase tracking-wide text-[#7f6a5b] dark:text-[#bfa898] mb-2">{{ kpi.label }}</div>
+      <div class="text-[12px] uppercase tracking-wide text-[#7f6a5b] dark:text-[#bfa898] mb-2">{{ displayKpiLabel(kpi) }}</div>
       <div :class="['text-[34px] leading-tight font-semibold mb-1.5 text-gray-900 dark:text-slate-50', statusValueClass(kpi.status)]">
         {{ formatKpiValue(kpi) }}
         <span v-if="kpi.unit" class="text-[14px] text-[#7f6a5b] dark:text-[#bfa898] ml-1">{{ kpi.unit }}</span>
@@ -111,10 +129,10 @@ function hasDeltaNote(kpi: KPIStat): boolean {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
         </svg>
         <span class="text-gray-700 dark:text-slate-200 font-medium">{{ formatDelta(kpi) }}</span>
-        <span v-if="kpi.deltaLabel" class="text-gray-500 dark:text-slate-400">{{ kpi.deltaLabel }}</span>
+        <span v-if="displayDeltaLabel(kpi)" class="text-gray-500 dark:text-slate-400">{{ displayDeltaLabel(kpi) }}</span>
       </div>
       <div v-else-if="hasDeltaNote(kpi)" class="text-[11px] text-gray-500 dark:text-slate-400">
-        {{ kpi.deltaLabel }}
+        {{ displayDeltaLabel(kpi) }}
       </div>
     </div>
     </div>

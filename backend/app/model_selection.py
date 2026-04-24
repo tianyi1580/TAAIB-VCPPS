@@ -9,6 +9,13 @@ DESCRIPTIVE_MODEL_ORDER: Sequence[str] = (
     "forecasting",
 )
 DESCRIPTIVE_MODEL_SET: Set[str] = set(DESCRIPTIVE_MODEL_ORDER)
+GOAL_TO_MODELS: Dict[str, Sequence[str]] = {
+    "restore_throughput": ("forecasting",),
+    "reduce_defects": ("anomaly_detection",),
+    "improve_energy": ("forecasting",),
+    "validate_constraints": ("anomaly_detection", "predictive_maintenance"),
+    "recommend_actions": ("anomaly_detection", "predictive_maintenance", "forecasting"),
+}
 
 
 def _normalize_model_values(values: Any) -> List[str]:
@@ -50,7 +57,20 @@ def normalize_selected_descriptive_models(
     if selected:
         return selected
 
-    derived_from_goals = _normalize_model_values(ctx.get("goals") or ctx.get("modelingGoals"))
+    goal_tokens = []
+    raw_goals = ctx.get("goals") or ctx.get("modelingGoals") or []
+    if isinstance(raw_goals, str):
+        raw_goals = [raw_goals]
+    if isinstance(raw_goals, (list, tuple, set)):
+        goal_tokens = [str(item or "").strip().lower() for item in raw_goals if str(item or "").strip()]
+    derived_from_goals: List[str] = []
+    for goal in goal_tokens:
+        if goal in DESCRIPTIVE_MODEL_SET and goal not in derived_from_goals:
+            derived_from_goals.append(goal)
+            continue
+        for model_id in GOAL_TO_MODELS.get(goal, ()):
+            if model_id in DESCRIPTIVE_MODEL_SET and model_id not in derived_from_goals:
+                derived_from_goals.append(model_id)
     if derived_from_goals:
         return derived_from_goals
 
@@ -101,11 +121,15 @@ def _default_insight_placeholder() -> Dict[str, Any]:
 def _default_forecast_placeholder() -> Dict[str, Any]:
     return {
         "points": [],
-        "summary": "Forecasting model not selected for this session.",
+        "summary": "Forecasting was not selected in Configuration.",
+        "metricLabel": "Throughput forecast",
+        "unit": "units/hr",
         "avgActual": 0.0,
         "avgPredicted": 0.0,
         "avgResidual": 0.0,
-        "trend": "stable",
+        "trend": "uncertain",
+        "horizonLabel": "selected horizon",
+        "confidenceScore": 0.0,
     }
 
 

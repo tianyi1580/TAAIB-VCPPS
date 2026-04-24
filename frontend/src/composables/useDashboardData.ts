@@ -96,7 +96,29 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
         runId: context.value.runId,
         ...(forceRefresh ? { refresh: 'true', cacheBust: String(Date.now()) } : {}),
       }
-      const nextData = await fetchDashboard(params)
+      let nextData = await fetchDashboard(params)
+      const shouldForceRecompute =
+        !forceRefresh
+        && (
+          (
+            Array.isArray(nextData.kpis)
+            && nextData.kpis.length === 0
+            && Boolean(nextData.meta?.run_compute_fallback)
+          )
+          || (
+            Boolean(nextData.meta?.served_from_previous_successful_run)
+            && String(nextData.meta?.active_run_id ?? '') === currentRunId
+          )
+        )
+
+      // If first load falls back without KPI/model outputs, force one recompute pass.
+      if (shouldForceRecompute) {
+        nextData = await fetchDashboard({
+          ...params,
+          refresh: 'true',
+          cacheBust: String(Date.now()),
+        })
+      }
       if (requestToken !== latestRequestToken) {
         return
       }

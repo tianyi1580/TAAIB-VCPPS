@@ -8,6 +8,7 @@ export interface KPIStat {
   deltaValue: number
   deltaLabel: string
   status: string
+  sourceMode?: string
 }
 
 export interface ZoneCard {
@@ -48,18 +49,32 @@ export interface InsightResponse {
 }
 
 export interface ForecastPoint {
-  actual: number
-  predicted: number
-  residual: number
+  timestampUtc?: string
+  phase?: 'history_actual' | 'forecast_future' | string
+  actual?: number | null
+  predicted?: number | null
+  residual?: number | null
+  predictedLower?: number | null
+  predictedUpper?: number | null
+  confidenceBand?: number | null
 }
 
 export interface ForecastResponse {
   points: ForecastPoint[]
   summary: string
+  metricLabel?: string
+  unit?: string
   avgActual: number
   avgPredicted: number
   avgResidual: number
   trend: string
+  horizon?: string
+  horizonLabel?: string
+  forecastStartsUtc?: string | null
+  confidenceScore?: number | null
+  stepSeconds?: number
+  historyPoints?: number
+  futurePoints?: number
 }
 
 /** Predictive maintenance model output (PdM) */
@@ -162,6 +177,16 @@ export interface OptimizationMetric {
   optimized: number
 }
 
+export interface OptimizationRecommendedAction {
+  actionId?: string
+  displayLabel: string
+  plainDescription: string
+  whyThisHelps?: string
+  rawAction?: string
+  requiresReview?: boolean
+  metricScenario?: OptimizationMetric[]
+}
+
 export interface OptimizationSummary {
   projectedThroughput: number
   throughputChangePercent: number
@@ -182,6 +207,11 @@ export interface OptimizationSummary {
   validationChecklist: string[]
   simulationPrecheckRequired: boolean
   approvalRequired: boolean
+  operatorSummary?: string
+  safetyStatus?: 'safe_to_review' | 'needs_review' | string
+  sourceLabel?: string
+  recommendedActionDetails?: OptimizationRecommendedAction[]
+  metricHelpText?: Record<string, string>
 }
 
 export interface OptimizationComparisonResponse {
@@ -206,7 +236,7 @@ export type ModelingGoalId =
   | 'draft_control_logic'
   | 'validate_constraints'
 
-export type SKUModeId = 'single' | 'multi' | 'family'
+export type SKUModeId = 'single' | 'family' | 'all'
 
 export interface WorkflowScopeSelection {
   selectedProcessAreaIds: string[]

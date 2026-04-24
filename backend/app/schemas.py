@@ -10,6 +10,7 @@ class KPIStat(BaseModel):
     deltaValue: float
     deltaLabel: str
     status: str  # success | warning | danger | neutral
+    sourceMode: Optional[str] = None
 
 
 class ZoneAlert(BaseModel):
@@ -62,18 +63,32 @@ class InsightResponse(BaseModel):
 
 
 class ForecastPoint(BaseModel):
-    actual: float
-    predicted: float
-    residual: float
+    timestampUtc: Optional[str] = None
+    phase: Optional[str] = None  # history_actual | forecast_future
+    actual: Optional[float] = None
+    predicted: Optional[float] = None
+    residual: Optional[float] = None
+    predictedLower: Optional[float] = None
+    predictedUpper: Optional[float] = None
+    confidenceBand: Optional[float] = None
 
 
 class ForecastResponse(BaseModel):
     points: List[ForecastPoint]
     summary: str
+    metricLabel: Optional[str] = None
+    unit: Optional[str] = None
     avgActual: float
     avgPredicted: float
     avgResidual: float
-    trend: str  # recovering | stable | declining
+    trend: str  # increasing | stable | decreasing | uncertain
+    horizon: Optional[str] = None
+    horizonLabel: Optional[str] = None
+    forecastStartsUtc: Optional[str] = None
+    confidenceScore: Optional[float] = None
+    stepSeconds: Optional[int] = None
+    historyPoints: Optional[int] = None
+    futurePoints: Optional[int] = None
 
 
 class ModelingContextEcho(BaseModel):
@@ -149,6 +164,7 @@ class ModelingContextCreateRequest(BaseModel):
     notes: Optional[str] = None
     user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     user_display_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_display_name", "userDisplayName"))
+    user_type: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_type", "userType", "userRole"))
 
 
 class ModelingContextRecord(BaseModel):
@@ -170,6 +186,9 @@ class ModelingContextRecord(BaseModel):
     storage_backend: str
     persistence_status: str
     notes: Optional[str] = None
+    user_id: Optional[str] = None
+    user_display_name: Optional[str] = None
+    user_type: Optional[str] = None
     warnings: List[str] = Field(default_factory=list)
 
 
@@ -186,6 +205,9 @@ class ModelingContextHistoryItem(BaseModel):
     sku: Optional[str] = None
     sku_mode: Optional[str] = None
     sku_values: List[str] = Field(default_factory=list)
+    user_id: Optional[str] = None
+    user_display_name: Optional[str] = None
+    user_type: Optional[str] = None
     created_at: str
     storage_backend: str
     persistence_status: str
@@ -338,6 +360,16 @@ class OptimizationMetric(BaseModel):
     optimized: float
 
 
+class OptimizationRecommendedAction(BaseModel):
+    actionId: Optional[str] = None
+    displayLabel: str
+    plainDescription: str
+    whyThisHelps: Optional[str] = None
+    rawAction: Optional[str] = None
+    requiresReview: Optional[bool] = None
+    metricScenario: List[OptimizationMetric] = Field(default_factory=list)
+
+
 class OptimizationSummary(BaseModel):
     projectedThroughput: float
     throughputChangePercent: float
@@ -358,6 +390,11 @@ class OptimizationSummary(BaseModel):
     validationChecklist: List[str] = Field(default_factory=list)
     simulationPrecheckRequired: bool = True
     approvalRequired: bool = True
+    operatorSummary: Optional[str] = None
+    safetyStatus: Optional[str] = None
+    sourceLabel: Optional[str] = None
+    recommendedActionDetails: List[OptimizationRecommendedAction] = Field(default_factory=list)
+    metricHelpText: Dict[str, str] = Field(default_factory=dict)
 
 
 class OptimizationComparisonResponse(BaseModel):

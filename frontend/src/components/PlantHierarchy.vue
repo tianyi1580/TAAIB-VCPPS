@@ -41,7 +41,10 @@ const showHierarchyInfo = ref(false)
 
 const isLive = computed(() => hierarchy.value?.source === 'live')
 
-const contextSku = computed(() => hierarchy.value?.context.sku || props.context.sku || 'Not provided')
+const contextSku = computed(() => {
+  if (props.context.skuMode === 'all') return 'All SKUs'
+  return hierarchy.value?.context.sku || props.context.sku || 'Not provided'
+})
 const contextHorizon = computed(() => hierarchy.value?.context.horizon || props.context.horizon || 'Not provided')
 const contextWindow = computed(() => {
   const start = hierarchy.value?.context.time_window_start_utc || props.context.timeRangeStartUtc
@@ -318,7 +321,9 @@ async function loadHierarchy() {
   error.value = null
   showTechnicalDetails.value = false
   try {
-    const requestedSku = props.context.sku || props.context.skuValues?.[0]
+    const requestedSku = props.context.skuMode === 'all'
+      ? undefined
+      : (props.context.sku || props.context.skuValues?.[0])
     hierarchy.value = await fetchPlantHierarchyV2({
       tenant: props.context.tenantId,
       vcpps: props.context.vcppsId,
@@ -342,6 +347,8 @@ watch(
     props.context.tenantId,
     props.context.vcppsId,
     props.context.sku,
+    props.context.skuMode,
+    props.context.skuValues?.join(','),
     props.context.horizon,
     props.context.timeRangeStartUtc,
     props.context.timeRangeEndUtc,
