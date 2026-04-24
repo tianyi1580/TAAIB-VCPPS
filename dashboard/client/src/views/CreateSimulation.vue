@@ -4518,55 +4518,301 @@ const handleSubmit = async (event) => {
   const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
-  // POST to create; if 409 (already exists), PUT to update. Any other failure is logged but not fatal.
-  async function upsertShell(shell: any): Promise<void> {
-    const postRes = await fetch(`${BASYX}/shells`, {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
+  type UpsertKind = 'shell' | 'submodel';
+  type UpsertFailure = {
+    kind: UpsertKind;
+    idShort: string;
+    id: string;
+    step: 'POST' | 'PUT' | 'VERIFY';
+    url: string;
+    status: number | null;
+    message: string;
+    body?: string;
+    attempts: number;
+  };
+
+  function sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function isTransientStatus(status: number) {
+    return status === 429 || status === 502 || status === 503 || status === 504 || (status >= 500 && status <= 599);
+  }
+
+  function computeBackoffMs(attempt: number) {
+    const base = 400; // ms
+    const max = 6000;
+    const jitter = 0.85 + Math.random() * 0.3;
+    return Math.min(max, Math.round(base * Math.pow(2, attempt - 1) * jitter));
+  }
+
+  async function fetchWithRetry(url: string, init: RequestInit, opts: { maxAttempts: number }): Promise<Response> {
+    let lastErr: any = null;
+    for (let attempt = 1; attempt <= opts.maxAttempts; attempt++) {
+      try {
+        const res = await fetch(url, init);
+        if (res.ok) return res;
+        if (attempt < opts.maxAttempts && isTransientStatus(res.status)) {
+          await sleep(computeBackoffMs(attempt));
+          continue;
+        }
+        return res;
+      } catch (err: any) {
+        lastErr = err;
+        if (attempt < opts.maxAttempts) {
+          await sleep(computeBackoffMs(attempt));
+          continue;
+        }
+      }
+    }
+    throw lastErr || new Error('fetchWithRetry failed');
+  }
+
+  async function readBodySafe(res: Response) {
+    try {
+      return await res.text();
+    } catch {
+      return '';
+    }
+  }
+
+  function toUrlSafeB64(id: string) {
+    return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T, idx: number) => Promise<void>) {
+    let i = 0;
+    const runners = Array.from({ length: Math.max(1, limit) }, async () => {
+      while (i < items.length) {
+        const idx = i++;
+        await worker(items[idx], idx);
+      }
     });
+    await Promise.all(runners);
+  }
+
+  // POST to create; if 409 (already exists), PUT to update. Retries on transient HTTP/network errors.
+  async function upsertShell(shell: any): Promise<void> {
+    const postRes = await fetchWithRetry(`${BASYX}/shells`, {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
+    }, { maxAttempts: 4 });
     if (postRes.ok || postRes.status === 201) return;
     if (postRes.status === 409) {
-      const encodedId = btoa(shell.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const putRes = await fetch(`${BASYX}/shells/${encodedId}`, {
+      const encodedId = toUrlSafeB64(shell.id);
+      const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
-      });
-      if (!putRes.ok) console.warn(`Shell PUT failed (${shell.idShort}): ${putRes.status}`);
+      }, { maxAttempts: 4 });
+      if (!putRes.ok) {
+        const body = await putRes.text().catch(() => '');
+        throw new Error(`BaSyx shell upsert failed (PUT) for ${shell.idShort}: HTTP ${putRes.status} ${body}`);
+      }
       return;
     }
-    console.warn(`Shell POST failed (${shell.idShort}): ${postRes.status}`);
+    {
+      const body = await postRes.text().catch(() => '');
+      throw new Error(`BaSyx shell upsert failed (POST) for ${shell.idShort}: HTTP ${postRes.status} ${body}`);
+    }
   }
 
   async function upsertSubmodel(sm: any): Promise<void> {
-    const postRes = await fetch(`${BASYX}/submodels`, {
+    const postRes = await fetchWithRetry(`${BASYX}/submodels`, {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(sm),
-    });
+    }, { maxAttempts: 4 });
     if (postRes.ok || postRes.status === 201) return;
     if (postRes.status === 409) {
-      const encodedId = btoa(sm.id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const putRes = await fetch(`${BASYX}/submodels/${encodedId}`, {
+      const encodedId = toUrlSafeB64(sm.id);
+      const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
-      });
-      if (!putRes.ok) console.warn(`Submodel PUT failed (${sm.idShort}): ${putRes.status}`);
+      }, { maxAttempts: 4 });
+      if (!putRes.ok) {
+        const body = await putRes.text().catch(() => '');
+        throw new Error(`BaSyx submodel upsert failed (PUT) for ${sm.idShort}: HTTP ${putRes.status} ${body}`);
+      }
       return;
     }
-    console.warn(`Submodel POST failed (${sm.idShort}): ${postRes.status}`);
+    {
+      const body = await postRes.text().catch(() => '');
+      throw new Error(`BaSyx submodel upsert failed (POST) for ${sm.idShort}: HTTP ${postRes.status} ${body}`);
+    }
+  }
+
+  async function verifySubmodelExists(submodelId: string): Promise<void> {
+    const encodedId = toUrlSafeB64(submodelId);
+    const res = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, { method: "GET" }, { maxAttempts: 4 });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`BaSyx submodel missing after upload: ${submodelId} (HTTP ${res.status}) ${body}`);
+    }
   }
 
   try {
-    for (const shell of aasPackage.assetAdministrationShells) {
-      await upsertShell(shell);
+    const failures: UpsertFailure[] = [];
+    const concurrencyLimit = 3;
+
+    const shells = aasPackage.assetAdministrationShells || [];
+    const submodels = aasPackage.submodels || [];
+
+    await runWithConcurrency(shells, concurrencyLimit, async (shell) => {
+      const idShort = shell?.idShort || 'Shell';
+      const id = shell?.id || '';
+      const postUrl = `${BASYX}/shells`;
+      const putUrl = id ? `${BASYX}/shells/${toUrlSafeB64(id)}` : '';
+      try {
+        const postRes = await fetchWithRetry(postUrl, {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify(shell),
+        }, { maxAttempts: 4 });
+        if (postRes.ok || postRes.status === 201) return;
+        if (postRes.status === 409) {
+          const putRes = await fetchWithRetry(putUrl, {
+            method: "PUT",
+            headers: jsonHeaders,
+            body: JSON.stringify(shell),
+          }, { maxAttempts: 4 });
+          if (!putRes.ok) {
+            failures.push({
+              kind: 'shell',
+              idShort,
+              id,
+              step: 'PUT',
+              url: putUrl,
+              status: putRes.status,
+              message: 'BaSyx shell PUT failed',
+              body: await readBodySafe(putRes),
+              attempts: 4,
+            });
+          }
+          return;
+        }
+        failures.push({
+          kind: 'shell',
+          idShort,
+          id,
+          step: 'POST',
+          url: postUrl,
+          status: postRes.status,
+          message: 'BaSyx shell POST failed',
+          body: await readBodySafe(postRes),
+          attempts: 4,
+        });
+      } catch (err: any) {
+        failures.push({
+          kind: 'shell',
+          idShort,
+          id,
+          step: 'POST',
+          url: postUrl,
+          status: null,
+          message: err?.message || String(err),
+          attempts: 4,
+        });
+      }
+    });
+
+    await runWithConcurrency(submodels, concurrencyLimit, async (sm) => {
+      const idShort = sm?.idShort || 'Submodel';
+      const id = sm?.id || '';
+      const postUrl = `${BASYX}/submodels`;
+      const putUrl = id ? `${BASYX}/submodels/${toUrlSafeB64(id)}` : '';
+      try {
+        const postRes = await fetchWithRetry(postUrl, {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify(sm),
+        }, { maxAttempts: 4 });
+        if (postRes.ok || postRes.status === 201) return;
+        if (postRes.status === 409) {
+          const putRes = await fetchWithRetry(putUrl, {
+            method: "PUT",
+            headers: jsonHeaders,
+            body: JSON.stringify(sm),
+          }, { maxAttempts: 4 });
+          if (!putRes.ok) {
+            failures.push({
+              kind: 'submodel',
+              idShort,
+              id,
+              step: 'PUT',
+              url: putUrl,
+              status: putRes.status,
+              message: 'BaSyx submodel PUT failed',
+              body: await readBodySafe(putRes),
+              attempts: 4,
+            });
+          }
+          return;
+        }
+        failures.push({
+          kind: 'submodel',
+          idShort,
+          id,
+          step: 'POST',
+          url: postUrl,
+          status: postRes.status,
+          message: 'BaSyx submodel POST failed',
+          body: await readBodySafe(postRes),
+          attempts: 4,
+        });
+      } catch (err: any) {
+        failures.push({
+          kind: 'submodel',
+          idShort,
+          id,
+          step: 'POST',
+          url: postUrl,
+          status: null,
+          message: err?.message || String(err),
+          attempts: 4,
+        });
+      }
+    });
+
+    if (failures.length > 0) {
+      const err: any = new Error('BaSyx upload incomplete');
+      err.code = 'BASYX_UPSERT_FAILED';
+      err.failures = failures;
+      throw err;
     }
-    for (const sm of aasPackage.submodels) {
-      await upsertSubmodel(sm);
+
+    // Verify the critical document targets exist before starting simulation / saving history.
+    // If these are missing, later document uploads will fail with 404.
+    await verifySubmodelExists(IDS.SM.HANDOVER_DOCS);
+    await verifySubmodelExists(IDS.SM.HANDOVER_DOCS_PA);
+    await verifySubmodelExists(IDS.SM.MAINTENANCE);
+    for (const sku of plainSkuTypes) {
+      const skuId = (sku as any).id || (sku as any).name;
+      if (skuId) await verifySubmodelExists(IDS.SM.bomForSku(String(skuId)));
     }
 
     console.log("Upload successful, starting simulation...");
     startSimulation();
   } catch (error) {
+    const errAny: any = error;
     console.error("Upload error:", error);
-    $toast.error("Failed to upload simulation configuration.", {
-      duration: 5000,
-      dismissible: true,
-    });
+
+    if (errAny?.code === 'BASYX_UPSERT_FAILED' && Array.isArray(errAny?.failures)) {
+      const failures: any[] = errAny.failures;
+      const top = failures.slice(0, 5).map((f) => `${f.kind} ${f.idShort} (${f.step}) → ${f.status ?? 'network'}`);
+      const more = failures.length > 5 ? ` + ${failures.length - 5} more` : '';
+      const copyBlock = JSON.stringify(failures, null, 2);
+
+      console.error('[CreateSimulation] BaSyx upsert failures:', failures);
+      console.log('===== COPY_FAIL_DETAILS_START =====\n' + copyBlock + '\n===== COPY_FAIL_DETAILS_END =====');
+
+      $toast.error(
+        `Simulation creation failed while saving to BaSyx.\n` +
+        `Top failures: ${top.join(' | ')}${more}\n` +
+        `Open DevTools → Console and copy the block between COPY_FAIL_DETAILS_START/END.`,
+        { duration: 9000, dismissible: true }
+      );
+      return;
+    }
+
+    $toast.error(
+      `Failed to upload simulation configuration.\n${String(errAny?.message || errAny || '')}`.trim(),
+      { duration: 7000, dismissible: true }
+    );
   }
 
 
@@ -4655,7 +4901,7 @@ const handleSubmit = async (event) => {
     const base64Id = btoa(unescape(encodeURIComponent(input)));
     const urlSafeBase64Id = base64Id.replace(/\+/g, '-').replace(/\//g, '_');
 
-    return urlSafeBase64Id;
+    return urlSafeBase64Id.replace(/=+$/, '');
   }
 }
 

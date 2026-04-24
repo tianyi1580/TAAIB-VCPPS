@@ -14,6 +14,7 @@
   - Upload endpoints (dashboard + `vcpps-api`) now auto-create missing target submodels in BaSyx when BaSyx returns 404 (self-heals broken/missing scaffolds)
   - Upload now robustly handles BaSyx 404 for missing File elements (`ElementDoesNotExistException-404`) by falling back to `POST` create element (applies to all 9 docTypes)
   - Dashboard UI BOM upload now maps `docType=BOMSourceFile` → BaSyx `idShort=SourceFile` (matches scaffold + `vcpps-api`)
+  - Create Simulation now fails fast if any BaSyx shell/submodel upsert fails, and verifies critical document submodels exist (prevents “simulation saved but submodels missing”)
 - Previous session (2026-04-21):
   - Georgia Tech document API usability updates in `vcpps-api`
   - BOM `skuId` fallback handling, `target` support, `availableSkuIds`, `bom-{skuId}` download
@@ -60,6 +61,16 @@ This context reflects:
 - Runtime derivation pattern:
   - Decode base64url `machinarySMID` to extract `Machinery_{companyId}_{simName}` suffix.
   - Fallback can use decoded `simulationSMID` (`SimulationAAS/{companyId}_{simName}`).
+
+## Legacy vs current ID schemes (important)
+- Legacy (pre-fix): `CreateSimulation.vue` used `generateRandomIdentifier()` producing IDs like `2847_5931_1024_7392`.
+  - Consequence: duplicate shells/submodels on every re-submit; external services (Marek/Intelligence) could not compute IDs.
+- Current (deterministic): IDs follow `https://tiemaccorporation.com/ids/{Type}/{companyId}_{simName}` (and user/company variants).
+  - Inputs:
+    - `companyId` from `localStorage.companyID` (fallback `unknown`)
+    - `simName` from `sanitizeString(processName)`
+    - `userId` from Keycloak subject
+  - Consequence: re-submitting updates existing BaSyx records; IDs are computable externally.
 
 ## Document Hub (Existing in Dashboard)
 - Upload API (existing):
