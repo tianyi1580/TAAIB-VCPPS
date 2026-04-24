@@ -600,6 +600,22 @@ const uploaddocument = async (req, res) => {
     const baseUrl = `${BASYX}/submodels/${encodedSmId}/submodel-elements`;
 
     try {
+        async function ensureSubmodelExists() {
+            try {
+                await axios.get(`${BASYX}/submodels/${encodedSmId}`);
+                return;
+            } catch (err) {
+                if (!(err && err.response && err.response.status === 404)) throw err;
+            }
+            const last = String(submodelId || '').split('/').pop() || '';
+            const idx = last.indexOf('_');
+            const idShortGuess = idx > 0 ? last.slice(0, idx) : (last || 'Submodel');
+            const submodel = { id: submodelId, idShort: idShortGuess, modelType: 'Submodel', submodelElements: [] };
+            await axios.put(`${BASYX}/submodels/${encodedSmId}`, submodel, {
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
+
         // Step 1: upsert the File SubmodelElement
         const fileElement = {
             idShort,
@@ -614,6 +630,26 @@ const uploaddocument = async (req, res) => {
             const isElemNotFound = Array.isArray(errBody)
                 ? errBody.some(e => e.correlationId === 'ElementDoesNotExistException-404')
                 : (errBody && errBody.correlationId === 'ElementDoesNotExistException-404');
+            const isSubmodelNotFound = putErr && putErr.response && putErr.response.status === 404;
+            if (isSubmodelNotFound) {
+                await ensureSubmodelExists();
+                try {
+                    await axios.put(`${baseUrl}/${idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
+                    // success
+                } catch (retryErr) {
+                    const retryBody = retryErr && retryErr.response && retryErr.response.data;
+                    const retryElemNotFound = Array.isArray(retryBody)
+                        ? retryBody.some(e => e.correlationId === 'ElementDoesNotExistException-404')
+                        : (retryBody && retryBody.correlationId === 'ElementDoesNotExistException-404');
+                    if (retryElemNotFound) {
+                        await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+                        // created element
+                    } else {
+                        throw retryErr;
+                    }
+                }
+                return;
+            }
             if (isElemNotFound) {
                 await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
             } else {

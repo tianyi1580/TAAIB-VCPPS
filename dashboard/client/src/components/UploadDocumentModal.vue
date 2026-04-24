@@ -368,10 +368,14 @@ async function upload() {
   errorMsg.value = '';
   successMsg.value = '';
 
+  // BaSyx scaffold expects BOM file element idShort = "SourceFile"
+  // while the UI docType enum uses "BOMSourceFile".
+  const baasIdShort = docType.value === 'BOMSourceFile' ? 'SourceFile' : docType.value;
+
   const formData = new FormData();
   formData.append('file', selectedFile.value);
   formData.append('submodelId', resolvedTarget.value);
-  formData.append('idShort', docType.value);
+  formData.append('idShort', baasIdShort);
   formData.append('contentType', effectiveContentType.value);
   // Metadata
   formData.append('docTitle', docTitle.value);

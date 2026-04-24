@@ -425,6 +425,74 @@ function extensionForContentType(contentType) {
     return '.bin';
 }
 
+function guessSubmodelIdShortFromId(submodelId) {
+    const last = String(submodelId || '').split('/').pop() || '';
+    const idx = last.indexOf('_');
+    return idx > 0 ? last.slice(0, idx) : (last || 'Submodel');
+}
+
+async function ensureSubmodelExists(submodelId) {
+    const encodedSmId = encodeBase64Url(submodelId);
+    try {
+        await axios.get(`${BASYX_BASE_URL}/submodels/${encodedSmId}`);
+        return;
+    } catch (err) {
+        if (!(err && err.response && err.response.status === 404)) throw err;
+    }
+    const submodel = {
+        id: submodelId,
+        idShort: guessSubmodelIdShortFromId(submodelId),
+        modelType: 'Submodel',
+        submodelElements: [],
+    };
+    await axios.put(`${BASYX_BASE_URL}/submodels/${encodedSmId}`, submodel, {
+        headers: { 'Content-Type': 'application/json' },
+    });
+}
+
+function isElementDoesNotExist(errBody) {
+    return Array.isArray(errBody)
+        ? errBody.some((e) => e && e.correlationId === 'ElementDoesNotExistException-404')
+        : (errBody && errBody.correlationId === 'ElementDoesNotExistException-404');
+}
+
+async function upsertFileElement(baseUrl, idShort, fileElement, submodelId) {
+    try {
+        await axios.put(`${baseUrl}/${idShort}`, fileElement, {
+            headers: { 'Content-Type': 'application/json' },
+        });
+        return;
+    } catch (putErr) {
+        const status = putErr && putErr.response ? putErr.response.status : null;
+        const errBody = putErr && putErr.response ? putErr.response.data : null;
+
+        if (status === 404) {
+            // Could be missing submodel OR missing element (BaSyx often uses 404 for both).
+            // First ensure the submodel exists, then retry put; if still missing element, create via POST.
+            await ensureSubmodelExists(submodelId);
+            try {
+                await axios.put(`${baseUrl}/${idShort}`, fileElement, {
+                    headers: { 'Content-Type': 'application/json' },
+                });
+                return;
+            } catch (retryErr) {
+                const retryBody = retryErr && retryErr.response ? retryErr.response.data : null;
+                if (isElementDoesNotExist(retryBody)) {
+                    await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+                    return;
+                }
+                throw retryErr;
+            }
+        }
+
+        if (isElementDoesNotExist(errBody)) {
+            await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+            return;
+        }
+        throw putErr;
+    }
+}
+
 function extractSimulationSuffix(payload) {
     const machineryPrefix = 'https://tiemaccorporation.com/ids/Submodel/Machinery_';
     const simulationPrefix = 'https://tiemaccorporation.com/ids/SimulationAAS/';
@@ -1697,7 +1765,6 @@ app.patch('/vcpps/:vcppsId', express.json(), async (req, res) => {
  *       Proxies file + metadata to BaSyx using submodel IDs derived from vcppsId.
  *       For BOM uploads, `skuId` is required and routes to `BOM_{skuId}_{companyId}_{simName}`.
  *       NOTE — one slot per docType: uploading a second file of the same type overwrites the previous one permanently (no version history).
- *       Auto-create: if the BaSyx File element for this docType does not yet exist (e.g. VendorManual on older simulations), it is created automatically on first upload — no manual scaffolding needed.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
@@ -1798,19 +1865,7 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             contentType: resolvedContentType,
             value: '',
         };
-        try {
-            await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
-        } catch (putErr) {
-            const errBody = putErr && putErr.response && putErr.response.data;
-            const isElemNotFound = Array.isArray(errBody)
-                ? errBody.some(e => e.correlationId === 'ElementDoesNotExistException-404')
-                : (errBody && errBody.correlationId === 'ElementDoesNotExistException-404');
-            if (isElemNotFound) {
-                await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
-            } else {
-                throw putErr;
-            }
-        }
+        await upsertFileElement(baseUrl, route.idShort, fileElement, submodelId);
 
         const formData = new FormData();
         formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });
@@ -1862,109 +1917,6 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             target: route.route === 'bom'
                 ? 'bom'
                 : (submodelId === submodels.processArea ? 'process-area' : 'machinery'),
-        });
-    } catch (err) {
-        const details = err && err.response ? err.response.data : undefined;
-        const failedUrl = err && err.config ? err.config.url : undefined;
-        return res.status(500).json({ error: err.message, details, failedUrl });
-    }
-});
-
-/**
- * @swagger
- * /vcpps/{vcppsId}/documents/delete:
- *   delete:
- *     summary: Delete a document from a simulation
- *     description: "Removes a File element and its associated _Meta collection from the BaSyx submodel.\n\n**docType values and their submodel targets:**\n\n- OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other → machinery or process-area HandoverDocumentation submodel\n- MaintenanceDoc → Maintenance submodel\n- BOMSourceFile → BOM submodel for the specified SKU (skuId required)"
- *     security:
- *       - ApiKeyAuth: []
- *     parameters:
- *       - in: path
- *         name: vcppsId
- *         required: true
- *         schema: { type: string }
- *         description: The simulation ID (vcppsId)
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [docType]
- *             properties:
- *               docType:
- *                 type: string
- *                 enum: [OperatingManual, SafetyDataSheet, Certifications, Drawings, SOP, VendorManual, Other, MaintenanceDoc, BOMSourceFile]
- *                 description: Type of document to delete
- *               target:
- *                 type: string
- *                 enum: [machinery, process-area]
- *                 description: Handover submodel target (non-BOM, non-maintenance only). Defaults to machinery.
- *                 example: ''
- *               skuId:
- *                 type: string
- *                 description: Required when docType is BOMSourceFile
- *                 example: ''
- *     responses:
- *       200:
- *         description: "Deleted successfully. Response includes `deleted: true` if the element existed and was removed, `deleted: false` if it was already absent (idempotent — not an error)."
- *       400:
- *         description: Missing docType, invalid target, or ambiguous BOM SKU (includes availableSkuIds when relevant)
- *       404:
- *         description: vcppsId not found in the database
- *       500:
- *         description: Server error
- */
-app.delete('/vcpps/:vcppsId/documents/delete', requireApiKey, async (req, res) => {
-    try {
-        const { vcppsId } = req.params;
-        const { docType, target, skuId: rawSkuId } = req.body;
-        let skuId = rawSkuId;
-
-        if (!docType) return res.status(400).json({ error: 'docType is required' });
-
-        const doc = await getVcppsDoc(vcppsId);
-        if (!doc) return res.status(404).json({ error: `vcppsId '${vcppsId}' not found` });
-
-        const submodels = deriveDocumentSubmodels(doc.payload || {});
-        if (!submodels) return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
-
-        const route = resolveDocTypeRoute(docType, skuId);
-        const skuList = getSkuListFromPayload(doc.payload || {});
-
-        let resolvedSkuId = skuId;
-        if (route.route === 'bom' && !resolvedSkuId) {
-            if (skuList.length === 1) {
-                resolvedSkuId = skuList[0];
-            } else {
-                return res.status(400).json({ error: 'skuId is required when docType is BOMSourceFile and multiple SKUs are available', availableSkuIds: skuList });
-            }
-        }
-        if (route.error && route.route !== 'bom') return res.status(400).json({ error: route.error });
-
-        const normalizedTarget = String(target || '').trim().toLowerCase();
-        let submodelId = normalizedTarget === 'process-area' || normalizedTarget === 'processarea'
-            ? submodels.processArea
-            : submodels.machinery;
-        if (route.route === 'maintenance') submodelId = submodels.maintenance;
-        if (route.route === 'bom') submodelId = `https://tiemaccorporation.com/ids/Submodel/BOM_${resolvedSkuId}_${submodels.suffix}`;
-
-        const encodedSmId = encodeBase64Url(submodelId);
-        const baseUrl = `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`;
-
-        const fileDelRes = await axios.delete(`${baseUrl}/${route.idShort}`, { validateStatus: () => true });
-        if (fileDelRes.status >= 400 && fileDelRes.status !== 404) {
-            return res.status(fileDelRes.status).json({ error: 'BaSyx delete failed', details: fileDelRes.data });
-        }
-
-        await axios.delete(`${baseUrl}/${route.idShort}_Meta`, { validateStatus: () => true });
-
-        return res.json({
-            ok: true,
-            vcppsId,
-            submodelId,
-            idShort: route.idShort,
-            deleted: fileDelRes.status !== 404,
         });
     } catch (err) {
         const details = err && err.response ? err.response.data : undefined;
@@ -2045,8 +1997,7 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *   get:
  *     summary: Download a document attachment
  *     description: |
- *       Proxies the file directly from BaSyx — response is the raw binary with correct `Content-Type` and `Content-Disposition: attachment` headers.
- *       Swagger UI may display the binary as text in the preview panel; use the **Download** button in Swagger to save the actual file.
+ *       Redirects to the BaSyx attachment URL for the given document.
  *
  *       | What you uploaded | `submodel` value | `idShort` value |
  *       |---|---|---|
@@ -2065,6 +2016,7 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *       - `submodel=bom-SKU1` (recommended): `skuId` query is optional
  *       - `submodel=bom` (legacy): pass `skuId` as query parameter
  *
+ *       Note: Swagger UI may show binary response as text preview; use the Download button to save the actual file.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
