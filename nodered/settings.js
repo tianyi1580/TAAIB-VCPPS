@@ -158,6 +158,13 @@ module.exports = {
      */
     apiMaxLength: '1024mb',
 
+    // Raise uibuilder socket payload limit (e.g. larger draft data/messages)
+    uibuilder: {
+        socketOptions: {
+            maxHttpBufferSize: 10 * 1024 * 1024 // 10 MB
+        }
+    },
+
     /** The following property can be used to pass custom options to the Express.js
      * server used by Node-RED. For a full list of available options, refer
      * to http://expressjs.com/en/api.html#app.settings.table
