@@ -40,6 +40,7 @@ deploy-webserver:
   script:
     - echo "Deploying AAS Services on WebServerVM"
     - mkdir -p ./keycloak_data && chmod 777 ./keycloak_data
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build intelligence ws-a ws-b ws-c ws-d-rag
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
   only:
     - main
