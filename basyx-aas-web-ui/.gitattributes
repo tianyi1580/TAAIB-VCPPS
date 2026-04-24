@@ -1,2 +1,3 @@
 * text=lf
 *.aasx -text
+*.wasm -text

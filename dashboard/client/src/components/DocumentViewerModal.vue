@@ -34,7 +34,15 @@
               <div class="flex items-center gap-3 min-w-0">
                 <DocumentIcon class="w-7 h-7 text-orange-400 shrink-0" />
                 <div class="min-w-0">
-                  <p class="text-sm font-medium text-white truncate">{{ doc.title || doc.idShort }}</p>
+                  <div class="flex items-center gap-2 min-w-0">
+                    <p class="text-sm font-medium text-white truncate">{{ doc.title || doc.idShort }}</p>
+                    <span
+                      class="text-[10px] bg-gray-700 text-gray-200 rounded px-1.5 py-0.5 shrink-0"
+                      :title="docTypeFor(section, doc)"
+                    >
+                      {{ docTypeFor(section, doc) }}
+                    </span>
+                  </div>
                   <p class="text-xs text-gray-400 truncate">{{ doc.fileName }}</p>
                   <div class="flex flex-wrap gap-3 mt-1 text-xs text-gray-500">
                     <span v-if="doc.version">v{{ doc.version }}</span>
@@ -121,6 +129,28 @@ const fetchError = ref('');
 const allSections = ref<Section[]>([]);
 
 const BASYX = 'https://basyx.tiemac.com';
+
+function docTypeFor(section: Section, doc: DocFile): string {
+  const sectionLabel = String(section.label || '').toLowerCase();
+  const smId = String(section.submodelId || '').toLowerCase();
+  const id = String(doc.idShort || '');
+
+  if (sectionLabel.startsWith('bom') || smId.includes('/bom_')) return 'BOM';
+  if (sectionLabel.startsWith('maintenance')) return 'Maintenance';
+
+  const map: Record<string, string> = {
+    OperatingManual: 'Operating Manual',
+    SafetyDataSheet: 'Safety Data Sheet',
+    Certifications: 'Certifications',
+    Drawings: 'Drawings',
+    SOP: 'SOP',
+    VendorManual: 'Vendor Manual',
+    Other: 'Other',
+    MaintenanceDoc: 'Maintenance',
+    SourceFile: 'BOM',
+  };
+  return map[id] || id || 'Document';
+}
 
 function b64url(id: string): string {
   return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
