@@ -1798,9 +1798,19 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             contentType: resolvedContentType,
             value: '',
         };
-        await axios.put(`${baseUrl}/${route.idShort}`, fileElement, {
-            headers: { 'Content-Type': 'application/json' },
-        });
+        try {
+            await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
+        } catch (putErr) {
+            const errBody = putErr && putErr.response && putErr.response.data;
+            const isElemNotFound = Array.isArray(errBody)
+                ? errBody.some(e => e.correlationId === 'ElementDoesNotExistException-404')
+                : (errBody && errBody.correlationId === 'ElementDoesNotExistException-404');
+            if (isElemNotFound) {
+                await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+            } else {
+                throw putErr;
+            }
+        }
 
         const formData = new FormData();
         formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });

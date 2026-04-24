@@ -607,9 +607,19 @@ const uploaddocument = async (req, res) => {
             contentType: resolvedContentType,
             value: ''
         };
-        await axios.put(`${baseUrl}/${idShort}`, fileElement, {
-            headers: { 'Content-Type': 'application/json' }
-        });
+        try {
+            await axios.put(`${baseUrl}/${idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
+        } catch (putErr) {
+            const errBody = putErr && putErr.response && putErr.response.data;
+            const isElemNotFound = Array.isArray(errBody)
+                ? errBody.some(e => e.correlationId === 'ElementDoesNotExistException-404')
+                : (errBody && errBody.correlationId === 'ElementDoesNotExistException-404');
+            if (isElemNotFound) {
+                await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
+            } else {
+                throw putErr;
+            }
+        }
 
         // Step 2: upload the binary attachment
         const formData = new FormData();
