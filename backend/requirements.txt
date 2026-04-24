@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pandas
+pymongo
+python-dotenv
+influxdb3-python
+scikit-learn
+requests

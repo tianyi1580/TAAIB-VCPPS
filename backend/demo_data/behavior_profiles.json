@@ -1,0 +1,137 @@
+{
+  "profiles": [
+    {
+      "assetId": "M-001",
+      "assetName": "Milling Head 1",
+      "zoneId": "2",
+      "zoneName": "Milling",
+      "regimeDistribution": {
+        "STEADY": 0.62,
+        "TRANSIENT": 0.24,
+        "RECOVERY": 0.14
+      },
+      "normalRanges": {
+        "throughput": { "min": 420.0, "max": 445.0, "unit": "units/hr" },
+        "dqi": { "min": 0.78, "max": 0.99 },
+        "anomalyScore": { "min": 0.0, "max": 0.35 }
+      },
+      "regimeThresholds": {
+        "STEADY": { "anomalyThreshold": 0.6963, "policy": "conservative" },
+        "TRANSIENT": { "anomalyThreshold": 0.5841, "policy": "balanced" },
+        "RECOVERY": { "anomalyThreshold": 0.5200, "policy": "high_sensitivity" }
+      },
+      "driftStatus": "stable",
+      "driftScore": 0.08,
+      "lastCalibrationUtc": "2026-03-10T08:00:00Z",
+      "modelVersion": "IF-v1.0-regime-conditioned",
+      "notes": "Primary milling asset. Exhibits predictable regime transitions during shift changes."
+    },
+    {
+      "assetId": "M-002",
+      "assetName": "Milling Head 2",
+      "zoneId": "2",
+      "zoneName": "Milling",
+      "regimeDistribution": {
+        "STEADY": 0.48,
+        "TRANSIENT": 0.35,
+        "RECOVERY": 0.17
+      },
+      "normalRanges": {
+        "throughput": { "min": 405.0, "max": 438.0, "unit": "units/hr" },
+        "dqi": { "min": 0.65, "max": 0.95 },
+        "anomalyScore": { "min": 0.0, "max": 0.42 }
+      },
+      "regimeThresholds": {
+        "STEADY": { "anomalyThreshold": 0.6963, "policy": "conservative" },
+        "TRANSIENT": { "anomalyThreshold": 0.5600, "policy": "balanced" },
+        "RECOVERY": { "anomalyThreshold": 0.4900, "policy": "high_sensitivity" }
+      },
+      "driftStatus": "drifting",
+      "driftScore": 0.31,
+      "lastCalibrationUtc": "2026-03-10T08:00:00Z",
+      "modelVersion": "IF-v1.0-regime-conditioned",
+      "notes": "Secondary milling head showing early signs of behavioral drift. Higher TRANSIENT proportion than baseline."
+    },
+    {
+      "assetId": "C-001",
+      "assetName": "Conveyor Belt A",
+      "zoneId": "1",
+      "zoneName": "Receiving & Cleaning",
+      "regimeDistribution": {
+        "STEADY": 0.85,
+        "TRANSIENT": 0.10,
+        "RECOVERY": 0.05
+      },
+      "normalRanges": {
+        "throughput": { "min": 440.0, "max": 460.0, "unit": "units/hr" },
+        "dqi": { "min": 0.90, "max": 0.99 },
+        "anomalyScore": { "min": 0.0, "max": 0.18 }
+      },
+      "regimeThresholds": {
+        "STEADY": { "anomalyThreshold": 0.7200, "policy": "conservative" },
+        "TRANSIENT": { "anomalyThreshold": 0.6100, "policy": "conservative" },
+        "RECOVERY": { "anomalyThreshold": 0.5500, "policy": "balanced" }
+      },
+      "driftStatus": "stable",
+      "driftScore": 0.03,
+      "lastCalibrationUtc": "2026-03-10T08:00:00Z",
+      "modelVersion": "IF-v1.0-regime-conditioned",
+      "notes": "Very stable asset with minimal regime variation. Rarely enters TRANSIENT state."
+    },
+    {
+      "assetId": "MX-01",
+      "assetName": "Mixer Unit 1",
+      "zoneId": "3",
+      "zoneName": "Mixing",
+      "regimeDistribution": {
+        "STEADY": 0.55,
+        "TRANSIENT": 0.30,
+        "RECOVERY": 0.15
+      },
+      "normalRanges": {
+        "throughput": { "min": 410.0, "max": 440.0, "unit": "units/hr" },
+        "dqi": { "min": 0.72, "max": 0.97 },
+        "anomalyScore": { "min": 0.0, "max": 0.38 }
+      },
+      "regimeThresholds": {
+        "STEADY": { "anomalyThreshold": 0.6800, "policy": "conservative" },
+        "TRANSIENT": { "anomalyThreshold": 0.5700, "policy": "balanced" },
+        "RECOVERY": { "anomalyThreshold": 0.5000, "policy": "high_sensitivity" }
+      },
+      "driftStatus": "stable",
+      "driftScore": 0.12,
+      "lastCalibrationUtc": "2026-03-10T08:00:00Z",
+      "modelVersion": "IF-v1.0-regime-conditioned",
+      "notes": "Moderate variability tied to batch changeover timing. Vibration patterns correlate with TRANSIENT entry."
+    },
+    {
+      "assetId": "BG-01",
+      "assetName": "Bagging Line 1",
+      "zoneId": "4",
+      "zoneName": "Bagging",
+      "regimeDistribution": {
+        "STEADY": 0.58,
+        "TRANSIENT": 0.28,
+        "RECOVERY": 0.14
+      },
+      "normalRanges": {
+        "throughput": { "min": 415.0, "max": 445.0, "unit": "units/hr" },
+        "dqi": { "min": 0.70, "max": 0.96 },
+        "anomalyScore": { "min": 0.0, "max": 0.40 }
+      },
+      "regimeThresholds": {
+        "STEADY": { "anomalyThreshold": 0.6900, "policy": "conservative" },
+        "TRANSIENT": { "anomalyThreshold": 0.5800, "policy": "balanced" },
+        "RECOVERY": { "anomalyThreshold": 0.5100, "policy": "high_sensitivity" }
+      },
+      "driftStatus": "warning",
+      "driftScore": 0.22,
+      "lastCalibrationUtc": "2026-03-10T08:00:00Z",
+      "modelVersion": "IF-v1.0-regime-conditioned",
+      "notes": "Seal degradation causing minor drift. Recommend recalibration after upcoming maintenance window."
+    }
+  ],
+  "generatedUtc": "2026-03-15T10:00:00Z",
+  "modelVersion": "IF-v1.0-regime-conditioned",
+  "source": "anomaly_detection_pipeline"
+}

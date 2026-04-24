@@ -1,0 +1,309 @@
+from __future__ import annotations
+
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import IsolationForest
+from sklearn.metrics import accuracy_score, balanced_accuracy_score, precision_recall_fscore_support, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+
+logger = logging.getLogger(__name__)
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_MODEL_DIR = _REPO_ROOT / "models" / "live" / "anomaly"
+_MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
+_SCALER_PATH = _MODEL_DIR / "scaler.pkl"
+_METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
+_RESULTS_PATH = _MODEL_DIR / "anomaly_results.csv"
+
+_METADATA_COLUMNS = {
+    "tenant_id",
+    "vcpps_id",
+    "stream_id",
+    "run_id",
+    "bucket_ts",
+    "bucket_start_utc",
+    "regime",
+    "modeling_type_id",
+    "schema_version",
+}
+
+
+def live_model_exists() -> bool:
+    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+
+
+def _ensure_dir() -> None:
+    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
+    stable_cols = [
+        "dqi",
+        "anomaly_density_proxy",
+        "instability_proxy",
+        "sensor_failures_proxy",
+        "throughput_proxy",
+        "flatline_proxy",
+        "active_series",
+        "anomaly_density_proxy_norm",
+        "instability_proxy_norm",
+        "sensor_failures_proxy_norm",
+        "dqi_weight_w1_anomaly_density",
+        "dqi_weight_w2_instability",
+        "dqi_weight_w3_sensor_failures",
+    ]
+    return [
+        col for col in stable_cols
+        if col in df.columns and col not in _METADATA_COLUMNS and pd.api.types.is_numeric_dtype(df[col])
+    ]
+
+
+def _fit_proxy_contract(train_df: pd.DataFrame) -> Dict[str, float]:
+    dqi = pd.to_numeric(train_df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    return {
+        "dqi_p50": float(dqi.quantile(0.50)),
+        "dqi_p80": float(dqi.quantile(0.80)),
+    }
+
+
+def _build_proxy_labels(df: pd.DataFrame, contract: Dict[str, float]) -> np.ndarray:
+    dqi = pd.to_numeric(df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    return (dqi >= float(contract["dqi_p80"])).astype(int)
+
+
+def _score_to_prob(scores: np.ndarray, lo: float, span: float) -> np.ndarray:
+    raw = -scores
+    return np.clip((raw - lo) / max(span, 1e-6), 0.0, 1.0)
+
+
+def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
+    if gold_df.empty:
+        raise ValueError("Gold dataframe is empty.")
+    if "regime" not in gold_df.columns or "dqi" not in gold_df.columns:
+        raise ValueError("Gold dataframe must contain `regime` and `dqi` columns.")
+
+    _ensure_dir()
+
+    df = gold_df.copy().sort_values("bucket_start_utc" if "bucket_start_utc" in gold_df.columns else "bucket_ts")
+    feature_cols = _pick_feature_columns(df)
+    if not feature_cols:
+        raise ValueError("No numeric feature columns available for live anomaly training.")
+
+    df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    strat = df["regime"] if df["regime"].nunique() > 1 else None
+    idx_all = np.arange(len(df))
+    idx_train, idx_temp = train_test_split(idx_all, train_size=0.70, random_state=42, stratify=strat)
+    temp_df = df.iloc[idx_temp]
+    strat_temp = temp_df["regime"] if temp_df["regime"].nunique() > 1 else None
+    idx_val, idx_test = train_test_split(idx_temp, train_size=0.50, random_state=42, stratify=strat_temp)
+
+    train_df = df.iloc[idx_train].copy().reset_index(drop=True)
+    val_df = df.iloc[idx_val].copy().reset_index(drop=True)
+    test_df = df.iloc[idx_test].copy().reset_index(drop=True)
+
+    proxy_contract = _fit_proxy_contract(train_df)
+    y_train = _build_proxy_labels(train_df, proxy_contract)
+    y_val = _build_proxy_labels(val_df, proxy_contract)
+    y_test = _build_proxy_labels(test_df, proxy_contract)
+
+    scaler = StandardScaler()
+    X_train = scaler.fit_transform(train_df[feature_cols].values)
+    X_val = scaler.transform(val_df[feature_cols].values)
+    X_test = scaler.transform(test_df[feature_cols].values)
+
+    param_grid = [
+        {"n_estimators": 150, "contamination": 0.06, "max_samples": 0.7, "max_features": 1.0},
+        {"n_estimators": 250, "contamination": 0.10, "max_samples": 0.7, "max_features": 1.0},
+        {"n_estimators": 300, "contamination": 0.14, "max_samples": 1.0, "max_features": 1.0},
+    ]
+
+    best_model = None
+    best_params = param_grid[0]
+    best_threshold = 0.5
+    best_score = -1e9
+    best_lo = 0.0
+    best_span = 1.0
+
+    for params in param_grid:
+        model = IsolationForest(
+            n_estimators=int(params["n_estimators"]),
+            contamination=float(params["contamination"]),
+            max_samples=float(params["max_samples"]),
+            max_features=float(params["max_features"]),
+            bootstrap=False,
+            random_state=42,
+            n_jobs=-1,
+        )
+        model.fit(X_train)
+        train_scores = model.score_samples(X_train)
+        val_scores = model.score_samples(X_val)
+        lo = float(np.quantile(-train_scores, 0.01))
+        hi = float(np.quantile(-train_scores, 0.99))
+        span = max(hi - lo, 1e-6)
+        val_prob = _score_to_prob(val_scores, lo, span)
+        local_best = {"reward": -1e9, "threshold": 0.5}
+        for q in np.linspace(0.60, 0.90, 13):
+            th = float(np.quantile(val_prob, q))
+            y_pred = (val_prob >= th).astype(int)
+            precision, recall, f1, _ = precision_recall_fscore_support(y_val, y_pred, average="binary", zero_division=0)
+            bal = balanced_accuracy_score(y_val, y_pred)
+            reward = float(0.55 * precision + 0.25 * recall + 0.20 * bal)
+            if reward > local_best["reward"]:
+                local_best = {"reward": reward, "threshold": th}
+        if local_best["reward"] > best_score:
+            best_score = local_best["reward"]
+            best_threshold = float(local_best["threshold"])
+            best_model = model
+            best_params = params
+            best_lo = lo
+            best_span = span
+
+    assert best_model is not None
+
+    def _score_frame(frame: pd.DataFrame, X_arr: np.ndarray) -> pd.DataFrame:
+        out = frame.copy()
+        out["anomaly_score"] = best_model.score_samples(X_arr)
+        out["anomaly_prob"] = _score_to_prob(out["anomaly_score"].values, best_lo, best_span)
+        out["policy_profile"] = out["regime"].map(
+            lambda regime: "conservative" if regime == "GOOD" else ("balanced" if regime == "TRANSIENT" else "high_sensitivity")
+        )
+        out["threshold"] = out["regime"].map(
+            lambda regime: best_threshold + 0.08 if regime == "GOOD" else (best_threshold if regime == "TRANSIENT" else max(0.05, best_threshold - 0.08))
+        ).clip(lower=0.0, upper=1.0)
+        out["is_anomaly"] = (out["anomaly_prob"] >= out["threshold"]).astype(int)
+        out["proxy_anomaly_label"] = _build_proxy_labels(out, proxy_contract)
+        out["predicted"] = out["anomaly_prob"]
+        out["actual"] = out["proxy_anomaly_label"].astype(float)
+        out["residual"] = out["actual"] - out["predicted"]
+        out["model_used"] = "LIVE_INFLUX_IF"
+        return out
+
+    test_scored = _score_frame(test_df, X_test)
+    precision, recall, f1, _ = precision_recall_fscore_support(y_test, test_scored["is_anomaly"].values, average="binary", zero_division=0)
+    bal_acc = balanced_accuracy_score(y_test, test_scored["is_anomaly"].values)
+    acc = accuracy_score(y_test, test_scored["is_anomaly"].values)
+    try:
+        auc = float(roc_auc_score(y_test, test_scored["anomaly_prob"].values))
+    except Exception:
+        auc = None
+
+    model_bundle = {
+        "feature_columns": feature_cols,
+        "model": best_model,
+        "scaler": scaler,
+        "probability_band": {"lo": best_lo, "span": best_span},
+        "proxy_contract": proxy_contract,
+        "base_threshold": best_threshold,
+        "training_context": {
+            "rows": int(len(df)),
+            "train_rows": int(len(train_df)),
+            "val_rows": int(len(val_df)),
+            "test_rows": int(len(test_df)),
+        },
+    }
+    joblib.dump(model_bundle, _MODEL_PATH)
+    joblib.dump(
+        {
+            "feature_columns": feature_cols,
+            "proxy_contract": proxy_contract,
+            "base_threshold": best_threshold,
+        },
+        _SCALER_PATH,
+    )
+
+    metrics = {
+        "precision": float(round(precision, 6)),
+        "recall": float(round(recall, 6)),
+        "f1_score": float(round(f1, 6)),
+        "accuracy": float(round(acc, 6)),
+        "balanced_accuracy": float(round(bal_acc, 6)),
+        "roc_auc_proxy": float(round(auc, 6)) if auc is not None else None,
+        "selected_feature_count": len(feature_cols),
+        "selected_features": feature_cols,
+        "best_params": best_params,
+        "proxy_contract_threshold": float(proxy_contract["dqi_p80"]),
+        "model_type": "IsolationForest",
+        "model_used": "LIVE_INFLUX_IF",
+    }
+    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+
+    keep_cols = [
+        col for col in [
+            "bucket_start_utc",
+            "actual",
+            "predicted",
+            "residual",
+            "regime",
+            "dqi",
+            "anomaly_score",
+            "threshold",
+            "policy_profile",
+            "is_anomaly",
+            "proxy_anomaly_label",
+            "model_used",
+        ] if col in test_scored.columns
+    ]
+    test_scored[keep_cols].to_csv(_RESULTS_PATH, index=False)
+    return metrics
+
+
+def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+    if not live_model_exists():
+        return None, {"status": "missing_live_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
+    if gold_df.empty:
+        return None, {"status": "empty_gold_frame", "detail": "Gold dataframe is empty."}
+
+    bundle = joblib.load(_MODEL_PATH)
+    feature_cols: List[str] = bundle["feature_columns"]
+    missing = [col for col in feature_cols if col not in gold_df.columns]
+    if missing:
+        return None, {"status": "missing_features", "detail": f"Missing feature columns: {missing[:10]}", "missingCount": len(missing)}
+
+    df = gold_df.copy()
+    df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    scaler: StandardScaler = bundle["scaler"]
+    X = scaler.transform(df[feature_cols].values)
+    scores = bundle["model"].score_samples(X)
+    lo = float(bundle["probability_band"]["lo"])
+    span = float(bundle["probability_band"]["span"])
+    base_threshold = float(bundle["base_threshold"])
+    df["anomaly_score"] = scores
+    df["anomaly_prob"] = _score_to_prob(scores, lo, span)
+    df["policy_profile"] = df["regime"].map(
+        lambda regime: "conservative" if regime == "GOOD" else ("balanced" if regime == "TRANSIENT" else "high_sensitivity")
+    )
+    df["threshold"] = df["regime"].map(
+        lambda regime: base_threshold + 0.08 if regime == "GOOD" else (base_threshold if regime == "TRANSIENT" else max(0.05, base_threshold - 0.08))
+    ).clip(lower=0.0, upper=1.0)
+    df["is_anomaly"] = (df["anomaly_prob"] >= df["threshold"]).astype(int)
+    df["model_used"] = "LIVE_INFLUX_IF"
+
+    latest = df.sort_values("bucket_start_utc" if "bucket_start_utc" in df.columns else "bucket_ts").iloc[-1]
+    summary = {
+        "status": "ok",
+        "modelUsed": "LIVE_INFLUX_IF",
+        "selectedFeatureCount": len(feature_cols),
+        "anomalyRate": round(float(df["is_anomaly"].mean()), 6),
+        "latestBucket": {
+            "bucketStartUtc": str(latest.get("bucket_start_utc") or latest.get("bucket_ts")),
+            "regime": str(latest.get("regime")),
+            "dqi": round(float(latest.get("dqi") or 0.0), 6),
+            "anomalyProb": round(float(latest.get("anomaly_prob") or 0.0), 6),
+            "threshold": round(float(latest.get("threshold") or 0.0), 6),
+            "isAnomaly": bool(latest.get("is_anomaly")),
+        },
+        "artifactPaths": {
+            "trainedModel": str(_MODEL_PATH),
+            "scaler": str(_SCALER_PATH),
+            "metrics": str(_METRICS_PATH),
+            "results": str(_RESULTS_PATH),
+        },
+    }
+    return df, summary

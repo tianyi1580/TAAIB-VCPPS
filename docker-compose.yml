@@ -393,13 +393,119 @@ services:
     restart: always
 
   intelligence:
-    build: ./intelligence
+    build:
+      context: .
+      dockerfile: intelligence/gateway/Dockerfile
+      args:
+        VITE_APP_BASE_PATH: /intelligence/
+        VITE_API_BASE_URL: /intelligence
+        VITE_TRUST_GATEWAY_IDENTITY: "true"
+        VITE_ENABLE_MANUAL_TENANT_FALLBACK: "false"
+        VITE_ENABLE_DEV_FALLBACK_DATA: "false"
     container_name: intelligence
-    environment:
-      - VCPPS_API_URL=http://vcpps-api:5000
-      - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+    depends_on:
+      ws-a:
+        condition: service_healthy
+      ws-b:
+        condition: service_healthy
+      ws-c:
+        condition: service_healthy
     expose:
       - "80"
+    restart: unless-stopped
+
+  ws-a:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: intelligence-ws-a
+    environment:
+      - TRUST_GATEWAY_IDENTITY_HEADERS=true
+      - READINESS_REQUIRE_LIVE_CONFIG=true
+      - WS_A_READY_REQUIRE_PEERS=true
+      - WS_A_PEER_READY_URLS=http://ws-b:8001/ready,http://ws-c:8002/ready
+      - WS_A_ENABLE_LEGACY_AI_ROUTES=false
+      - CORS_ALLOW_ORIGINS=https://intelligence.tiemac.com
+      - VCPPS_API_URL=http://vcpps-api:5000
+      - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+      - TIEMAC_API_BASE_URL=https://api.tiemac.com/
+      - TIEMAC_API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+      - TIEMAC_VCPPS_CONTROL_PATH_TEMPLATE=/vcpps/{vcppsId}
+      - INFLUX_HOST=http://45.17.104.83:8086/
+      - INFLUX_DATABASE=basyx
+      - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
+      - MONGODB_DB=taaib
+      - BASYX_BASE_URL=https://basyx.tiemac.com
+      - BASYX_API_TOKEN=
+      - BASYX_TIMEOUT=20
+      - LLM_API_URL=https://llm-api.tiemac.com/v1/chat/completions
+      - LLM_API_TOKEN=cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf
+      - LLM_TIMEOUT_SECONDS=120
+      - LLM_VERIFY_TLS=true
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  ws-d-rag:
+    build:
+      context: .
+      dockerfile: services/ws-d-knowledge-rag/Dockerfile
+    container_name: intelligence-ws-d-rag
+    expose:
+      - "9000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9000/ready', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  ws-b:
+    build:
+      context: .
+      dockerfile: services/ws-b-knowledge-rag/Dockerfile
+    container_name: intelligence-ws-b
+    environment:
+      - WS_D_BASE_URL=http://ws-d-rag:9000
+    depends_on:
+      ws-d-rag:
+        condition: service_healthy
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/ready', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  ws-c:
+    build:
+      context: .
+      dockerfile: services/ws-c-agentic-orchestration/Dockerfile
+    container_name: intelligence-ws-c
+    environment:
+      - LLM_API_URL=https://llm-api.tiemac.com/v1/chat/completions
+      - LLM_API_TOKEN=cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf
+      - LLM_TIMEOUT_SECONDS=120
+      - LLM_VERIFY_TLS=true
+    expose:
+      - "8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/ready', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     restart: unless-stopped
 
   oauth2-intelligence:

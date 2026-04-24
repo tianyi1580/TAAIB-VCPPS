@@ -1,0 +1,1457 @@
+[
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-803afe5e-dbc-20260417-021024-0035",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1774777858344",
+    "stream": "stream-1",
+    "modeling_type": "agentic_orchestration",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "selected_descriptive_models": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "agentic_enabled": true,
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-14T02:09:00.000Z",
+      "end_utc": "2026-04-15T06:09:00.000Z"
+    },
+    "created_at": "2026-04-17T02:10:24.130035+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-803afe5e-dbc-20260417-020943-7102",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1774777858344",
+    "stream": "stream-1",
+    "modeling_type": "agentic_orchestration",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "selected_descriptive_models": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "agentic_enabled": true,
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-15T02:09:00.000Z",
+      "end_utc": "2026-04-17T06:09:00.000Z"
+    },
+    "created_at": "2026-04-17T02:09:43.347102+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-803afe5e-dbc-20260417-020742-5238",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-803afe5e-dbc4-4d9f-a3e6-9477bed24636-1774777858344",
+    "stream": "stream-1",
+    "modeling_type": "agentic_orchestration",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "selected_descriptive_models": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "agentic_enabled": true,
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-17T02:07:00.000Z",
+      "end_utc": "2026-04-17T06:07:00.000Z"
+    },
+    "created_at": "2026-04-17T02:07:42.603726+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260403-024400-7226",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T02:43:00.000Z",
+      "end_utc": "2026-04-03T06:43:00.000Z"
+    },
+    "created_at": "2026-04-03T02:44:00.717226+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260403-024232-7823",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T02:42:00.000Z",
+      "end_utc": "2026-04-03T06:42:00.000Z"
+    },
+    "created_at": "2026-04-03T02:42:32.037823+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260403-023604-9867",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T02:35:00.000Z",
+      "end_utc": "2026-04-03T06:35:00.000Z"
+    },
+    "created_at": "2026-04-03T02:36:04.569867+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260403-021029-3078",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T02:10:00.000Z",
+      "end_utc": "2026-04-03T06:10:00.000Z"
+    },
+    "created_at": "2026-04-03T02:10:29.593078+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260403-020504-6740",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T02:04:00.000Z",
+      "end_utc": "2026-04-03T06:04:00.000Z"
+    },
+    "created_at": "2026-04-03T02:05:04.716740+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260403-015602-4043",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T01:55:00.000Z",
+      "end_utc": "2026-04-03T05:55:00.000Z"
+    },
+    "created_at": "2026-04-03T01:56:02.124043+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260403-015439-2086",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T01:54:00.000Z",
+      "end_utc": "2026-04-03T05:54:00.000Z"
+    },
+    "created_at": "2026-04-03T01:54:39.002086+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260403-014526-2103",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-03T01:45:00.000Z",
+      "end_utc": "2026-04-03T05:45:00.000Z"
+    },
+    "created_at": "2026-04-03T01:45:26.952103+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-165531-6835",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T16:55:00.000Z",
+      "end_utc": "2026-04-01T20:55:00.000Z"
+    },
+    "created_at": "2026-04-01T16:55:31.816835+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-160220-4759",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T16:02:00.000Z",
+      "end_utc": "2026-04-01T20:02:00.000Z"
+    },
+    "created_at": "2026-04-01T16:02:20.334759+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-155824-1404",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:58:00.000Z",
+      "end_utc": "2026-04-01T19:58:00.000Z"
+    },
+    "created_at": "2026-04-01T15:58:24.931404+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-155111-8611",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:51:00.000Z",
+      "end_utc": "2026-04-01T19:51:00.000Z"
+    },
+    "created_at": "2026-04-01T15:51:11.658611+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-154321-9035",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:43:00.000Z",
+      "end_utc": "2026-04-01T19:43:00.000Z"
+    },
+    "created_at": "2026-04-01T15:43:21.819035+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-154205-2261",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:42:00.000Z",
+      "end_utc": "2026-04-01T19:42:00.000Z"
+    },
+    "created_at": "2026-04-01T15:42:05.732261+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-153937-9939",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:39:00.000Z",
+      "end_utc": "2026-04-01T19:39:00.000Z"
+    },
+    "created_at": "2026-04-01T15:39:37.939939+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-153402-5337",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T15:33:00.000Z",
+      "end_utc": "2026-04-01T19:33:00.000Z"
+    },
+    "created_at": "2026-04-01T15:34:02.598341+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260401-144846-6191",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection",
+      "predictive_maintenance",
+      "forecasting"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-04-01T14:48:00.000Z",
+      "end_utc": "2026-04-01T18:48:00.000Z"
+    },
+    "created_at": "2026-04-01T14:48:46.336191+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-052702-5779",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T05:27:00.000Z",
+      "end_utc": "2026-03-31T09:27:00.000Z"
+    },
+    "created_at": "2026-03-31T05:27:02.905745+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-050135-3711",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T05:00:00.000Z",
+      "end_utc": "2026-03-31T09:00:00.000Z"
+    },
+    "created_at": "2026-03-31T05:01:35.563605+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-044824-3318",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:48:00.000Z",
+      "end_utc": "2026-03-31T08:48:00.000Z"
+    },
+    "created_at": "2026-03-31T04:48:24.043238+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-044750-2584",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:47:00.000Z",
+      "end_utc": "2026-03-31T08:47:00.000Z"
+    },
+    "created_at": "2026-03-31T04:47:50.182534+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-044714-3940",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:46:00.000Z",
+      "end_utc": "2026-03-31T08:46:00.000Z"
+    },
+    "created_at": "2026-03-31T04:47:14.763890+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-044417-0772",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:44:00.000Z",
+      "end_utc": "2026-03-31T08:44:00.000Z"
+    },
+    "created_at": "2026-03-31T04:44:17.500733+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-043807-8188",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:35:00.000Z",
+      "end_utc": "2026-03-31T08:35:00.000Z"
+    },
+    "created_at": "2026-03-31T04:38:07.728142+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-69b0024381090138e3-vcpps-39bcacc3-93b-20260331-043250-4272",
+    "tenant": "69b0024381090138e37b8376",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344507887",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:07:00.000Z",
+      "end_utc": "2026-03-31T08:07:00.000Z"
+    },
+    "created_at": "2026-03-31T04:32:50.194160+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-emea-vcpps-baking-milan-20260331-040007-9324",
+    "tenant": "tenant-emea",
+    "vcpps": "vcpps-baking-milan",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T04:00:00.000Z",
+      "end_utc": "2026-03-31T08:00:00.000Z"
+    },
+    "created_at": "2026-03-31T04:00:07.239203+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260331-035734-2508",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T03:57:00.000Z",
+      "end_utc": "2026-03-31T07:57:00.000Z"
+    },
+    "created_at": "2026-03-31T03:57:34.502435+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260331-035731-2780",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T03:57:00.000Z",
+      "end_utc": "2026-03-31T07:57:00.000Z"
+    },
+    "created_at": "2026-03-31T03:57:31.782721+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260331-035516-7482",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "governed_knowledge",
+    "goals": [
+      "sop_retrieval"
+    ],
+    "horizon": "shift",
+    "sku": "SKU-001",
+    "sku_mode": "single",
+    "sku_values": [
+      "SKU-001"
+    ],
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T03:55:00.000Z",
+      "end_utc": "2026-03-31T07:55:00.000Z"
+    },
+    "created_at": "2026-03-31T03:55:16.087278+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260331-015003-1294",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-31T01:50:00.000Z",
+      "end_utc": "2026-03-31T05:50:00.000Z"
+    },
+    "created_at": "2026-03-31T01:50:03.551047+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260330-205151-6828",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-30T20:51:00.000Z",
+      "end_utc": "2026-03-31T00:51:00.000Z"
+    },
+    "created_at": "2026-03-30T20:51:51.126791+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260330-205141-2820",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-30T20:51:00.000Z",
+      "end_utc": "2026-03-31T00:51:00.000Z"
+    },
+    "created_at": "2026-03-30T20:51:41.552661+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-39bcacc3-93b-20260319-202749-7569",
+    "tenant": "tenant-demo",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-19T20:27:00.000Z",
+      "end_utc": "2026-03-20T00:27:00.000Z"
+    },
+    "created_at": "2026-03-19T20:27:49.147569+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-39bcacc3-93b-20260319-194440-5741",
+    "tenant": "tenant-demo",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344264664",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-19T19:44:00.000Z",
+      "end_utc": "2026-03-19T23:44:00.000Z"
+    },
+    "created_at": "2026-03-19T19:44:40.475741+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-39bcacc3-93b-20260319-194256-0057",
+    "tenant": "tenant-demo",
+    "vcpps": "VCPPS-39bcacc3-93b1-44d0-ae1f-625b042f9ca7-1773344507887",
+    "stream": "stream-1",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-19T19:42:00.000Z",
+      "end_utc": "2026-03-19T23:42:00.000Z"
+    },
+    "created_at": "2026-03-19T19:42:56.280057+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-185831-9155",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T18:58:00.000Z",
+      "end_utc": "2026-03-17T22:58:00.000Z"
+    },
+    "created_at": "2026-03-17T18:58:31.289155+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-182216-8077",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T18:21:00.000Z",
+      "end_utc": "2026-03-17T22:21:00.000Z"
+    },
+    "created_at": "2026-03-17T18:22:16.758077+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-181802-8829",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T18:17:00.000Z",
+      "end_utc": "2026-03-17T22:17:00.000Z"
+    },
+    "created_at": "2026-03-17T18:18:02.568829+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-180522-8370",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T18:05:00.000Z",
+      "end_utc": "2026-03-17T22:05:00.000Z"
+    },
+    "created_at": "2026-03-17T18:05:22.758370+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-174306-9849",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T17:43:00.000Z",
+      "end_utc": "2026-03-17T21:43:00.000Z"
+    },
+    "created_at": "2026-03-17T17:43:06.049330+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-072513-7544",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T07:25:00.000Z",
+      "end_utc": "2026-03-17T11:25:00.000Z"
+    },
+    "created_at": "2026-03-17T07:25:13.427544+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-072509-0788",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T07:25:00.000Z",
+      "end_utc": "2026-03-17T11:25:00.000Z"
+    },
+    "created_at": "2026-03-17T07:25:09.510788+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062931-1695",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:29:00.000Z",
+      "end_utc": "2026-03-17T10:29:00.000Z"
+    },
+    "created_at": "2026-03-17T06:29:31.141695+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062926-1933",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:29:00.000Z",
+      "end_utc": "2026-03-17T10:29:00.000Z"
+    },
+    "created_at": "2026-03-17T06:29:26.161933+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062856-0638",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:28:00.000Z",
+      "end_utc": "2026-03-17T10:28:00.000Z"
+    },
+    "created_at": "2026-03-17T06:28:56.250638+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062843-7514",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-003",
+    "target_skus": [
+      "SKU-003"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:28:00.000Z",
+      "end_utc": "2026-03-17T10:28:00.000Z"
+    },
+    "created_at": "2026-03-17T06:28:43.717514+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062837-6734",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:28:00.000Z",
+      "end_utc": "2026-03-17T10:28:00.000Z"
+    },
+    "created_at": "2026-03-17T06:28:37.366734+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  },
+  {
+    "run_id": "run-tenant-demo-vcpps-grain-atlant-20260317-062818-4390",
+    "tenant": "tenant-demo",
+    "vcpps": "vcpps-grain-atlanta",
+    "stream": "stream-2",
+    "modeling_type": "descriptive_ai_ml",
+    "goals": [
+      "anomaly_detection"
+    ],
+    "horizon": "short-term",
+    "sku": "SKU-001",
+    "target_skus": [
+      "SKU-001"
+    ],
+    "time_window": {
+      "label": null,
+      "start_utc": "2026-03-17T06:28:00.000Z",
+      "end_utc": "2026-03-17T10:28:00.000Z"
+    },
+    "created_at": "2026-03-17T06:28:18.244390+00:00",
+    "storage_backend": "pending",
+    "persistence_status": "pending",
+    "notes": null,
+    "warnings": []
+  }
+]
