@@ -1798,15 +1798,9 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             contentType: resolvedContentType,
             value: '',
         };
-        try {
-            await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
-        } catch (createErr) {
-            if (createErr && createErr.response && createErr.response.status === 409) {
-                await axios.put(`${baseUrl}/${route.idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
-            } else {
-                throw createErr;
-            }
-        }
+        await axios.put(`${baseUrl}/${route.idShort}`, fileElement, {
+            headers: { 'Content-Type': 'application/json' },
+        });
 
         const formData = new FormData();
         formData.append('file', file.buffer, { filename: file.originalname, contentType: resolvedContentType });

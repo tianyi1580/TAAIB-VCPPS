@@ -607,15 +607,9 @@ const uploaddocument = async (req, res) => {
             contentType: resolvedContentType,
             value: ''
         };
-        try {
-            await axios.put(`${baseUrl}/${idShort}`, fileElement, { headers: { 'Content-Type': 'application/json' } });
-        } catch (putErr) {
-            if (putErr && putErr.response && putErr.response.status === 404) {
-                await axios.post(baseUrl, fileElement, { headers: { 'Content-Type': 'application/json' } });
-            } else {
-                throw putErr;
-            }
-        }
+        await axios.put(`${baseUrl}/${idShort}`, fileElement, {
+            headers: { 'Content-Type': 'application/json' }
+        });
 
         // Step 2: upload the binary attachment
         const formData = new FormData();
