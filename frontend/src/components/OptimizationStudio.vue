@@ -23,7 +23,6 @@ const refreshMessage = ref<string | null>(null)
 const reviewCreating = ref(false)
 const reviewMessage = ref<string | null>(null)
 const selectedActionId = ref<string | null>(null)
-const hoveredIndex = ref<number | null>(null)
 
 const summary = computed(() => optimization.value?.summary ?? null)
 const actionCards = computed<OptimizationRecommendedAction[]>(() => summary.value?.recommendedActionDetails ?? [])
@@ -41,13 +40,6 @@ const throughputDeltaLabel = computed(() => {
   if (!throughputMetric.value) return '0.0%'
   const delta = throughputMetric.value.deltaPctVsBaseline
   return `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%`
-})
-const comparisonHeadline = computed(() => {
-  if (!throughputMetric.value) return 'Throughput comparison against the no-action baseline'
-  const delta = throughputMetric.value.deltaVsBaseline
-  const absDelta = Math.abs(delta)
-  const direction = delta >= 0 ? 'improvement' : 'decline'
-  return `${delta >= 0 ? '+' : '-'}${absDelta.toFixed(absDelta >= 100 ? 0 : 1)} ${throughputMetric.value.unit} ${direction} vs no-action baseline`
 })
 const conflictMessage = computed(() => summary.value?.conflictMessage || conflicts.value[0]?.reason || '')
 const canSubmitForApproval = computed(() => {
@@ -268,137 +260,10 @@ watch(
     machines: props.context?.workflowScope?.selectedMachineIds ?? [],
   }),
   () => {
-    hoveredIndex.value = null
     refreshMessage.value = null
     reviewMessage.value = null
   },
 )
-
-const plotW = 1080
-const plotH = 320
-const plot = { left: 84, right: 1018, top: 30, bottom: 236 }
-
-function formatDateTime(timestampUtc?: string): string {
-  if (!timestampUtc) return ''
-  const ts = new Date(timestampUtc)
-  if (Number.isNaN(ts.getTime())) return ''
-  return ts.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
-const orderedChartPoints = computed(() => {
-  return [...chartPoints.value].sort((a, b) => {
-    const at = a.timestampUtc ? new Date(a.timestampUtc).getTime() : 0
-    const bt = b.timestampUtc ? new Date(b.timestampUtc).getTime() : 0
-    return at - bt
-  })
-})
-
-const chartScale = computed(() => {
-  const values = orderedChartPoints.value.flatMap((point) => [
-    point.current ?? null,
-    point.baseline ?? null,
-    point.optimized ?? null,
-    point.predictedLower ?? null,
-    point.predictedUpper ?? null,
-  ]).filter((value): value is number => value != null && Number.isFinite(value))
-  if (!values.length) return { min: 0, max: 1 }
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const padding = Math.max((max - min) * 0.12, 1)
-  return { min: Math.max(0, min - padding), max: max + padding }
-})
-
-const plottedPoints = computed(() => {
-  const scale = chartScale.value
-  const range = scale.max - scale.min || 1
-  return orderedChartPoints.value.map((point, index) => {
-    const x = orderedChartPoints.value.length > 1
-      ? plot.left + (index / (orderedChartPoints.value.length - 1)) * (plot.right - plot.left)
-      : (plot.left + plot.right) / 2
-    const yFor = (value?: number | null) => (value == null ? null : plot.bottom - ((value - scale.min) / range) * (plot.bottom - plot.top))
-    return {
-      ...point,
-      x,
-      currentY: yFor(point.current),
-      baselineY: yFor(point.baseline),
-      optimizedY: yFor(point.optimized),
-      lowerY: yFor(point.predictedLower),
-      upperY: yFor(point.predictedUpper),
-    }
-  })
-})
-
-function linePath(points: Array<{ x: number; y: number }>): string {
-  if (!points.length) return ''
-  return points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')
-}
-
-function smoothLinePath(points: Array<{ x: number; y: number }>): string {
-  if (!points.length) return ''
-  if (points.length < 3) return linePath(points)
-  let path = `M ${points[0].x} ${points[0].y}`
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const current = points[index]
-    const next = points[index + 1]
-    const controlX = (current.x + next.x) / 2
-    path += ` C ${controlX} ${current.y}, ${controlX} ${next.y}, ${next.x} ${next.y}`
-  }
-  return path
-}
-
-function areaPath(points: Array<{ x: number; y: number }>, baselineY: number): string {
-  if (!points.length) return ''
-  const line = smoothLinePath(points)
-  const last = points[points.length - 1]
-  const first = points[0]
-  return `${line} L ${last.x} ${baselineY} L ${first.x} ${baselineY} Z`
-}
-
-const baselineSeries = computed(() => plottedPoints.value.filter((point) => point.baselineY != null).map((point) => ({ x: point.x, y: Number(point.baselineY) })))
-const optimizedSeries = computed(() => plottedPoints.value.filter((point) => point.optimizedY != null).map((point) => ({ x: point.x, y: Number(point.optimizedY) })))
-const currentSeries = computed(() => plottedPoints.value.filter((point) => point.currentY != null).map((point) => ({ x: point.x, y: Number(point.currentY) })))
-const pathCurrent = computed(() => smoothLinePath(currentSeries.value))
-const pathBaseline = computed(() => smoothLinePath(baselineSeries.value))
-const pathOptimized = computed(() => smoothLinePath(optimizedSeries.value))
-const areaBaseline = computed(() => areaPath(baselineSeries.value, plot.bottom))
-const areaOptimized = computed(() => areaPath(optimizedSeries.value, plot.bottom))
-const currentPoint = computed(() => currentSeries.value[currentSeries.value.length - 1] ?? null)
-const baselineFinalPoint = computed(() => baselineSeries.value[baselineSeries.value.length - 1] ?? null)
-const optimizedFinalPoint = computed(() => optimizedSeries.value[optimizedSeries.value.length - 1] ?? null)
-const yTicks = computed(() => {
-  const scale = chartScale.value
-  const step = (scale.max - scale.min) / 4
-  return [0, 1, 2, 3, 4].map((index) => {
-    const value = scale.max - (index * step)
-    const y = plot.top + (index / 4) * (plot.bottom - plot.top)
-    return { y, label: value.toFixed(value >= 100 ? 0 : 1) }
-  })
-})
-const xTicks = computed(() => {
-  if (plottedPoints.value.length <= 7) return plottedPoints.value
-  const step = Math.max(1, Math.floor(plottedPoints.value.length / 6))
-  return plottedPoints.value.filter((_, index) => index % step === 0 || index === plottedPoints.value.length - 1)
-})
-
-function onChartMouseMove(event: MouseEvent) {
-  const svg = event.currentTarget as SVGSVGElement
-  if (!svg || !plottedPoints.value.length) return
-  const bounds = svg.getBoundingClientRect()
-  const mouseX = ((event.clientX - bounds.left) / bounds.width) * plotW
-  hoveredIndex.value = plottedPoints.value.reduce((nearest, point, index) => {
-    return Math.abs(point.x - mouseX) < Math.abs(plottedPoints.value[nearest].x - mouseX) ? index : nearest
-  }, 0)
-}
-
-const hoveredPoint = computed(() => hoveredIndex.value == null ? null : plottedPoints.value[hoveredIndex.value] ?? null)
-const hoveredDelta = computed(() => {
-  if (!hoveredPoint.value) return null
-  const baseline = hoveredPoint.value.baseline ?? 0
-  const selected = hoveredPoint.value.optimized ?? hoveredPoint.value.baseline ?? 0
-  const delta = selected - baseline
-  const unit = summary.value?.chartUnit || 'units/hr'
-  return `${delta >= 0 ? '+' : '-'}${Math.abs(delta).toFixed(unit.includes('%') ? 2 : 1)} ${unit}`
-})
 </script>
 
 <template>
