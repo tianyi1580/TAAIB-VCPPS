@@ -11,7 +11,7 @@ const props = withDefaults(defineProps<{
   compact: false,
 })
 
-const imageSrc = computed(() => props.src || '/default-tenant-profile.png')
+const imageSrc = computed(() => props.src || `${import.meta.env.BASE_URL}default-tenant-profile.png`)
 
 const label = computed(() => {
   if (props.tenantName && props.tenantName.trim()) {
