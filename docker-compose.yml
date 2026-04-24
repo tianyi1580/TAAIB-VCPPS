@@ -416,8 +416,8 @@ services:
 
   ws-a:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: intelligence-ws-a
     environment:
       - TRUST_GATEWAY_IDENTITY_HEADERS=true
