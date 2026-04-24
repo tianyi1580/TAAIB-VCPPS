@@ -173,8 +173,27 @@ export interface DashboardResponse {
 export interface OptimizationMetric {
   metric: string
   unit: string
+  current: number
   baseline: number
   optimized: number
+  deltaVsBaseline: number
+  deltaPctVsBaseline: number
+}
+
+export interface OptimizationChartPoint {
+  timestampUtc?: string
+  phase?: string
+  current?: number | null
+  baseline?: number | null
+  optimized?: number | null
+  deltaVsBaseline?: number | null
+  predictedLower?: number | null
+  predictedUpper?: number | null
+}
+
+export interface OptimizationConflict {
+  actionIds: string[]
+  reason: string
 }
 
 export interface OptimizationRecommendedAction {
@@ -184,6 +203,11 @@ export interface OptimizationRecommendedAction {
   whyThisHelps?: string
   rawAction?: string
   requiresReview?: boolean
+  score?: number
+  compatibleActionIds?: string[]
+  incompatibleActionIds?: string[]
+  expectedImpactSummary?: string
+  evidenceUsed?: string[]
   metricScenario?: OptimizationMetric[]
 }
 
@@ -210,12 +234,25 @@ export interface OptimizationSummary {
   operatorSummary?: string
   safetyStatus?: 'safe_to_review' | 'needs_review' | string
   sourceLabel?: string
+  currentThroughput: number
+  forecastNoActionThroughput: number
+  selectedScenarioThroughput: number
+  riskIfNoAction: string
+  evidenceUsed: string[]
+  selectedActionIds: string[]
+  baselineOnly: boolean
+  hasConflicts: boolean
+  conflictMessage?: string | null
+  chartMetricLabel: string
+  chartUnit: string
   recommendedActionDetails?: OptimizationRecommendedAction[]
   metricHelpText?: Record<string, string>
 }
 
 export interface OptimizationComparisonResponse {
   metrics: OptimizationMetric[]
+  chartPoints: OptimizationChartPoint[]
+  conflicts: OptimizationConflict[]
   summary: OptimizationSummary
   source: string
   runId: string

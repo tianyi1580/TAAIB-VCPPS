@@ -356,8 +356,27 @@ DashboardResponse.model_rebuild()
 class OptimizationMetric(BaseModel):
     metric: str
     unit: str
+    current: float = 0.0
     baseline: float
     optimized: float
+    deltaVsBaseline: float = 0.0
+    deltaPctVsBaseline: float = 0.0
+
+
+class OptimizationChartPoint(BaseModel):
+    timestampUtc: Optional[str] = None
+    phase: Optional[str] = None
+    current: Optional[float] = None
+    baseline: Optional[float] = None
+    optimized: Optional[float] = None
+    deltaVsBaseline: Optional[float] = None
+    predictedLower: Optional[float] = None
+    predictedUpper: Optional[float] = None
+
+
+class OptimizationConflict(BaseModel):
+    actionIds: List[str] = Field(default_factory=list)
+    reason: str
 
 
 class OptimizationRecommendedAction(BaseModel):
@@ -367,6 +386,11 @@ class OptimizationRecommendedAction(BaseModel):
     whyThisHelps: Optional[str] = None
     rawAction: Optional[str] = None
     requiresReview: Optional[bool] = None
+    score: Optional[float] = None
+    compatibleActionIds: List[str] = Field(default_factory=list)
+    incompatibleActionIds: List[str] = Field(default_factory=list)
+    expectedImpactSummary: Optional[str] = None
+    evidenceUsed: List[str] = Field(default_factory=list)
     metricScenario: List[OptimizationMetric] = Field(default_factory=list)
 
 
@@ -393,12 +417,25 @@ class OptimizationSummary(BaseModel):
     operatorSummary: Optional[str] = None
     safetyStatus: Optional[str] = None
     sourceLabel: Optional[str] = None
+    currentThroughput: float = 0.0
+    forecastNoActionThroughput: float = 0.0
+    selectedScenarioThroughput: float = 0.0
+    riskIfNoAction: str = ""
+    evidenceUsed: List[str] = Field(default_factory=list)
+    selectedActionIds: List[str] = Field(default_factory=list)
+    baselineOnly: bool = True
+    hasConflicts: bool = False
+    conflictMessage: Optional[str] = None
+    chartMetricLabel: str = "Throughput forecast"
+    chartUnit: str = "units/hr"
     recommendedActionDetails: List[OptimizationRecommendedAction] = Field(default_factory=list)
     metricHelpText: Dict[str, str] = Field(default_factory=dict)
 
 
 class OptimizationComparisonResponse(BaseModel):
     metrics: List[OptimizationMetric]
+    chartPoints: List[OptimizationChartPoint] = Field(default_factory=list)
+    conflicts: List[OptimizationConflict] = Field(default_factory=list)
     summary: OptimizationSummary
     source: str
     runId: str
@@ -512,11 +549,11 @@ class RAGSessionSummaryResponse(BaseModel):
 class AgenticExplainRequest(BaseModel):
     """Request for 'Explain' output from the agentic framework."""
     question: str
-    tenant_id: str
-    plant_id: str
-    machine_ids: List[str]
-    time_range_start_utc: str
-    time_range_end_utc: str
+    tenant_id: Optional[str] = None
+    plant_id: Optional[str] = None
+    machine_ids: List[str] = Field(default_factory=list)
+    time_range_start_utc: Optional[str] = None
+    time_range_end_utc: Optional[str] = None
     sku: Optional[str] = None
     modeling_goals: Optional[List[str]] = None
     telemetry_data: Optional[Dict[str, Any]] = None

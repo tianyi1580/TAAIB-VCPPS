@@ -49,12 +49,24 @@ export interface RAGResponse {
   job_id?: string
 }
 
+export interface OperatorSummary {
+  shortAnswer: string
+  whatThisMeans: string
+  whatToCheckNext: string[]
+  evidenceUsed: string[]
+  confidence: string
+  likelyCauses: string[]
+  timeWindow?: { start?: string; end?: string }
+  technicalDetails?: Record<string, unknown>
+}
+
 // ─── Derived UI models ───────────────────────────────────────────────────────
 export interface GenAiExplainResult {
   explanation: string
   likelyCauses: string[]
   confidenceScore: number
   evidenceUsed: EvidenceRef[]
+  operatorSummary: OperatorSummary
   raw: RAGResponse
 }
 
@@ -113,6 +125,58 @@ function toPercent(rawConfidence: unknown): number {
   if (!Number.isFinite(n)) return 0
   const normalized = n <= 1 ? n * 100 : n
   return Math.max(0, Math.min(100, Math.round(normalized)))
+}
+
+function asStringList(value: unknown, limit = 5): string[] {
+  if (!Array.isArray(value)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of value) {
+    const text = String(item ?? '').replace(/\s+/g, ' ').trim()
+    const key = text.toLowerCase()
+    if (!text || seen.has(key)) continue
+    seen.add(key)
+    out.push(text)
+    if (out.length >= limit) break
+  }
+  return out
+}
+
+function normalizeOperatorSummary(output: Record<string, any>, confidenceScore: number): OperatorSummary {
+  const raw = output?.operator_summary && typeof output.operator_summary === 'object'
+    ? output.operator_summary as Record<string, unknown>
+    : {}
+
+  const shortAnswer = String(raw.short_answer ?? output?.plain_language_summary ?? output?.what_happened ?? 'Based on the available plant data, I can help narrow this down.')
+  const whatThisMeans = String(raw.what_this_means ?? 'I do not have enough evidence to confirm the exact cause yet.')
+  const whatToCheckNext = asStringList(
+    raw.what_to_check_next ?? output?.next_checks,
+    5,
+  )
+  const evidenceUsed = asStringList(raw.evidence_used, 4)
+  const likelyCauses = asStringList(raw.likely_causes ?? output?.likely_causes, 3)
+  const confidence = String(raw.confidence ?? `Confidence: ${confidenceScore}% - operator confirmation is still required.`)
+  const timeWindow = raw.time_window && typeof raw.time_window === 'object'
+    ? raw.time_window as { start?: string; end?: string }
+    : output?.when
+  const technicalDetails = raw.technical_details && typeof raw.technical_details === 'object'
+    ? raw.technical_details as Record<string, unknown>
+    : output?.technical_details
+
+  return {
+    shortAnswer,
+    whatThisMeans,
+    whatToCheckNext: whatToCheckNext.length ? whatToCheckNext : [
+      'Check the affected area for jams, stoppages, or slow cycling.',
+      'Compare this SKU with the last stable run.',
+      'Look for recent maintenance, setpoint, material, or operator changes.',
+    ],
+    evidenceUsed: evidenceUsed.length ? evidenceUsed : ['Based on the available plant data.'],
+    confidence,
+    likelyCauses,
+    timeWindow,
+    technicalDetails,
+  }
 }
 
 function normalizeAgenticCauses(raw: unknown): string[] {
@@ -251,6 +315,14 @@ export function useGenAi() {
         likelyCauses: causes,
         confidenceScore: data.rag_triggered ? 84 : 0,
         evidenceUsed: evidence,
+        operatorSummary: {
+          shortAnswer: data.explanation,
+          whatThisMeans: 'Based on the available plant data, I can help narrow this down with a few safe checks.',
+          whatToCheckNext: causes.slice(0, 3),
+          evidenceUsed: evidence.map((ev) => ev.label).slice(0, 4),
+          confidence: `Confidence: ${data.rag_triggered ? 84 : 0}% - operator confirmation is still required.`,
+          likelyCauses: causes.slice(0, 3),
+        },
         raw: data,
       }
     } catch (e: unknown) {
@@ -271,6 +343,14 @@ export function useGenAi() {
           { type: 'telemetry', id: 't1', label: 'Telemetry (Last 4 Hours)' },
           { type: 'model', id: 'm1', label: 'Anomaly Detection Model v2.3' },
         ],
+        operatorSummary: {
+          shortAnswer: `I could not reach the GenAI backend: ${msg}.`,
+          whatThisMeans: 'The plant answer may be incomplete until the backend is available.',
+          whatToCheckNext: ['Check the backend connection.', 'Retry the question after the service is available.'],
+          evidenceUsed: ['Cached fallback only.'],
+          confidence: 'Confidence: 0% - backend was unavailable.',
+          likelyCauses: [],
+        },
         raw: null as unknown as RAGResponse,
       }
     } finally {
@@ -370,19 +450,25 @@ export function useGenAi() {
       }
       
       // Map agentic response to UI model
-      const explanation = typeof data.output.what_happened === 'string' && data.output.what_happened.trim()
-        ? data.output.what_happened
-        : 'No explanation generated.'
-      const causes = normalizeAgenticCauses(data.output.likely_causes)
       const confidenceScore = toPercent(data.output.confidence)
+      const operatorSummary = normalizeOperatorSummary(data.output, confidenceScore)
+      const explanation = operatorSummary.shortAnswer || (
+        typeof data.output.what_happened === 'string' && data.output.what_happened.trim()
+          ? data.output.what_happened
+          : 'No explanation generated.'
+      )
+      const causes = operatorSummary.likelyCauses.length
+        ? operatorSummary.likelyCauses
+        : normalizeAgenticCauses(data.output.likely_causes).slice(0, 3)
       
       explainResult.value = {
         explanation,
-        likelyCauses: causes.length ? causes : ['No ranked causes were returned by the agentic output.'],
+        likelyCauses: causes,
         confidenceScore,
         evidenceUsed: [
-          { type: 'agentic', id: data.job_id || 'unknown', label: 'Agentic Framework Output' },
+          { type: 'plant-data', id: 'operator-summary', label: 'Plant data and model signals summarized for operators' },
         ],
+        operatorSummary,
         raw: data,
       }
     } catch (e: unknown) {
@@ -462,7 +548,7 @@ export function useGenAi() {
         estimatedImprovement: impact,
         confidenceScore,
         evidenceUsed: [
-          { type: 'agentic', id: data.job_id || 'unknown', label: 'Agentic Framework Output' },
+          { type: 'plant-data', id: 'recommended-actions', label: 'Plant data and constraints summarized for action review' },
         ],
       }
     } catch (e: unknown) {

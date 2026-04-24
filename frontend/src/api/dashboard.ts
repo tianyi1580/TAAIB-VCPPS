@@ -2,7 +2,9 @@ import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, Dashboa
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
-type ScopeQuery = Partial<Pick<ModelingContextContract, 'tenantId' | 'vcppsId' | 'streamId' | 'horizon' | 'sku' | 'skuMode' | 'skuValues' | 'runId' | 'workflowScope'>>
+type ScopeQuery = Partial<Pick<ModelingContextContract, 'tenantId' | 'vcppsId' | 'streamId' | 'horizon' | 'sku' | 'skuMode' | 'skuValues' | 'runId' | 'workflowScope'>> & {
+  selectedActionIds?: string[]
+}
 
 function toScopeParams(scope?: ScopeQuery): Record<string, string> | undefined {
   if (!scope) return undefined
@@ -157,7 +159,11 @@ export async function fetchHealthMonitoring(scope?: ScopeQuery): Promise<HealthM
 }
 
 export async function fetchOptimizationComparison(scope?: ScopeQuery): Promise<OptimizationComparisonResponse> {
-  const res = await fetch(apiUrl('/api/optimization/comparison', toScopeParams(scope)))
+  const params = { ...(toScopeParams(scope) ?? {}) }
+  if (scope?.selectedActionIds?.length) {
+    params.selectedActionIds = scope.selectedActionIds.join(',')
+  }
+  const res = await fetch(apiUrl('/api/optimization/comparison', params))
   if (!res.ok) {
     let detail = res.statusText
     try {

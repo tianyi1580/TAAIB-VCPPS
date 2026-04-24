@@ -46,8 +46,11 @@ from .schemas import (
     InsightResponse,
     KPIStat,
     MaintenanceItem,
+    OptimizationChartPoint,
     OptimizationComparisonResponse,
+    OptimizationConflict,
     OptimizationMetric,
+    OptimizationRecommendedAction,
     OptimizationSummary,
     PlantHierarchyMachine,
     PlantHierarchyProcessArea,
@@ -1547,16 +1550,70 @@ def build_forecast(context: Optional[Dict[str, Any]] = None) -> ForecastResponse
 # ─── Optimization (Baseline vs Optimized) ─────────────────────────────────────
 
 def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> OptimizationComparisonResponse:
-    """Build run-scoped optimization projection from persisted live run outputs."""
+    """Build a forecast-driven optimization comparison for the selected run scope."""
     ctx = context or {}
     run_id = str(ctx.get("runId") or "")
+    scope = _context_scope_label(context)
     payload, status = _load_run_payload(ctx)
     if payload:
         payload = apply_context_filters_to_dashboard_payload(payload, ctx)
-    if not payload:
-        scope = _context_scope_label(context)
+
+    def _num(value: Any, default: float = 0.0) -> float:
+        try:
+            return float(value)
+        except Exception:
+            return default
+
+    def _num_optional(value: Any) -> Optional[float]:
+        try:
+            parsed = float(value)
+        except Exception:
+            return None
+        if pd.isna(parsed):
+            return None
+        return parsed
+
+    def _clamp(value: float, lower: float, upper: float) -> float:
+        return max(lower, min(upper, value))
+
+    def _pct_delta(baseline: float, optimized: float) -> float:
+        if abs(baseline) <= 1e-9:
+            return 0.0 if abs(optimized) <= 1e-9 else 100.0
+        return ((optimized - baseline) / baseline) * 100.0
+
+    def _risk_label(score: float) -> str:
+        if score < 35.0:
+            return "Low operational risk"
+        if score < 60.0:
+            return "Medium operational risk"
+        return "High operational risk"
+
+    def _metric_row(metric: str, unit: str, current: float, baseline: float, optimized: float) -> OptimizationMetric:
+        delta_value = optimized - baseline
+        return OptimizationMetric(
+            metric=metric,
+            unit=unit,
+            current=round(current, 2),
+            baseline=round(baseline, 2),
+            optimized=round(optimized, 2),
+            deltaVsBaseline=round(delta_value, 2),
+            deltaPctVsBaseline=round(_pct_delta(baseline, optimized), 2),
+        )
+
+    def _unavailable(
+        reason: str,
+        *,
+        assumptions: Optional[List[str]] = None,
+        grasp_status: str = "unavailable",
+        regime_context: str = "unknown",
+    ) -> OptimizationComparisonResponse:
+        unavailable_assumptions = assumptions[:] if assumptions else []
+        if reason:
+            unavailable_assumptions.append(reason)
         return OptimizationComparisonResponse(
             metrics=[],
+            chartPoints=[],
+            conflicts=[],
             summary=OptimizationSummary(
                 projectedThroughput=0.0,
                 throughputChangePercent=0.0,
@@ -1567,38 +1624,135 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
                 modelConfidence=0.0,
                 recommendedActions=[],
                 guardrails=[],
-                assumptions=[f"Run output unavailable: {status}"],
+                assumptions=unavailable_assumptions,
                 executionNotes=[],
-                graspRlStatus="unavailable",
-                regimeContext="unknown",
+                graspRlStatus=grasp_status,
+                regimeContext=regime_context,
                 graspEvidence=[],
                 policyCandidates=[],
                 constraintsAcknowledged=[],
                 validationChecklist=[],
                 simulationPrecheckRequired=True,
                 approvalRequired=True,
+                currentThroughput=0.0,
+                forecastNoActionThroughput=0.0,
+                selectedScenarioThroughput=0.0,
+                riskIfNoAction=reason,
+                evidenceUsed=[],
+                selectedActionIds=[],
+                baselineOnly=True,
+                hasConflicts=False,
+                conflictMessage=None,
+                chartMetricLabel="Throughput forecast",
+                chartUnit="units/hr",
             ),
             source="unavailable",
             runId=run_id or "unavailable",
         )
 
+    if not payload:
+        return _unavailable(f"Run output unavailable: {status}")
+
     def _kpi_value(kpi_id: str, default: float = 0.0) -> float:
         for row in payload.get("kpis") or []:
             if str(row.get("id") or "").strip().lower() == kpi_id:
-                try:
-                    return float(row.get("value") or default)
-                except Exception:
-                    return default
+                return _num(row.get("value"), default)
         return default
 
-    maintenance_rows = payload.get("maintenance") if isinstance(payload.get("maintenance"), list) else []
-    health_scores: list[float] = []
-    for row in maintenance_rows:
-        try:
-            health_scores.append(float((row or {}).get("healthScore") or 0.0))
-        except Exception:
+    forecast_block = payload.get("forecast") if isinstance(payload.get("forecast"), dict) else {}
+    raw_points = forecast_block.get("points") if isinstance(forecast_block.get("points"), list) else []
+    prepared_points: List[Dict[str, Any]] = []
+    for index, point in enumerate(raw_points):
+        if not isinstance(point, dict):
             continue
+        timestamp_text = str(point.get("timestampUtc") or "").strip()
+        timestamp_obj = pd.to_datetime(timestamp_text, utc=True, errors="coerce") if timestamp_text else pd.NaT
+        prepared_points.append(
+            {
+                "index": index,
+                "timestampUtc": timestamp_text or None,
+                "timestamp": timestamp_obj,
+                "phase": str(point.get("phase") or "").strip().lower(),
+                "actual": _num_optional(point.get("actual")),
+                "predicted": _num_optional(point.get("predicted")),
+                "predictedLower": _num_optional(point.get("predictedLower")),
+                "predictedUpper": _num_optional(point.get("predictedUpper")),
+            }
+        )
+    prepared_points.sort(
+        key=lambda item: (
+            1 if pd.isna(item["timestamp"]) else 0,
+            item["timestamp"] if not pd.isna(item["timestamp"]) else item["index"],
+        )
+    )
+    history_points = [item for item in prepared_points if item["phase"].startswith("history") or item["actual"] is not None]
+    future_points = [item for item in prepared_points if item["phase"].startswith("forecast") and item["predicted"] is not None]
+    if not future_points:
+        return _unavailable(
+            "Forecast baseline unavailable for this scope. Select a run with forecasting output and retry.",
+            assumptions=["Optimization Studio now requires no-action forecast points as the baseline scenario."],
+        )
+
+    maintenance_rows = payload.get("maintenance") if isinstance(payload.get("maintenance"), list) else []
+    zone_rows = payload.get("zoneStatus") if isinstance(payload.get("zoneStatus"), list) else []
+    health_scores = [_num((row or {}).get("healthScore"), 0.0) for row in maintenance_rows if isinstance(row, dict)]
     avg_health = sum(health_scores) / len(health_scores) if health_scores else 0.82
+    low_health_assets = len([score for score in health_scores if score < 0.72])
+    severe_zone_ratio = 0.0
+    if zone_rows:
+        severe_zone_ratio = sum(
+            1 for row in zone_rows
+            if str((row or {}).get("severity") or "").strip().lower() in {"high", "critical"}
+        ) / max(len(zone_rows), 1)
+
+    current_point_value = next(
+        (
+            item["actual"] if item["actual"] is not None else item["predicted"]
+            for item in reversed(history_points)
+            if item["actual"] is not None or item["predicted"] is not None
+        ),
+        None,
+    )
+    current_throughput = _kpi_value("throughput", current_point_value or 0.0)
+    if current_throughput <= 0.0 and current_point_value is not None:
+        current_throughput = float(current_point_value)
+    if current_throughput <= 0.0:
+        current_throughput = sum(_num((row or {}).get("throughput"), 0.0) for row in zone_rows if isinstance(row, dict))
+    if current_throughput <= 0.0:
+        return _unavailable(
+            "Current throughput KPI is unavailable for the selected scope.",
+            assumptions=["Optimization requires a valid throughput KPI and forecast trajectory."],
+        )
+
+    current_quality = _kpi_value("quality-yield", 95.0)
+    current_downtime = _kpi_value("downtime", 0.0)
+    current_oee = _kpi_value("oee", 0.0)
+    if current_oee <= 0.0:
+        current_oee = _clamp((current_quality * 0.58) + (max(50.0, 100.0 - min(40.0, current_downtime)) * 0.32), 35.0, 95.0)
+    current_energy = max(1.0, current_throughput * (1.0 + max(0.0, 1.0 - avg_health)))
+
+    future_predicted_values = [_num(item["predicted"], 0.0) for item in future_points if item["predicted"] is not None]
+    baseline_throughput = sum(future_predicted_values) / len(future_predicted_values)
+    decline_ratio = max(0.0, (current_throughput - baseline_throughput) / max(current_throughput, 1.0))
+    quality_baseline = _clamp(current_quality - (decline_ratio * 8.5) - (severe_zone_ratio * 1.25), 0.0, 100.0)
+    downtime_baseline = max(0.0, current_downtime * (1.0 + (severe_zone_ratio * 0.45) + max(0.0, 0.78 - avg_health) * 0.55))
+    energy_baseline = max(1.0, current_energy * (1.0 + (decline_ratio * 0.22)))
+    oee_baseline = _clamp(current_oee * (1.0 - (decline_ratio * 0.35)) - (severe_zone_ratio * 2.2), 0.0, 100.0)
+
+    risk_no_action_score = _clamp(
+        18.0 + (decline_ratio * 65.0) + (severe_zone_ratio * 26.0) + max(0.0, 0.8 - avg_health) * 32.0,
+        10.0,
+        88.0,
+    )
+    forecast_trend = str(forecast_block.get("trend") or "uncertain").strip().lower()
+    if forecast_trend == "decreasing":
+        risk_if_no_action = "Forecast shows declining throughput if the current operating pattern continues."
+    elif severe_zone_ratio >= 0.34:
+        risk_if_no_action = "Anomaly pressure remains elevated and is likely to keep suppressing line performance."
+    elif avg_health < 0.72:
+        risk_if_no_action = "Maintenance health is weak enough that no-action operation risks additional downtime."
+    else:
+        risk_if_no_action = "No-action keeps the current plan, but the forecast still does not recover to current throughput."
 
     scope_meta = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
     grasp_rl_artifacts = scope_meta.get("grasp_rl_artifacts") if isinstance(scope_meta.get("grasp_rl_artifacts"), dict) else {}
@@ -1609,278 +1763,319 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     selected_effect = selected_policy.get("expected_improvement") if isinstance(selected_policy.get("expected_improvement"), dict) else {}
     regime_context = str(regime_info.get("current_regime") or "unknown")
     grasp_status = "available" if grasp_rl_artifacts else "unavailable"
-    zone_rows = payload.get("zoneStatus") if isinstance(payload.get("zoneStatus"), list) else []
-    scoped_zone_count = int(scope_meta.get("workflow_scope_zone_count") or len(zone_rows) or 0)
-    scope_narrowed = bool(scope_meta.get("workflow_scope_narrowed"))
 
     stream_key = _normalize_token(ctx.get("streamId") or ctx.get("stream") or "")
     horizon_key = _normalize_token(ctx.get("horizon") or "")
-    modeling_goals = [str(goal).strip().lower() for goal in (ctx.get("modelingGoals") or []) if str(goal).strip()]
-
-    stream_gain_factor = 1.0
     stream_label = "normal_operations"
     if "bottleneck" in stream_key or stream_key.endswith("2") or "stream-2" in stream_key:
-        stream_gain_factor = 1.18
         stream_label = "bottleneck_analysis"
     elif "critical" in stream_key or "recovery" in stream_key or stream_key.endswith("3") or "stream-3" in stream_key:
-        stream_gain_factor = 0.88
         stream_label = "critical_recovery"
+    scope_narrowed = bool(scope_meta.get("workflow_scope_narrowed"))
 
-    horizon_multiplier = {
-        "shift": 1.0,
-        "day": 0.94,
-        "week": 0.82,
-        "month": 0.74,
-    }.get(horizon_key, 0.9)
+    selected_action_ids = [
+        str(item).strip()
+        for item in (ctx.get("selectedActionIds") or [])
+        if str(item).strip()
+    ]
 
-    scope_multiplier = 1.05 if scope_narrowed or scoped_zone_count <= 2 else 1.0
-    low_health_assets = len([score for score in health_scores if score < 0.72])
-    maintenance_first = bool(health_scores) and (
-        avg_health < 0.74 or low_health_assets >= max(1, len(health_scores) // 3)
-    )
+    policy_id = str(selected_policy.get("policy_id") or "policy").strip()
+    policy_desc = str(selected_policy.get("description") or "").strip()
+    ramp_throughput_pct = _clamp(_num(selected_effect.get("throughput_pct"), 8.0), 3.0, 14.0)
+    ramp_quality_delta = _clamp(_num(selected_effect.get("quality_delta_pct"), -0.2), -1.2, 0.5)
+    ramp_downtime_delta = _clamp(_num(selected_effect.get("downtime_delta_pct"), -5.0), -18.0, 10.0)
+    ramp_energy_delta = _clamp(_num(selected_effect.get("energy_delta_pct"), 2.0), -4.0, 8.0)
 
-    base_throughput_gain = 10.5 * stream_gain_factor * horizon_multiplier * scope_multiplier
-    if "restore_throughput" in modeling_goals:
-        base_throughput_gain += 1.2
-    if "recommend_actions" in modeling_goals:
-        base_throughput_gain += 0.8
-    if maintenance_first:
-        base_throughput_gain -= 2.0
-
-    throughput_change_pct = max(8.0, min(18.0, base_throughput_gain))
-    if avg_health < 0.62:
-        throughput_change_pct = min(throughput_change_pct, 8.5)
-    selected_throughput_pct = float(selected_effect.get("throughput_pct") or 0.0)
-    if selected_throughput_pct > 0:
-        throughput_change_pct = max(1.5, min(18.0, selected_throughput_pct))
-
-    quality_baseline = _kpi_value("quality-yield", 95.0)
-    throughput_baseline = _kpi_value("throughput", 0.0)
-    downtime_baseline = _kpi_value("downtime", 0.0)
-    oee_baseline = _kpi_value("oee", 0.0)
-    if throughput_baseline <= 0:
-        throughput_baseline = sum(float(row.get("throughput") or 0.0) for row in zone_rows if isinstance(row, dict))
-
-    if throughput_baseline <= 0:
-        return OptimizationComparisonResponse(
-            metrics=[],
-            summary=OptimizationSummary(
-                projectedThroughput=0.0,
-                throughputChangePercent=0.0,
-                projectedEnergyChangePercent=0.0,
-                projectedQualityYield=quality_baseline,
-                riskScore=0.0,
-                riskLabel="Unavailable: throughput baseline not found for selected scope",
-                modelConfidence=0.0,
-                recommendedActions=[],
-                guardrails=[],
-                assumptions=["Selected scope did not expose throughput baseline."],
-                executionNotes=[],
-                graspRlStatus=grasp_status,
-                regimeContext=regime_context,
-                graspEvidence=[],
-                policyCandidates=[],
-                constraintsAcknowledged=[],
-                validationChecklist=[],
-                simulationPrecheckRequired=True,
-                approvalRequired=True,
+    action_templates: List[Dict[str, Any]] = [
+        {
+            "actionId": "maintenance_first_recovery",
+            "displayLabel": "Maintenance-first recovery",
+            "plainDescription": "Inspect weak assets first, then recover throughput on a healthier line state.",
+            "whyThisHelps": "Improves uptime and reduces the chance of a failed ramp-up under degraded health.",
+            "rawAction": "Complete a targeted maintenance-first recovery before increasing throughput.",
+            "requiresReview": True,
+            "compatibleActionIds": ["bounded_ramp_up", "quality_protection_mode"],
+            "incompatibleActionIds": [],
+            "effects": {
+                "throughput_pct": 5.8 if low_health_assets else 4.2,
+                "quality_delta_points": 0.55,
+                "downtime_delta_pct": -14.0,
+                "energy_delta_pct": -2.3,
+                "oee_delta_pct": 4.8,
+                "risk_delta": -11.0,
+            },
+            "profile": "maintenance",
+            "score_bias": 5.0 if low_health_assets else 1.5,
+            "evidenceUsed": [
+                f"Average maintenance health score {avg_health:.3f}.",
+                f"Low-health assets detected: {low_health_assets}.",
+            ],
+        },
+        {
+            "actionId": "bounded_ramp_up",
+            "displayLabel": "Bounded ramp-up using GRASP/RL policy",
+            "plainDescription": "Raise throughput in bounded steps using the selected GRASP/RL policy candidate.",
+            "whyThisHelps": "Targets a recovery above the no-action forecast while staying inside governed operating bounds.",
+            "rawAction": (
+                f"Apply bounded ramp-up policy {policy_id}: {policy_desc}" if policy_desc
+                else "Apply the selected bounded ramp-up policy under human review."
             ),
-            source="unavailable",
-            runId=run_id or "unavailable",
+            "requiresReview": True,
+            "compatibleActionIds": ["maintenance_first_recovery"],
+            "incompatibleActionIds": ["quality_protection_mode"],
+            "effects": {
+                "throughput_pct": ramp_throughput_pct,
+                "quality_delta_points": ramp_quality_delta,
+                "downtime_delta_pct": ramp_downtime_delta,
+                "energy_delta_pct": ramp_energy_delta,
+                "oee_delta_pct": _clamp((ramp_throughput_pct * 0.42) + max(0.0, -ramp_downtime_delta) * 0.12, 1.0, 8.5),
+                "risk_delta": 7.5 if ramp_throughput_pct >= 9.0 else 4.0,
+            },
+            "profile": "ramp",
+            "score_bias": 4.0,
+            "evidenceUsed": [
+                f"Forecast no-action throughput averages {baseline_throughput:.1f} units/hr.",
+                f"GRASP/RL selected policy {policy_id}.",
+            ] if policy_desc else [
+                f"Forecast no-action throughput averages {baseline_throughput:.1f} units/hr.",
+                "GRASP/RL policy candidate selected for bounded recovery.",
+            ],
+        },
+        {
+            "actionId": "quality_protection_mode",
+            "displayLabel": "Quality-protection slowdown",
+            "plainDescription": "Temporarily reduce line aggressiveness to protect yield and stabilize anomalies.",
+            "whyThisHelps": "Useful when quality or anomaly pressure matters more than immediate throughput recovery.",
+            "rawAction": "Switch to a quality-protection operating profile and re-evaluate after the next horizon window.",
+            "requiresReview": True,
+            "compatibleActionIds": ["maintenance_first_recovery"],
+            "incompatibleActionIds": ["bounded_ramp_up"],
+            "effects": {
+                "throughput_pct": -2.8,
+                "quality_delta_points": 1.15,
+                "downtime_delta_pct": -3.5,
+                "energy_delta_pct": -2.8,
+                "oee_delta_pct": 1.4,
+                "risk_delta": -8.5,
+            },
+            "profile": "quality",
+            "score_bias": 2.0 if current_quality < 95.0 or severe_zone_ratio >= 0.34 else -1.0,
+            "evidenceUsed": [
+                f"Current quality yield is {current_quality:.2f}%.",
+                f"Severe anomaly ratio is {severe_zone_ratio:.2f}.",
+            ],
+        },
+    ]
+
+    action_lookup = {str(action["actionId"]): action for action in action_templates}
+    selected_action_ids = [action_id for action_id in selected_action_ids if action_id in action_lookup]
+
+    conflicts: List[OptimizationConflict] = []
+    selected_action_set = set(selected_action_ids)
+    for action_id in selected_action_ids:
+        action = action_lookup[action_id]
+        for other_id in action.get("incompatibleActionIds") or []:
+            if other_id in selected_action_set and action_id < other_id:
+                conflicts.append(
+                    OptimizationConflict(
+                        actionIds=[action_id, other_id],
+                        reason="These actions push the line in opposite directions and should not be simulated together.",
+                    )
+                )
+
+    def _scenario_result(action_ids: List[str], *, ignore_conflicts: bool = False) -> Dict[str, Any]:
+        local_conflicts = []
+        if not ignore_conflicts:
+            local_conflicts = [conflict for conflict in conflicts if all(item in action_ids for item in conflict.actionIds)]
+        if not action_ids or local_conflicts:
+            current_ts = history_points[-1]["timestampUtc"] if history_points else future_points[0].get("timestampUtc")
+            chart_points = [
+                OptimizationChartPoint(
+                    timestampUtc=current_ts,
+                    phase="current",
+                    current=round(current_throughput, 3),
+                    baseline=round(current_throughput, 3),
+                    optimized=round(current_throughput, 3),
+                    deltaVsBaseline=0.0,
+                )
+            ]
+            for future in future_points:
+                baseline_value = _num(future.get("predicted"), 0.0)
+                chart_points.append(
+                    OptimizationChartPoint(
+                        timestampUtc=future.get("timestampUtc"),
+                        phase="forecast_future",
+                        baseline=round(baseline_value, 3),
+                        optimized=round(baseline_value, 3),
+                        deltaVsBaseline=0.0,
+                        predictedLower=future.get("predictedLower"),
+                        predictedUpper=future.get("predictedUpper"),
+                    )
+                )
+            metrics = [
+                _metric_row("Throughput", "units/hr", current_throughput, baseline_throughput, baseline_throughput),
+                _metric_row("Quality Yield", "%", current_quality, quality_baseline, quality_baseline),
+                _metric_row("Downtime", "min", current_downtime, downtime_baseline, downtime_baseline),
+                _metric_row("Energy Proxy Index", "idx", current_energy, energy_baseline, energy_baseline),
+                _metric_row("OEE", "%", current_oee, oee_baseline, oee_baseline),
+            ]
+            return {
+                "metrics": metrics,
+                "chartPoints": chart_points,
+                "throughput": baseline_throughput,
+                "quality": quality_baseline,
+                "downtime": downtime_baseline,
+                "energy": energy_baseline,
+                "oee": oee_baseline,
+                "throughput_change_pct": 0.0,
+                "energy_change_pct": 0.0,
+                "risk_score": risk_no_action_score,
+                "risk_label": _risk_label(risk_no_action_score),
+                "conflicts": local_conflicts,
+                "operator_summary": "No action selected. Showing forecasted future outcome if the current operating plan remains unchanged.",
+            }
+
+        throughput_multiplier = 1.0
+        downtime_multiplier = 1.0
+        energy_multiplier = 1.0
+        oee_multiplier = 1.0
+        quality_delta_points = 0.0
+        risk_score = risk_no_action_score
+        selected_effects = [action_lookup[action_id] for action_id in action_ids]
+        for index, action in enumerate(selected_effects):
+            effects = action["effects"]
+            damping = max(0.58, 1.0 - (index * 0.18))
+            throughput_multiplier *= 1.0 + (_num(effects.get("throughput_pct"), 0.0) / 100.0) * damping
+            downtime_multiplier *= 1.0 + (_num(effects.get("downtime_delta_pct"), 0.0) / 100.0) * damping
+            energy_multiplier *= 1.0 + (_num(effects.get("energy_delta_pct"), 0.0) / 100.0) * damping
+            oee_multiplier *= 1.0 + (_num(effects.get("oee_delta_pct"), 0.0) / 100.0) * damping
+            quality_delta_points += _num(effects.get("quality_delta_points"), 0.0) * damping
+            risk_score += _num(effects.get("risk_delta"), 0.0) * damping
+
+        if {"maintenance_first_recovery", "bounded_ramp_up"}.issubset(set(action_ids)):
+            throughput_multiplier *= 1.03
+            downtime_multiplier *= 0.95
+            quality_delta_points += 0.12
+            risk_score -= 4.0
+        if {"maintenance_first_recovery", "quality_protection_mode"}.issubset(set(action_ids)):
+            quality_delta_points += 0.18
+            risk_score -= 2.5
+
+        throughput_multiplier = _clamp(throughput_multiplier, 0.82, 1.26)
+        downtime_multiplier = _clamp(downtime_multiplier, 0.68, 1.18)
+        energy_multiplier = _clamp(energy_multiplier, 0.78, 1.18)
+        oee_multiplier = _clamp(oee_multiplier, 0.92, 1.16)
+        selected_throughput = max(0.0, baseline_throughput * throughput_multiplier)
+        selected_quality = _clamp(quality_baseline + quality_delta_points, 0.0, 100.0)
+        selected_downtime = max(0.0, downtime_baseline * downtime_multiplier)
+        selected_energy = max(0.0, energy_baseline * energy_multiplier)
+        selected_oee = _clamp(oee_baseline * oee_multiplier + (quality_delta_points * 0.45), 0.0, 100.0)
+
+        chart_points = [
+            OptimizationChartPoint(
+                timestampUtc=history_points[-1]["timestampUtc"] if history_points else future_points[0].get("timestampUtc"),
+                phase="current",
+                current=round(current_throughput, 3),
+                baseline=round(current_throughput, 3),
+                optimized=round(current_throughput, 3),
+                deltaVsBaseline=0.0,
+            )
+        ]
+        total_future = max(len(future_points) - 1, 1)
+        for index, future in enumerate(future_points):
+            baseline_value = _num(future.get("predicted"), 0.0)
+            progress = index / total_future
+            point_multiplier = 1.0
+            for action in selected_effects:
+                effects = action["effects"]
+                throughput_pct = _num(effects.get("throughput_pct"), 0.0)
+                profile = str(action.get("profile") or "flat")
+                if profile == "maintenance":
+                    profile_weight = 0.25 + (0.9 * progress)
+                elif profile == "ramp":
+                    profile_weight = 0.55 + (0.45 * progress)
+                elif profile == "quality":
+                    profile_weight = 1.0
+                else:
+                    profile_weight = 0.75 + (0.25 * progress)
+                point_multiplier *= 1.0 + ((throughput_pct / 100.0) * profile_weight)
+            if {"maintenance_first_recovery", "bounded_ramp_up"}.issubset(set(action_ids)):
+                point_multiplier *= 1.0 + (0.03 * progress)
+            point_multiplier = _clamp(point_multiplier, 0.8, 1.28)
+            optimized_value = max(0.0, baseline_value * point_multiplier)
+            chart_points.append(
+                OptimizationChartPoint(
+                    timestampUtc=future.get("timestampUtc"),
+                    phase="forecast_future",
+                    baseline=round(baseline_value, 3),
+                    optimized=round(optimized_value, 3),
+                    deltaVsBaseline=round(optimized_value - baseline_value, 3),
+                    predictedLower=future.get("predictedLower"),
+                    predictedUpper=future.get("predictedUpper"),
+                )
+            )
+
+        risk_score = _clamp(risk_score, 8.0, 92.0)
+        metrics = [
+            _metric_row("Throughput", "units/hr", current_throughput, baseline_throughput, selected_throughput),
+            _metric_row("Quality Yield", "%", current_quality, quality_baseline, selected_quality),
+            _metric_row("Downtime", "min", current_downtime, downtime_baseline, selected_downtime),
+            _metric_row("Energy Proxy Index", "idx", current_energy, energy_baseline, selected_energy),
+            _metric_row("OEE", "%", current_oee, oee_baseline, selected_oee),
+        ]
+        return {
+            "metrics": metrics,
+            "chartPoints": chart_points,
+            "throughput": selected_throughput,
+            "quality": selected_quality,
+            "downtime": selected_downtime,
+            "energy": selected_energy,
+            "oee": selected_oee,
+            "throughput_change_pct": _pct_delta(baseline_throughput, selected_throughput),
+            "energy_change_pct": _pct_delta(energy_baseline, selected_energy),
+            "risk_score": risk_score,
+            "risk_label": _risk_label(risk_score),
+            "conflicts": local_conflicts,
+            "operator_summary": (
+                f"{len(action_ids)} action(s) selected. Projected throughput shifts from "
+                f"{baseline_throughput:.1f} to {selected_throughput:.1f} units/hr over the selected horizon."
+            ),
+        }
+
+    recommended_action_details: List[OptimizationRecommendedAction] = []
+    for action in action_templates:
+        scenario = _scenario_result([str(action["actionId"])], ignore_conflicts=True)
+        throughput_metric = next((metric for metric in scenario["metrics"] if metric.metric.lower() == "throughput"), None)
+        score = 55.0 + _num(action.get("score_bias"), 0.0)
+        if throughput_metric is not None:
+            score += _num(throughput_metric.deltaPctVsBaseline, 0.0) * 1.2
+        if str(action["actionId"]) == "quality_protection_mode":
+            score += max(0.0, (scenario["quality"] - quality_baseline) * 5.0)
+        recommended_action_details.append(
+            OptimizationRecommendedAction(
+                actionId=str(action["actionId"]),
+                displayLabel=str(action["displayLabel"]),
+                plainDescription=str(action["plainDescription"]),
+                whyThisHelps=str(action["whyThisHelps"]),
+                rawAction=str(action["rawAction"]),
+                requiresReview=bool(action.get("requiresReview", True)),
+                score=round(score, 2),
+                compatibleActionIds=list(action.get("compatibleActionIds") or []),
+                incompatibleActionIds=list(action.get("incompatibleActionIds") or []),
+                expectedImpactSummary=(
+                    f"{throughput_metric.deltaVsBaseline:+.1f} units/hr vs no-action baseline"
+                    if throughput_metric is not None else None
+                ),
+                evidenceUsed=list(action.get("evidenceUsed") or []),
+                metricScenario=scenario["metrics"],
+            )
         )
+    recommended_action_details.sort(key=lambda item: _num(item.score, 0.0), reverse=True)
+    recommended_actions = [item.displayLabel for item in recommended_action_details]
 
-    quality_required = 95.0
-    quality_gain = 0.35
-    if "quality_delta_pct" in selected_effect:
-        quality_gain = max(-1.5, min(1.5, float(selected_effect.get("quality_delta_pct") or 0.0)))
-    if "reduce_defects" in modeling_goals or "validate_constraints" in modeling_goals:
-        quality_gain += 0.45
-    if maintenance_first:
-        quality_gain += 0.2
-    quality_gain = max(0.0, min(1.5, quality_gain))
+    scenario = _scenario_result(selected_action_ids, ignore_conflicts=False)
 
-    optimized_quality = min(100.0, quality_baseline + quality_gain)
-    if optimized_quality < quality_required:
-        throughput_change_pct = max(6.0, throughput_change_pct - 2.0)
-        quality_recovery = min(1.2, quality_required - quality_baseline)
-        optimized_quality = min(100.0, quality_baseline + max(0.0, quality_recovery))
-    quality_below_required = optimized_quality < quality_required
-
-    if downtime_baseline > 0:
-        downtime_reduction_pct = 7.0 + (throughput_change_pct * 0.55)
-        if maintenance_first:
-            downtime_reduction_pct += 2.0
-        downtime_reduction_pct = max(5.0, min(20.0, downtime_reduction_pct))
-        optimized_downtime = max(0.0, downtime_baseline * (1.0 - downtime_reduction_pct / 100.0))
-    else:
-        downtime_reduction_pct = 0.0
-        optimized_downtime = 0.0
-
-    energy_baseline_index = max(1.0, throughput_baseline * (1.0 + max(0.0, 1.0 - avg_health)))
-    energy_goals = {
-        "improve_energy",
-        "optimize_energy",
-        "reduce_energy",
-        "energy_efficiency",
-    }
-    energy_aware = any(goal in energy_goals for goal in modeling_goals)
-    energy_reduction_pct = 3.0 + min(3.0, throughput_change_pct / 6.0)
-    if energy_aware:
-        energy_reduction_pct += 2.0
-    if maintenance_first:
-        energy_reduction_pct -= 0.8
-    energy_reduction_pct = max(2.0, min(8.0, energy_reduction_pct))
-    energy_change_pct = -energy_reduction_pct
-    optimized_energy_index = energy_baseline_index * (1.0 + energy_change_pct / 100.0)
-    if "downtime_delta_pct" in selected_effect:
-        optimized_downtime = max(0.0, downtime_baseline * (1.0 + float(selected_effect.get("downtime_delta_pct") or 0.0) / 100.0))
-
-    if oee_baseline <= 0:
-        uptime_proxy = max(50.0, 100.0 - min(40.0, downtime_baseline))
-        oee_baseline = max(35.0, min(95.0, (quality_baseline * 0.55) + (uptime_proxy * 0.25)))
-    oee_gain_pct = 3.0 + min(7.0, (throughput_change_pct * 0.3) + (downtime_reduction_pct * 0.25))
-    if maintenance_first:
-        oee_gain_pct = max(3.0, oee_gain_pct - 1.0)
-    oee_gain_pct = max(3.0, min(10.0, oee_gain_pct))
-
-    risk_score = 22.0 + max(0.0, 0.8 - max(0.0, min(1.0, avg_health))) * 52.0
-    risk_score += max(0.0, throughput_change_pct - 12.0) * 1.4
-    if stream_label == "critical_recovery":
-        risk_score += 5.0
-    if maintenance_first:
-        risk_score += 6.0
-    if quality_below_required:
-        risk_score += 12.0
-
-    if risk_score >= 60.0:
-        throughput_change_pct = min(throughput_change_pct, 9.0)
-        if downtime_baseline > 0:
-            downtime_reduction_pct = max(5.0, min(downtime_reduction_pct, 11.0))
-            optimized_downtime = max(0.0, downtime_baseline * (1.0 - downtime_reduction_pct / 100.0))
-
-    optimized_throughput = throughput_baseline * (1.0 + throughput_change_pct / 100.0)
-    optimized_oee = max(0.0, min(100.0, oee_baseline * (1.0 + oee_gain_pct / 100.0)))
-
-    risk_score = max(12.0, min(82.0, risk_score))
-    if not quality_below_required and avg_health >= 0.72 and throughput_change_pct <= 14.0:
-        risk_score = min(risk_score, 34.0)
-    if risk_score < 35:
-        risk_label = "Low operational risk"
-    elif risk_score < 60:
-        risk_label = "Medium operational risk"
-    else:
-        risk_label = "High operational risk"
-
-    safety_status = "safe_to_review" if risk_score <= 45.0 and not quality_below_required else "needs_review"
-
-    model_confidence = 66.0 + max(0.0, min(1.0, avg_health)) * 18.0
-    if scope_narrowed:
-        model_confidence -= 6.0
-    if len(health_scores) >= 3:
-        model_confidence += 4.0
-    model_confidence = max(35.0, min(95.0, model_confidence))
-
-    if maintenance_first:
-        recommended_actions = [
-            "Check weak machines before increasing output.",
-            "Increase speed slowly in the selected process area.",
-            "Send the plan for supervisor review.",
-        ]
-        recommended_action_details = [
-            {
-                "actionId": "maintenance_first",
-                "displayLabel": "Check weak machines before increasing output",
-                "plainDescription": "Inspect low-health assets first so the line does not fail during the ramp-up.",
-                "whyThisHelps": "Prevents avoidable downtime while preparing for higher output.",
-                "rawAction": "Prioritize low-health assets for maintenance check before throughput increase.",
-                "requiresReview": True,
-            },
-            {
-                "actionId": "ramp_up_safely",
-                "displayLabel": "Increase speed slowly in the selected process area",
-                "plainDescription": "Raise the setpoint in small steps and check throughput every 5 minutes.",
-                "whyThisHelps": "Improves output while keeping process stability in check.",
-                "rawAction": "Increase setpoint incrementally in the selected process area and monitor throughput every 5 minutes.",
-                "requiresReview": True,
-            },
-            {
-                "actionId": "approval_gate",
-                "displayLabel": "Send the plan for supervisor review",
-                "plainDescription": "A supervisor must approve the action before it can be applied.",
-                "whyThisHelps": "Ensures safer rollout with human oversight.",
-                "rawAction": "Submit selected recommendation for supervisor approval in the review queue.",
-                "requiresReview": True,
-            },
-        ]
-    else:
-        recommended_actions = [
-            "Increase speed slowly in the selected process area.",
-            "Check weak machines before increasing output.",
-            "Send the plan for supervisor review.",
-        ]
-        recommended_action_details = [
-            {
-                "actionId": "ramp_up_safely",
-                "displayLabel": "Increase speed slowly in the selected process area",
-                "plainDescription": "Raise the setpoint in small steps and check throughput every 5 minutes.",
-                "whyThisHelps": "Improves output while limiting sudden process shocks.",
-                "rawAction": "Increase setpoint incrementally in the selected process area and monitor throughput every 5 minutes.",
-                "requiresReview": True,
-            },
-            {
-                "actionId": "maintenance_sanity_check",
-                "displayLabel": "Check weak machines before increasing output",
-                "plainDescription": "Inspect low-health assets first so the line does not fail during the ramp-up.",
-                "whyThisHelps": "Keeps uptime stable during production increase.",
-                "rawAction": "Inspect low-health assets before final throughput ramp-up.",
-                "requiresReview": True,
-            },
-            {
-                "actionId": "approval_gate",
-                "displayLabel": "Send the plan for supervisor review",
-                "plainDescription": "A supervisor must approve the action before it can be applied.",
-                "whyThisHelps": "Keeps changes controlled and accountable.",
-                "rawAction": "Submit selected recommendation for supervisor approval in the review queue.",
-                "requiresReview": True,
-            },
-        ]
-    if selected_policy:
-        selected_desc = str(selected_policy.get("description") or "").strip()
-        policy_id = str(selected_policy.get("policy_id") or "policy").strip()
-        if selected_desc:
-            recommended_actions[0] = f"Execute selected policy {policy_id}: {selected_desc}"
-            if recommended_action_details:
-                recommended_action_details[0]["rawAction"] = recommended_actions[0]
-
-    guardrails = [
-        "Keep quality above the required limit.",
-        "Do not apply changes until a supervisor approves them.",
-        "Run a simulation check before applying the action.",
-        "Stop if risk increases.",
-    ]
-    constraints_acknowledged = [
-        "Quality limit stays protected during recommendation generation.",
-        "Human approval is required before any execution.",
-        "Simulation precheck is required before execution.",
-        "Risk is monitored and aggressive changes are reduced when needed.",
-    ]
-    validation_checklist = [
-        "Confirm the recommendation matches the selected plant and SKU.",
-        "Confirm quality stays within the required limit.",
-        "Run the simulation precheck.",
-        "Supervisor approves in the review queue.",
-    ]
-    assumptions = [
-        f"Optimization used run-scoped telemetry and model outputs for stream '{stream_label}'.",
-        "Energy is represented as an operational proxy index when direct kWh telemetry is unavailable.",
-        "Projection reflects selected SKU/scope/horizon context and should be re-run when context changes.",
-    ]
-    if grasp_status == "available":
-        assumptions.append("GRASP+RL artifacts were used as upstream structured intelligence in this projection.")
-    else:
-        assumptions.append("GRASP+RL artifacts were unavailable in this run payload; projection uses telemetry/model proxies only.")
-
-    grasp_evidence: list[str] = []
+    grasp_evidence: List[str] = []
     if isinstance(regime_info.get("regimes"), dict):
         grasp_evidence.append(f"Regime segmentation modes: {', '.join(sorted(regime_info['regimes'].keys()))}")
     if feature_info:
@@ -1893,97 +2088,78 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     if selected_policy:
         grasp_evidence.append(f"RL selected policy: {selected_policy.get('policy_id')}")
 
-    policy_candidates_text: list[str] = []
+    policy_candidates_text: List[str] = []
     for candidate in policy_info[:4]:
         if not isinstance(candidate, dict):
             continue
-        policy_id = str(candidate.get("policy_id") or candidate.get("id") or "policy").strip()
+        candidate_id = str(candidate.get("policy_id") or candidate.get("id") or "policy").strip()
         description = str(candidate.get("description") or "").strip()
-        if description:
-            policy_candidates_text.append(f"{policy_id}: {description}")
-        else:
-            policy_candidates_text.append(policy_id)
+        policy_candidates_text.append(f"{candidate_id}: {description}" if description else candidate_id)
+
+    evidence_used = [
+        f"No-action forecast uses {len(future_points)} future throughput points for horizon '{forecast_block.get('horizonLabel') or forecast_block.get('horizon') or (horizon_key or 'selected')}'.",
+        f"Current throughput is {current_throughput:.1f} units/hr and no-action forecast averages {baseline_throughput:.1f} units/hr.",
+        f"Average maintenance health score is {avg_health:.3f}.",
+    ]
+    if severe_zone_ratio > 0.0:
+        evidence_used.append(f"High/critical anomaly ratio across scoped process areas is {severe_zone_ratio:.2f}.")
+    if policy_desc:
+        evidence_used.append(f"GRASP/RL selected policy {policy_id}: {policy_desc}")
+    elif grasp_status == "available":
+        evidence_used.append("GRASP/RL policy candidates were included in the decisioning context.")
+
+    model_confidence = _clamp(
+        42.0 + (_num(forecast_block.get("confidenceScore"), 0.0) * 45.0) + (avg_health * 16.0) - (severe_zone_ratio * 10.0),
+        25.0,
+        95.0,
+    )
+    safety_status = "safe_to_review" if scenario["risk_score"] <= 45.0 and not conflicts else "needs_review"
+    assumptions = [
+        f"Optimization used run-scoped telemetry, forecast, and model outputs for stream '{stream_label}'.",
+        "Throughput baseline is the no-action forecast, not the current KPI snapshot.",
+        "Combined action scenarios use bounded deterministic interaction logic with diminishing returns and conflict checks.",
+    ]
+    if grasp_status == "available":
+        assumptions.append("GRASP+RL artifacts were used as first-class evidence for action ranking and policy context.")
+    else:
+        assumptions.append("GRASP+RL artifacts were unavailable in this run payload; ranking relies on forecast, anomaly, and maintenance context.")
+
+    guardrails = [
+        "Keep quality above the required limit.",
+        "Do not apply changes until a supervisor approves them.",
+        "Run a simulation check before applying the action.",
+        "Stop if risk increases.",
+    ]
+    constraints_acknowledged = [
+        "Quality and downtime tradeoffs remain visible before approval.",
+        "Human approval is required before any execution.",
+        "Simulation precheck is required before execution.",
+        "Conflicting action bundles are blocked from comparison until resolved.",
+    ]
+    validation_checklist = [
+        "Confirm the recommendation matches the selected plant and SKU.",
+        "Confirm quality stays within the required limit.",
+        "Run the simulation precheck.",
+        "Supervisor approves in the review queue.",
+    ]
     execution_notes = [
         f"Horizon: {horizon_key or 'default'}",
         f"Workflow scope narrowed: {'yes' if scope_narrowed else 'no'}",
-        f"Average maintenance health score: {avg_health:.3f}",
+        f"Selected actions: {', '.join(selected_action_ids) if selected_action_ids else 'none (baseline only)'}",
     ]
-
-    metrics = [
-        OptimizationMetric(metric="Throughput", unit="units/hr", baseline=round(throughput_baseline, 2), optimized=round(optimized_throughput, 2)),
-        OptimizationMetric(metric="Quality Yield", unit="%", baseline=round(quality_baseline, 2), optimized=round(optimized_quality, 2)),
-        OptimizationMetric(metric="Downtime", unit="min", baseline=round(downtime_baseline, 2), optimized=round(optimized_downtime, 2)),
-        OptimizationMetric(metric="Energy Proxy Index", unit="idx", baseline=round(energy_baseline_index, 2), optimized=round(optimized_energy_index, 2)),
-        OptimizationMetric(metric="OEE", unit="%", baseline=round(oee_baseline, 2), optimized=round(optimized_oee, 2)),
-    ]
-
-    def _scenario_metrics(
-        *,
-        throughput_delta_pct: float,
-        quality_delta_points: float,
-        downtime_reduction_percent: float,
-        energy_change_percent: float,
-        oee_delta_pct: float,
-    ) -> List[OptimizationMetric]:
-        scenario_throughput = throughput_baseline * (1.0 + throughput_delta_pct / 100.0)
-        scenario_quality = max(0.0, min(100.0, quality_baseline + quality_delta_points))
-        if downtime_baseline > 0:
-            scenario_downtime = max(0.0, downtime_baseline * (1.0 - max(0.0, downtime_reduction_percent) / 100.0))
-        else:
-            scenario_downtime = 0.0
-        scenario_energy = max(0.0, energy_baseline_index * (1.0 + energy_change_percent / 100.0))
-        scenario_oee = max(0.0, min(100.0, oee_baseline * (1.0 + oee_delta_pct / 100.0)))
-        return [
-            OptimizationMetric(metric="Throughput", unit="rows/hr", baseline=round(throughput_baseline, 2), optimized=round(scenario_throughput, 2)),
-            OptimizationMetric(metric="Quality Yield", unit="%", baseline=round(quality_baseline, 2), optimized=round(scenario_quality, 2)),
-            OptimizationMetric(metric="Downtime", unit="min", baseline=round(downtime_baseline, 2), optimized=round(scenario_downtime, 2)),
-            OptimizationMetric(metric="Energy Proxy Index", unit="idx", baseline=round(energy_baseline_index, 2), optimized=round(scenario_energy, 2)),
-            OptimizationMetric(metric="OEE", unit="%", baseline=round(oee_baseline, 2), optimized=round(scenario_oee, 2)),
-        ]
-
-    ramp_scenario = _scenario_metrics(
-        throughput_delta_pct=min(18.0, max(8.0, throughput_change_pct + 2.5)),
-        quality_delta_points=max(0.1, min(1.0, quality_gain - 0.05)),
-        downtime_reduction_percent=max(3.0, downtime_reduction_pct),
-        energy_change_percent=-max(2.0, min(7.0, energy_reduction_pct - 0.8)),
-        oee_delta_pct=min(10.0, oee_gain_pct + 1.0),
-    )
-    maintenance_scenario = _scenario_metrics(
-        throughput_delta_pct=max(6.0, min(12.0, throughput_change_pct - 2.0)),
-        quality_delta_points=max(0.3, min(1.5, quality_gain + 0.4)),
-        downtime_reduction_percent=max(5.0, min(20.0, downtime_reduction_pct + 5.0)),
-        energy_change_percent=-max(2.5, min(8.0, energy_reduction_pct + 1.2)),
-        oee_delta_pct=min(10.0, oee_gain_pct + 1.5),
-    )
-    approval_scenario = _scenario_metrics(
-        throughput_delta_pct=max(4.0, min(10.0, throughput_change_pct - 4.0)),
-        quality_delta_points=max(0.0, min(0.8, quality_gain)),
-        downtime_reduction_percent=max(3.0, min(12.0, downtime_reduction_pct)),
-        energy_change_percent=-max(1.0, min(5.0, energy_reduction_pct)),
-        oee_delta_pct=max(2.0, min(6.0, oee_gain_pct - 1.0)),
-    )
-
-    scenario_by_action_id = {
-        "ramp_up_safely": ramp_scenario,
-        "maintenance_first": maintenance_scenario,
-        "maintenance_sanity_check": maintenance_scenario,
-        "approval_gate": approval_scenario,
-    }
-    for action_detail in recommended_action_details:
-        action_id = str(action_detail.get("actionId") or "")
-        scenario = scenario_by_action_id.get(action_id)
-        if scenario:
-            action_detail["metricScenario"] = [metric.model_dump() for metric in scenario]
+    conflict_message = scenario["conflicts"][0].reason if scenario["conflicts"] else None
 
     return OptimizationComparisonResponse(
-        metrics=metrics,
+        metrics=scenario["metrics"],
+        chartPoints=scenario["chartPoints"],
+        conflicts=scenario["conflicts"],
         summary=OptimizationSummary(
-            projectedThroughput=round(optimized_throughput, 2),
-            throughputChangePercent=round(throughput_change_pct, 2),
-            projectedEnergyChangePercent=round(energy_change_pct, 2),
-            projectedQualityYield=round(optimized_quality, 2),
-            riskScore=round(risk_score, 2),
-            riskLabel=risk_label,
+            projectedThroughput=round(scenario["throughput"], 2),
+            throughputChangePercent=round(scenario["throughput_change_pct"], 2),
+            projectedEnergyChangePercent=round(scenario["energy_change_pct"], 2),
+            projectedQualityYield=round(scenario["quality"], 2),
+            riskScore=round(scenario["risk_score"], 2),
+            riskLabel=scenario["risk_label"],
             modelConfidence=round(model_confidence, 2),
             recommendedActions=recommended_actions,
             guardrails=guardrails,
@@ -1997,22 +2173,30 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             validationChecklist=validation_checklist,
             simulationPrecheckRequired=True,
             approvalRequired=True,
-            operatorSummary=(
-                f"Projected throughput improvement is {round(throughput_change_pct, 1)}% "
-                f"with quality expected at {round(optimized_quality, 2)}%."
-            ),
+            operatorSummary=scenario["operator_summary"],
             safetyStatus=safety_status,
-            sourceLabel="latest plant data",
+            sourceLabel="forecast + run-scoped model outputs",
+            currentThroughput=round(current_throughput, 2),
+            forecastNoActionThroughput=round(baseline_throughput, 2),
+            selectedScenarioThroughput=round(scenario["throughput"], 2),
+            riskIfNoAction=risk_if_no_action,
+            evidenceUsed=evidence_used,
+            selectedActionIds=selected_action_ids,
+            baselineOnly=not selected_action_ids,
+            hasConflicts=bool(scenario["conflicts"]),
+            conflictMessage=conflict_message,
+            chartMetricLabel=str(forecast_block.get("metricLabel") or "Throughput forecast"),
+            chartUnit="units/hr",
             recommendedActionDetails=recommended_action_details,
             metricHelpText={
-                "throughput": "How much product the line can move.",
-                "quality yield": "Percent expected to meet quality target.",
-                "downtime": "Expected stopped time.",
-                "energy proxy index": "Estimated energy use.",
-                "oee": "Overall line effectiveness.",
+                "throughput": "Forecasted throughput over the selected horizon.",
+                "quality yield": "Expected quality yield if the no-action plan or selected actions continue.",
+                "downtime": "Expected downtime over the same horizon.",
+                "energy proxy index": "Relative operating energy demand for comparison purposes.",
+                "oee": "Expected overall line effectiveness across the same horizon.",
             },
         ),
-        source="run_output_live",
+        source="forecast_driven_run_output_live",
         runId=run_id or "unavailable",
     )
 

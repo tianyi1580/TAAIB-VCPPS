@@ -39,6 +39,10 @@ from .rag.agentic_helpers_utils import AgenticHelpersUtils
 LLM_API_URL = "https://llm-api.tiemac.com/v1/chat/completions"
 LLM_API_TOKEN = "cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf"
 
+# Broad operator questions are allowed for demo/operator usability. Set this
+# back to True if the narrow manufacturing-topic gate is needed later.
+ENABLE_GENAI_TOPIC_RESTRICTION = False
+
 
 class AgenticService:
     """
@@ -383,6 +387,325 @@ class AgenticService:
             if len(merged) >= limit:
                 break
         return merged
+
+    @staticmethod
+    def _dedupe_text(items: List[str], limit: int) -> List[str]:
+        """Return concise unique text items for operator-facing lists."""
+        seen = set()
+        out: List[str] = []
+        for item in items:
+            text = re.sub(r"\s+", " ", str(item or "").strip())
+            if not text:
+                continue
+            key = text.lower().rstrip(".")
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(text)
+            if len(out) >= limit:
+                break
+        return out
+
+    @staticmethod
+    def _is_greeting_question(question: str) -> bool:
+        text = (question or "").strip().lower()
+        return text in {"hi", "hello", "hey", "good morning", "good afternoon", "good evening"}
+
+    @staticmethod
+    def _is_help_question(question: str) -> bool:
+        text = re.sub(r"[^\w\s]", "", (question or "").strip().lower()).strip()
+        return text in {"help", "what can you help with", "what can you do", "what do you do"}
+
+    @staticmethod
+    def _is_process_improvement_question(question: str) -> bool:
+        text = (question or "").strip().lower()
+        return any(
+            phrase in text
+            for phrase in (
+                "improve the process",
+                "improve process",
+                "make the process better",
+                "process improvement",
+                "optimize the process",
+            )
+        )
+
+    @staticmethod
+    def _is_next_step_question(question: str) -> bool:
+        text = (question or "").strip().lower()
+        return any(
+            phrase in text
+            for phrase in (
+                "what should we do next",
+                "what should i do next",
+                "what should we check next",
+                "what should i check first",
+                "what to check next",
+                "check next",
+            )
+        )
+
+    def _operatorize_text(self, text: Any) -> str:
+        """Translate technical terms into plant-floor language."""
+        value = self._coerce_text(text, "")
+        if not value:
+            return ""
+
+        replacements = [
+            (r"\bDEGRADED\b", "needs attention"),
+            (r"\bdegraded\b", "running below normal"),
+            (r"\bresidual\b", "gap from expected output"),
+            (r"\banomaly score(?: is)? (?:above|exceeds|>=).*?threshold\b", "unusual behavior was detected"),
+            (r"\banomaly score\b", "unusual behavior indicator"),
+            (r"\bthreshold\b", "limit"),
+            (r"\bregime segmentation\b", "operating-condition grouping"),
+            (r"\bregime\b", "operating condition"),
+            (r"\bGRASP/RL artifacts?\b", "optimization details"),
+            (r"\bGRASP\b", "optimization details"),
+            (r"\bRL\b", "optimization details"),
+            (r"\bpolicy candidates?\b", "possible actions"),
+            (r"\bfeature importance\b", "main factors"),
+            (r"\bBP/AMBP\b", "behavior profiles"),
+        ]
+        for pattern, replacement in replacements:
+            value = re.sub(pattern, replacement, value, flags=re.IGNORECASE)
+        value = re.sub(r"\s+", " ", value).strip()
+        return value
+
+    @staticmethod
+    def _format_confidence_line(confidence: Any) -> str:
+        try:
+            raw = float(confidence)
+        except (TypeError, ValueError):
+            raw = 0.6
+        pct = raw * 100 if raw <= 1 else raw
+        pct = max(0, min(100, round(pct)))
+        if pct >= 75:
+            note = "enough to investigate, but still requires operator confirmation."
+        elif pct >= 50:
+            note = "useful starting point, but more evidence may be needed."
+        else:
+            note = "limited evidence, so treat this as a first check only."
+        return f"Confidence: {pct}% - {note}"
+
+    def _operator_evidence_lines(
+        self,
+        telemetry_data: Optional[Dict[str, Any]],
+        model_outputs: Optional[Dict[str, Any]],
+        raw_output: Dict[str, Any],
+    ) -> List[str]:
+        lines: List[str] = []
+        actual = telemetry_data.get("actual_value") if isinstance(telemetry_data, dict) else None
+        expected = telemetry_data.get("predicted_value") if isinstance(telemetry_data, dict) else None
+        if actual is not None and expected is not None:
+            try:
+                actual_f = float(actual)
+                expected_f = float(expected)
+                if expected_f > 0 and actual_f < expected_f:
+                    ratio = round((actual_f / expected_f) * 100)
+                    lines.append(f"Throughput was about {ratio}% of the expected level.")
+                else:
+                    lines.append("Throughput was compared with the expected level.")
+            except (TypeError, ValueError):
+                lines.append("Throughput was compared with the expected level.")
+
+        anomaly_detected = model_outputs.get("anomaly_detected") if isinstance(model_outputs, dict) else None
+        if anomaly_detected is True:
+            lines.append("The system detected unusual behavior in this window.")
+        elif anomaly_detected is False:
+            lines.append("The system did not confirm unusual behavior in this window.")
+
+        when = raw_output.get("when") if isinstance(raw_output.get("when"), dict) else {}
+        if when.get("start") or when.get("end"):
+            lines.append("The selected time window was used for the analysis.")
+
+        if len(lines) < 2:
+            summary = raw_output.get("evidence_summary") if isinstance(raw_output.get("evidence_summary"), dict) else {}
+            for key in ("telemetry_patterns", "model_outputs"):
+                text = self._operatorize_text(summary.get(key))
+                lower = text.lower()
+                if text and not lower.startswith("no ") and text not in lines:
+                    lines.append(text)
+
+        return self._dedupe_text(lines or ["Based on the available plant data."], limit=3)
+
+    def _build_conversation_output(
+        self,
+        question: str,
+        machine_ids: List[str],
+        time_window_start: str,
+        time_window_end: str,
+        telemetry_data: Optional[Dict[str, Any]],
+        model_outputs: Optional[Dict[str, Any]],
+    ) -> Optional[Dict[str, Any]]:
+        """Handle harmless conversational/broad prompts without forcing a diagnostic route."""
+        if self._is_greeting_question(question):
+            short = (
+                "Hi - I can help explain what is happening in the plant, why output changed, "
+                "what to check next, or what actions need approval."
+            )
+            means = "Try asking: 'Why did throughput drop?' or 'What should I check first?'"
+            checks = [
+                "Ask what changed in throughput, quality, downtime, or maintenance risk.",
+                "Ask what to check first for the selected line or process area.",
+                "Ask for actions that need review before changes are made.",
+            ]
+        elif self._is_help_question(question):
+            short = "I can help with plant operations, maintenance, quality, throughput, forecasting, and recommended actions."
+            means = "Tell me which line, process area, or time window you want to look at."
+            checks = [
+                "Ask why output changed.",
+                "Ask which area needs attention first.",
+                "Ask what checks are safest before making adjustments.",
+            ]
+        elif self._is_process_improvement_question(question):
+            short = (
+                "To improve the process, start with the biggest current constraint: throughput, "
+                "downtime, quality, or maintenance risk."
+            )
+            means = (
+                "Based on the current dashboard context, I can help check which one is limiting "
+                "the line first before recommending changes."
+            )
+            checks = [
+                "Find the process area with the lowest output or most alerts.",
+                "Compare the current SKU with the last stable run.",
+                "Check recent maintenance, setpoint, recipe, or operator changes.",
+                "Review quality and downtime before increasing speed.",
+            ]
+        elif self._is_next_step_question(question):
+            short = "Start with safe checks before changing any line settings."
+            means = "The assistant can point to likely issues, but any process change still needs review and approval."
+            checks = [
+                "Check the affected machines for jams, stoppages, or slow cycling.",
+                "Compare this run with the last stable run for the same SKU.",
+                "Look for recent maintenance, setpoint, material, or operator changes.",
+                "Confirm quality is stable before increasing speed.",
+            ]
+        else:
+            return None
+
+        output = {
+            "output_type": "explain",
+            "what_happened": short,
+            "where": machine_ids or [],
+            "when": {"start": time_window_start, "end": time_window_end},
+            "evidence_summary": {
+                "telemetry_patterns": "Based on the available plant data.",
+                "model_outputs": "No exact cause is confirmed yet.",
+                "grasp_insights": "Technical optimization details are hidden from the main answer.",
+            },
+            "likely_causes": [],
+            "confidence": 0.7,
+            "assumptions": ["This response is guidance only and does not apply changes to equipment."],
+            "next_checks": checks,
+            "question": question,
+        }
+        return self._format_operator_explain_output(
+            raw_output=output,
+            question=question,
+            telemetry_data=telemetry_data,
+            model_outputs=model_outputs,
+        )
+
+    def _format_operator_explain_output(
+        self,
+        raw_output: Dict[str, Any],
+        question: str,
+        telemetry_data: Optional[Dict[str, Any]],
+        model_outputs: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Attach an operator-first summary while preserving raw details for drill-down."""
+        technical_details = dict(raw_output)
+        formatted = dict(raw_output)
+        lower_q = (question or "").lower()
+
+        actual = telemetry_data.get("actual_value") if isinstance(telemetry_data, dict) else None
+        expected = telemetry_data.get("predicted_value") if isinstance(telemetry_data, dict) else None
+        anomaly_detected = model_outputs.get("anomaly_detected") if isinstance(model_outputs, dict) else None
+        diagnostic = any(word in lower_q for word in ("why", "drop", "throughput", "anomaly", "what happened"))
+
+        if diagnostic and actual is not None and expected is not None:
+            try:
+                if float(actual) < float(expected):
+                    short_answer = (
+                        "Throughput dropped because the selected line is producing less than expected "
+                        "for this time window."
+                    )
+                else:
+                    short_answer = "Throughput was checked against the expected level for this time window."
+            except (TypeError, ValueError):
+                short_answer = self._operatorize_text(raw_output.get("what_happened"))
+        else:
+            short_answer = self._operatorize_text(raw_output.get("what_happened"))
+
+        if diagnostic and anomaly_detected is True and "unusual behavior" not in short_answer.lower():
+            short_answer += " The system also detected unusual behavior, so this should be checked before increasing speed."
+
+        if not short_answer:
+            short_answer = "Based on the available plant data, I can help narrow this down with a few safe checks."
+
+        if self._is_greeting_question(question) or self._is_help_question(question):
+            raw_summary = raw_output.get("evidence_summary") if isinstance(raw_output.get("evidence_summary"), dict) else {}
+            what_this_means = self._operatorize_text(raw_summary.get("model_outputs", ""))
+        elif self._is_process_improvement_question(question):
+            what_this_means = (
+                "The best improvement path is to identify the current bottleneck first, then make small, reviewed changes."
+            )
+        elif self._is_next_step_question(question):
+            what_this_means = (
+                "These checks help confirm the problem before anyone changes speed, setpoints, or control logic."
+            )
+        else:
+            what_this_means = (
+                "The line is not keeping up with its expected output. This may point to a machine slowdown, "
+                "setup issue, material flow issue, or maintenance problem."
+                if diagnostic
+                else "I do not have enough evidence to confirm the exact cause yet."
+            )
+
+        raw_checks = raw_output.get("next_checks") if isinstance(raw_output.get("next_checks"), list) else []
+        default_checks = [
+            "Check the machines in the affected area for jams, stoppages, or slow cycling.",
+            "Compare this SKU with the last stable run.",
+            "Look for recent maintenance, setpoint, material, or operator changes.",
+            "Check whether the same drop appears in nearby process areas.",
+        ]
+        next_checks = self._dedupe_text(
+            [self._operatorize_text(item) for item in raw_checks] + default_checks,
+            limit=5,
+        )
+
+        causes = self._dedupe_text(
+            [self._operatorize_text(item) for item in raw_output.get("likely_causes", []) if item],
+            limit=3,
+        )
+        evidence_used = self._operator_evidence_lines(telemetry_data, model_outputs, raw_output)
+        confidence_line = self._format_confidence_line(raw_output.get("confidence"))
+
+        operator_summary = {
+            "short_answer": short_answer,
+            "what_this_means": what_this_means,
+            "what_to_check_next": next_checks[:5],
+            "evidence_used": evidence_used,
+            "confidence": confidence_line,
+            "likely_causes": causes,
+            "time_window": raw_output.get("when") or {},
+            "technical_details": technical_details,
+        }
+
+        formatted["operator_summary"] = operator_summary
+        formatted["plain_language_summary"] = short_answer
+        formatted["what_happened"] = short_answer
+        formatted["likely_causes"] = causes
+        formatted["next_checks"] = next_checks[:5]
+        formatted["evidence_summary"] = {
+            "telemetry_patterns": evidence_used[0] if evidence_used else "Based on the available plant data.",
+            "model_outputs": evidence_used[1] if len(evidence_used) > 1 else "No exact cause is confirmed yet.",
+            "grasp_insights": "Technical optimization details are available in Technical details.",
+        }
+        formatted["technical_details"] = technical_details
+        return formatted
 
     def _build_evidence_summary(
         self,
@@ -1330,14 +1653,22 @@ class AgenticService:
         # Stage 1: Intake & Classify
         request_type = RequestType.EXPLAIN
 
-        if not self._is_relevant_manufacturing_question(user_question):
+        if not (user_question or "").strip():
+            return self._structured_refusal(
+                job=None,
+                stage=WorkflowStage.INTAKE.value,
+                message="Please type a question.",
+                missing_items=["question"],
+            )
+
+        if ENABLE_GENAI_TOPIC_RESTRICTION and not self._is_relevant_manufacturing_question(user_question):
             return self._structured_refusal(
                 job=None,
                 stage=WorkflowStage.INTAKE.value,
                 message="Question is outside plant-intelligence scope. Ask about operations, telemetry, models, assets, quality, maintenance, safety, or constraints.",
                 missing_items=["plant_relevant_question"],
             )
-        if human_in_loop_enabled:
+        if ENABLE_GENAI_TOPIC_RESTRICTION and human_in_loop_enabled:
             hitl_scope_ok = self._has_sufficient_hitl_scope(scope_context)
             if not self._is_specific_operational_question(user_question) and not hitl_scope_ok:
                 return self._structured_refusal(
@@ -1354,6 +1685,28 @@ class AgenticService:
 
         normalized_start = parsed_start.isoformat()
         normalized_end = parsed_end.isoformat()
+
+        conversational_output = self._build_conversation_output(
+            question=user_question,
+            machine_ids=machine_ids,
+            time_window_start=normalized_start,
+            time_window_end=normalized_end,
+            telemetry_data=telemetry_data,
+            model_outputs=model_outputs,
+        )
+        if conversational_output:
+            return {
+                "success": True,
+                "output": conversational_output,
+                "job_id": None,
+                "audit_trail": [
+                    {
+                        "timestamp": datetime.utcnow().isoformat(),
+                        "action": "operator_conversation",
+                        "result": "success",
+                    }
+                ],
+            }
         
         # Create Job in Buckets (Module 1)
         scope = JobScope(
@@ -1384,7 +1737,6 @@ class AgenticService:
         # Stage 2: Resolve Scope (check for missing fields)
         missing_fields = []
         if not plant_id: missing_fields.append("plant_id")
-        if not machine_ids: missing_fields.append("machine_ids")
         if not time_window_start: missing_fields.append("time_window_start")
         
         if missing_fields:
@@ -1553,6 +1905,13 @@ class AgenticService:
                 missing_items=missing_items,
                 report=enforcement_report,
             )
+
+        llm_output = self._format_operator_explain_output(
+            raw_output=llm_output,
+            question=user_question,
+            telemetry_data=telemetry_data,
+            model_outputs=model_outputs,
+        )
         job.add_audit_entry("enforcement", "pass", enforcement_report)
         job.update_stage(WorkflowStage.OUTPUT.value)
         

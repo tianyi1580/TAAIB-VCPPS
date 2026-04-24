@@ -424,7 +424,7 @@ function onConfirmEvidencePlan() {
     includeTelemetry.value ? 'Telemetry windows queued' : '',
     includeAas.value ? 'AAS slice queued' : '',
     includeModels.value ? 'Descriptive model outputs queued' : '',
-    includeGrasp.value ? 'GRASP/RL artifacts queued' : '',
+    includeGrasp.value ? 'Optimization guidance queued' : '',
   ].filter(Boolean)
 }
 
@@ -543,8 +543,12 @@ function onSubmit(e: Event) {
   }
   const form = e.target as HTMLFormElement
   const input = form.querySelector<HTMLInputElement>('[name=question]')
-  if (input?.value?.trim()) {
-    const question = input.value.trim()
+  const question = input?.value?.trim() ?? ''
+  if (!question) {
+    questionValidationError.value = 'Please type a question.'
+    return
+  }
+  if (question) {
     questionValidationError.value = ''
     if (isHitlMode.value) {
       if (hitlStage.value !== 'ready') {
@@ -586,7 +590,7 @@ function onSubmit(e: Event) {
         grasp_rl: includeGrasp.value,
       },
     })
-    input.value = ''
+    if (input) input.value = ''
   }
 }
 
@@ -789,7 +793,7 @@ watch(
             <label><input v-model="includeTelemetry" type="checkbox" class="mr-1">Telemetry</label>
             <label><input v-model="includeAas" type="checkbox" class="mr-1">AAS context</label>
             <label><input v-model="includeModels" type="checkbox" class="mr-1">Model outputs</label>
-            <label><input v-model="includeGrasp" type="checkbox" class="mr-1">GRASP/RL artifacts</label>
+            <label><input v-model="includeGrasp" type="checkbox" class="mr-1">Optimization guidance</label>
           </div>
           <div class="flex gap-2">
             <button type="button" class="px-2 py-1 text-[11px] border border-gray-300 dark:border-slate-700 rounded disabled:opacity-50" :disabled="isLoading" @click="onRefinePlan">Refine plan</button>
@@ -839,7 +843,7 @@ watch(
         <div v-if="error" class="flex justify-start">
           <div class="max-w-[82%] rounded-2xl rounded-bl-md border border-red-200/80 dark:border-red-500/35 bg-red-50 dark:bg-red-950/20 px-4 py-3">
             <div class="text-[10px] uppercase tracking-wide text-red-600 dark:text-red-300 font-semibold mb-1">Assistant</div>
-            <div class="text-sm text-red-700 dark:text-red-200">RAG Error: {{ error }}</div>
+            <div class="text-sm text-red-700 dark:text-red-200">{{ error }}</div>
           </div>
         </div>
 
@@ -847,75 +851,50 @@ watch(
           <div class="max-w-[86%] rounded-2xl rounded-bl-md border border-gray-300 dark:border-slate-700 p-4 bg-white dark:bg-[rgba(45,45,45,0.72)] shadow-sm">
           <div class="text-[10px] uppercase tracking-wide text-brand-burnt dark:text-brand-amber font-semibold mb-2">Assistant</div>
 
-          <!-- What Happened -->
-          <div class="mb-4">
-            <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">What Happened</div>
-            <div class="text-sm text-gray-700 dark:text-slate-200">{{ explainResult.explanation }}</div>
-          </div>
+          <div class="space-y-3">
+            <section>
+              <div class="text-xs font-semibold mb-1 text-brand-burnt dark:text-brand-amber">Short Answer</div>
+              <p class="text-sm leading-6 text-gray-800 dark:text-slate-100">{{ explainResult.operatorSummary.shortAnswer }}</p>
+            </section>
 
-          <!-- Where & When -->
-          <div v-if="explainResult.raw?.output?.where || explainResult.raw?.output?.when" class="mb-4 grid grid-cols-2 gap-4">
-            <div v-if="explainResult.raw?.output?.where" class="text-xs">
-              <div class="font-semibold mb-1 text-brand-burnt dark:text-brand-amber">Affected Assets</div>
-              <div class="text-gray-700 dark:text-slate-200">{{ explainResult.raw.output.where.join(', ') }}</div>
+            <section>
+              <div class="text-xs font-semibold mb-1 text-brand-burnt dark:text-brand-amber">What This Means</div>
+              <p class="text-sm leading-6 text-gray-700 dark:text-slate-200">{{ explainResult.operatorSummary.whatThisMeans }}</p>
+            </section>
+
+            <section class="rounded-lg border border-amber-300/70 dark:border-amber-500/45 bg-amber-50/80 dark:bg-amber-950/20 p-3">
+              <div class="text-xs font-semibold mb-2 text-amber-800 dark:text-amber-300">What To Check Next</div>
+              <ul class="text-sm space-y-1.5 text-gray-800 dark:text-slate-100 list-disc list-outside ml-4">
+                <li v-for="(check, i) in explainResult.operatorSummary.whatToCheckNext" :key="i">{{ check }}</li>
+              </ul>
+            </section>
+
+            <section>
+              <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Evidence Used</div>
+              <ul class="text-xs space-y-1.5 text-gray-600 dark:text-slate-300 list-disc list-outside ml-4">
+                <li v-for="(line, i) in explainResult.operatorSummary.evidenceUsed" :key="i">{{ line }}</li>
+              </ul>
+            </section>
+
+            <div class="text-sm font-medium text-gray-800 dark:text-slate-100">
+              {{ explainResult.operatorSummary.confidence }}
             </div>
-            <div v-if="explainResult.raw?.output?.when" class="text-xs">
-              <div class="font-semibold mb-1 text-brand-burnt dark:text-brand-amber">Time Window</div>
-              <div class="text-gray-700 dark:text-slate-200">
-                {{ new Date(explainResult.raw.output.when.start).toLocaleString() }}
-              </div>
+
+            <div
+              v-if="explainResult.operatorSummary.timeWindow?.start && explainResult.operatorSummary.timeWindow?.end"
+              class="text-xs text-gray-500 dark:text-slate-400"
+            >
+              Time window: {{ formatLocalTimeRange(explainResult.operatorSummary.timeWindow.start, explainResult.operatorSummary.timeWindow.end) }}
             </div>
           </div>
 
-          <!-- Evidence Summary -->
-          <div v-if="explainResult.raw?.output?.evidence_summary" class="mb-4 bg-white dark:bg-slate-800 rounded p-3">
-            <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Evidence Summary</div>
-            <ul class="text-xs space-y-1 text-gray-700 dark:text-slate-200">
-              <li v-if="explainResult.raw.output.evidence_summary.telemetry_patterns">
-                <span class="font-medium">Telemetry:</span> {{ explainResult.raw.output.evidence_summary.telemetry_patterns }}
-              </li>
-              <li v-if="explainResult.raw.output.evidence_summary.model_outputs">
-                <span class="font-medium">Model:</span> {{ explainResult.raw.output.evidence_summary.model_outputs }}
-              </li>
-              <li v-if="explainResult.raw.output.evidence_summary.grasp_insights">
-                <span class="font-medium">GRASP:</span> {{ explainResult.raw.output.evidence_summary.grasp_insights }}
-              </li>
-            </ul>
-          </div>
-
-          <!-- Likely Causes -->
-          <div class="mb-4">
-            <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Likely Causes</div>
-            <ul class="text-sm space-y-1 ml-4 list-disc list-outside text-gray-700 dark:text-slate-200">
-              <li v-for="(c, i) in explainResult.likelyCauses" :key="i">{{ c }}</li>
-            </ul>
-          </div>
-
-          <!-- Assumptions -->
-          <div v-if="explainResult.raw?.output?.assumptions" class="mb-4">
-            <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Assumptions</div>
-            <ul class="text-xs space-y-1 ml-4 list-disc list-outside text-gray-600 dark:text-slate-300">
-              <li v-for="(a, i) in explainResult.raw.output.assumptions" :key="i">{{ a }}</li>
-            </ul>
-          </div>
-
-          <!-- Next Checks -->
-          <div v-if="explainResult.raw?.output?.next_checks" class="mb-4">
-            <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Recommended Next Checks</div>
-            <ul class="text-xs space-y-1 ml-4 list-disc list-outside text-gray-600 dark:text-slate-300">
-              <li v-for="(check, i) in explainResult.raw.output.next_checks" :key="i">{{ check }}</li>
-            </ul>
-          </div>
-
-          <!-- Confidence -->
-          <div class="mb-4">
-            <span class="font-medium text-sm">Model Confidence: </span>
-            <span class="text-sm"> {{ explainResult.confidenceScore }}%</span>
-          </div>
-
-          <div v-if="explainResult.raw?.job_id" class="mb-4 text-xs text-gray-500 dark:text-slate-400">
-            <span class="font-medium">Job ID:</span> {{ explainResult.raw.job_id }}
-          </div>
+          <details class="mt-4 rounded border border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/45 p-3">
+            <summary class="cursor-pointer text-xs font-semibold text-gray-600 dark:text-slate-300">Technical details</summary>
+            <div v-if="explainResult.raw?.job_id" class="mt-2 text-[11px] text-gray-500 dark:text-slate-400">
+              Job ID: {{ explainResult.raw.job_id }}
+            </div>
+            <pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11px] text-gray-600 dark:text-slate-300">{{ JSON.stringify(explainResult.operatorSummary.technicalDetails ?? explainResult.raw?.output ?? {}, null, 2) }}</pre>
+          </details>
 
           <div class="mt-3 pt-3 border-t border-gray-300 dark:border-slate-700">
             <div class="text-xs font-semibold mb-2 text-brand-burnt dark:text-brand-amber">Evidence References</div>
@@ -1084,9 +1063,10 @@ watch(
                 </div>
               </div>
 
-              <div v-if="draftLogicResult.jobId" class="mb-3 text-xs text-gray-500 dark:text-slate-400">
-                <span class="font-medium">Job ID:</span> {{ draftLogicResult.jobId }}
-              </div>
+              <details v-if="draftLogicResult.jobId" class="mb-3 rounded border border-gray-200 dark:border-slate-700 bg-gray-50/80 dark:bg-slate-900/45 p-2">
+                <summary class="cursor-pointer text-xs font-semibold text-gray-600 dark:text-slate-300">Technical details</summary>
+                <div class="mt-2 text-[11px] text-gray-500 dark:text-slate-400">Job ID: {{ draftLogicResult.jobId }}</div>
+              </details>
               <div v-if="draftLogicResult.reviewRequestId" class="mb-3 text-xs text-emerald-700 dark:text-emerald-300">
                 Published to Review Queue · Request ID {{ draftLogicResult.reviewRequestId }} · Status {{ draftLogicResult.reviewRequestStatus || 'pending_review' }}
               </div>
@@ -1333,7 +1313,7 @@ watch(
           </ul>
         </div>
         <div class="pt-4 text-[10px] text-gray-500 dark:text-slate-400 leading-tight italic">
-          Recommendations generated based on current regime classification and historical similarity patterns.
+          Recommendations are based on current operating conditions and similar historical patterns.
         </div>
       </div>
     </div>

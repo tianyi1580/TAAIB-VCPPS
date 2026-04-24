@@ -336,6 +336,7 @@ def _build_request_context(
     workflow_machine_scope_keys: Optional[str] = None,
     workflow_focused_machine_id: Optional[str] = None,
     workflow_focused_machine_scope_key: Optional[str] = None,
+    selected_action_ids: Optional[str] = None,
 ) -> dict[str, Any]:
     context = {
         k: v
@@ -366,6 +367,9 @@ def _build_request_context(
         context["workflowScopeFocusedMachineId"] = workflow_focused_machine_id
     if workflow_focused_machine_scope_key:
         context["workflowScopeFocusedMachineScopeKey"] = workflow_focused_machine_scope_key
+    parsed_action_ids = _parse_csv_query(selected_action_ids)
+    if parsed_action_ids:
+        context["selectedActionIds"] = parsed_action_ids
     return context
 
 
@@ -1047,6 +1051,7 @@ def get_optimization_comparison(
     horizon: Optional[str] = Query(default=None),
     sku: Optional[str] = Query(default=None),
     runId: Optional[str] = Query(default=None),
+    selectedActionIds: Optional[str] = Query(default=None),
     workflowProcessAreaIds: Optional[str] = Query(default=None),
     workflowMachineIds: Optional[str] = Query(default=None),
     workflowMachineScopeKeys: Optional[str] = Query(default=None),
@@ -1061,6 +1066,7 @@ def get_optimization_comparison(
         horizon=horizon,
         sku=sku,
         run_id=runId,
+        selected_action_ids=selectedActionIds,
         workflow_process_area_ids=workflowProcessAreaIds,
         workflow_machine_ids=workflowMachineIds,
         workflow_machine_scope_keys=workflowMachineScopeKeys,
@@ -1885,11 +1891,11 @@ async def post_agentic_explain(body: AgenticExplainRequest):
     try:
         result = await agentic_service.handle_explain_request(
             user_question=body.question,
-            tenant_id=body.tenant_id,
-            plant_id=body.plant_id,
+            tenant_id=body.tenant_id or "default",
+            plant_id=body.plant_id or "selected-plant",
             machine_ids=body.machine_ids,
-            time_window_start=body.time_range_start_utc,
-            time_window_end=body.time_range_end_utc,
+            time_window_start=body.time_range_start_utc or datetime.now(timezone.utc).isoformat(),
+            time_window_end=body.time_range_end_utc or datetime.now(timezone.utc).isoformat(),
             sku=body.sku,
             modeling_goals=body.modeling_goals,
             telemetry_data=body.telemetry_data,

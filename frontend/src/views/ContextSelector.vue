@@ -1449,17 +1449,15 @@ async function handleProduce() {
                   <div class="text-sm text-gray-500 dark:text-slate-400 mt-0.5">{{ model.description }}</div>
                 </div>
               </label>
-            </div>
 
-            <div
-              :class="[
-                'mt-3 rounded-lg border px-3 py-2.5 transition-colors',
-                agenticEnabled
-                  ? 'border-brand-amber/50 bg-[#FFF3E0]/60 dark:bg-slate-800 dark:border-brand-amber/40'
-                  : 'border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-900/60',
-              ]"
-            >
-              <label class="flex items-center gap-3 cursor-pointer">
+              <label
+                :class="[
+                  'flex items-center gap-3 p-3.5 border rounded-lg cursor-pointer transition-colors',
+                  agenticEnabled
+                    ? 'border-[#ff720d]/45 bg-[#fff4ea] dark:bg-[#3a332f] dark:border-[#ecbe41]/50'
+                    : 'border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600',
+                ]"
+              >
                 <input
                   v-model="agenticEnabled"
                   type="checkbox"
