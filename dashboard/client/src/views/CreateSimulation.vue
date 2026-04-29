@@ -4591,13 +4591,15 @@ const handleSubmit = async (event) => {
     await Promise.all(runners);
   }
 
-  // POST to create; if 409 (already exists), PUT to update. Retries on transient HTTP/network errors.
+  // POST to create; if 409 or 500 (already exists — BaSyx milestone-08 sometimes returns 500
+  // instead of 409 when a submodel/shell with the same ID already exists), PUT to update.
+  // Retries on transient HTTP/network errors.
   async function upsertShell(shell: any): Promise<void> {
     const postRes = await fetchWithRetry(`${BASYX}/shells`, {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
-    }, { maxAttempts: 4 });
+    }, { maxAttempts: 2 });
     if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409) {
+    if (postRes.status === 409 || postRes.status === 500) {
       const encodedId = toUrlSafeB64(shell.id);
       const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
@@ -4617,9 +4619,9 @@ const handleSubmit = async (event) => {
   async function upsertSubmodel(sm: any): Promise<void> {
     const postRes = await fetchWithRetry(`${BASYX}/submodels`, {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(sm),
-    }, { maxAttempts: 4 });
+    }, { maxAttempts: 2 });
     if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409) {
+    if (postRes.status === 409 || postRes.status === 500) {
       const encodedId = toUrlSafeB64(sm.id);
       const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
@@ -4662,9 +4664,10 @@ const handleSubmit = async (event) => {
           method: "POST",
           headers: jsonHeaders,
           body: JSON.stringify(shell),
-        }, { maxAttempts: 4 });
+        }, { maxAttempts: 2 });
         if (postRes.ok || postRes.status === 201) return;
-        if (postRes.status === 409) {
+        // 409 = already exists; 500 = BaSyx milestone-08 may also return 500 on duplicate ID
+        if (postRes.status === 409 || postRes.status === 500) {
           const putRes = await fetchWithRetry(putUrl, {
             method: "PUT",
             headers: jsonHeaders,
@@ -4694,7 +4697,7 @@ const handleSubmit = async (event) => {
           status: postRes.status,
           message: 'BaSyx shell POST failed',
           body: await readBodySafe(postRes),
-          attempts: 4,
+          attempts: 2,
         });
       } catch (err: any) {
         failures.push({
@@ -4705,7 +4708,7 @@ const handleSubmit = async (event) => {
           url: postUrl,
           status: null,
           message: err?.message || String(err),
-          attempts: 4,
+          attempts: 2,
         });
       }
     });
@@ -4720,9 +4723,10 @@ const handleSubmit = async (event) => {
           method: "POST",
           headers: jsonHeaders,
           body: JSON.stringify(sm),
-        }, { maxAttempts: 4 });
+        }, { maxAttempts: 2 });
         if (postRes.ok || postRes.status === 201) return;
-        if (postRes.status === 409) {
+        // 409 = already exists; 500 = BaSyx milestone-08 may also return 500 on duplicate ID
+        if (postRes.status === 409 || postRes.status === 500) {
           const putRes = await fetchWithRetry(putUrl, {
             method: "PUT",
             headers: jsonHeaders,
@@ -4752,7 +4756,7 @@ const handleSubmit = async (event) => {
           status: postRes.status,
           message: 'BaSyx submodel POST failed',
           body: await readBodySafe(postRes),
-          attempts: 4,
+          attempts: 2,
         });
       } catch (err: any) {
         failures.push({
@@ -4763,7 +4767,7 @@ const handleSubmit = async (event) => {
           url: postUrl,
           status: null,
           message: err?.message || String(err),
-          attempts: 4,
+          attempts: 2,
         });
       }
     });
