@@ -3759,7 +3759,7 @@ const handleSubmit = async (event) => {
           if (!machineIdShort) machineIdShort = DEFAULT_MACHINE_IDSHORT
           if (machineNameToId[machineIdShort]) machineIdShort = machineNameToId[machineIdShort]
 
-          const skuCollection = smc(sku.id, [
+          const skuCollection = smc(`${sku.id}_${paIdShort}`, [
             property('from', String(from), 'xs:double', 'Minimum value'),
             property('currentValue', 0, 'xs:double', 'Current value'),
             property('to', String(to), 'xs:double', 'Maximum value'),
