@@ -2125,32 +2125,40 @@ function createProductionArea() {
   const normalMachinaryArray = [...machinaries.value];
   console.log(normalSensorsArray);
 
-  let sensorCounter = 0;
-  let actuatorsCounter = 0;
-  let machinaryCounter = 0;
+  // PA tag used as the prefix for all hierarchical IDs (e.g. "P1")
+  const paTag = productionArea.id.toUpperCase()
 
-  for (var i = 0; i < skuTypes.value[currentStep.value - 1].productionAreas.length; i++) {
-    for (var j = 0; j < skuTypes.value[currentStep.value - 1].productionAreas[i].sensors.length; j++) {
-      ++sensorCounter;
-    }
-
-    for (var j = 0; j < skuTypes.value[currentStep.value - 1].productionAreas[i].actuators.length; j++) {
-      ++actuatorsCounter;
-    }
-    for (var j = 0; j < skuTypes.value[currentStep.value - 1].productionAreas[i].machinaries.length; j++) {
-      if (edit) {
-        ++machinaryCounter;
+  // Step A: Assign machine IDs first (P1M1, P1M2, ...) so they are available
+  // when building sensor/actuator IDs below.
+  console.log("NORMAL MACHINARY ARRAY");
+  console.log(normalMachinaryArray);
+  const machineNameToId: Record<string, string> = {}
+  for (var i = 0; i < normalMachinaryArray.length; i++) {
+    if (!edit) {
+      normalMachinaryArray[i].id = `${paTag}M${i + 1}`
+    } else {
+      if (normalMachinaryArray[i].id == "") {
+        normalMachinaryArray[i].id = `${paTag}M${i + 1}`
       }
     }
-
+    normalMachinaryArray[i].process = productionArea.name.toLowerCase();
+    // Build lookup so sensors/actuators can resolve machine name → hierarchical id
+    if (normalMachinaryArray[i].name) machineNameToId[normalMachinaryArray[i].name] = normalMachinaryArray[i].id
+    machineNameToId[normalMachinaryArray[i].id] = normalMachinaryArray[i].id
   }
 
+  productionArea.machinaries = normalMachinaryArray;
+
+  // Step B: Assign sensor IDs with hierarchical PA+Machine prefix (e.g. P1M1S1)
   for (var i = 0; i < normalSensorsArray.length; i++) {
     if (!edit) {
-      normalSensorsArray[i].id = "S" + (sensorCounter + i + 1);
+      let mTag = (normalSensorsArray[i].machine || 'M1').trim()
+      if (machineNameToId[mTag]) mTag = machineNameToId[mTag]
+      mTag = mTag.replace(/[^a-zA-Z0-9]/g, '') || 'M1'
+      normalSensorsArray[i].id = `${paTag}${mTag}S${i + 1}`
     } else {
       if (normalSensorsArray[i].id == "") {
-        normalSensorsArray[i].id = "S" + (i + 1);
+        normalSensorsArray[i].id = `${paTag}M1S${i + 1}`
       }
     }
     normalSensorsArray[i].process = productionArea.name.toLowerCase();
@@ -2166,15 +2174,18 @@ function createProductionArea() {
     });
   }
 
-
   productionArea.sensors = normalSensorsArray;
 
+  // Step C: Assign actuator IDs with hierarchical PA+Machine prefix (e.g. P1M1A1)
   for (var i = 0; i < normalActuatorsArray.length; i++) {
     if (!edit) {
-      normalActuatorsArray[i].id = "A" + (actuatorsCounter + i + 1);
+      let mTag = (normalActuatorsArray[i].machine || 'M1').trim()
+      if (machineNameToId[mTag]) mTag = machineNameToId[mTag]
+      mTag = mTag.replace(/[^a-zA-Z0-9]/g, '') || 'M1'
+      normalActuatorsArray[i].id = `${paTag}${mTag}A${i + 1}`
     } else {
       if (normalActuatorsArray[i].id == "") {
-        normalActuatorsArray[i].id = "A" + (i + 1);
+        normalActuatorsArray[i].id = `${paTag}M1A${i + 1}`
       }
     }
     normalActuatorsArray[i].process = productionArea.name.toLowerCase();
@@ -2187,23 +2198,6 @@ function createProductionArea() {
   }
 
   productionArea.actuators = normalActuatorsArray;
-
-  console.log("NORMAL MACHINARY ARRAY");
-  console.log(normalMachinaryArray);
-  for (var i = 0; i < normalMachinaryArray.length; i++) {
-    if (!edit) {
-      normalMachinaryArray[i].id = "M" + (machinaryCounter + i + 1);
-    } else {
-      if (normalMachinaryArray[i].id == "") {
-        normalMachinaryArray[i].id = "M" + (i + 1);
-      }
-    }
-    normalMachinaryArray[i].process = productionArea.name.toLowerCase();
-
-  }
-
-
-  productionArea.machinaries = normalMachinaryArray;
 
   console.log("PRODUCTION AREA FINAL");
   console.log(productionArea);
@@ -3759,7 +3753,7 @@ const handleSubmit = async (event) => {
           if (!machineIdShort) machineIdShort = DEFAULT_MACHINE_IDSHORT
           if (machineNameToId[machineIdShort]) machineIdShort = machineNameToId[machineIdShort]
 
-          const skuCollection = smc(`${sku.id}_${paIdShort}`, [
+          const skuCollection = smc(sku.id, [
             property('from', String(from), 'xs:double', 'Minimum value'),
             property('currentValue', 0, 'xs:double', 'Current value'),
             property('to', String(to), 'xs:double', 'Maximum value'),
@@ -3775,7 +3769,7 @@ const handleSubmit = async (event) => {
             property('unit', s.unit ?? '', 'xs:string', 'Unit'),
             refElement('machine', modelRef([
               key('Submodel', IDS.SM.MACHINARY),
-              key('SubmodelElementCollection', machineIdShort),
+              key('SubmodelElementCollection', `${paIdShort}${machineIdShort}`),
             ]), 'Machine reference'),
             property('name', name, 'xs:string', 'Sensor Name')
           ], `Sensor configuration for ${sku.id}`)
@@ -3843,7 +3837,7 @@ const handleSubmit = async (event) => {
             property('name', name, 'xs:string', 'Actuator Name'),
             refElement('machine', modelRef([
               key('Submodel', IDS.SM.MACHINARY),
-              key('SubmodelElementCollection', machineIdShort),
+              key('SubmodelElementCollection', `${paIdShort}${machineIdShort}`),
             ]), 'Machine reference')
           ], `Actuator configuration for ${sku.id}`)
 
@@ -3878,7 +3872,7 @@ const handleSubmit = async (event) => {
       for (const pa of (sku.productionAreas || [])) {
         const paIdShort = (pa.id || DEFAULT_PROCESS_IDSHORT).toUpperCase()
         for (const m of (pa.machinaries || [])) {
-          const idShort = m.id || DEFAULT_MACHINE_IDSHORT
+          const idShort = `${paIdShort}${m.id || DEFAULT_MACHINE_IDSHORT}`
           const name = m.name || `${idShort}:${idShort}`
           const capacity = asNumberIfNumeric(m.capacity ?? 0)
 
@@ -3951,8 +3945,7 @@ const handleSubmit = async (event) => {
         }
         // Machinaries
         for (const m of (pa.machinaries || [])) {
-          const machId = m.id || DEFAULT_MACHINE_IDSHORT
-          // 2) CHANGED
+          const machId = `${paIdShort}${m.id || DEFAULT_MACHINE_IDSHORT}`
           pushRef(processAreas.get(paIdShort).refs, machId, sku.id, IDS.SM.MACHINARY)
         }
       }
