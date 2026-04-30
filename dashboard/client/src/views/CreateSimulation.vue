@@ -4599,7 +4599,7 @@ const handleSubmit = async (event) => {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
     }, { maxAttempts: 2 });
     if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409 || postRes.status === 500) {
+    if (postRes.status === 409) {
       const encodedId = toUrlSafeB64(shell.id);
       const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
@@ -4609,6 +4609,28 @@ const handleSubmit = async (event) => {
         throw new Error(`BaSyx shell upsert failed (PUT) for ${shell.idShort}: HTTP ${putRes.status} ${body}`);
       }
       return;
+    }
+    if (postRes.status === 500) {
+      // BaSyx milestone-08 sometimes returns 500 for duplicate IDs. But 500 can also mean
+      // "payload too large" / internal processing failure. Only fall through to PUT if the
+      // element actually exists.
+      const encodedId = toUrlSafeB64(shell.id);
+      const getRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, { method: "GET" }, { maxAttempts: 2 });
+      if (getRes.ok) {
+        const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
+          method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
+        }, { maxAttempts: 4 });
+        if (!putRes.ok) {
+          const body = await putRes.text().catch(() => '');
+          throw new Error(`BaSyx shell upsert failed (PUT) for ${shell.idShort}: HTTP ${putRes.status} ${body}`);
+        }
+        return;
+      }
+      const body = await postRes.text().catch(() => '');
+      throw new Error(
+        `BaSyx shell upsert failed (POST) for ${shell.idShort}: HTTP ${postRes.status} ${body}\n` +
+        `Note: server returned 500 and shell does not exist on GET; this often indicates the payload is too large.`
+      );
     }
     {
       const body = await postRes.text().catch(() => '');
@@ -4621,7 +4643,7 @@ const handleSubmit = async (event) => {
       method: "POST", headers: jsonHeaders, body: JSON.stringify(sm),
     }, { maxAttempts: 2 });
     if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409 || postRes.status === 500) {
+    if (postRes.status === 409) {
       const encodedId = toUrlSafeB64(sm.id);
       const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
         method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
@@ -4631,6 +4653,25 @@ const handleSubmit = async (event) => {
         throw new Error(`BaSyx submodel upsert failed (PUT) for ${sm.idShort}: HTTP ${putRes.status} ${body}`);
       }
       return;
+    }
+    if (postRes.status === 500) {
+      const encodedId = toUrlSafeB64(sm.id);
+      const getRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, { method: "GET" }, { maxAttempts: 2 });
+      if (getRes.ok) {
+        const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
+          method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
+        }, { maxAttempts: 4 });
+        if (!putRes.ok) {
+          const body = await putRes.text().catch(() => '');
+          throw new Error(`BaSyx submodel upsert failed (PUT) for ${sm.idShort}: HTTP ${putRes.status} ${body}`);
+        }
+        return;
+      }
+      const body = await postRes.text().catch(() => '');
+      throw new Error(
+        `BaSyx submodel upsert failed (POST) for ${sm.idShort}: HTTP ${postRes.status} ${body}\n` +
+        `Note: server returned 500 and submodel does not exist on GET; this often indicates the payload is too large.`
+      );
     }
     {
       const body = await postRes.text().catch(() => '');
@@ -4666,8 +4707,8 @@ const handleSubmit = async (event) => {
           body: JSON.stringify(shell),
         }, { maxAttempts: 2 });
         if (postRes.ok || postRes.status === 201) return;
-        // 409 = already exists; 500 = BaSyx milestone-08 may also return 500 on duplicate ID
-        if (postRes.status === 409 || postRes.status === 500) {
+        // 409 = already exists; 500 sometimes means duplicate in BaSyx milestone-08.
+        if (postRes.status === 409) {
           const putRes = await fetchWithRetry(putUrl, {
             method: "PUT",
             headers: jsonHeaders,
@@ -4687,6 +4728,30 @@ const handleSubmit = async (event) => {
             });
           }
           return;
+        }
+        if (postRes.status === 500) {
+          const getRes = await fetchWithRetry(putUrl, { method: "GET" }, { maxAttempts: 2 });
+          if (getRes.ok) {
+            const putRes = await fetchWithRetry(putUrl, {
+              method: "PUT",
+              headers: jsonHeaders,
+              body: JSON.stringify(shell),
+            }, { maxAttempts: 4 });
+            if (!putRes.ok) {
+              failures.push({
+                kind: 'shell',
+                idShort,
+                id,
+                step: 'PUT',
+                url: putUrl,
+                status: putRes.status,
+                message: 'BaSyx shell PUT failed',
+                body: await readBodySafe(putRes),
+                attempts: 4,
+              });
+            }
+            return;
+          }
         }
         failures.push({
           kind: 'shell',
@@ -4725,8 +4790,8 @@ const handleSubmit = async (event) => {
           body: JSON.stringify(sm),
         }, { maxAttempts: 2 });
         if (postRes.ok || postRes.status === 201) return;
-        // 409 = already exists; 500 = BaSyx milestone-08 may also return 500 on duplicate ID
-        if (postRes.status === 409 || postRes.status === 500) {
+        // 409 = already exists; 500 sometimes means duplicate in BaSyx milestone-08.
+        if (postRes.status === 409) {
           const putRes = await fetchWithRetry(putUrl, {
             method: "PUT",
             headers: jsonHeaders,
@@ -4746,6 +4811,30 @@ const handleSubmit = async (event) => {
             });
           }
           return;
+        }
+        if (postRes.status === 500) {
+          const getRes = await fetchWithRetry(putUrl, { method: "GET" }, { maxAttempts: 2 });
+          if (getRes.ok) {
+            const putRes = await fetchWithRetry(putUrl, {
+              method: "PUT",
+              headers: jsonHeaders,
+              body: JSON.stringify(sm),
+            }, { maxAttempts: 4 });
+            if (!putRes.ok) {
+              failures.push({
+                kind: 'submodel',
+                idShort,
+                id,
+                step: 'PUT',
+                url: putUrl,
+                status: putRes.status,
+                message: 'BaSyx submodel PUT failed',
+                body: await readBodySafe(putRes),
+                attempts: 4,
+              });
+            }
+            return;
+          }
         }
         failures.push({
           kind: 'submodel',
