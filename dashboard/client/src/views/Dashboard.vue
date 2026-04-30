@@ -125,6 +125,39 @@
     <!-- Recent Simulations Table -->
     <div class="card cards tableCards w-full">
       <h2 class="text-xl font-semibold text-white mb-4">Recent Simulations</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-gray-300">
+        <div>
+          <span v-if="recentTotal > 0">
+            Showing {{ recentFrom }}–{{ recentTo }} of {{ recentTotal }}
+          </span>
+          <span v-else>No simulations yet.</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-2">
+            <span class="text-gray-400">Rows</span>
+            <select
+              v-model.number="recentPageSize"
+              class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-gray-200"
+              @change="onRecentPageSizeChange"
+            >
+              <option :value="10">10</option>
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+            </select>
+          </label>
+          <button
+            class="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+            :disabled="recentPage <= 1 || isRecentLoading"
+            @click="setRecentPage(recentPage - 1)"
+          >Prev</button>
+          <span class="text-gray-400">Page {{ recentPage }}</span>
+          <button
+            class="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+            :disabled="recentTo >= recentTotal || isRecentLoading"
+            @click="setRecentPage(recentPage + 1)"
+          >Next</button>
+        </div>
+      </div>
       <div class="table-container">
         <table class="table">
           <thead>
@@ -247,6 +280,34 @@
       </div>
       <div v-if="isDraftLoading" class="text-white">Loading drafts...</div>
       <div v-else-if="drafts.length === 0" class="text-gray-300">No drafts saved yet.</div>
+      <div v-if="!isDraftLoading && draftsTotal > 0" class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-gray-300">
+        <div>Showing {{ draftsFrom }}–{{ draftsTo }} of {{ draftsTotal }}</div>
+        <div class="flex items-center gap-2">
+          <label class="flex items-center gap-2">
+            <span class="text-gray-400">Rows</span>
+            <select
+              v-model.number="draftsPageSize"
+              class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-gray-200"
+              @change="onDraftsPageSizeChange"
+            >
+              <option :value="10">10</option>
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+            </select>
+          </label>
+          <button
+            class="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+            :disabled="draftsPage <= 1 || isDraftLoading"
+            @click="setDraftsPage(draftsPage - 1)"
+          >Prev</button>
+          <span class="text-gray-400">Page {{ draftsPage }}</span>
+          <button
+            class="px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
+            :disabled="draftsTo >= draftsTotal || isDraftLoading"
+            @click="setDraftsPage(draftsPage + 1)"
+          >Next</button>
+        </div>
+      </div>
       <div v-else class="table-container">
         <table class="table">
           <thead>
@@ -552,6 +613,21 @@ const drafts = ref<DraftListItem[]>([]);
 const currentSimulations = computed(() => recentSimulations.value.filter((s:any) => !s.isLegacy));
 const legacySimulations = computed(() => recentSimulations.value.filter((s:any) => s.isLegacy));
 
+// Pagination state (server-side)
+const isRecentLoading = ref(false);
+const recentPage = ref(1);
+const recentPageSize = ref(10);
+const recentTotal = ref(0);
+
+const draftsPage = ref(1);
+const draftsPageSize = ref(10);
+const draftsTotal = ref(0);
+
+const recentFrom = computed(() => (recentTotal.value === 0 ? 0 : (recentPage.value - 1) * recentPageSize.value + 1));
+const recentTo = computed(() => Math.min(recentTotal.value, recentPage.value * recentPageSize.value));
+const draftsFrom = computed(() => (draftsTotal.value === 0 ? 0 : (draftsPage.value - 1) * draftsPageSize.value + 1));
+const draftsTo = computed(() => Math.min(draftsTotal.value, draftsPage.value * draftsPageSize.value));
+
 
 const isLoading = ref(true);
 const isDraftLoading = ref(true);
@@ -560,34 +636,45 @@ const error = ref(null);
 // API call
 const fetchSimulationHistory = async () => {
   try {
-
-
     const userID = keycloak.tokenParsed?.sub;
-    const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
     const companyID = localStorage.getItem("companyID");
-    const draftRes = await axios.post("https://client.tiemac.com/api/getsimulationdrafts", { userID, companyID });
+    isRecentLoading.value = true;
+    isDraftLoading.value = true;
 
-    const simulations:any = res.data || [];
+    const [res, draftRes] = await Promise.all([
+      axios.post('https://client.tiemac.com/api/getsimulations-paged', {
+        userID,
+        page: recentPage.value,
+        pageSize: recentPageSize.value,
+        includeLegacyPreview: true
+      }),
+      axios.post("https://client.tiemac.com/api/getsimulationdrafts-paged", {
+        userID,
+        companyID,
+        page: draftsPage.value,
+        pageSize: draftsPageSize.value
+      })
+    ]);
+
+    const payload = res?.data || {};
+    const simulations:any[] = payload.items || [];
+    const legacyPreview:any[] = payload.legacyPreview || [];
+
+    recentTotal.value = payload.totalCurrent || 0;
+    draftsTotal.value = draftRes?.data?.total || 0;
     drafts.value = draftRes?.data?.drafts || [];
 
-    console.log(res.data);
-
-    // Optional: calculate derived stats (adjust if API gives stats directly)
-    const totalSimulations = simulations.length;
-    const ongoing = simulations.filter((s:any) => s.status === 'running').length;
-    const completed = simulations.filter((s:any) => s.status === 'completed').length;
-  //  const totalHours = simulations.reduce((acc:any, s:any) => acc + parseFloat(s.runningHours || 0), 0);
-
+    const st = payload.stats || {};
     stats.value = [
-      { name: 'Total Simulations', value: totalSimulations.toString(), icon: CogIcon },
-      { name: 'Ongoing Simulations', value: ongoing, icon: CubeIcon },
-      { name: 'Finished Simulations', value: completed, icon: BuildingOffice2Icon },
+      { name: 'Total Simulations', value: String(st.totalSimulations ?? 0), icon: CogIcon },
+      { name: 'Ongoing Simulations', value: st.ongoingSimulations ?? 0, icon: CubeIcon },
+      { name: 'Finished Simulations', value: st.finishedSimulations ?? 0, icon: BuildingOffice2Icon },
       { name: 'Total Simulated Hours', value: "-", icon: ChartBarIcon }
     ];
 
     // Assuming your backend gives the following keys:
     // name, skuType, startTime, endTime, runningHours, throughput, status
-    recentSimulations.value = simulations.map((s:any, index:any) => {
+    const recentRows = simulations.map((s:any, index:any) => {
       const row = {
         id:  index,
         name: s.userFriendlyName || s.simulationName || 'Unnamed Simulation',
@@ -614,14 +701,60 @@ const fetchSimulationHistory = async () => {
       row.aasLinks = buildAasLinks(row);
       return row;
     });
+    // Keep legacy sims visible in the AAS browser sections without loading the full history.
+    const legacyRows = legacyPreview.map((s:any, index:any) => {
+      const row = {
+        id:  100000 + index,
+        name: s.userFriendlyName || s.simulationName || 'Unnamed Simulation',
+        skuType: s.skuType || 'N/A',
+        startTime: s.createdAt ? moment(s.createdAt).format("MM/DD/YYYY h:mm A") : 'N/A',
+        endTime: s.endTime || 'N/A',
+        runningHours: s.runningHours || '0',
+        throughput: s.throughput || '0/day',
+        status: s.status || 'legacy',
+        icon: getStatusIcon(s.status || 'stopped'),
+        smid: s.simulationSMID || '',
+        simulationSMID: s.simulationSMID || '',
+        simulationName: s.simulationName || s.userFriendlyName || '',
+        companyID: s.companyID || '',
+        machinarySMID: s.machinarySMID || '',
+        isLegacy: true,
+        skuList: Array.isArray(s.simulationData)
+          ? s.simulationData.map((sku: any) => sku.id || sku.name).filter(Boolean)
+          : [],
+        aasLinks: null as any,
+      };
+      row.aasLinks = buildAasLinks(row);
+      return row;
+    });
+
+    recentSimulations.value = [...recentRows, ...legacyRows];
   } catch (err) {
 
     console.error(err);
   } finally {
     isLoading.value = false;
+    isRecentLoading.value = false;
     isDraftLoading.value = false;
   }
 };
+
+function setRecentPage(p: number) {
+  recentPage.value = Math.max(1, p);
+  fetchSimulationHistory();
+}
+function setDraftsPage(p: number) {
+  draftsPage.value = Math.max(1, p);
+  fetchSimulationHistory();
+}
+function onRecentPageSizeChange() {
+  recentPage.value = 1;
+  fetchSimulationHistory();
+}
+function onDraftsPageSizeChange() {
+  draftsPage.value = 1;
+  fetchSimulationHistory();
+}
 
 const deleteDraft = async (draftId: string) => {
   try {
@@ -629,6 +762,9 @@ const deleteDraft = async (draftId: string) => {
     const companyID = localStorage.getItem("companyID");
     await axios.post("https://client.tiemac.com/api/deletesimulationdraft", {draftId, userID, companyID});
     drafts.value = drafts.value.filter((item) => item._id !== draftId);
+    // Refresh counts/page after deletion
+    if (drafts.value.length === 0 && draftsPage.value > 1) draftsPage.value -= 1;
+    fetchSimulationHistory();
   } catch (err) {
     console.error(err);
   }

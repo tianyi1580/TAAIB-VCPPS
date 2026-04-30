@@ -397,6 +397,42 @@ const getsimulationdrafts = async (req, res) => {
     }
 }
 
+// Paged drafts list for Dashboard (server-side pagination)
+const getsimulationdraftsPaged = async (req, res) => {
+    try {
+        const { userID, companyID, page = 1, pageSize = 10 } = req.body || {};
+        if (!userID || !companyID) {
+            return res.status(400).json({ status: false, message: "userID and companyID are required" });
+        }
+
+        const safePage = Math.max(1, parseInt(page, 10) || 1);
+        const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
+        const skip = (safePage - 1) * safePageSize;
+
+        const filter = { userID, companyID, isDraft: true };
+
+        const [total, drafts] = await Promise.all([
+            SimulationHistory.countDocuments(filter),
+            SimulationHistory
+                .find(filter)
+                .sort({ updatedAt: -1 })
+                .skip(skip)
+                .limit(safePageSize)
+                .select("_id draftName simulationName currentStep steps updatedAt createdAt")
+        ]);
+
+        return res.status(200).json({
+            status: true,
+            page: safePage,
+            pageSize: safePageSize,
+            total,
+            drafts
+        });
+    } catch (error) {
+        return res.status(500).json({ status: false, message: error.message });
+    }
+}
+
 const getsimulationdraft = async (req, res) => {
     try {
         const { draftId, userID, companyID } = req.body;
@@ -475,6 +511,86 @@ const getsimulations = async (req, res) => {
     } catch (error) {
         console.error('Error fetching simulation history:', error);
         res.status(500).json({error: 'Internal server error'});
+    }
+}
+
+// Paged simulations list for Dashboard (server-side pagination).
+// Returns current simulations page plus a small legacy preview (for the AAS browser UI).
+const getsimulationsPaged = async (req, res) => {
+    try {
+        const { userID, page = 1, pageSize = 10, includeLegacyPreview = true } = req.body || {};
+        if (!userID) {
+            return res.status(400).json({ status: false, message: "userID is required" });
+        }
+
+        const safePage = Math.max(1, parseInt(page, 10) || 1);
+        const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
+        const skip = (safePage - 1) * safePageSize;
+
+        const currentFilter = { userID, isDraft: { $ne: true } };
+
+        const [totalCurrent, runningCurrent, completedCurrent, currentPage] = await Promise.all([
+            SimulationHistory.countDocuments(currentFilter),
+            SimulationHistory.countDocuments({ ...currentFilter, status: 'running' }),
+            SimulationHistory.countDocuments({ ...currentFilter, status: 'completed' }),
+            SimulationHistory
+                .find(currentFilter)
+                .sort({ createdAt: -1, _id: -1 })
+                .skip(skip)
+                .limit(safePageSize)
+        ]);
+
+        const legacyFilter = { 'payload.userId': userID };
+        const legacyCountPromise = Vcpps.countDocuments(legacyFilter);
+        const legacyPreviewPromise = includeLegacyPreview
+            ? Vcpps.find(legacyFilter).sort({ _id: -1 }).limit(50)
+            : Promise.resolve([]);
+
+        const [legacyCount, legacyRaw] = await Promise.all([legacyCountPromise, legacyPreviewPromise]);
+
+        const legacyStatusMap = {};
+        for (const r of (legacyRaw || [])) {
+            if (r.payload?.simulationSMID && r.payload?.status) {
+                legacyStatusMap[r.payload.simulationSMID] = r.payload.status;
+            }
+        }
+
+        const items = currentPage.map(r => {
+            const obj = r.toObject();
+            const liveStatus = legacyStatusMap[r.simulationSMID];
+            return { ...obj, status: liveStatus || obj.status };
+        });
+
+        const legacyPreview = (legacyRaw || [])
+            .map(r => r.payload)
+            .filter(p => p && p.simulationSMID)
+            .map(p => ({
+                ...p,
+                userID: p.userId || p.userID,
+                companyID: p.companyId || p.companyID,
+                simulationName: p.simulationName,
+                simulationSMID: p.simulationSMID,
+                status: p.status || 'legacy',
+                _isLegacy: true,
+            }));
+
+        return res.status(200).json({
+            status: true,
+            page: safePage,
+            pageSize: safePageSize,
+            totalCurrent,
+            legacyCount,
+            items,
+            legacyPreview,
+            stats: {
+                totalSimulations: totalCurrent + legacyCount,
+                ongoingSimulations: runningCurrent,
+                finishedSimulations: completedCurrent,
+            }
+        });
+    } catch (error) {
+        console.error('Error fetching paged simulation history:', error);
+        return res.status(500).json({ status: false, message: 'Internal server error' });
     }
 }
 
@@ -712,6 +828,7 @@ module.exports = {
     verifyuser,
     savesimulation,
     getsimulations,
+    getsimulationsPaged,
     verifyusernew,
     saveuser,
     decodetoken,
@@ -719,6 +836,7 @@ module.exports = {
     getsimulationsbycompany,
     savesimulationdraft,
     getsimulationdrafts,
+    getsimulationdraftsPaged,
     getsimulationdraft,
     deletesimulationdraft,
     uploaddocument

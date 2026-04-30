@@ -6,12 +6,14 @@ const {
     verifyuser,
     savesimulation,
     getsimulations,
+    getsimulationsPaged,
     verifyusernew,
     saveuser,
     decodetoken,
     getsimulation,
     savesimulationdraft,
     getsimulationdrafts,
+    getsimulationdraftsPaged,
     getsimulationdraft,
     deletesimulationdraft,
     uploaddocument,
@@ -59,6 +61,9 @@ app.post('/getsimulations', async (req, res) => {
     await getsimulations(req, res);
 
 });
+app.post('/getsimulations-paged', async (req, res) => {
+    await getsimulationsPaged(req, res);
+});
 app.post('/getsimulation', async (req, res) => {
 
     await getsimulation(req, res);
@@ -79,6 +84,9 @@ app.post('/savesimulationdraft', async (req, res) => {
 });
 app.post('/getsimulationdrafts', async (req, res) => {
     await getsimulationdrafts(req, res);
+});
+app.post('/getsimulationdrafts-paged', async (req, res) => {
+    await getsimulationdraftsPaged(req, res);
 });
 app.post('/getsimulationdraft', async (req, res) => {
     await getsimulationdraft(req, res);
