@@ -1,7 +1,7 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
-- Date: 2026-04-22
+- Date: 2026-04-30
 - Session fixes in `vcpps-api`:
   - `docType` Swagger enum added — renders as dropdown with all 9 valid values
   - BOM upload `idShort` bug fixed: was `BOMFile`, now `SourceFile` (matches scaffold in `buildBOMSubmodelForSKU`)
@@ -15,6 +15,16 @@
   - Upload now robustly handles BaSyx 404 for missing File elements (`ElementDoesNotExistException-404`) by falling back to `POST` create element (applies to all 9 docTypes)
   - Dashboard UI BOM upload now maps `docType=BOMSourceFile` → BaSyx `idShort=SourceFile` (matches scaffold + `vcpps-api`)
   - Create Simulation now fails fast if any BaSyx shell/submodel upsert fails, and verifies critical document submodels exist (prevents “simulation saved but submodels missing”)
+- Dashboard performance updates:
+  - Added **server-side pagination** for Dashboard “Recent Simulations” + “Draft Simulations”
+  - New endpoints: `POST /getsimulations-paged` and `POST /getsimulationdrafts-paged`
+- BaSyx simulation upload robustness:
+  - `CreateSimulation.vue` upsert logic now treats `POST 500` as ambiguous and performs a `GET` existence check before attempting `PUT`
+    - If `GET` succeeds → proceed with `PUT` update
+    - If `GET` fails → surface error with “payload too large” hint (prevents `PUT 404 ElementDoesNotExist` on big payloads)
+- BaSyx asset hierarchy update:
+  - Sensors/Actuators/Machinary submodels are now built as a **nested hierarchy** `P# → M# → S#/A#` (not a flat `P1M1S1` element)
+  - Node-RED BaSyx PATCH path updated accordingly: `P1.M1.S1.SKU1.currentValue` (and actuators `P1.M1.A1...`)
 - Previous session (2026-04-21):
   - Georgia Tech document API usability updates in `vcpps-api`
   - BOM `skuId` fallback handling, `target` support, `availableSkuIds`, `bom-{skuId}` download
@@ -91,6 +101,13 @@ This context reflects:
 ## Simulation + Status Behavior
 - `dashboard/server/users/users.js` `getsimulations` merges live status from `Vcpps.payload.status` into `SimulationHistory` rows so UI reflects runtime state.
 - Legacy simulations are detected and separated in dashboard for compatibility.
+
+### Dashboard pagination (current)
+- The Dashboard previously fetched unbounded simulation lists and became slow for accounts with many simulations/drafts.
+- New paged endpoints exist on `dashboard/server`:
+  - `POST /getsimulations-paged` → `{ page, pageSize, total, simulations }`
+  - `POST /getsimulationdrafts-paged` → `{ page, pageSize, total, drafts }`
+- `dashboard/client/src/views/Dashboard.vue` uses these endpoints and renders pagination controls.
 
 ## vcpps-api Baseline (Before This Session)
 - API key middleware (`X-API-Key`) protects all endpoints.
@@ -591,6 +608,44 @@ Node naming convention matters: WIPBin entries must be named `WIP_{sanitized_sku
 
 ---
 
+## Sensors / Actuators / Machinary hierarchy in BaSyx (current)
+
+The AAS Submodel IDs are unchanged (still deterministic per `{companyId}_{simName}`), but the **internal SubmodelElementCollection tree** for Sensors/Actuators/Machinary is now nested:
+
+```
+Sensors (Submodel)
+└── P1
+    └── M1
+        └── S1
+            └── SKU1
+                └── currentValue, from, to, ...
+
+Actuators (Submodel)
+└── P1
+    └── M1
+        └── A1
+            └── SKU1
+                └── currentValue, from, to, ...
+
+Machinary (Submodel)
+└── P1
+    └── M1
+        └── SKU1
+            └── capacity, name, ...
+```
+
+### Why this exists
+- Fixes duplicate asset ids across locations: `S1` can exist under multiple PAs/machines without collisions because each path is unique.
+- Matches how Marek expects to browse assets in the BaSyx UI: click `P1 → M1 → S1`.
+
+### What changes in MongoDB (`SimulationHistory`)
+- The **document shape is unchanged** (`skuTypes → productionAreas → sensors/actuators/machinaries`).
+- The **`.id` values** stored for newly created/updated items are local:
+  - Machine ids: `M1`, `M2`, ...
+  - Sensor ids: `S1`, `S2`, ... (per-machine counter)
+  - Actuator ids: `A1`, `A2`, ... (per-machine counter)
+- Existing saved drafts/histories are not retroactively modified (ID assignment only runs on new items / empty ids).
+
 ## Marek API Reference Summary (from Walkthrough Part 10)
 
 BaSyx base: `https://basyx.tiemac.com` (no API key currently required).
@@ -610,13 +665,18 @@ Or read from `GET /vcpps-list` response fields `vcppsMachinarySMID` / `vcppsPASM
 **Step 3 — Create BP entry:**
 `POST /submodels/{b64(vCPPS_M_SM_ID)}/submodel-elements/BPProfiles`
 Body: SMC with idShort `BP_001` containing:
-- `sensorRef` (ReferenceElement → Sensors submodel, e.g. S1)
-- `actuatorRef` (ReferenceElement → Actuators submodel, e.g. A1)
+- `sensorRef` (ReferenceElement → Sensors submodel, nested path `P1.M1.S1`)
+- `actuatorRef` (ReferenceElement → Actuators submodel, nested path `P1.M1.A1`)
 - `plcRef` (ReferenceElement → PLC submodel)
 - String properties: `triggerCondition`, `expectedResponse`, `failureInterpretation`, `associatedMachineMode`, `associatedSKUCondition`
 - Double properties: `delayDebounce`, `acceptableRangeMin`, `acceptableRangeMax`
 
-Update single property: `PATCH .../BPProfiles.BP_001.triggerCondition/$value` body: `"S1.SKU1.currentValue > 85"`
+Update single property: `PATCH .../BPProfiles.BP_001.triggerCondition/$value` body: `"P1.M1.S1.SKU1.currentValue > 85"`
+
+### IMPORTANT (current Sensors/Actuators runtime PATCH path)
+Node-RED publishes sensor/actuator current value updates using the nested hierarchy:
+- Sensor path: `P1.M1.S1.SKU1.currentValue`
+- Actuator path: `P1.M1.A1.SKU1.currentValue`
 
 **Step 4 — Create AMBP entry:**
 `POST /submodels/{b64(vCPPS_M_SM_ID)}/submodel-elements/AMBP`
