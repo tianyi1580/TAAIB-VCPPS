@@ -279,8 +279,9 @@
         </button>
       </div>
       <div v-if="isDraftLoading" class="text-white">Loading drafts...</div>
-      <div v-else-if="drafts.length === 0" class="text-gray-300">No drafts saved yet.</div>
-      <div v-if="!isDraftLoading && draftsTotal > 0" class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-gray-300">
+      <div v-else-if="draftsTotal === 0" class="text-gray-300">No drafts saved yet.</div>
+      <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-gray-300">
         <div>Showing {{ draftsFrom }}–{{ draftsTo }} of {{ draftsTotal }}</div>
         <div class="flex items-center gap-2">
           <label class="flex items-center gap-2">
@@ -308,7 +309,7 @@
           >Next</button>
         </div>
       </div>
-      <div v-else class="table-container">
+        <div class="table-container">
         <table class="table">
           <thead>
           <tr>
@@ -340,7 +341,8 @@
           </tr>
           </tbody>
         </table>
-      </div>
+        </div>
+      </template>
     </div>
 
   </div>
