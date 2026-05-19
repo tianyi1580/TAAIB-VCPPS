@@ -175,7 +175,7 @@
           </thead>
           <tbody class="divide-y table-container">
           <tr
-              v-for="simulation in recentSimulations"
+              v-for="simulation in currentSimulations"
               :key="simulation.id"
               @click="goToSimulation(simulation.smid)"
               class="cursor-pointer hover:bg-gray-100 transition"

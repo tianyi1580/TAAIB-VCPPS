@@ -1711,15 +1711,12 @@ onMounted(async () => {
     const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
     const records = res.data || [];
     existingSimNames.value = records.map((s: any) => (s.simulationName || '').toLowerCase());
-    // If no existing simulation, open the picker so user can choose or start fresh
+    // Pre-load list for when user opens the picker manually; do NOT auto-open
     if (!smid) {
       simPickerList.value = records;
-      showSimPicker.value = true;
     }
   } catch (e) {
     console.error('Failed to pre-load company simulations', e);
-    // Still open picker on error so user isn't blocked
-    if (!smid) showSimPicker.value = true;
   }
 });
 
@@ -2131,11 +2128,12 @@ function createProductionArea() {
   console.log(normalMachinaryArray);
   const machineNameToId: Record<string, string> = {}
   for (var i = 0; i < normalMachinaryArray.length; i++) {
+    const paPrefix = productionArea.id.toUpperCase()
     if (!edit) {
-      normalMachinaryArray[i].id = `M${i + 1}`
+      normalMachinaryArray[i].id = `${paPrefix}M${i + 1}`
     } else {
       if (normalMachinaryArray[i].id == "") {
-        normalMachinaryArray[i].id = `M${i + 1}`
+        normalMachinaryArray[i].id = `${paPrefix}M${i + 1}`
       }
     }
     normalMachinaryArray[i].process = productionArea.name.toLowerCase();
@@ -2153,9 +2151,9 @@ function createProductionArea() {
     if (!edit) {
       let machId = (normalSensorsArray[i].machine || '').trim()
       if (machineNameToId[machId]) machId = machineNameToId[machId]
-      if (!machId || !machId.match(/^M\d/)) machId = normalMachinaryArray[0]?.id || 'M1'
+      if (!machId || !normalMachinaryArray.find(m => m.id === machId)) machId = normalMachinaryArray[0]?.id || `${productionArea.id.toUpperCase()}M1`
       machineSensorCount[machId] = (machineSensorCount[machId] || 0) + 1
-      normalSensorsArray[i].id = `S${machineSensorCount[machId]}`
+      normalSensorsArray[i].id = `${machId}S${machineSensorCount[machId]}`
     } else {
       if (normalSensorsArray[i].id == "") {
         normalSensorsArray[i].id = `S${i + 1}`
@@ -2182,9 +2180,9 @@ function createProductionArea() {
     if (!edit) {
       let machId = (normalActuatorsArray[i].machine || '').trim()
       if (machineNameToId[machId]) machId = machineNameToId[machId]
-      if (!machId || !machId.match(/^M\d/)) machId = normalMachinaryArray[0]?.id || 'M1'
+      if (!machId || !normalMachinaryArray.find(m => m.id === machId)) machId = normalMachinaryArray[0]?.id || `${productionArea.id.toUpperCase()}M1`
       machineActuatorCount[machId] = (machineActuatorCount[machId] || 0) + 1
-      normalActuatorsArray[i].id = `A${machineActuatorCount[machId]}`
+      normalActuatorsArray[i].id = `${machId}A${machineActuatorCount[machId]}`
     } else {
       if (normalActuatorsArray[i].id == "") {
         normalActuatorsArray[i].id = `A${i + 1}`
@@ -3772,7 +3770,7 @@ const handleSubmit = async (event) => {
             refElement('machine', modelRef([
               key('Submodel', IDS.SM.MACHINARY),
               key('SubmodelElementCollection', paIdShort),
-              key('SubmodelElementCollection', machineId),
+              key('SubmodelElementCollection', machineId.replace(paIdShort, '')),
             ]), 'Machine reference'),
             property('name', name, 'xs:string', 'Sensor Name')
           ], `Sensor configuration for ${sku.id}`)
@@ -3788,15 +3786,18 @@ const handleSubmit = async (event) => {
     }
 
     // Emit: P1 → M1 → S1 → [SKU1, SKU2, ...]
+    // IDs stored as hierarchical (P1M1, P1M1S1); extract local parts for BaSyx SMC idShorts
     const paCollections = []
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, sensorMap] of machMap.entries()) {
+        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
         const sensorSMCs = []
         for (const [sensorId, skuCollections] of sensorMap.entries()) {
-          sensorSMCs.push(smc(sensorId, skuCollections))
+          const localSensorId = sensorId.replace(machId, '')   // "P1M1S1" → "S1"
+          sensorSMCs.push(smc(localSensorId, skuCollections))
         }
-        machSMCs.push(smc(machId, sensorSMCs))
+        machSMCs.push(smc(localMachId, sensorSMCs))
       }
       paCollections.push(smc(paId, machSMCs))
     }
@@ -3855,7 +3856,7 @@ const handleSubmit = async (event) => {
             refElement('machine', modelRef([
               key('Submodel', IDS.SM.MACHINARY),
               key('SubmodelElementCollection', paIdShort),
-              key('SubmodelElementCollection', machineId),
+              key('SubmodelElementCollection', machineId.replace(paIdShort, '')),
             ]), 'Machine reference')
           ], `Actuator configuration for ${sku.id}`)
 
@@ -3870,15 +3871,18 @@ const handleSubmit = async (event) => {
     }
 
     // Emit: P1 → M1 → A1 → [SKU1, SKU2, ...]
+    // IDs stored as hierarchical (P1M1, P1M1A1); extract local parts for BaSyx SMC idShorts
     const paCollections = []
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, actMap] of machMap.entries()) {
+        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
         const actSMCs = []
         for (const [actId, skuCollections] of actMap.entries()) {
-          actSMCs.push(smc(actId, skuCollections))
+          const localActId = actId.replace(machId, '')   // "P1M1A1" → "A1"
+          actSMCs.push(smc(localActId, skuCollections))
         }
-        machSMCs.push(smc(machId, actSMCs))
+        machSMCs.push(smc(localMachId, actSMCs))
       }
       paCollections.push(smc(paId, machSMCs))
     }
@@ -3925,11 +3929,13 @@ const handleSubmit = async (event) => {
     }
 
     // Emit: P1 → M1 → [SKU1, SKU2, ...]
+    // IDs stored as hierarchical (P1M1); extract local part for BaSyx SMC idShort
     const paCollections = []
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, skuCollections] of machMap.entries()) {
-        machSMCs.push(smc(machId, skuCollections))
+        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
+        machSMCs.push(smc(localMachId, skuCollections))
       }
       paCollections.push(smc(paId, machSMCs))
     }
@@ -3963,18 +3969,21 @@ const handleSubmit = async (event) => {
     // Build a ref that navigates the full nested path in the target submodel.
     // For sensors/actuators: Submodel → PA → Machine → Asset → SKU
     // For machines:          Submodel → PA → Machine → SKU
+    // IDs are stored hierarchically (P1M1, P1M1S1); extract local parts for BaSyx navigation keys.
     function pushNestedRef(arr, submodelId, paId, machId, assetId, skuId) {
-      const keys = assetId
+      const localMachId = machId.replace(paId, '')            // "P1M1" → "M1"
+      const localAssetId = assetId ? assetId.replace(machId, '') : null  // "P1M1S1" → "S1"
+      const keys = localAssetId
         ? [key('Submodel', submodelId),
            key('SubmodelElementCollection', paId),
-           key('SubmodelElementCollection', machId),
-           key('SubmodelElementCollection', assetId),
+           key('SubmodelElementCollection', localMachId),
+           key('SubmodelElementCollection', localAssetId),
            key('SubmodelElementCollection', skuId)]
         : [key('Submodel', submodelId),
            key('SubmodelElementCollection', paId),
-           key('SubmodelElementCollection', machId),
+           key('SubmodelElementCollection', localMachId),
            key('SubmodelElementCollection', skuId)]
-      arr.push(refElement(`${assetId || machId}_${skuId}`, modelRef(keys)))
+      arr.push(refElement(`${localAssetId || localMachId}_${skuId}`, modelRef(keys)))
     }
 
     for (const sku of skus) {
