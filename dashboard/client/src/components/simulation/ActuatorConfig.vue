@@ -25,7 +25,7 @@
             <div class="flex-1 space-y-4">
               <h4 class="text-gray-300 font-medium flex items-center gap-2">
                   <Gauge class="h-4 w-4 text-blue-400" />
-                  {{ actuator.name }}
+                  {{ actuator.id }} — {{ actuator.name }}
                   <p class="text-sm text-gray-400 italic">
                     {{ actuator.type }} - {{ actuator.unit=='Custom' ?  actuator.customUnit:actuator.unit }}
                   </p>
@@ -42,8 +42,8 @@
                     <option value="" disabled selected hidden>
                       Select an option
                     </option>
-                    <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
-                      {{ machinary.name}}
+                    <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.id">
+                      {{ machinary.id }}{{ machinary.name ? ': ' + machinary.name : '' }}
                     </option>
                   </select>
                 </div>

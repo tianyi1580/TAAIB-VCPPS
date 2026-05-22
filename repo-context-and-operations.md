@@ -640,11 +640,17 @@ Machinary (Submodel)
 
 ### What changes in MongoDB (`SimulationHistory`)
 - The **document shape is unchanged** (`skuTypes → productionAreas → sensors/actuators/machinaries`).
-- The **`.id` values** stored for newly created/updated items are local:
-  - Machine ids: `M1`, `M2`, ...
-  - Sensor ids: `S1`, `S2`, ... (per-machine counter)
-  - Actuator ids: `A1`, `A2`, ... (per-machine counter)
-- Existing saved drafts/histories are not retroactively modified (ID assignment only runs on new items / empty ids).
+- The **`.id` values** stored for process areas, machines, sensors, and actuators are **hierarchical and globally unique**:
+  - Process area ids: `P1`, `P2`, ...
+  - Machine ids: `P1M1`, `P1M2`, `P2M1`, ...
+  - Sensor ids: `P1M1S1`, `P1M1S2`, `P1M2S1`, ... (per-machine counter resets)
+  - Actuator ids: `P1M1A1`, `P1M1A2`, `P1M2A1`, ...
+  - SKU ids: `SKU1`, `SKU2`, ... (via `getNextNumericId`)
+  - PLC ids: `PLC1`, `PLC2`, ... (via `getNextNumericId`)
+- **BaSyx UI** still shows nested local idShorts (`P1 → M1 → S1`) — builders extract the local part (`M1`, `S1`) from the full stored id when emitting SMCs.
+- **ID assignment runs on every process-area save, draft save, simulation submit, and draft load** via `assignHierarchicalIdsToProductionArea()` / `normalizeAllSkuTypeHierarchicalIds()` in `CreateSimulation.vue`. Legacy drafts with bad ids (e.g. `P1S1`, flat `S1`) are re-numbered automatically.
+- **Frontend scaffolding** displays the full hierarchical id to the user after save (e.g. `P1M1S1 — Temperature Sensor`). Before save, the modal shows a preview of the id that will be assigned.
+- **Node-RED** `format-outputs` derives BaSyx PATCH paths as `P1.M1.S1.SKU1.currentValue` using `localMachineId` / `localSensorId` helpers on the full stored ids.
 
 ## Marek API Reference Summary (from Walkthrough Part 10)
 

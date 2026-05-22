@@ -24,10 +24,9 @@
 
             <div class="flex-1 space-y-4">
               <h4 class="text-gray-300 font-medium flex items-center gap-2">
-                  <Settings class="h-4 w-4 text-blue-400" />
-                  {{ machinary.name }}
-
-                </h4>
+                <Settings class="h-4 w-4 text-blue-400" />
+                {{ machinary.id }} — {{ machinary.name }}
+              </h4>
 
 
               <div class="grid grid-cols-2 gap-4">

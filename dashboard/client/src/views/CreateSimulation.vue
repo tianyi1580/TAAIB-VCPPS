@@ -806,7 +806,7 @@
             <button @click="removeMachinary(index)" class="text-gray-400 hover:text-gray-200 float-right">
               <TrashIcon class="w-6 h-6"/>
             </button>
-            <h2 class="text-xl font-bold text-gray-100">{{ "Machinary " + (index + 1) }} </h2>
+            <h2 class="text-xl font-bold text-gray-100">{{ getPreviewMachineId(index) }} </h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -815,7 +815,7 @@
               <div
                   class="relative mt-1 input-field pl-10 py-3 inline-block  rounded-md focus:ring focus:ring-orange w-full">
                 <div class="inline-block">
-                  M{{ index + 1 }}:
+                  {{ getPreviewMachineId(index) }}:
                 </div>
                 <input
                     type="text"
@@ -894,7 +894,7 @@
               <TrashIcon class="w-6 h-6"/>
             </button>
             <h2 class="text-xl font-bold text-gray-100">
-              {{ sensor.types == "C" ? "Sensor " + (index + 1) : sensor.name }}</h2>
+              {{ sensor.id || getPreviewSensorId(sensor, index) }} — {{ sensor.types == "C" ? "Custom Sensor" : sensor.name }}</h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -938,8 +938,8 @@
                   <option value="" disabled selected hidden>
                     Select an option
                   </option>
-                  <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
-                    {{ machinary.name }}
+                  <option v-for="(machinary, mIndex) in machinaries" :key="mIndex" :value="String(mIndex)">
+                    {{ getPreviewMachineId(mIndex) }}{{ machinary.name ? ': ' + machinary.name : '' }}
                   </option>
                 </select>
               </div>
@@ -1151,7 +1151,7 @@
               <TrashIcon class="w-6 h-6"/>
             </button>
             <h2 class="text-xl font-bold text-gray-100">
-              {{ actuator.types == "C" ? "Actuator " + (index + 1) : actuator.name }}</h2>
+              {{ actuator.id || getPreviewActuatorId(actuator, index) }} — {{ actuator.types == "C" ? "Custom Actuator" : actuator.name }}</h2>
 
             <div class="form-group mt-3">
               <label for="name" class="text-sm font-medium text-gray-300"
@@ -1195,8 +1195,8 @@
                   <option value="" disabled selected hidden>
                     Select an option
                   </option>
-                  <option v-for="machinary in machinaries" :key="machinary.id" :value="machinary.name">
-                    {{ machinary.name }}
+                  <option v-for="(machinary, mIndex) in machinaries" :key="mIndex" :value="String(mIndex)">
+                    {{ getPreviewMachineId(mIndex) }}{{ machinary.name ? ': ' + machinary.name : '' }}
                   </option>
                 </select>
               </div>
@@ -1630,6 +1630,136 @@ const getNextNumericId = (prefix: string, items: any[] = []) => {
   return `${prefix}${max + 1}`;
 };
 
+/** Extract BaSyx SMC idShort for a machine (P1M1 → M1). */
+const toLocalMachineId = (machineId: string, paId: string) => {
+  const pa = String(paId || '').toUpperCase()
+  const full = String(machineId || '').toUpperCase()
+  const match = full.match(new RegExp(`^${pa}M(\\d+)$`))
+  if (match) return `M${match[1]}`
+  const local = full.match(/^M(\d+)$/)
+  if (local) return `M${local[1]}`
+  return full.replace(pa, '')
+}
+
+/** Extract BaSyx SMC idShort for a sensor (P1M1S1 → S1). */
+const toLocalSensorId = (sensorId: string, machineId: string, paId: string) => {
+  const full = String(sensorId || '').toUpperCase()
+  const machine = String(machineId || '').toUpperCase()
+  if (full.startsWith(machine)) {
+    const rest = full.slice(machine.length)
+    if (/^S\d+$/.test(rest)) return rest
+  }
+  const match = full.match(/S(\d+)$/)
+  return match ? `S${match[1]}` : full
+}
+
+/** Extract BaSyx SMC idShort for an actuator (P1M1A1 → A1). */
+const toLocalActuatorId = (actuatorId: string, machineId: string, paId: string) => {
+  const full = String(actuatorId || '').toUpperCase()
+  const machine = String(machineId || '').toUpperCase()
+  if (full.startsWith(machine)) {
+    const rest = full.slice(machine.length)
+    if (/^A\d+$/.test(rest)) return rest
+  }
+  const match = full.match(/A(\d+)$/)
+  return match ? `A${match[1]}` : full
+}
+
+/** Resolve a sensor/actuator machine reference (id, name, index, legacy M1) to full machine id. */
+const resolveMachineId = (machineRef: string, machines: any[], paPrefix: string) => {
+  const ref = String(machineRef ?? '').trim()
+  const pa = paPrefix.toUpperCase()
+  if (/^P\d+M\d+$/i.test(ref)) return ref.toUpperCase()
+
+  const byId = machines.find(m => m.id && String(m.id).toUpperCase() === ref.toUpperCase())
+  if (byId?.id) return String(byId.id).toUpperCase()
+
+  const byName = machines.find(m => m.name === ref)
+  if (byName?.id) return String(byName.id).toUpperCase()
+  if (byName) return `${pa}M${machines.indexOf(byName) + 1}`
+
+  const legacyM = ref.match(/^M(\d+)$/i)
+  if (legacyM) {
+    const idx = Number(legacyM[1]) - 1
+    if (machines[idx]?.id) return String(machines[idx].id).toUpperCase()
+    return `${pa}M${legacyM[1]}`
+  }
+
+  if (/^\d+$/.test(ref)) {
+    const idx = Number(ref)
+    if (machines[idx]?.id) return String(machines[idx].id).toUpperCase()
+    return `${pa}M${idx + 1}`
+  }
+
+  return machines[0]?.id ? String(machines[0].id).toUpperCase() : `${pa}M1`
+}
+
+/** Assign P1 / P1M1 / P1M1S1 / P1M1A1 ids to every asset in a process area. */
+const assignHierarchicalIdsToProductionArea = (area: any) => {
+  if (!area?.id) return
+  const paPrefix = String(area.id).toUpperCase()
+  const machines = area.machinaries || []
+
+  machines.forEach((m: any, i: number) => {
+    m.id = `${paPrefix}M${i + 1}`
+    m.process = (area.name || '').toLowerCase()
+  })
+
+  const machineSensorCount: Record<string, number> = {}
+  for (const s of (area.sensors || [])) {
+    const machId = resolveMachineId(s.machine, machines, paPrefix)
+    machineSensorCount[machId] = (machineSensorCount[machId] || 0) + 1
+    s.id = `${machId}S${machineSensorCount[machId]}`
+    s.machine = machId
+    s.process = (area.name || '').toLowerCase()
+  }
+
+  const machineActuatorCount: Record<string, number> = {}
+  for (const a of (area.actuators || [])) {
+    const machId = resolveMachineId(a.machine, machines, paPrefix)
+    machineActuatorCount[machId] = (machineActuatorCount[machId] || 0) + 1
+    a.id = `${machId}A${machineActuatorCount[machId]}`
+    a.machine = machId
+    a.process = (area.name || '').toLowerCase()
+  }
+}
+
+/** Re-number all process areas across every SKU (draft save, submit, load). */
+const normalizeAllSkuTypeHierarchicalIds = () => {
+  for (const sku of skuTypes.value) {
+    for (const pa of (sku.productionAreas || [])) {
+      assignHierarchicalIdsToProductionArea(pa)
+    }
+  }
+  rebuildStepsAndAreasFromSkuTypes()
+}
+
+const getProcessAreaPrefix = () => {
+  return (productionArea.id || getNextNumericId("P", skuTypes.value[currentStep.value - 1]?.productionAreas || [])).toUpperCase()
+}
+
+const getPreviewMachineId = (index: number) => `${getProcessAreaPrefix()}M${index + 1}`
+
+const getPreviewSensorId = (sensor: any, sensorIndex: number) => {
+  const paPrefix = getProcessAreaPrefix()
+  const machId = resolveMachineId(sensor.machine, machinaries.value, paPrefix)
+  let count = 0
+  for (let i = 0; i <= sensorIndex; i++) {
+    if (resolveMachineId(sensors.value[i]?.machine, machinaries.value, paPrefix) === machId) count++
+  }
+  return `${machId}S${count}`
+}
+
+const getPreviewActuatorId = (actuator: any, actuatorIndex: number) => {
+  const paPrefix = getProcessAreaPrefix()
+  const machId = resolveMachineId(actuator.machine, machinaries.value, paPrefix)
+  let count = 0
+  for (let i = 0; i <= actuatorIndex; i++) {
+    if (resolveMachineId(actuators.value[i]?.machine, machinaries.value, paPrefix) === machId) count++
+  }
+  return `${machId}A${count}`
+}
+
 const getProcessAreaTitle = (areaConfig: any, fallbackIndex: number) => {
   const idMatch = String(areaConfig?.id || "").match(/^P(\d+)$/);
   const displayNumber = idMatch?.[1] || String(fallbackIndex + 1);
@@ -1669,6 +1799,7 @@ const loadDraftById = async () => {
     currentStep.value = Number.isInteger(draft.currentStep) ? draft.currentStep : 0;
 
     rebuildStepsAndAreasFromSkuTypes();
+    normalizeAllSkuTypeHierarchicalIds();
     currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
   } catch (err) {
     console.error("Error fetching draft:", err);
@@ -2122,82 +2253,33 @@ function createProductionArea() {
   const normalMachinaryArray = [...machinaries.value];
   console.log(normalSensorsArray);
 
-  // Step A: Assign machine IDs first (M1, M2, ...) so they are available
-  // when building sensor/actuator IDs below.
-  console.log("NORMAL MACHINARY ARRAY");
-  console.log(normalMachinaryArray);
-  const machineNameToId: Record<string, string> = {}
-  for (var i = 0; i < normalMachinaryArray.length; i++) {
-    const paPrefix = productionArea.id.toUpperCase()
-    if (!edit) {
-      normalMachinaryArray[i].id = `${paPrefix}M${i + 1}`
-    } else {
-      if (normalMachinaryArray[i].id == "") {
-        normalMachinaryArray[i].id = `${paPrefix}M${i + 1}`
-      }
-    }
-    normalMachinaryArray[i].process = productionArea.name.toLowerCase();
-    // Build lookup so sensors/actuators can resolve machine name → local id
-    if (normalMachinaryArray[i].name) machineNameToId[normalMachinaryArray[i].name] = normalMachinaryArray[i].id
-    machineNameToId[normalMachinaryArray[i].id] = normalMachinaryArray[i].id
-  }
-
+  // Assign hierarchical ids: P1 → P1M1 → P1M1S1 / P1M1A1 (always, including edit/resave)
   productionArea.machinaries = normalMachinaryArray;
-
-  // Step B: Assign sensor IDs with per-machine local counter (S1, S2, ...)
-  // Each machine gets its own counter so M1 and M2 each start at S1.
-  const machineSensorCount: Record<string, number> = {}
-  for (var i = 0; i < normalSensorsArray.length; i++) {
-    if (!edit) {
-      let machId = (normalSensorsArray[i].machine || '').trim()
-      if (machineNameToId[machId]) machId = machineNameToId[machId]
-      if (!machId || !normalMachinaryArray.find(m => m.id === machId)) machId = normalMachinaryArray[0]?.id || `${productionArea.id.toUpperCase()}M1`
-      machineSensorCount[machId] = (machineSensorCount[machId] || 0) + 1
-      normalSensorsArray[i].id = `${machId}S${machineSensorCount[machId]}`
-    } else {
-      if (normalSensorsArray[i].id == "") {
-        normalSensorsArray[i].id = `S${i + 1}`
-      }
-    }
-    normalSensorsArray[i].process = productionArea.name.toLowerCase();
-    normalSensorsArray[i].default.push({
-      skuID: skuTypes.value[currentStep.value - 1].id,
-      start: normalSensorsArray[i].minRange,
-      end: normalSensorsArray[i].maxRange,
-      randomness: normalSensorsArray[i].randomness,
-      errorRate: normalSensorsArray[i].errorRate,
-      location: normalSensorsArray[i].location,
-      mode: normalSensorsArray[i].mode,
-      multiqty: normalSensorsArray[i].multiqty,
-    });
-  }
-
   productionArea.sensors = normalSensorsArray;
+  productionArea.actuators = normalActuatorsArray;
+  assignHierarchicalIdsToProductionArea(productionArea);
 
-  // Step C: Assign actuator IDs with per-machine local counter (A1, A2, ...)
-  const machineActuatorCount: Record<string, number> = {}
-  for (var i = 0; i < normalActuatorsArray.length; i++) {
-    if (!edit) {
-      let machId = (normalActuatorsArray[i].machine || '').trim()
-      if (machineNameToId[machId]) machId = machineNameToId[machId]
-      if (!machId || !normalMachinaryArray.find(m => m.id === machId)) machId = normalMachinaryArray[0]?.id || `${productionArea.id.toUpperCase()}M1`
-      machineActuatorCount[machId] = (machineActuatorCount[machId] || 0) + 1
-      normalActuatorsArray[i].id = `${machId}A${machineActuatorCount[machId]}`
-    } else {
-      if (normalActuatorsArray[i].id == "") {
-        normalActuatorsArray[i].id = `A${i + 1}`
-      }
-    }
-    normalActuatorsArray[i].process = productionArea.name.toLowerCase();
-    normalActuatorsArray[i].default.push({
+  for (var i = 0; i < productionArea.sensors.length; i++) {
+    productionArea.sensors[i].default.push({
       skuID: skuTypes.value[currentStep.value - 1].id,
-      start: normalActuatorsArray[i].start,
-      end: normalActuatorsArray[i].end,
-      triggers: normalActuatorsArray[i].triggers
+      start: productionArea.sensors[i].minRange,
+      end: productionArea.sensors[i].maxRange,
+      randomness: productionArea.sensors[i].randomness,
+      errorRate: productionArea.sensors[i].errorRate,
+      location: productionArea.sensors[i].location,
+      mode: productionArea.sensors[i].mode,
+      multiqty: productionArea.sensors[i].multiqty,
     });
   }
 
-  productionArea.actuators = normalActuatorsArray;
+  for (var i = 0; i < productionArea.actuators.length; i++) {
+    productionArea.actuators[i].default.push({
+      skuID: skuTypes.value[currentStep.value - 1].id,
+      start: productionArea.actuators[i].start,
+      end: productionArea.actuators[i].end,
+      triggers: productionArea.actuators[i].triggers
+    });
+  }
 
   console.log("PRODUCTION AREA FINAL");
   console.log(productionArea);
@@ -2652,7 +2734,7 @@ function createSKU() {
 
 function createPLC() {
 
-  plc.id = "PLC" + (plcs.value.length + 1);
+  plc.id = getNextNumericId("PLC", plcs.value);
 
 
   plcs.value.push({
@@ -2706,6 +2788,7 @@ const saveDraft = async () => {
 
   isDraftSaving.value = true;
   try {
+    normalizeAllSkuTypeHierarchicalIds();
     const payload: SaveDraftRequest = {
       draftId: draftId.value || undefined,
       userID,
@@ -3748,10 +3831,8 @@ const handleSubmit = async (event) => {
           const mode = s.mode ?? s.default?.[0]?.mode ?? ''
           const qty = s.multiqty ?? s.default?.[0]?.multiqty ?? 0
 
-          // resolve machine id
-          let machineId = (s.machine || '').trim()
-          if (machineNameToId[machineId]) machineId = machineNameToId[machineId]
-          if (!machineId) machineId = DEFAULT_MACHINE_IDSHORT
+          // resolve machine id (full hierarchical P1M1)
+          const machineId = resolveMachineId(s.machine, pa.machinaries || [], paIdShort)
 
           const skuCollection = smc(sku.id, [
             property('from', String(from), 'xs:double', 'Minimum value'),
@@ -3770,7 +3851,7 @@ const handleSubmit = async (event) => {
             refElement('machine', modelRef([
               key('Submodel', IDS.SM.MACHINARY),
               key('SubmodelElementCollection', paIdShort),
-              key('SubmodelElementCollection', machineId.replace(paIdShort, '')),
+              key('SubmodelElementCollection', toLocalMachineId(machineId, paIdShort)),
             ]), 'Machine reference'),
             property('name', name, 'xs:string', 'Sensor Name')
           ], `Sensor configuration for ${sku.id}`)
@@ -3791,10 +3872,10 @@ const handleSubmit = async (event) => {
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, sensorMap] of machMap.entries()) {
-        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
+        const localMachId = toLocalMachineId(machId, paId)
         const sensorSMCs = []
         for (const [sensorId, skuCollections] of sensorMap.entries()) {
-          const localSensorId = sensorId.replace(machId, '')   // "P1M1S1" → "S1"
+          const localSensorId = toLocalSensorId(sensorId, machId, paId)
           sensorSMCs.push(smc(localSensorId, skuCollections))
         }
         machSMCs.push(smc(localMachId, sensorSMCs))
@@ -3838,9 +3919,7 @@ const handleSubmit = async (event) => {
           const triggerType = Array.isArray(a.triggers) ? a.triggers.join(',') : (a.triggerType || '')
           const unit = a.unit ?? ''
 
-          let machineId = (a.machine || '').trim()
-          if (machineNameToId[machineId]) machineId = machineNameToId[machineId]
-          if (!machineId) machineId = DEFAULT_MACHINE_IDSHORT
+          const machineId = resolveMachineId(a.machine, pa.machinaries || [], paIdShort)
 
           const skuCollection = smc(sku.id, [
             property('from', String(from), 'xs:double', 'Minimum value'),
@@ -3876,10 +3955,10 @@ const handleSubmit = async (event) => {
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, actMap] of machMap.entries()) {
-        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
+        const localMachId = toLocalMachineId(machId, paId)
         const actSMCs = []
         for (const [actId, skuCollections] of actMap.entries()) {
-          const localActId = actId.replace(machId, '')   // "P1M1A1" → "A1"
+          const localActId = toLocalActuatorId(actId, machId, paId)
           actSMCs.push(smc(localActId, skuCollections))
         }
         machSMCs.push(smc(localMachId, actSMCs))
@@ -3934,7 +4013,7 @@ const handleSubmit = async (event) => {
     for (const [paId, machMap] of nested.entries()) {
       const machSMCs = []
       for (const [machId, skuCollections] of machMap.entries()) {
-        const localMachId = machId.replace(paId, '')   // "P1M1" → "M1"
+        const localMachId = toLocalMachineId(machId, paId)
         machSMCs.push(smc(localMachId, skuCollections))
       }
       paCollections.push(smc(paId, machSMCs))
@@ -3971,8 +4050,12 @@ const handleSubmit = async (event) => {
     // For machines:          Submodel → PA → Machine → SKU
     // IDs are stored hierarchically (P1M1, P1M1S1); extract local parts for BaSyx navigation keys.
     function pushNestedRef(arr, submodelId, paId, machId, assetId, skuId) {
-      const localMachId = machId.replace(paId, '')            // "P1M1" → "M1"
-      const localAssetId = assetId ? assetId.replace(machId, '') : null  // "P1M1S1" → "S1"
+      const localMachId = toLocalMachineId(machId, paId)
+      const localAssetId = assetId
+        ? (/A\d+$/i.test(String(assetId))
+            ? toLocalActuatorId(assetId, machId, paId)
+            : toLocalSensorId(assetId, machId, paId))
+        : null
       const keys = localAssetId
         ? [key('Submodel', submodelId),
            key('SubmodelElementCollection', paId),
@@ -3995,17 +4078,13 @@ const handleSubmit = async (event) => {
         // Sensors: navigate PA → Machine → Sensor → SKU
         for (const s of (pa.sensors || [])) {
           const sensorId = s.id || DEFAULT_SENSOR_IDSHORT
-          let machId = (s.machine || '').trim()
-          if (machineNameToId[machId]) machId = machineNameToId[machId]
-          if (!machId) machId = DEFAULT_MACHINE_IDSHORT
+          const machId = resolveMachineId(s.machine, pa.machinaries || [], paIdShort)
           pushNestedRef(processAreas.get(paIdShort).refs, IDS.SM.SENSORS, paIdShort, machId, sensorId, sku.id)
         }
         // Actuators: navigate PA → Machine → Actuator → SKU
         for (const a of (pa.actuators || [])) {
           const actId = a.id || DEFAULT_ACTUATOR_IDSHORT
-          let machId = (a.machine || '').trim()
-          if (machineNameToId[machId]) machId = machineNameToId[machId]
-          if (!machId) machId = DEFAULT_MACHINE_IDSHORT
+          const machId = resolveMachineId(a.machine, pa.machinaries || [], paIdShort)
           pushNestedRef(processAreas.get(paIdShort).refs, IDS.SM.ACTUATORS, paIdShort, machId, actId, sku.id)
         }
         // Machinaries: navigate PA → Machine → SKU (no asset level)
@@ -4560,6 +4639,7 @@ const handleSubmit = async (event) => {
     }
   }
 
+  normalizeAllSkuTypeHierarchicalIds();
   aasPackage = buildAASPackage(skuTypes.value);
 
   console.log("payload", aasPackage);
