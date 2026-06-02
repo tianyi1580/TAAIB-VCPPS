@@ -938,8 +938,12 @@
                   <option value="" disabled selected hidden>
                     Select an option
                   </option>
-                  <option v-for="(machinary, mIndex) in machinaries" :key="mIndex" :value="String(mIndex)">
-                    {{ getPreviewMachineId(mIndex) }}{{ machinary.name ? ': ' + machinary.name : '' }}
+                  <option
+                    v-for="(machinary, mIndex) in machinaries"
+                    :key="mIndex"
+                    :value="machinary.id || getPreviewMachineId(mIndex)"
+                  >
+                    {{ (machinary.id || getPreviewMachineId(mIndex)) }}{{ machinary.name ? ': ' + machinary.name : '' }}
                   </option>
                 </select>
               </div>
@@ -1195,8 +1199,12 @@
                   <option value="" disabled selected hidden>
                     Select an option
                   </option>
-                  <option v-for="(machinary, mIndex) in machinaries" :key="mIndex" :value="String(mIndex)">
-                    {{ getPreviewMachineId(mIndex) }}{{ machinary.name ? ': ' + machinary.name : '' }}
+                  <option
+                    v-for="(machinary, mIndex) in machinaries"
+                    :key="mIndex"
+                    :value="machinary.id || getPreviewMachineId(mIndex)"
+                  >
+                    {{ (machinary.id || getPreviewMachineId(mIndex)) }}{{ machinary.name ? ': ' + machinary.name : '' }}
                   </option>
                 </select>
               </div>
@@ -1891,6 +1899,13 @@ const editProcessArea = (areaConfig, index) => {
   sensors.value = areaConfig.sensors ? [...areaConfig.sensors] : [];
   actuators.value = areaConfig.actuators ? [...areaConfig.actuators] : [];
   machinaries.value = areaConfig.machinaries ? [...areaConfig.machinaries] : [];
+
+  // Backwards compatibility: older simulations stored machine as name (or legacy ids).
+  // Normalize IDs + machine references so dropdown selections don't appear blank.
+  assignHierarchicalIdsToProductionArea(productionArea);
+  sensors.value = [...(productionArea.sensors || [])];
+  actuators.value = [...(productionArea.actuators || [])];
+  machinaries.value = [...(productionArea.machinaries || [])];
 
   console.log(productionArea);
   isProcessAreaOpen.value = true;
