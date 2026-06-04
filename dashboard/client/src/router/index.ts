@@ -9,7 +9,39 @@ import Processes from '../views/Processes.vue'
 import AdvancedSimulations from '../views/AdvancedSimulations.vue'
 import Visulizations from '../views/Visulizations.vue'
 import Simulations from '../views/Simulations.vue'
+import { SUBSCRIPTION_MODULE_ENABLED } from '../config/subscriptionFeature'
+import { subscriptionRouteGuard } from '../guards/subscriptionGuard'
 
+
+const subscriptionRoutes = SUBSCRIPTION_MODULE_ENABLED
+  ? [
+      {
+        path: '/subscription/register',
+        name: 'Subscription Register',
+        component: () => import('../views/subscription/PublicTenantRegistration.vue'),
+      },
+      {
+        path: '/subscription/verify-email',
+        name: 'Subscription Verify Email',
+        component: () => import('../views/subscription/VerifyEmail.vue'),
+      },
+      {
+        path: '/subscription/admin',
+        name: 'Subscription Platform Admin',
+        component: () => import('../views/subscription/PlatformAdminSubscription.vue'),
+      },
+      {
+        path: '/subscription/tenant',
+        name: 'Subscription Tenant Dashboard',
+        component: () => import('../views/subscription/TenantSubscriptionDashboard.vue'),
+      },
+      {
+        path: '/subscription/access',
+        name: 'Subscription Access Summary',
+        component: () => import('../views/subscription/TenantAccessSummary.vue'),
+      },
+    ]
+  : []
 
 const router = createRouter({
   history: createWebHistory(),
@@ -34,22 +66,26 @@ const router = createRouter({
     {
       path: '/processes',
       name: 'Processes - Digital Twins',
-      component: Processes
+      component: Processes,
+      meta: { subscriptionFeature: 'basyx_visual_access' }
     },
     {
       path: '/dashboard',
       name: 'Dashboard',
-      component: Dashboard
+      component: Dashboard,
+      meta: { subscriptionFeature: 'dashboard_access' }
     },
     {
       path: '/create-simulation',
       name: 'Create Simulation',
-      component: CreateSimulation
+      component: CreateSimulation,
+      meta: { subscriptionFeature: 'create_simulation' }
     },
     {
       path: '/view-simulation',
       name: 'View Simulation',
-      component: ViewSimulation
+      component: ViewSimulation,
+      meta: { subscriptionFeature: 'dashboard_access' }
     },
     {
       path: '/assets-administration-shell',
@@ -58,20 +94,37 @@ const router = createRouter({
     }, {
       path: '/advanced-simulations',
       name: 'Advanced Simulations',
-      component: AdvancedSimulations
+      component: AdvancedSimulations,
+      meta: { subscriptionFeature: 'create_simulation' }
     },
      {
       path: '/visualizations',
       name: 'Visulizations',
-      component: Visulizations
+      component: Visulizations,
+      meta: { subscriptionFeature: 'basyx_visual_access' }
     },
     {
       path: '/simulations',
       name: 'Simulations',
-      component: Simulations
-    }
+      component: Simulations,
+      meta: { subscriptionFeature: 'dashboard_access' }
+    },
+    ...subscriptionRoutes,
 
   ]
 })
+
+if (SUBSCRIPTION_MODULE_ENABLED) {
+  router.beforeEach(async (to, _from, next) => {
+    const result = await subscriptionRouteGuard(to)
+    if (result === true) {
+      next()
+    } else if (typeof result === 'object' && 'path' in result) {
+      next(result)
+    } else {
+      next()
+    }
+  })
+}
 
 export default router

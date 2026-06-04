@@ -10,4 +10,12 @@
          '@': path.resolve(__dirname, './src'),
        },
      },
+     server: {
+       proxy: {
+         '/api/subscription': {
+           target: process.env.VITE_API_PROXY || 'http://localhost:3000',
+           changeOrigin: true,
+         },
+       },
+     },
    });

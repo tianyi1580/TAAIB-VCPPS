@@ -1,6 +1,16 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
+- Date: 2026-06-03
+- Subscription module Phase 1 (`feature/subscription-module-phase1`):
+  - Backend: `dashboard/server/subscription/` — Mongo collections, lifecycle APIs, extensible payment providers (`PaymentProvider` + Stripe first), encrypted credentials in `payment_provider_configurations`, simulation quota enforcement hook in `savesimulation`
+  - Routes: `/api/subscription/*` (public register/verify, admin, tenant, webhooks at `/api/subscription/webhooks/:providerType` with raw body)
+  - Frontend: `/subscription/admin`, `/subscription/tenant`, `/subscription/access`, `/subscription/register` (feature flag `VITE_SUBSCRIPTION_MODULE_ENABLED`)
+  - Env: `SUBSCRIPTION_ENCRYPTION_KEY`, `SUBSCRIPTION_MODULE_ENABLED`, `STRIPE_MODE` (`test`|`live`), optional `SUBSCRIPTION_AUTO_SEED=true`
+  - Email verify: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SUBSCRIPTION_VERIFY_BASE_URL` (falls back to log link if SMTP unset)
+  - Router guards: inactive tenants redirected to `/subscription/tenant`; feature meta on gated routes
+  - Admin UI tabs: tenants (approve/reject/request info/checkout), plans edit, Stripe mappings, access mapping, payment, audit
+  - BaSyx: `SubscriptionGovernance_{companyId}` submodel sync on lifecycle events (summaries only)
 - Date: 2026-04-30
 - Session fixes in `vcpps-api`:
   - `docType` Swagger enum added — renders as dropdown with all 9 valid values

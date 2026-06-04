@@ -284,10 +284,17 @@ const saveuser = async (req, res) => {
 
 }
 
+const { enforceSimulationCreate, recordSimulationCreated } = require('../subscription/enforcement/simulationLimits');
+
 const savesimulation = async (req, res) => {
 
     try {
         const { draftId, ...payload } = req.body;
+
+        const limitBlock = await enforceSimulationCreate(payload.companyID, false);
+        if (limitBlock?.blocked) {
+            return res.status(limitBlock.statusCode).json(limitBlock.body);
+        }
         const finalPayload = {
             ...payload,
             isDraft: false,
@@ -307,6 +314,7 @@ const savesimulation = async (req, res) => {
         if (!savedSimulation) {
             const simulation = new SimulationHistory(finalPayload);
             savedSimulation = await simulation.save();
+            await recordSimulationCreated(finalPayload.companyID, false);
         }
 
         res.status(200).json({ status: true, simulation: savedSimulation });

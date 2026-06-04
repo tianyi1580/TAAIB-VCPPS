@@ -2,6 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const connectDB = require('./db');
 const multer = require('multer');
+const { subscriptionRoutes, initSubscriptionModule } = require('./subscription');
+const { handlePaymentWebhook } = require('./subscription/routes/webhookHandler');
 const {
     verifyuser,
     savesimulation,
@@ -24,11 +26,17 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware
-//app.use(express.json());
+// Payment webhooks need raw body (before JSON parser)
+app.post(
+  '/api/subscription/webhooks/:providerType',
+  express.raw({ type: 'application/json' }),
+  handlePaymentWebhook
+);
 
 app.use(express.json({ limit: '200mb' }));
 app.use(express.urlencoded({ limit: '200mb', extended: true }));
+
+app.use('/api/subscription', subscriptionRoutes);
 // Routes
 
 
@@ -101,7 +109,8 @@ app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
 // Start
-connectDB(process.env.MONGO_URI).then(() => {
+connectDB(process.env.MONGO_URI).then(async () => {
+    await initSubscriptionModule();
     app.listen(PORT, () => {
         console.log(`🚀 Server running on http://localhost:${PORT}`);
     });

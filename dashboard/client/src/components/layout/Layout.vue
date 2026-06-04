@@ -181,6 +181,36 @@
             <ChartPieIcon class="h-5 w-5 mr-2"/>
             Visualizations
           </router-link>
+          <template v-if="subscriptionEnabled">
+            <router-link
+                to="/subscription/tenant"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <CreditCardIcon class="h-5 w-5 mr-2"/>
+              Subscription
+            </router-link>
+            <router-link
+                v-if="showPlatformAdmin"
+                to="/subscription/admin"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <ShieldCheckIcon class="h-5 w-5 mr-2"/>
+              Subscription Admin
+            </router-link>
+            <router-link
+                to="/subscription/access"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <UserCircleIcon class="h-5 w-5 mr-2"/>
+              My access
+            </router-link>
+          </template>
         </nav>
 
         <!-- Footer -->
@@ -279,9 +309,12 @@ import {
   UserCircleIcon,
   CircleStackIcon,
   WrenchScrewdriverIcon,
+  CreditCardIcon,
+  ShieldCheckIcon,
 } from '@heroicons/vue/24/outline'
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
+import { SUBSCRIPTION_MODULE_ENABLED, isPlatformAdmin } from '../../config/subscriptionFeature'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
@@ -296,6 +329,8 @@ const isSubmenuOpen = ref(false)
 const isDatabaseOpen = ref(false)
 
 const isSidebarVisible = ref(true)
+const subscriptionEnabled = SUBSCRIPTION_MODULE_ENABLED
+const showPlatformAdmin = isPlatformAdmin()
 
 const handleLogout = () => {
   //logout()
