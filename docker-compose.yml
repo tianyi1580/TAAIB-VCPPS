@@ -26,6 +26,8 @@ services:
     environment:
       - PORT=4000
       - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin"
+      - GATEWAY_URL=http://aas-projection-gateway:5010
+      - GATEWAY_API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
     restart: unless-stopped
 
   mongo-express:
@@ -390,6 +392,18 @@ services:
       - PORT=5000
     expose:
       - "5000"
+    restart: always
+
+  aas-projection-gateway:
+    build: ./aas-projection-gateway
+    container_name: aas-projection-gateway
+    environment:
+      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - BASYX_BASE_URL=https://basyx.tiemac.com
+      - PORT=5010
+      - API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
+    expose:
+      - "5010"
     restart: always
 
   intelligence:
