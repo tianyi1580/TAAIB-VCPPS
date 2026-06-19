@@ -402,6 +402,7 @@ services:
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - PORT=5010
       - API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
+      - BASYX_PROJECTION_ENABLED=false
     expose:
       - "5010"
     restart: always

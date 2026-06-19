@@ -5,6 +5,8 @@ const taskSchema = new mongoose.Schema({
     operationType: { type: String, required: true },
     targetSystem: { type: String, default: 'BASYX' },
     taskType: { type: String, required: true },
+    fragmentId: { type: String, default: '' },
+    targetIdShort: { type: String, default: '' },
     fragmentPayload: { type: mongoose.Schema.Types.Mixed },
     tenantId: { type: String, default: '' },
     companyId: { type: String, default: '' },

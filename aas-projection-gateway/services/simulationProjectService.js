@@ -6,6 +6,7 @@ const {
     makeVersionId,
     extractSimulationIdentity,
 } = require('../lib/metadata');
+const { scheduleFragmentation } = require('./fragmentationService');
 
 const OPERATION = 'CREATE_AAS_SCAFFOLD';
 
@@ -13,7 +14,7 @@ const OPERATION = 'CREATE_AAS_SCAFFOLD';
  * Step 1 of the gateway pipeline:
  * - persist the exact inbound payload
  * - create a job record the UI can poll
- * BaSyx projection worker will be added in the next step.
+ * Fragment builder runs asynchronously after this returns (B1).
  */
 async function acceptSimulationProject(payload, receivedBy = '') {
     const identity = extractSimulationIdentity(payload);
@@ -54,7 +55,7 @@ async function acceptSimulationProject(payload, receivedBy = '') {
         simulationId: identity.simulationName,
         versionId,
         status: 'RAW_PERSISTED',
-        currentStage: 'Payload stored; BaSyx projection worker not started yet',
+        currentStage: 'Payload stored; fragment builder queued',
         totalTasks: 0,
         completedTasks: 0,
         payloadHash: hash,
@@ -62,13 +63,15 @@ async function acceptSimulationProject(payload, receivedBy = '') {
         createdBy: identity.userId,
     });
 
+    scheduleFragmentation(jobId);
+
     return {
         accepted: true,
         jobId,
         operationType: OPERATION,
         status: 'RAW_PERSISTED',
         statusUrl: `/api/aas-gateway/jobs/${jobId}`,
-        message: 'AAS scaffold projection job accepted and stored.',
+        message: 'AAS scaffold projection job accepted; fragmentation started.',
         versionId,
     };
 }

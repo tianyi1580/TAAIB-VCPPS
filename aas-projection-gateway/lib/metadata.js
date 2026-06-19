@@ -16,6 +16,18 @@ function makeVersionId() {
     return `v_${stamp}`;
 }
 
+function makeFragmentId() {
+    const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+    const suffix = Math.random().toString(36).slice(2, 8);
+    return `frag_${stamp}_${suffix}`;
+}
+
+function makeTaskId() {
+    const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+    const suffix = Math.random().toString(36).slice(2, 8);
+    return `task_${stamp}_${suffix}`;
+}
+
 /**
  * Extract identity fields from the Simulation Module submit body.
  * Accepts either the start-simulation "content" object or a wrapper with metadata.
@@ -43,5 +55,7 @@ module.exports = {
     payloadHash,
     makeJobId,
     makeVersionId,
+    makeFragmentId,
+    makeTaskId,
     extractSimulationIdentity,
 };

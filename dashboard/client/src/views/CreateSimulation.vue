@@ -15,8 +15,38 @@
 
     </div>
     <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
-      <div class="flex justify-between items-center pb-8">
+      <div class="flex justify-between items-center pb-8 flex-wrap gap-3">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
+        <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            v-model="useAasGateway"
+            @change="persistGatewayToggle"
+            class="rounded border-gray-600"
+          />
+          <span>AAS Gateway (B1 — no BaSyx / Node-RED)</span>
+        </label>
+      </div>
+      <div
+        v-if="useAasGateway && (gatewaySubmitting || gatewayJobPanel)"
+        class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
+      >
+        <p class="font-semibold text-orange-300">AAS Gateway — test B1</p>
+        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">Wysyłanie do gateway…</p>
+        <template v-if="gatewayJobPanel?.jobId">
+          <p><span class="text-gray-400">Job:</span> {{ gatewayJobPanel.jobId }}</p>
+          <p><span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}</p>
+          <p v-if="gatewayJobPanel.currentStage"><span class="text-gray-400">Etap:</span> {{ gatewayJobPanel.currentStage }}</p>
+          <p v-if="gatewayJobPanel.totalTasks != null">
+            <span class="text-gray-400">Taski BaSyx (przygotowane):</span> {{ gatewayJobPanel.totalTasks }}
+            <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
+          </p>
+        </template>
+        <p v-if="gatewayJobPanel?.error" class="text-red-400">{{ gatewayJobPanel.error }}</p>
+        <p v-if="gatewayJobPanel?.success" class="text-green-400">{{ gatewayJobPanel.success }}</p>
+        <p v-if="gatewayJobPanel?.success" class="text-gray-500 text-xs">
+          BaSyx i Node-RED nie były uruchamiane (B1). Sprawdź Mongo: aas_gateway_jobs / aas_gateway_tasks.
+        </p>
       </div>
       <div class="flex gap-1 items-center mb-8">
         <div
@@ -1525,6 +1555,22 @@ const smid = route.query.smid as string;
 const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
+const useAasGateway = ref(localStorage.getItem('createSim.useAasGateway') === '1');
+const gatewaySubmitting = ref(false);
+const gatewayJobPanel = ref<{
+  jobId?: string;
+  status?: string;
+  currentStage?: string;
+  totalTasks?: number;
+  processAreaCount?: number;
+  error?: string;
+  success?: string;
+} | null>(null);
+
+function persistGatewayToggle() {
+  localStorage.setItem('createSim.useAasGateway', useAasGateway.value ? '1' : '0');
+  if (!useAasGateway.value) gatewayJobPanel.value = null;
+}
 
 console.log(smid);
 
@@ -4658,7 +4704,118 @@ const handleSubmit = async (event) => {
   aasPackage = buildAASPackage(skuTypes.value);
 
   console.log("payload", aasPackage);
-  // console.log("selectedAreas", selectedAreaConfigs);
+
+  const plainSkuTypes: SKU[] = [...skuTypes.value];
+  console.log(plainSkuTypes);
+
+  async function pollAasGatewayJob(jobId: string) {
+    const started = Date.now();
+    const terminal = new Set(['TASKS_CREATED', 'COMPLETED', 'FAILED_TERMINAL', 'FAILED_RETRYABLE', 'CANCELLED']);
+    while (true) {
+      const res = await axios.get(
+        `https://client.tiemac.com/api/aas-gateway/jobs/${encodeURIComponent(jobId)}`,
+        { headers: { Authorization: `Bearer ${keycloak.token}` } },
+      );
+      const job = res.data;
+      gatewayJobPanel.value = {
+        jobId: job.jobId || jobId,
+        status: job.status,
+        currentStage: job.currentStage,
+        totalTasks: job.totalTasks,
+        processAreaCount: job.processAreaCount,
+      };
+      if (terminal.has(job.status)) return job;
+      await sleep(Date.now() - started < 30000 ? 2000 : 5000);
+    }
+  }
+
+  async function submitViaAasGateway(content: any) {
+    gatewaySubmitting.value = true;
+    gatewayJobPanel.value = { status: 'SENDING' };
+    $toast.info('Sending to AAS Gateway (B1 — no BaSyx / Node-RED)...', { duration: 4000, dismissible: true });
+    try {
+      const postRes = await axios.post(
+        'https://client.tiemac.com/api/aas-gateway/simulation/project',
+        content,
+        { headers: { Authorization: `Bearer ${keycloak.token}` } },
+      );
+      if (postRes.status !== 202 || !postRes.data?.jobId) {
+        const msg = postRes.data?.message || `Gateway rejected request (HTTP ${postRes.status})`;
+        throw new Error(msg);
+      }
+      const jobId = postRes.data.jobId as string;
+      gatewayJobPanel.value = { jobId, status: 'RAW_PERSISTED', currentStage: 'Fragment builder queued…' };
+      $toast.info(`Gateway job accepted (${jobId}). Building fragments…`, { duration: 5000, dismissible: true });
+      const job = await pollAasGatewayJob(jobId);
+      if (job.status === 'FAILED_TERMINAL' || job.status === 'FAILED_RETRYABLE') {
+        throw new Error(job.currentStage || job.errors?.[0]?.message || 'Gateway job failed');
+      }
+      if (job.status === 'TASKS_CREATED' || job.status === 'COMPLETED') {
+        const msg = `OK: ${job.totalTasks} tasków przygotowanych, ${job.processAreaCount ?? '?'} process areas. BaSyx jeszcze nie uruchomiony.`;
+        gatewayJobPanel.value = {
+          jobId: job.jobId || jobId,
+          status: job.status,
+          currentStage: job.currentStage,
+          totalTasks: job.totalTasks,
+          processAreaCount: job.processAreaCount,
+          success: msg,
+        };
+        $toast.success(`Gateway B1: ${job.totalTasks} tasks, ${job.processAreaCount ?? '?'} PAs.`, { duration: 9000, dismissible: true });
+        console.log('[CreateSimulation] gateway B1 job result', job);
+        return job;
+      }
+      gatewayJobPanel.value = {
+        jobId,
+        status: job.status,
+        currentStage: job.currentStage,
+        error: `Unexpected status: ${job.status}`,
+      };
+      $toast.warning(`Gateway stopped at status: ${job.status}`, { duration: 7000, dismissible: true });
+      return job;
+    } catch (err: any) {
+      gatewayJobPanel.value = {
+        ...(gatewayJobPanel.value || {}),
+        error: err?.message || String(err),
+      };
+      throw err;
+    } finally {
+      gatewaySubmitting.value = false;
+    }
+  }
+
+  if (useAasGateway.value) {
+    try {
+      const userId = keycloak.tokenParsed?.sub;
+      const content = {
+        draftId: draftId.value || undefined,
+        userID: userId,
+        companyID: _companyId,
+        sensorSMID: base64UrlEncode(IDS.SM.SENSORS),
+        actuatorSMID: base64UrlEncode(IDS.SM.ACTUATORS),
+        simulationSMID: base64UrlEncode(IDS.AAS.SIMULATION),
+        companySMID: base64UrlEncode(IDS.SM.COMPANY_PROFILE),
+        plcSMID: base64UrlEncode(IDS.SM.PLC),
+        processAreaSMID: base64UrlEncode(IDS.SM.PROCESS_AREAS),
+        machinarySMID: base64UrlEncode(IDS.SM.MACHINARY),
+        vcppsPASMID: base64UrlEncode(IDS.SM.VCPPS_PA),
+        vcppsMachinarySMID: base64UrlEncode(IDS.SM.VCPPS_M),
+        multiplier: 1 / parseInt(formData.value.multiplier),
+        productionTime: formData.value.productionTime,
+        target: formData.value.target,
+        productionTarget: formData.value.productionTarget,
+        simulationName: formData.value.processName,
+        simulationDescription: formData.value.simulationDescription,
+        metadata: aasPackage,
+        simulationData: plainSkuTypes,
+        plcs: plcs.value,
+      };
+      await submitViaAasGateway(content);
+    } catch (err: any) {
+      console.error('[CreateSimulation] gateway B1 failed:', err);
+      $toast.error(`AAS Gateway failed: ${err?.message || err}`, { duration: 8000, dismissible: true });
+    }
+    return;
+  }
 
   // Handle form submission — upsert each shell and submodel individually via PUT
   // so that re-submitting the same simulation (same companyId + simName) updates
@@ -4668,7 +4825,6 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(aasPackage));
 
-  const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
   type UpsertKind = 'shell' | 'submodel';

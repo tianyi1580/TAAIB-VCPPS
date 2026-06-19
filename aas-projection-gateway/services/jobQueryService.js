@@ -14,13 +14,19 @@ async function getJobStatus(jobId) {
         .select('processAreaId taskType status lastError updatedAt')
         .lean();
 
-    const processAreas = tasks
-        .filter((t) => t.processAreaId)
-        .map((t) => ({
-            processAreaId: t.processAreaId,
-            taskType: t.taskType,
-            status: t.status,
-        }));
+    const processAreaMap = new Map();
+    for (const t of tasks) {
+        if (!t.processAreaId) continue;
+        const key = `${t.processAreaId}:${t.taskType}`;
+        if (!processAreaMap.has(key)) {
+            processAreaMap.set(key, {
+                processAreaId: t.processAreaId,
+                taskType: t.taskType,
+                status: t.status,
+            });
+        }
+    }
+    const processAreas = [...processAreaMap.values()];
 
     return {
         jobId: job._id,
@@ -37,6 +43,7 @@ async function getJobStatus(jobId) {
         failedTerminalTasks: job.failedTerminalTasks,
         pendingTasks: Math.max(0, job.totalTasks - job.completedTasks - job.failedRetryableTasks - job.failedTerminalTasks),
         percentComplete: percentComplete(job),
+        processAreaCount: job.processAreaCount,
         processAreas,
         errors: job.errors || [],
         createdAt: job.createdAt,
