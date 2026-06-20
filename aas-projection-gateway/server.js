@@ -58,6 +58,15 @@ app.get('/api/aas-gateway/jobs/:jobId', async (req, res) => {
 async function start() {
     await connectDB(MONGO_URI);
     await ensureDefaultApiKeyFromEnv();
+    const Task = require('./models/Task');
+    const Fragment = require('./models/Fragment');
+    console.log('[aas-gateway] Mongo collections:', {
+        build: 'persistPlan-v2',
+        tasks: Task.collection.collectionName,
+        fragments: Fragment.collection.collectionName,
+        db: require('mongoose').connection.name,
+        host: require('mongoose').connection.host,
+    });
     app.listen(PORT, () => {
         console.log(`[aas-gateway] listening on port ${PORT}`);
     });

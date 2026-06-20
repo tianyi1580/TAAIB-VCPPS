@@ -103,7 +103,6 @@ function buildFragmentPlan(inboundPayload, context) {
             attemptCount: 0,
             maxAttempts: 4,
             idempotencyKey,
-            fragmentPayload,
         });
 
         return taskId;

@@ -22,13 +22,18 @@
 
 ---
 
-## 2. Task collection empty while fragments exist (fixed in code — redeploy)
+## 2. Task collection empty while fragments exist
 
-**Status:** fixed — needs redeploy of `aas-projection-gateway`
+**Status:** fixed in working tree — **not on server until commit + push + redeploy**
 
-`Task` model was missing explicit `_id: String` (unlike `Fragment` / `Job`). Task `insertMany` could fail silently in some Mongoose/Mongo combinations while the job still reached `TASKS_CREATED` in an earlier build path.
+Root causes addressed:
 
-After fix: verify `aas_gateway_tasks` count matches `totalTasks` on the job.
+1. `Task` model needed explicit `_id: String` (commit `629aded`).
+2. Tasks duplicated full `fragmentPayload` (removed — payload stays in `aas_gateway_fragments` only).
+3. Persist uses native `Task.collection.insertMany` via `lib/persistPlan.js` with post-insert `countDocuments` verification.
+4. `GET /jobs/:id` returns `tasksInDb` / `fragmentsInDb` for UI diagnosis.
+
+After deploy: `aas_gateway_tasks` count must match `totalTasks`; UI shows **In Mongo: N tasks**. If `tasksInDb` is 0 while status is `TASKS_CREATED`, check `docker logs aas-projection-gateway` for `Task native insert failure` or `Task count in Mongo mismatch`.
 
 ---
 

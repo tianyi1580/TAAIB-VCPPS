@@ -3,6 +3,7 @@ const Job = require('../models/Job');
 const Fragment = require('../models/Fragment');
 const Task = require('../models/Task');
 const { buildFragmentPlan } = require('./fragmentBuilder');
+const { insertFragments, insertTasks, countPlanRows, logMongoTarget } = require('../lib/persistPlan');
 
 const BASYX_PROJECTION_ENABLED = String(process.env.BASYX_PROJECTION_ENABLED || 'false').toLowerCase() === 'true';
 
@@ -49,31 +50,21 @@ async function runFragmentation(jobId) {
         await Fragment.deleteMany({ jobId });
         await Task.deleteMany({ jobId });
 
-        if (plan.fragments.length) {
-            const fragResult = await Fragment.insertMany(plan.fragments, { ordered: false });
-            if (fragResult.length !== plan.fragments.length) {
-                throw new Error(`Fragment persist mismatch: expected ${plan.fragments.length}, inserted ${fragResult.length}`);
-            }
+        await insertFragments(plan.fragments);
+        await insertTasks(plan.tasks);
+
+        const { fragmentCount, taskCount } = await countPlanRows(jobId);
+        if (fragmentCount !== plan.fragments.length) {
+            throw new Error(`Fragment count in Mongo mismatch: expected ${plan.fragments.length}, found ${fragmentCount}`);
         }
-        if (plan.tasks.length) {
-            try {
-                const taskResult = await Task.insertMany(plan.tasks, { ordered: false });
-                if (taskResult.length !== plan.tasks.length) {
-                    throw new Error(`Task persist mismatch: expected ${plan.tasks.length}, inserted ${taskResult.length}`);
-                }
-            } catch (taskErr) {
-                console.error('[aas-gateway] Task.insertMany failed:', taskErr.message);
-                if (taskErr.writeErrors) {
-                    console.error('[aas-gateway] Task writeErrors sample:', taskErr.writeErrors.slice(0, 3));
-                }
-                throw taskErr;
-            }
+        if (taskCount !== plan.tasks.length) {
+            throw new Error(`Task count in Mongo mismatch: expected ${plan.tasks.length}, found ${taskCount}`);
         }
 
-        const persistedTaskCount = await Task.countDocuments({ jobId });
-        if (persistedTaskCount !== plan.tasks.length) {
-            throw new Error(`Task count in Mongo mismatch: expected ${plan.tasks.length}, found ${persistedTaskCount}`);
-        }
+        logMongoTarget('fragmentation persisted', jobId, {
+            fragments: fragmentCount,
+            tasks: taskCount,
+        });
 
         const stage = BASYX_PROJECTION_ENABLED
             ? 'Fragments and tasks created; BaSyx projection pending'

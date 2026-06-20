@@ -38,8 +38,11 @@
           <p><span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}</p>
           <p v-if="gatewayJobPanel.currentStage"><span class="text-gray-400">Stage:</span> {{ gatewayJobPanel.currentStage }}</p>
           <p v-if="gatewayJobPanel.totalTasks != null">
-            <span class="text-gray-400">BaSyx Tasks (prepared):</span> {{ gatewayJobPanel.totalTasks }}
+            <span class="text-gray-400">Planned tasks:</span> {{ gatewayJobPanel.totalTasks }}
             <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
+          </p>
+          <p v-if="gatewayJobPanel.tasksInDb != null">
+            <span class="text-gray-400">In Mongo:</span> {{ gatewayJobPanel.tasksInDb }} tasks, {{ gatewayJobPanel.fragmentsInDb ?? '?' }} fragments
           </p>
         </template>
         <p v-if="gatewayJobPanel?.error" class="text-red-400">{{ gatewayJobPanel.error }}</p>
@@ -1563,6 +1566,8 @@ const gatewayJobPanel = ref<{
   currentStage?: string;
   totalTasks?: number;
   processAreaCount?: number;
+  tasksInDb?: number;
+  fragmentsInDb?: number;
   error?: string;
   success?: string;
 } | null>(null);
@@ -4723,6 +4728,8 @@ const handleSubmit = async (event) => {
         currentStage: job.currentStage,
         totalTasks: job.totalTasks,
         processAreaCount: job.processAreaCount,
+        tasksInDb: job.tasksInDb,
+        fragmentsInDb: job.fragmentsInDb,
       };
       if (terminal.has(job.status)) return job;
       await sleep(Date.now() - started < 30000 ? 2000 : 5000);
@@ -4751,16 +4758,28 @@ const handleSubmit = async (event) => {
         throw new Error(job.currentStage || job.errors?.[0]?.message || 'Gateway job failed');
       }
       if (job.status === 'TASKS_CREATED' || job.status === 'COMPLETED') {
-        const msg = `OK: ${job.totalTasks} tasków przygotowanych, ${job.processAreaCount ?? '?'} process areas. BaSyx jeszcze nie uruchomiony.`;
+        const inDb = job.tasksInDb ?? null;
+        const frInDb = job.fragmentsInDb ?? null;
+        const dbOk = inDb == null || inDb === job.totalTasks;
+        const msg = dbOk
+          ? `OK: ${job.totalTasks} tasks prepared, ${job.processAreaCount ?? '?'} process areas. BaSyx not started yet.`
+          : `WARNING: job reports ${job.totalTasks} tasks but Mongo has ${inDb ?? '?'} (fragments: ${frInDb ?? '?'}). Redeploy gateway with latest persistPlan fix.`;
         gatewayJobPanel.value = {
           jobId: job.jobId || jobId,
           status: job.status,
           currentStage: job.currentStage,
           totalTasks: job.totalTasks,
           processAreaCount: job.processAreaCount,
-          success: msg,
+          tasksInDb: inDb ?? undefined,
+          fragmentsInDb: frInDb ?? undefined,
+          success: dbOk ? msg : undefined,
+          error: dbOk ? undefined : msg,
         };
-        $toast.success(`Gateway B1: ${job.totalTasks} tasks, ${job.processAreaCount ?? '?'} PAs.`, { duration: 9000, dismissible: true });
+        if (dbOk) {
+          $toast.success(`Gateway B1: ${job.totalTasks} tasks, ${job.processAreaCount ?? '?'} PAs.`, { duration: 9000, dismissible: true });
+        } else {
+          $toast.error(msg, { duration: 12000, dismissible: true });
+        }
         console.log('[CreateSimulation] gateway B1 job result', job);
         return job;
       }

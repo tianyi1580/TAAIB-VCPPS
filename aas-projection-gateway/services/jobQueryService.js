@@ -1,5 +1,6 @@
 const Job = require('../models/Job');
 const Task = require('../models/Task');
+const Fragment = require('../models/Fragment');
 
 function percentComplete(job) {
     if (!job.totalTasks) return 0;
@@ -28,6 +29,11 @@ async function getJobStatus(jobId) {
     }
     const processAreas = [...processAreaMap.values()];
 
+    const [tasksInDb, fragmentsInDb] = await Promise.all([
+        Task.countDocuments({ jobId }),
+        Fragment.countDocuments({ jobId }),
+    ]);
+
     return {
         jobId: job._id,
         operationType: job.operationType,
@@ -44,6 +50,8 @@ async function getJobStatus(jobId) {
         pendingTasks: Math.max(0, job.totalTasks - job.completedTasks - job.failedRetryableTasks - job.failedTerminalTasks),
         percentComplete: percentComplete(job),
         processAreaCount: job.processAreaCount,
+        tasksInDb,
+        fragmentsInDb,
         processAreas,
         errors: job.errors || [],
         createdAt: job.createdAt,
