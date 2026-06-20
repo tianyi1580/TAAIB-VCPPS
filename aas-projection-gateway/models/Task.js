@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const taskSchema = new mongoose.Schema({
+    _id: { type: String, required: true },
     jobId: { type: String, required: true, index: true },
     operationType: { type: String, required: true },
     targetSystem: { type: String, default: 'BASYX' },

@@ -22,7 +22,17 @@
 
 ---
 
-## 2. Save lock held until job reaches terminal state
+## 2. Task collection empty while fragments exist (fixed in code — redeploy)
+
+**Status:** fixed — needs redeploy of `aas-projection-gateway`
+
+`Task` model was missing explicit `_id: String` (unlike `Fragment` / `Job`). Task `insertMany` could fail silently in some Mongoose/Mongo combinations while the job still reached `TASKS_CREATED` in an earlier build path.
+
+After fix: verify `aas_gateway_tasks` count matches `totalTasks` on the job.
+
+---
+
+## 3. Save lock held until job reaches terminal state
 
 **Status:** by design (doc) — watch during B1 testing
 
@@ -32,7 +42,7 @@ During B1, jobs stop at `TASKS_CREATED` — lock remains. Use a **new simulation
 
 ---
 
-## 3. `aas_gateway_locks` collection vs lock on `aas_gateway_jobs`
+## 4. `aas_gateway_locks` collection vs lock on `aas_gateway_jobs`
 
 **Status:** deferred
 
@@ -40,13 +50,13 @@ Doc lists a separate `aas_gateway_locks` collection. Current implementation uses
 
 ---
 
-## 4. `aas_gateway_events` audit trail
+## 5. `aas_gateway_events` audit trail
 
 **Status:** deferred (optional for v1)
 
 ---
 
-## 5. Bearer hardening + operator retry/cancel endpoints
+## 6. Bearer hardening + operator retry/cancel endpoints
 
 **Status:** deferred to post-B2
 

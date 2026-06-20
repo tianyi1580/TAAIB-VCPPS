@@ -32,20 +32,20 @@
         class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
       >
         <p class="font-semibold text-orange-300">AAS Gateway — test B1</p>
-        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">Wysyłanie do gateway…</p>
+        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">Sending to gateway…</p>
         <template v-if="gatewayJobPanel?.jobId">
           <p><span class="text-gray-400">Job:</span> {{ gatewayJobPanel.jobId }}</p>
           <p><span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}</p>
-          <p v-if="gatewayJobPanel.currentStage"><span class="text-gray-400">Etap:</span> {{ gatewayJobPanel.currentStage }}</p>
+          <p v-if="gatewayJobPanel.currentStage"><span class="text-gray-400">Stage:</span> {{ gatewayJobPanel.currentStage }}</p>
           <p v-if="gatewayJobPanel.totalTasks != null">
-            <span class="text-gray-400">Taski BaSyx (przygotowane):</span> {{ gatewayJobPanel.totalTasks }}
+            <span class="text-gray-400">BaSyx Tasks (prepared):</span> {{ gatewayJobPanel.totalTasks }}
             <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
           </p>
         </template>
         <p v-if="gatewayJobPanel?.error" class="text-red-400">{{ gatewayJobPanel.error }}</p>
         <p v-if="gatewayJobPanel?.success" class="text-green-400">{{ gatewayJobPanel.success }}</p>
         <p v-if="gatewayJobPanel?.success" class="text-gray-500 text-xs">
-          BaSyx i Node-RED nie były uruchamiane (B1). Sprawdź Mongo: aas_gateway_jobs / aas_gateway_tasks.
+          BaSyx and Node-RED were not started (B1). Verify Mongo: aas_gateway_jobs / aas_gateway_tasks.
         </p>
       </div>
       <div class="flex gap-1 items-center mb-8">

@@ -50,10 +50,29 @@ async function runFragmentation(jobId) {
         await Task.deleteMany({ jobId });
 
         if (plan.fragments.length) {
-            await Fragment.insertMany(plan.fragments, { ordered: false });
+            const fragResult = await Fragment.insertMany(plan.fragments, { ordered: false });
+            if (fragResult.length !== plan.fragments.length) {
+                throw new Error(`Fragment persist mismatch: expected ${plan.fragments.length}, inserted ${fragResult.length}`);
+            }
         }
         if (plan.tasks.length) {
-            await Task.insertMany(plan.tasks, { ordered: false });
+            try {
+                const taskResult = await Task.insertMany(plan.tasks, { ordered: false });
+                if (taskResult.length !== plan.tasks.length) {
+                    throw new Error(`Task persist mismatch: expected ${plan.tasks.length}, inserted ${taskResult.length}`);
+                }
+            } catch (taskErr) {
+                console.error('[aas-gateway] Task.insertMany failed:', taskErr.message);
+                if (taskErr.writeErrors) {
+                    console.error('[aas-gateway] Task writeErrors sample:', taskErr.writeErrors.slice(0, 3));
+                }
+                throw taskErr;
+            }
+        }
+
+        const persistedTaskCount = await Task.countDocuments({ jobId });
+        if (persistedTaskCount !== plan.tasks.length) {
+            throw new Error(`Task count in Mongo mismatch: expected ${plan.tasks.length}, found ${persistedTaskCount}`);
         }
 
         const stage = BASYX_PROJECTION_ENABLED
