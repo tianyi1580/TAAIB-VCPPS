@@ -31,7 +31,7 @@
         v-if="useAasGateway && (gatewaySubmitting || gatewayJobPanel)"
         class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
       >
-        <p class="font-semibold text-orange-300">AAS Gateway — test B1</p>
+        <p class="font-semibold text-orange-300">AAS Gateway</p>
         <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">Sending to gateway…</p>
         <template v-if="gatewayJobPanel?.jobId">
           <p><span class="text-gray-400">Job:</span> {{ gatewayJobPanel.jobId }}</p>
@@ -41,14 +41,21 @@
             <span class="text-gray-400">Planned tasks:</span> {{ gatewayJobPanel.totalTasks }}
             <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
           </p>
+          <p v-if="gatewayJobPanel.completedTasks != null && gatewayJobPanel.status === 'PROJECTING'">
+            <span class="text-gray-400">BaSyx progress:</span> {{ gatewayJobPanel.completedTasks }} / {{ gatewayJobPanel.totalTasks }}
+            <span v-if="gatewayJobPanel.percentComplete != null"> ({{ gatewayJobPanel.percentComplete }}%)</span>
+          </p>
           <p v-if="gatewayJobPanel.tasksInDb != null">
             <span class="text-gray-400">In Mongo:</span> {{ gatewayJobPanel.tasksInDb }} tasks, {{ gatewayJobPanel.fragmentsInDb ?? '?' }} fragments
           </p>
         </template>
         <p v-if="gatewayJobPanel?.error" class="text-red-400">{{ gatewayJobPanel.error }}</p>
         <p v-if="gatewayJobPanel?.success" class="text-green-400">{{ gatewayJobPanel.success }}</p>
-        <p v-if="gatewayJobPanel?.success" class="text-gray-500 text-xs">
-          BaSyx and Node-RED were not started (B1). Verify Mongo: aas_gateway_jobs / aas_gateway_tasks.
+        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'TASKS_CREATED'" class="text-gray-500 text-xs">
+          BaSyx projection disabled (B1). Node-RED not started. Check Mongo: aas_gateway_jobs / aas_gateway_tasks.
+        </p>
+        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'COMPLETED'" class="text-gray-500 text-xs">
+          BaSyx projection done. Node-RED + savesimulation still pending (B3).
         </p>
       </div>
       <div class="flex gap-1 items-center mb-8">
@@ -1565,9 +1572,12 @@ const gatewayJobPanel = ref<{
   status?: string;
   currentStage?: string;
   totalTasks?: number;
+  completedTasks?: number;
+  percentComplete?: number;
   processAreaCount?: number;
   tasksInDb?: number;
   fragmentsInDb?: number;
+  basyxProjectionEnabled?: boolean;
   error?: string;
   success?: string;
 } | null>(null);
@@ -4715,21 +4725,27 @@ const handleSubmit = async (event) => {
 
   async function pollAasGatewayJob(jobId: string) {
     const started = Date.now();
-    const terminal = new Set(['TASKS_CREATED', 'COMPLETED', 'FAILED_TERMINAL', 'FAILED_RETRYABLE', 'CANCELLED']);
     while (true) {
       const res = await axios.get(
         `https://client.tiemac.com/api/aas-gateway/jobs/${encodeURIComponent(jobId)}`,
         { headers: { Authorization: `Bearer ${keycloak.token}` } },
       );
       const job = res.data;
+      const terminal = new Set(['COMPLETED', 'FAILED_TERMINAL', 'FAILED_RETRYABLE', 'CANCELLED']);
+      if (!job.basyxProjectionEnabled) {
+        terminal.add('TASKS_CREATED');
+      }
       gatewayJobPanel.value = {
         jobId: job.jobId || jobId,
         status: job.status,
         currentStage: job.currentStage,
         totalTasks: job.totalTasks,
+        completedTasks: job.completedTasks,
+        percentComplete: job.percentComplete,
         processAreaCount: job.processAreaCount,
         tasksInDb: job.tasksInDb,
         fragmentsInDb: job.fragmentsInDb,
+        basyxProjectionEnabled: job.basyxProjectionEnabled,
       };
       if (terminal.has(job.status)) return job;
       await sleep(Date.now() - started < 30000 ? 2000 : 5000);
@@ -4739,7 +4755,7 @@ const handleSubmit = async (event) => {
   async function submitViaAasGateway(content: any) {
     gatewaySubmitting.value = true;
     gatewayJobPanel.value = { status: 'SENDING' };
-    $toast.info('Sending to AAS Gateway (B1 — no BaSyx / Node-RED)...', { duration: 4000, dismissible: true });
+    $toast.info('Sending to AAS Gateway…', { duration: 4000, dismissible: true });
     try {
       const postRes = await axios.post(
         'https://client.tiemac.com/api/aas-gateway/simulation/project',
@@ -4757,7 +4773,26 @@ const handleSubmit = async (event) => {
       if (job.status === 'FAILED_TERMINAL' || job.status === 'FAILED_RETRYABLE') {
         throw new Error(job.currentStage || job.errors?.[0]?.message || 'Gateway job failed');
       }
-      if (job.status === 'TASKS_CREATED' || job.status === 'COMPLETED') {
+      if (job.status === 'COMPLETED') {
+        const msg = `OK: BaSyx projection complete — ${job.completedTasks ?? job.totalTasks}/${job.totalTasks} tasks.`;
+        gatewayJobPanel.value = {
+          jobId: job.jobId || jobId,
+          status: job.status,
+          currentStage: job.currentStage,
+          totalTasks: job.totalTasks,
+          completedTasks: job.completedTasks,
+          percentComplete: job.percentComplete,
+          processAreaCount: job.processAreaCount,
+          tasksInDb: job.tasksInDb,
+          fragmentsInDb: job.fragmentsInDb,
+          basyxProjectionEnabled: job.basyxProjectionEnabled,
+          success: msg,
+        };
+        $toast.success(`Gateway B2: BaSyx done (${job.totalTasks} tasks).`, { duration: 9000, dismissible: true });
+        console.log('[CreateSimulation] gateway B2 job result', job);
+        return job;
+      }
+      if (job.status === 'TASKS_CREATED') {
         const inDb = job.tasksInDb ?? null;
         const frInDb = job.fragmentsInDb ?? null;
         const dbOk = inDb == null || inDb === job.totalTasks;

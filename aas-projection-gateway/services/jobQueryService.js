@@ -1,6 +1,7 @@
 const Job = require('../models/Job');
 const Task = require('../models/Task');
 const Fragment = require('../models/Fragment');
+const { BASYX_PROJECTION_ENABLED } = require('./basyxProjectionService');
 
 function percentComplete(job) {
     if (!job.totalTasks) return 0;
@@ -52,6 +53,7 @@ async function getJobStatus(jobId) {
         processAreaCount: job.processAreaCount,
         tasksInDb,
         fragmentsInDb,
+        basyxProjectionEnabled: BASYX_PROJECTION_ENABLED,
         processAreas,
         errors: job.errors || [],
         createdAt: job.createdAt,

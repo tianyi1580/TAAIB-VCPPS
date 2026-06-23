@@ -4,6 +4,7 @@ const Fragment = require('../models/Fragment');
 const Task = require('../models/Task');
 const { buildFragmentPlan } = require('./fragmentBuilder');
 const { insertFragments, insertTasks, countPlanRows, logMongoTarget } = require('../lib/persistPlan');
+const { scheduleProjection } = require('./basyxProjectionService');
 
 const BASYX_PROJECTION_ENABLED = String(process.env.BASYX_PROJECTION_ENABLED || 'false').toLowerCase() === 'true';
 
@@ -86,6 +87,10 @@ async function runFragmentation(jobId) {
             jobId,
             ...plan.summary,
         });
+
+        if (BASYX_PROJECTION_ENABLED) {
+            scheduleProjection(jobId);
+        }
     } catch (err) {
         console.error('[aas-gateway] fragmentation failed:', jobId, err);
         await Job.updateOne({ _id: jobId }, {

@@ -66,3 +66,25 @@ Doc lists a separate `aas_gateway_locks` collection. Current implementation uses
 **Status:** deferred to post-B2
 
 Doc endpoints: `POST /jobs/{id}/retry`, `POST /jobs/{id}/cancel` — not implemented yet.
+
+---
+
+## 7. Retention / purge completed gateway data (30 days)
+
+**Status:** deferred — document now, implement before production load
+
+Gateway collections (`aas_gateway_jobs`, `aas_gateway_raw_requests`, `aas_gateway_fragments`, `aas_gateway_tasks`) are **not deleted** today. Jobs accumulate indefinitely.
+
+**Target policy:**
+
+- After job reaches a terminal state (`COMPLETED`, `FAILED_*`, `CANCELLED`) and `completedAt` (or `updatedAt`) is older than **30 days**, purge:
+  - `aas_gateway_tasks` for that `jobId`
+  - `aas_gateway_fragments` for that `jobId`
+  - `aas_gateway_raw_requests` for that `jobId`
+  - `aas_gateway_jobs` document itself
+- Keep `aas_gateway_api_keys` (not job-scoped).
+- Implementation options: daily cron inside gateway (`node-cron`) or external ops script / Mongo TTL index on `completedAt` + cascade delete job children.
+
+**Why 30 days:** enough time for debug/replay after a failed save; prevents unbounded growth of large `raw_requests` + `fragments`.
+
+**Not in scope for B2** — add when moving off test-only usage.
