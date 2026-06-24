@@ -58,7 +58,7 @@ function makeProcessArea(name: string): ProductionArea {
     machinaries: [
       { id: 'P1M1', name: 'Machine1', capacity: '100' },
     ],
-  };
+  } as ProductionArea;
 }
 
 function makeSku(id: string, name: string, volume: number, paName: string): SKU {
