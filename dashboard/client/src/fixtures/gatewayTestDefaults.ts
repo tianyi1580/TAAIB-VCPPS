@@ -1,4 +1,4 @@
-import type { SKU } from '../types/simulation';
+import type { ProductionArea, SKU } from '../types/simulation';
 
 /** Fresh simulation name on each apply — avoids gateway save-lock on repeat tests. */
 export function newGatewayTestProcessName(): string {
@@ -6,7 +6,7 @@ export function newGatewayTestProcessName(): string {
   return `GWT_${stamp}`;
 }
 
-function makeProcessArea(name: string) {
+function makeProcessArea(name: string): ProductionArea {
   return {
     id: 'P1',
     name,
@@ -52,7 +52,7 @@ function makeProcessArea(name: string) {
         end: 1,
         role: '',
         default: [],
-        triggers: [],
+        triggers: [] as [],
       },
     ],
     machinaries: [
