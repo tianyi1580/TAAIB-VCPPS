@@ -60,7 +60,7 @@ export interface ProductionArea {
   status?: 'running' | 'stopped';
   downtimePercentage?: number;
   errorRate?: number;
-  machinaries?:[]
+  machinaries?: any[];
 }
 
 export interface SensorValue {
