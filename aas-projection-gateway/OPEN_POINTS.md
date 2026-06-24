@@ -63,9 +63,19 @@ Doc lists a separate `aas_gateway_locks` collection. Current implementation uses
 
 ## 6. Bearer hardening + operator retry/cancel endpoints
 
-**Status:** deferred to post-B2
+**Status:** deferred to post-B3
 
 Doc endpoints: `POST /jobs/{id}/retry`, `POST /jobs/{id}/cancel` — not implemented yet.
+
+**Cancel job (what it means):** while a job is active (`TASKS_CREATED`, `PROJECTING`, …), gateway blocks a second save for the same simulation name (save lock). **Cancel** would mark the job `CANCELLED`, release the lock, and stop the worker — so you can re-use the same name without inventing `GWT_xxx` each time. Workaround today: use a new `processName` per test (prefill checkbox does this automatically).
+
+---
+
+## 8. B3 — Node-RED + savesimulation after gateway COMPLETED
+
+**Status:** implemented in `CreateSimulation.vue` (gateway checkbox ON, `BASYX_PROJECTION_ENABLED=true`)
+
+After job `COMPLETED`: verify critical BaSyx submodels → `POST nodered/start-simulation` with same `content` body as legacy flow → `POST /api/savesimulation` → open preprocessing tab → redirect dashboard.
 
 ---
 

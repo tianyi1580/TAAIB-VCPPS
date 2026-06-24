@@ -24,7 +24,19 @@
             @change="persistGatewayToggle"
             class="rounded border-gray-600"
           />
-          <span>AAS Gateway (B1 — no BaSyx / Node-RED)</span>
+          <span>AAS Gateway (async BaSyx + save)</span>
+        </label>
+        <label
+          v-if="useAasGateway"
+          class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"
+        >
+          <input
+            type="checkbox"
+            v-model="useGatewayTestDefaults"
+            @change="persistGatewayTestDefaultsToggle"
+            class="rounded border-gray-600"
+          />
+          <span>Prefill gateway test simulation</span>
         </label>
       </div>
       <div
@@ -54,8 +66,11 @@
         <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'TASKS_CREATED'" class="text-gray-500 text-xs">
           BaSyx projection disabled (B1). Node-RED not started. Check Mongo: aas_gateway_jobs / aas_gateway_tasks.
         </p>
-        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'COMPLETED'" class="text-gray-500 text-xs">
+        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'COMPLETED' && !gatewayJobPanel?.b3Done" class="text-gray-500 text-xs">
           BaSyx projection done. Node-RED + savesimulation still pending (B3).
+        </p>
+        <p v-if="gatewayJobPanel?.b3Done" class="text-gray-500 text-xs">
+          Full gateway flow finished (BaSyx + Node-RED + savesimulation).
         </p>
       </div>
       <div class="flex gap-1 items-center mb-8">
@@ -1555,6 +1570,7 @@ import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
+import { buildGatewayTestDefaults } from "@/fixtures/gatewayTestDefaults";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -1566,6 +1582,7 @@ const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
 const useAasGateway = ref(localStorage.getItem('createSim.useAasGateway') === '1');
+const useGatewayTestDefaults = ref(localStorage.getItem('createSim.useGatewayTestDefaults') === '1');
 const gatewaySubmitting = ref(false);
 const gatewayJobPanel = ref<{
   jobId?: string;
@@ -1578,13 +1595,41 @@ const gatewayJobPanel = ref<{
   tasksInDb?: number;
   fragmentsInDb?: number;
   basyxProjectionEnabled?: boolean;
+  b3Done?: boolean;
   error?: string;
   success?: string;
 } | null>(null);
 
 function persistGatewayToggle() {
   localStorage.setItem('createSim.useAasGateway', useAasGateway.value ? '1' : '0');
-  if (!useAasGateway.value) gatewayJobPanel.value = null;
+  if (!useAasGateway.value) {
+    gatewayJobPanel.value = null;
+    return;
+  }
+  if (useGatewayTestDefaults.value && !draftId.value && !smid) {
+    applyGatewayTestDefaults();
+  }
+}
+
+function applyGatewayTestDefaults() {
+  const defaults = buildGatewayTestDefaults();
+  formData.value = { ...formData.value, ...defaults.formData };
+  skuTypes.value = defaults.skuTypes;
+  plcs.value = defaults.plcs;
+  rebuildStepsAndAreasFromSkuTypes();
+  currentStep.value = 0;
+  isDirty.value = false;
+  $toast.info(`Gateway test defaults loaded (${defaults.formData.processName}).`, {
+    duration: 5000,
+    dismissible: true,
+  });
+}
+
+function persistGatewayTestDefaultsToggle() {
+  localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
+  if (useGatewayTestDefaults.value && useAasGateway.value && !draftId.value && !smid) {
+    applyGatewayTestDefaults();
+  }
 }
 
 console.log(smid);
@@ -1906,6 +1951,10 @@ onMounted(async () => {
   }
 
   // Always pre-load existing sim names for duplicate guard (silent, no UI change)
+  if (!draftId.value && !smid && useGatewayTestDefaults.value && useAasGateway.value) {
+    applyGatewayTestDefaults();
+  }
+
   try {
     const companyID = localStorage.getItem('companyID');
     const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
@@ -4723,6 +4772,54 @@ const handleSubmit = async (event) => {
   const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
+  const BASYX_VERIFY = "https://basyx.tiemac.com";
+
+  function b64UrlSafe(id: string) {
+    return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function verifySubmodelExistsForB3(submodelId: string) {
+    const res = await fetch(`${BASYX_VERIFY}/submodels/${b64UrlSafe(submodelId)}`, { method: 'GET' });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`BaSyx submodel missing after gateway projection: ${submodelId} (HTTP ${res.status}) ${body}`);
+    }
+  }
+
+  async function verifyGatewayProjection(ids: any, skus: SKU[]) {
+    await verifySubmodelExistsForB3(ids.SM.HANDOVER_DOCS);
+    await verifySubmodelExistsForB3(ids.SM.HANDOVER_DOCS_PA);
+    await verifySubmodelExistsForB3(ids.SM.MAINTENANCE);
+    for (const sku of skus) {
+      const skuId = (sku as any).id || (sku as any).name;
+      if (skuId) await verifySubmodelExistsForB3(ids.SM.bomForSku(String(skuId)));
+    }
+  }
+
+  async function startNodeRedAndSaveSimulation(content: any) {
+    const userId = keycloak.tokenParsed?.sub;
+    const noderedRes = await fetch("https://nodered.tiemac.com/start-simulation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(content),
+    });
+    if (!noderedRes.ok) {
+      const body = await noderedRes.text().catch(() => '');
+      throw new Error(`Node-RED start-simulation failed (HTTP ${noderedRes.status}) ${body}`);
+    }
+
+    await axios.post('https://client.tiemac.com/api/savesimulation', content, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    });
+
+    draftId.value = '';
+    window.open(
+      `https://nodered.tiemac.com/preprocessing/?userid=${userId}&simulationsmid=${content.simulationSMID}&companyid=${content.companyID}`,
+      '_blank',
+    );
+    router.push('/dashboard');
+  }
+
   async function pollAasGatewayJob(jobId: string) {
     const started = Date.now();
     while (true) {
@@ -4752,7 +4849,10 @@ const handleSubmit = async (event) => {
     }
   }
 
-  async function submitViaAasGateway(content: any) {
+  async function submitViaAasGateway(
+    content: any,
+    postProjection?: { ids: any; plainSkuTypes: SKU[] },
+  ) {
     gatewaySubmitting.value = true;
     gatewayJobPanel.value = { status: 'SENDING' };
     $toast.info('Sending to AAS Gateway…', { duration: 4000, dismissible: true });
@@ -4788,8 +4888,39 @@ const handleSubmit = async (event) => {
           basyxProjectionEnabled: job.basyxProjectionEnabled,
           success: msg,
         };
-        $toast.success(`Gateway B2: BaSyx done (${job.totalTasks} tasks).`, { duration: 9000, dismissible: true });
+        $toast.success(`Gateway B2: BaSyx done (${job.totalTasks} tasks).`, { duration: 6000, dismissible: true });
         console.log('[CreateSimulation] gateway B2 job result', job);
+
+        if (postProjection && job.basyxProjectionEnabled) {
+          try {
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              currentStage: 'Verifying BaSyx targets…',
+            };
+            $toast.info('Starting Node-RED + savesimulation (B3)…', { duration: 5000, dismissible: true });
+            await verifyGatewayProjection(postProjection.ids, postProjection.plainSkuTypes);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              currentStage: 'Node-RED start-simulation + savesimulation…',
+            };
+            await startNodeRedAndSaveSimulation(content);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              b3Done: true,
+              success: `Complete: BaSyx + Node-RED + savesimulation (${content.simulationName}).`,
+              currentStage: 'B3 finished — simulation started',
+            };
+            $toast.success('Gateway B3: simulation started and saved.', { duration: 9000, dismissible: true });
+          } catch (b3Err: any) {
+            const b3Msg = b3Err?.message || String(b3Err);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              error: `B3 failed after BaSyx: ${b3Msg}`,
+              currentStage: 'BaSyx OK — Node-RED/save failed',
+            };
+            throw b3Err;
+          }
+        }
         return job;
       }
       if (job.status === 'TASKS_CREATED') {
@@ -4863,9 +4994,9 @@ const handleSubmit = async (event) => {
         simulationData: plainSkuTypes,
         plcs: plcs.value,
       };
-      await submitViaAasGateway(content);
+      await submitViaAasGateway(content, { ids: IDS, plainSkuTypes });
     } catch (err: any) {
-      console.error('[CreateSimulation] gateway B1 failed:', err);
+      console.error('[CreateSimulation] gateway flow failed:', err);
       $toast.error(`AAS Gateway failed: ${err?.message || err}`, { duration: 8000, dismissible: true });
     }
     return;
