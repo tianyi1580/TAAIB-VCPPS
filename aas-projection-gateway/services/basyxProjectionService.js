@@ -28,8 +28,21 @@ async function syncJobCounters(jobId) {
     return { completed, failedRetry, failedTerminal };
 }
 
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function isDependencyMet(task, completedIds) {
     return (task.dependsOn || []).every((depId) => completedIds.has(depId));
+}
+
+/** ms until the soonest FAILED_RETRYABLE task is eligible again, or null if none. */
+function msUntilNextRetry(allTasks, now) {
+    const waits = allTasks
+        .filter((t) => t.status === 'FAILED_RETRYABLE' && t.nextRetryAt)
+        .map((t) => new Date(t.nextRetryAt).getTime() - now.getTime());
+    if (!waits.length) return null;
+    return Math.max(0, Math.min(...waits));
 }
 
 function findRunnableTasks(allTasks, now) {
@@ -154,6 +167,14 @@ async function processAllTasks(jobId) {
         const runnable = findRunnableTasks(allTasks, now);
 
         if (!runnable.length) {
+            // Nothing runnable right now. If tasks are only waiting on a retry timer,
+            // sleep until the soonest retry and keep going instead of finishing as
+            // PARTIALLY_PROJECTED (per-task maxAttempts still bounds the total work).
+            const waitMs = msUntilNextRetry(allTasks, now);
+            if (waitMs != null) {
+                await sleep(Math.min(Math.max(waitMs, 500), 30000));
+                continue;
+            }
             break;
         }
 
