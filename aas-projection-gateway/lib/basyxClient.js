@@ -137,6 +137,67 @@ async function upsertSubmodel(sm) {
     });
 }
 
+/**
+ * Merge a single top-level submodel element into an existing submodel.
+ * Used for per-process-area chunks so that projecting P1 does not wipe P2
+ * (a full submodel PUT would replace all elements with just one PA).
+ */
+async function upsertSubmodelElement(submodelId, element) {
+    if (!submodelId) {
+        throw new Error('upsertSubmodelElement missing submodel id');
+    }
+    const idShort = element?.idShort;
+    if (!idShort) {
+        throw new Error(`upsertSubmodelElement missing element idShort (submodel ${submodelId})`);
+    }
+
+    const encodedSmId = toUrlSafeB64(submodelId);
+    const collectionUrl = `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`;
+    const elementUrl = `${collectionUrl}/${encodeURIComponent(idShort)}`;
+
+    const postRes = await fetchWithRetry(collectionUrl, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(element),
+    }, { maxAttempts: 2 });
+
+    if (postRes.ok || postRes.status === 201) return;
+
+    if (postRes.status === 409) {
+        const putRes = await fetchWithRetry(elementUrl, {
+            method: 'PUT',
+            headers: JSON_HEADERS,
+            body: JSON.stringify(element),
+        }, { maxAttempts: 4 });
+        if (!putRes.ok) {
+            const body = await readBodySafe(putRes);
+            throw new Error(`BaSyx submodel-element PUT failed for ${idShort}: HTTP ${putRes.status} ${body}`);
+        }
+        return;
+    }
+
+    if (postRes.status === 500) {
+        const getRes = await fetchWithRetry(elementUrl, { method: 'GET' }, { maxAttempts: 2 });
+        if (getRes.ok) {
+            const putRes = await fetchWithRetry(elementUrl, {
+                method: 'PUT',
+                headers: JSON_HEADERS,
+                body: JSON.stringify(element),
+            }, { maxAttempts: 4 });
+            if (!putRes.ok) {
+                const body = await readBodySafe(putRes);
+                throw new Error(`BaSyx submodel-element PUT failed for ${idShort}: HTTP ${putRes.status} ${body}`);
+            }
+            return;
+        }
+        const body = await readBodySafe(postRes);
+        throw new Error(`BaSyx submodel-element POST failed for ${idShort}: HTTP ${postRes.status} ${body}`);
+    }
+
+    const body = await readBodySafe(postRes);
+    throw new Error(`BaSyx submodel-element POST failed for ${idShort}: HTTP ${postRes.status} ${body}`);
+}
+
 async function upsertConceptDescription(cd) {
     await upsertResource({
         collectionPath: '/concept-descriptions',
@@ -157,6 +218,7 @@ module.exports = {
     BASYX_BASE_URL,
     upsertShell,
     upsertSubmodel,
+    upsertSubmodelElement,
     upsertConceptDescription,
     upsertConceptDescriptions,
     toUrlSafeB64,

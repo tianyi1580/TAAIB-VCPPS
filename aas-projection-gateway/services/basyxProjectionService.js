@@ -4,6 +4,7 @@ const Fragment = require('../models/Fragment');
 const {
     upsertShell,
     upsertSubmodel,
+    upsertSubmodelElement,
     upsertConceptDescriptions,
 } = require('../lib/basyxClient');
 
@@ -63,6 +64,17 @@ async function projectFragment(task, fragment) {
             await upsertConceptDescriptions(payload.conceptDescriptions || []);
             return;
         default:
+            // Per-process-area chunks carry the whole submodel with a single PA element.
+            // Merge that element into the (already-created) submodel instead of doing a
+            // full submodel PUT, which would overwrite sibling PAs (e.g. P2 wiping P1).
+            if (typeof task.taskType === 'string' && task.taskType.startsWith('PROCESS_AREA_')) {
+                const element = (payload.submodelElements || [])[0];
+                if (!element) {
+                    throw new Error(`PA chunk fragment has no submodel element for task ${task._id}`);
+                }
+                await upsertSubmodelElement(payload.id, element);
+                return;
+            }
             await upsertSubmodel(payload);
     }
 }

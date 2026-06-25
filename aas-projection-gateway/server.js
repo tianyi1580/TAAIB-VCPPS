@@ -61,7 +61,7 @@ async function start() {
     const Task = require('./models/Task');
     const Fragment = require('./models/Fragment');
     console.log('[aas-gateway] Mongo collections:', {
-        build: 'b2-projection-v1',
+        build: 'b2-projection-v2-pa-merge',
         tasks: Task.collection.collectionName,
         fragments: Fragment.collection.collectionName,
         db: require('mongoose').connection.name,
