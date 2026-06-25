@@ -7,7 +7,10 @@ const rawRequestSchema = new mongoose.Schema({
     companyId: { type: String, default: '' },
     vcppsId: { type: String, default: '' },
     payloadHash: { type: String, default: '' },
-    payload: { type: mongoose.Schema.Types.Mixed, required: true },
+    // Inline for small payloads; large payloads (>16 MB BSON cap) live in GridFS
+    // and are referenced by payloadFileId instead.
+    payload: { type: mongoose.Schema.Types.Mixed, default: null },
+    payloadFileId: { type: String, default: null },
     receivedBy: { type: String, default: '' },
     receivedAt: { type: Date, default: Date.now },
 }, { collection: 'aas_gateway_raw_requests' });

@@ -7,6 +7,7 @@ const {
     extractSimulationIdentity,
 } = require('../lib/metadata');
 const { scheduleFragmentation } = require('./fragmentationService');
+const { saveRawPayloadToGridFS, MAX_INLINE_BYTES } = require('../lib/rawPayloadStore');
 
 const OPERATION = 'CREATE_AAS_SCAFFOLD';
 
@@ -34,6 +35,22 @@ async function acceptSimulationProject(payload, receivedBy = '') {
         throw err;
     }
 
+    // Mongo caps a single document at 16 MB. Stream oversized payloads to GridFS
+    // and keep only a file reference inline; smaller ones stay embedded as before.
+    const payloadJson = JSON.stringify(payload);
+    const payloadBytes = Buffer.byteLength(payloadJson, 'utf8');
+    let inlinePayload = payload;
+    let payloadFileId = null;
+    if (payloadBytes > MAX_INLINE_BYTES) {
+        payloadFileId = await saveRawPayloadToGridFS(jobId, payloadJson);
+        inlinePayload = null;
+        console.log('[aas-gateway] large raw payload stored in GridFS', {
+            jobId,
+            payloadBytes,
+            payloadFileId,
+        });
+    }
+
     await RawRequest.create({
         jobId,
         operationType: OPERATION,
@@ -41,7 +58,8 @@ async function acceptSimulationProject(payload, receivedBy = '') {
         companyId: identity.companyId,
         vcppsId: identity.vcppsId,
         payloadHash: hash,
-        payload,
+        payload: inlinePayload,
+        payloadFileId,
         receivedBy,
         receivedAt: new Date(),
     });

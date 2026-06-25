@@ -5,6 +5,7 @@ const Task = require('../models/Task');
 const { buildFragmentPlan } = require('./fragmentBuilder');
 const { insertFragments, insertTasks, countPlanRows, logMongoTarget } = require('../lib/persistPlan');
 const { scheduleProjection } = require('./basyxProjectionService');
+const { loadRawPayloadFromGridFS } = require('../lib/rawPayloadStore');
 
 const BASYX_PROJECTION_ENABLED = String(process.env.BASYX_PROJECTION_ENABLED || 'false').toLowerCase() === 'true';
 
@@ -28,7 +29,10 @@ async function runFragmentation(jobId) {
         });
 
         const raw = await RawRequest.findOne({ jobId }).lean();
-        if (!raw?.payload) {
+        // Payload is inline for small jobs, or in GridFS (payloadFileId) for large ones.
+        const payload = raw?.payload
+            ?? (raw?.payloadFileId ? await loadRawPayloadFromGridFS(raw.payloadFileId) : null);
+        if (!payload) {
             throw new Error('Raw request payload not found for job');
         }
 
@@ -39,7 +43,7 @@ async function runFragmentation(jobId) {
             },
         });
 
-        const plan = buildFragmentPlan(raw.payload, {
+        const plan = buildFragmentPlan(payload, {
             jobId,
             operationType: job.operationType,
             tenantId: job.tenantId,
