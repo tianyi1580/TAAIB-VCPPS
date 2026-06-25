@@ -4191,7 +4191,10 @@ const handleSubmit = async (event) => {
            key('SubmodelElementCollection', paId),
            key('SubmodelElementCollection', localMachId),
            key('SubmodelElementCollection', skuId)]
-      arr.push(refElement(`${localAssetId || localMachId}_${skuId}`, modelRef(keys)))
+      // Qualify the ref idShort with the machine (M1S1_SKU1) so two machines in the
+      // same PA don't collide on local asset ids (S1, A1) — keeps idShorts unique.
+      const refLabel = localAssetId ? `${localMachId}${localAssetId}` : localMachId
+      arr.push(refElement(`${refLabel}_${skuId}`, modelRef(keys)))
     }
 
     for (const sku of skus) {
