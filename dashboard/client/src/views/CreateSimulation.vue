@@ -43,20 +43,42 @@
         v-if="useAasGateway && (gatewaySubmitting || gatewayJobPanel)"
         class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
       >
-        <p class="font-semibold text-orange-300">AAS Gateway</p>
-        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">Sending to gateway…</p>
+        <p class="font-semibold text-orange-300 flex items-center gap-2">
+          <span
+            v-if="gatewayActive"
+            class="inline-block w-4 h-4 rounded-full border-2 border-orange-300/30 border-t-orange-300 animate-spin"
+            aria-hidden="true"
+          ></span>
+          AAS Gateway
+        </p>
+        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">
+          Sending to gateway<span class="gateway-dots"></span>
+        </p>
         <template v-if="gatewayJobPanel?.jobId">
           <p><span class="text-gray-400">Job:</span> {{ gatewayJobPanel.jobId }}</p>
-          <p><span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}</p>
-          <p v-if="gatewayJobPanel.currentStage"><span class="text-gray-400">Stage:</span> {{ gatewayJobPanel.currentStage }}</p>
+          <p>
+            <span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}
+            <span v-if="gatewayActive" class="gateway-dots text-orange-300"></span>
+          </p>
+          <p v-if="gatewayJobPanel.currentStage">
+            <span class="text-gray-400">Stage:</span> {{ gatewayJobPanel.currentStage }}
+          </p>
           <p v-if="gatewayJobPanel.totalTasks != null">
             <span class="text-gray-400">Planned tasks:</span> {{ gatewayJobPanel.totalTasks }}
             <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
           </p>
-          <p v-if="gatewayJobPanel.completedTasks != null && gatewayJobPanel.status === 'PROJECTING'">
-            <span class="text-gray-400">BaSyx progress:</span> {{ gatewayJobPanel.completedTasks }} / {{ gatewayJobPanel.totalTasks }}
-            <span v-if="gatewayJobPanel.percentComplete != null"> ({{ gatewayJobPanel.percentComplete }}%)</span>
-          </p>
+          <div v-if="gatewayJobPanel.totalTasks" class="space-y-1">
+            <div class="h-2 w-full rounded-full bg-orange-300/15 overflow-hidden">
+              <div
+                class="h-full rounded-full bg-orange-400 transition-all duration-500"
+                :class="{ 'gateway-progress-stripes': gatewayActive }"
+                :style="{ width: gatewayPercent + '%' }"
+              ></div>
+            </div>
+            <p class="text-xs text-gray-400">
+              {{ gatewayJobPanel.completedTasks ?? 0 }} / {{ gatewayJobPanel.totalTasks }} tasks ({{ gatewayPercent }}%)
+            </p>
+          </div>
           <p v-if="gatewayJobPanel.tasksInDb != null">
             <span class="text-gray-400">In Mongo:</span> {{ gatewayJobPanel.tasksInDb }} tasks, {{ gatewayJobPanel.fragmentsInDb ?? '?' }} fragments
           </p>
@@ -1599,6 +1621,24 @@ const gatewayJobPanel = ref<{
   error?: string;
   success?: string;
 } | null>(null);
+
+// Drives the "still working" spinner/progress in the gateway panel.
+const GATEWAY_TERMINAL_STATUSES = ['COMPLETED', 'FAILED_TERMINAL', 'CANCELLED'];
+const gatewayActive = computed(() => {
+  if (gatewayJobPanel.value?.error || gatewayJobPanel.value?.b3Done) return false;
+  if (gatewaySubmitting.value) return true;
+  const status = gatewayJobPanel.value?.status;
+  return !!status && !GATEWAY_TERMINAL_STATUSES.includes(status);
+});
+const gatewayPercent = computed(() => {
+  const p = gatewayJobPanel.value;
+  if (!p?.totalTasks) return 0;
+  if (typeof p.percentComplete === 'number') return Math.min(100, Math.max(0, p.percentComplete));
+  if (typeof p.completedTasks === 'number') {
+    return Math.min(100, Math.round((p.completedTasks / p.totalTasks) * 100));
+  }
+  return 0;
+});
 
 function persistGatewayToggle() {
   localStorage.setItem('createSim.useAasGateway', useAasGateway.value ? '1' : '0');
@@ -5597,6 +5637,41 @@ function recalculateTargets() {
 // ... existing code ...
 </script>
 <style scoped>
+/* Animated "..." that signals the gateway is still working (not frozen). */
+.gateway-dots::after {
+  content: '';
+  animation: gateway-dots-anim 1.4s steps(4, end) infinite;
+}
+
+@keyframes gateway-dots-anim {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+  100% { content: ''; }
+}
+
+/* Moving stripes on the progress bar while projection is in progress. */
+.gateway-progress-stripes {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.25) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.25) 50%,
+    rgba(255, 255, 255, 0.25) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 1rem 1rem;
+  animation: gateway-progress-stripes-anim 1s linear infinite;
+}
+
+@keyframes gateway-progress-stripes-anim {
+  from { background-position: 0 0; }
+  to { background-position: 1rem 0; }
+}
+
 .create-simulation-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: #9d6843 #2B2623;
