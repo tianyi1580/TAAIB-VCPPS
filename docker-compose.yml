@@ -27,6 +27,8 @@ services:
       - PORT=4000
       - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin"
       - MASTER_ENCRYPTION_KEY=${MASTER_ENCRYPTION_KEY}
+      - GATEWAY_URL=http://aas-projection-gateway:5010
+      - GATEWAY_API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
     restart: unless-stopped
 
   mongo-express:
@@ -393,6 +395,19 @@ services:
       - "5000"
     restart: always
 
+  aas-projection-gateway:
+    build: ./aas-projection-gateway
+    container_name: aas-projection-gateway
+    environment:
+      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - BASYX_BASE_URL=https://basyx.tiemac.com
+      - PORT=5010
+      - API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
+      - BASYX_PROJECTION_ENABLED=true
+    expose:
+      - "5010"
+    restart: always
+
   intelligence:
     build:
       context: .
@@ -561,6 +576,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.5.3
     container_name: keycloak
+    user: "1000:1000"
     command: start-dev
     environment:
       - KC_BOOTSTRAP_ADMIN_USERNAME=admin

@@ -172,6 +172,8 @@ test('index.js wires simulation enforcement and dual API mount', () => {
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
   assert.ok(idx.includes('webhookRoutes'));
+  assert.ok(idx.includes('/aas-gateway/health'));
+  assert.ok(idx.includes('gatewayProxy'));
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

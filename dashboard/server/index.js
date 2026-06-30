@@ -18,6 +18,11 @@ const {
     deletesimulationdraft,
     uploaddocument,
     getsimulationsbycompany} = require("./users/users");
+const {
+    proxyGatewayHealth,
+    proxySimulationProject,
+    proxyGatewayJobStatus,
+} = require('./users/gatewayProxy');
 
 const { subscriptionRouter, initSubscriptionModule } = require('./subscription');
 const { enforceSimulationCreate, enforceSimulationRetrieval, recordSimulationCreated } = require('./subscription/enforcement/simulationLimits');
@@ -125,6 +130,11 @@ app.post('/deletesimulationdraft', async (req, res) => {
 app.post('/uploaddocument', upload.single('file'), async (req, res) => {
     await uploaddocument(req, res);
 });
+
+// AAS Projection Gateway proxy (browser → dashboard server → internal gateway + API key)
+app.get('/aas-gateway/health', proxyGatewayHealth);
+app.post('/aas-gateway/simulation/project', proxySimulationProject);
+app.get('/aas-gateway/jobs/:jobId', proxyGatewayJobStatus);
 
 app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');

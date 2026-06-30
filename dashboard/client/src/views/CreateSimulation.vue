@@ -15,8 +15,85 @@
 
     </div>
     <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
-      <div class="flex justify-between items-center pb-8">
+      <div class="flex justify-between items-center pb-8 flex-wrap gap-3">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
+        <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            v-model="useAasGateway"
+            @change="persistGatewayToggle"
+            class="rounded border-gray-600"
+          />
+          <span>AAS Gateway (async BaSyx + save)</span>
+        </label>
+        <label
+          v-if="useAasGateway"
+          class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"
+        >
+          <input
+            type="checkbox"
+            v-model="useGatewayTestDefaults"
+            @change="persistGatewayTestDefaultsToggle"
+            class="rounded border-gray-600"
+          />
+          <span>Prefill gateway test simulation</span>
+        </label>
+      </div>
+      <div
+        v-if="useAasGateway && (gatewaySubmitting || gatewayJobPanel)"
+        class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
+      >
+        <p class="font-semibold text-orange-300 flex items-center gap-2">
+          <span
+            v-if="gatewayActive"
+            class="inline-block w-4 h-4 rounded-full border-2 border-orange-300/30 border-t-orange-300 animate-spin"
+            aria-hidden="true"
+          ></span>
+          AAS Gateway
+        </p>
+        <p v-if="gatewaySubmitting && !gatewayJobPanel?.jobId">
+          Sending to gateway<span class="gateway-dots"></span>
+        </p>
+        <template v-if="gatewayJobPanel?.jobId">
+          <p><span class="text-gray-400">Job:</span> {{ gatewayJobPanel.jobId }}</p>
+          <p>
+            <span class="text-gray-400">Status:</span> {{ gatewayJobPanel.status }}
+            <span v-if="gatewayActive" class="gateway-dots text-orange-300"></span>
+          </p>
+          <p v-if="gatewayJobPanel.currentStage">
+            <span class="text-gray-400">Stage:</span> {{ gatewayJobPanel.currentStage }}
+          </p>
+          <p v-if="gatewayJobPanel.totalTasks != null">
+            <span class="text-gray-400">Planned tasks:</span> {{ gatewayJobPanel.totalTasks }}
+            <span v-if="gatewayJobPanel.processAreaCount != null"> · {{ gatewayJobPanel.processAreaCount }} process areas</span>
+          </p>
+          <div v-if="gatewayJobPanel.totalTasks" class="space-y-1">
+            <div class="h-2 w-full rounded-full bg-orange-300/15 overflow-hidden">
+              <div
+                class="h-full rounded-full bg-orange-400 transition-all duration-500"
+                :class="{ 'gateway-progress-stripes': gatewayActive }"
+                :style="{ width: gatewayPercent + '%' }"
+              ></div>
+            </div>
+            <p class="text-xs text-gray-400">
+              {{ gatewayJobPanel.completedTasks ?? 0 }} / {{ gatewayJobPanel.totalTasks }} tasks ({{ gatewayPercent }}%)
+            </p>
+          </div>
+          <p v-if="gatewayJobPanel.tasksInDb != null">
+            <span class="text-gray-400">In Mongo:</span> {{ gatewayJobPanel.tasksInDb }} tasks, {{ gatewayJobPanel.fragmentsInDb ?? '?' }} fragments
+          </p>
+        </template>
+        <p v-if="gatewayJobPanel?.error" class="text-red-400">{{ gatewayJobPanel.error }}</p>
+        <p v-if="gatewayJobPanel?.success" class="text-green-400">{{ gatewayJobPanel.success }}</p>
+        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'TASKS_CREATED'" class="text-gray-500 text-xs">
+          BaSyx projection disabled (B1). Node-RED not started. Check Mongo: aas_gateway_jobs / aas_gateway_tasks.
+        </p>
+        <p v-if="gatewayJobPanel?.success && gatewayJobPanel?.status === 'COMPLETED' && !gatewayJobPanel?.b3Done" class="text-gray-500 text-xs">
+          BaSyx projection done. Node-RED + savesimulation still pending (B3).
+        </p>
+        <p v-if="gatewayJobPanel?.b3Done" class="text-gray-500 text-xs">
+          Full gateway flow finished (BaSyx + Node-RED + savesimulation).
+        </p>
       </div>
       <div class="flex gap-1 items-center mb-8">
         <div
@@ -1515,6 +1592,7 @@ import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
+import { buildGatewayTestDefaults } from "@/fixtures/gatewayTestDefaults";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -1525,6 +1603,74 @@ const smid = route.query.smid as string;
 const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
+const useAasGateway = ref(localStorage.getItem('createSim.useAasGateway') === '1');
+const useGatewayTestDefaults = ref(localStorage.getItem('createSim.useGatewayTestDefaults') === '1');
+const gatewaySubmitting = ref(false);
+const gatewayJobPanel = ref<{
+  jobId?: string;
+  status?: string;
+  currentStage?: string;
+  totalTasks?: number;
+  completedTasks?: number;
+  percentComplete?: number;
+  processAreaCount?: number;
+  tasksInDb?: number;
+  fragmentsInDb?: number;
+  basyxProjectionEnabled?: boolean;
+  b3Done?: boolean;
+  error?: string;
+  success?: string;
+} | null>(null);
+
+// Drives the "still working" spinner/progress in the gateway panel.
+const GATEWAY_TERMINAL_STATUSES = ['COMPLETED', 'FAILED_TERMINAL', 'CANCELLED'];
+const gatewayActive = computed(() => {
+  if (gatewayJobPanel.value?.error || gatewayJobPanel.value?.b3Done) return false;
+  if (gatewaySubmitting.value) return true;
+  const status = gatewayJobPanel.value?.status;
+  return !!status && !GATEWAY_TERMINAL_STATUSES.includes(status);
+});
+const gatewayPercent = computed(() => {
+  const p = gatewayJobPanel.value;
+  if (!p?.totalTasks) return 0;
+  if (typeof p.percentComplete === 'number') return Math.min(100, Math.max(0, p.percentComplete));
+  if (typeof p.completedTasks === 'number') {
+    return Math.min(100, Math.round((p.completedTasks / p.totalTasks) * 100));
+  }
+  return 0;
+});
+
+function persistGatewayToggle() {
+  localStorage.setItem('createSim.useAasGateway', useAasGateway.value ? '1' : '0');
+  if (!useAasGateway.value) {
+    gatewayJobPanel.value = null;
+    return;
+  }
+  if (useGatewayTestDefaults.value && !draftId.value && !smid) {
+    applyGatewayTestDefaults();
+  }
+}
+
+function applyGatewayTestDefaults() {
+  const defaults = buildGatewayTestDefaults();
+  formData.value = { ...formData.value, ...defaults.formData };
+  skuTypes.value = defaults.skuTypes;
+  plcs.value = defaults.plcs;
+  rebuildStepsAndAreasFromSkuTypes();
+  currentStep.value = 0;
+  isDirty.value = false;
+  $toast.info(`Gateway test defaults loaded (${defaults.formData.processName}).`, {
+    duration: 5000,
+    dismissible: true,
+  });
+}
+
+function persistGatewayTestDefaultsToggle() {
+  localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
+  if (useGatewayTestDefaults.value && useAasGateway.value && !draftId.value && !smid) {
+    applyGatewayTestDefaults();
+  }
+}
 
 console.log(smid);
 
@@ -1845,6 +1991,10 @@ onMounted(async () => {
   }
 
   // Always pre-load existing sim names for duplicate guard (silent, no UI change)
+  if (!draftId.value && !smid && useGatewayTestDefaults.value && useAasGateway.value) {
+    applyGatewayTestDefaults();
+  }
+
   try {
     const companyID = localStorage.getItem('companyID');
     const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
@@ -4081,7 +4231,10 @@ const handleSubmit = async (event) => {
            key('SubmodelElementCollection', paId),
            key('SubmodelElementCollection', localMachId),
            key('SubmodelElementCollection', skuId)]
-      arr.push(refElement(`${localAssetId || localMachId}_${skuId}`, modelRef(keys)))
+      // Qualify the ref idShort with the machine (M1S1_SKU1) so two machines in the
+      // same PA don't collide on local asset ids (S1, A1) — keeps idShorts unique.
+      const refLabel = localAssetId ? `${localMachId}${localAssetId}` : localMachId
+      arr.push(refElement(`${refLabel}_${skuId}`, modelRef(keys)))
     }
 
     for (const sku of skus) {
@@ -4658,7 +4811,239 @@ const handleSubmit = async (event) => {
   aasPackage = buildAASPackage(skuTypes.value);
 
   console.log("payload", aasPackage);
-  // console.log("selectedAreas", selectedAreaConfigs);
+
+  const plainSkuTypes: SKU[] = [...skuTypes.value];
+  console.log(plainSkuTypes);
+
+  const BASYX_VERIFY = "https://basyx.tiemac.com";
+
+  function b64UrlSafe(id: string) {
+    return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  async function verifySubmodelExistsForB3(submodelId: string) {
+    const res = await fetch(`${BASYX_VERIFY}/submodels/${b64UrlSafe(submodelId)}`, { method: 'GET' });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`BaSyx submodel missing after gateway projection: ${submodelId} (HTTP ${res.status}) ${body}`);
+    }
+  }
+
+  async function verifyGatewayProjection(ids: any, skus: SKU[]) {
+    await verifySubmodelExistsForB3(ids.SM.HANDOVER_DOCS);
+    await verifySubmodelExistsForB3(ids.SM.HANDOVER_DOCS_PA);
+    await verifySubmodelExistsForB3(ids.SM.MAINTENANCE);
+    for (const sku of skus) {
+      const skuId = (sku as any).id || (sku as any).name;
+      if (skuId) await verifySubmodelExistsForB3(ids.SM.bomForSku(String(skuId)));
+    }
+  }
+
+  async function startNodeRedAndSaveSimulation(content: any) {
+    const userId = keycloak.tokenParsed?.sub;
+    const noderedRes = await fetch("https://nodered.tiemac.com/start-simulation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(content),
+    });
+    if (!noderedRes.ok) {
+      const body = await noderedRes.text().catch(() => '');
+      throw new Error(`Node-RED start-simulation failed (HTTP ${noderedRes.status}) ${body}`);
+    }
+
+    await axios.post('https://client.tiemac.com/api/savesimulation', content, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    });
+
+    draftId.value = '';
+    window.open(
+      `https://nodered.tiemac.com/preprocessing/?userid=${userId}&simulationsmid=${content.simulationSMID}&companyid=${content.companyID}`,
+      '_blank',
+    );
+    router.push('/dashboard');
+  }
+
+  async function pollAasGatewayJob(jobId: string) {
+    const started = Date.now();
+    while (true) {
+      const res = await axios.get(
+        `https://client.tiemac.com/api/aas-gateway/jobs/${encodeURIComponent(jobId)}`,
+        { headers: { Authorization: `Bearer ${keycloak.token}` } },
+      );
+      const job = res.data;
+      const terminal = new Set(['COMPLETED', 'FAILED_TERMINAL', 'FAILED_RETRYABLE', 'CANCELLED']);
+      if (!job.basyxProjectionEnabled) {
+        terminal.add('TASKS_CREATED');
+      }
+      gatewayJobPanel.value = {
+        jobId: job.jobId || jobId,
+        status: job.status,
+        currentStage: job.currentStage,
+        totalTasks: job.totalTasks,
+        completedTasks: job.completedTasks,
+        percentComplete: job.percentComplete,
+        processAreaCount: job.processAreaCount,
+        tasksInDb: job.tasksInDb,
+        fragmentsInDb: job.fragmentsInDb,
+        basyxProjectionEnabled: job.basyxProjectionEnabled,
+      };
+      if (terminal.has(job.status)) return job;
+      await sleep(Date.now() - started < 30000 ? 2000 : 5000);
+    }
+  }
+
+  async function submitViaAasGateway(
+    content: any,
+    postProjection?: { ids: any; plainSkuTypes: SKU[] },
+  ) {
+    gatewaySubmitting.value = true;
+    gatewayJobPanel.value = { status: 'SENDING' };
+    $toast.info('Sending to AAS Gateway…', { duration: 4000, dismissible: true });
+    try {
+      const postRes = await axios.post(
+        'https://client.tiemac.com/api/aas-gateway/simulation/project',
+        content,
+        { headers: { Authorization: `Bearer ${keycloak.token}` } },
+      );
+      if (postRes.status !== 202 || !postRes.data?.jobId) {
+        const msg = postRes.data?.message || `Gateway rejected request (HTTP ${postRes.status})`;
+        throw new Error(msg);
+      }
+      const jobId = postRes.data.jobId as string;
+      gatewayJobPanel.value = { jobId, status: 'RAW_PERSISTED', currentStage: 'Fragment builder queued…' };
+      $toast.info(`Gateway job accepted (${jobId}). Building fragments…`, { duration: 5000, dismissible: true });
+      const job = await pollAasGatewayJob(jobId);
+      if (job.status === 'FAILED_TERMINAL' || job.status === 'FAILED_RETRYABLE') {
+        throw new Error(job.currentStage || job.errors?.[0]?.message || 'Gateway job failed');
+      }
+      if (job.status === 'COMPLETED') {
+        const msg = `OK: BaSyx projection complete — ${job.completedTasks ?? job.totalTasks}/${job.totalTasks} tasks.`;
+        gatewayJobPanel.value = {
+          jobId: job.jobId || jobId,
+          status: job.status,
+          currentStage: job.currentStage,
+          totalTasks: job.totalTasks,
+          completedTasks: job.completedTasks,
+          percentComplete: job.percentComplete,
+          processAreaCount: job.processAreaCount,
+          tasksInDb: job.tasksInDb,
+          fragmentsInDb: job.fragmentsInDb,
+          basyxProjectionEnabled: job.basyxProjectionEnabled,
+          success: msg,
+        };
+        $toast.success(`Gateway B2: BaSyx done (${job.totalTasks} tasks).`, { duration: 6000, dismissible: true });
+        console.log('[CreateSimulation] gateway B2 job result', job);
+
+        if (postProjection && job.basyxProjectionEnabled) {
+          try {
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              currentStage: 'Verifying BaSyx targets…',
+            };
+            $toast.info('Starting Node-RED + savesimulation (B3)…', { duration: 5000, dismissible: true });
+            await verifyGatewayProjection(postProjection.ids, postProjection.plainSkuTypes);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              currentStage: 'Node-RED start-simulation + savesimulation…',
+            };
+            await startNodeRedAndSaveSimulation(content);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              b3Done: true,
+              success: `Complete: BaSyx + Node-RED + savesimulation (${content.simulationName}).`,
+              currentStage: 'B3 finished — simulation started',
+            };
+            $toast.success('Gateway B3: simulation started and saved.', { duration: 9000, dismissible: true });
+          } catch (b3Err: any) {
+            const b3Msg = b3Err?.message || String(b3Err);
+            gatewayJobPanel.value = {
+              ...gatewayJobPanel.value,
+              error: `B3 failed after BaSyx: ${b3Msg}`,
+              currentStage: 'BaSyx OK — Node-RED/save failed',
+            };
+            throw b3Err;
+          }
+        }
+        return job;
+      }
+      if (job.status === 'TASKS_CREATED') {
+        const inDb = job.tasksInDb ?? null;
+        const frInDb = job.fragmentsInDb ?? null;
+        const dbOk = inDb == null || inDb === job.totalTasks;
+        const msg = dbOk
+          ? `OK: ${job.totalTasks} tasks prepared, ${job.processAreaCount ?? '?'} process areas. BaSyx not started yet.`
+          : `WARNING: job reports ${job.totalTasks} tasks but Mongo has ${inDb ?? '?'} (fragments: ${frInDb ?? '?'}). Redeploy gateway with latest persistPlan fix.`;
+        gatewayJobPanel.value = {
+          jobId: job.jobId || jobId,
+          status: job.status,
+          currentStage: job.currentStage,
+          totalTasks: job.totalTasks,
+          processAreaCount: job.processAreaCount,
+          tasksInDb: inDb ?? undefined,
+          fragmentsInDb: frInDb ?? undefined,
+          success: dbOk ? msg : undefined,
+          error: dbOk ? undefined : msg,
+        };
+        if (dbOk) {
+          $toast.success(`Gateway B1: ${job.totalTasks} tasks, ${job.processAreaCount ?? '?'} PAs.`, { duration: 9000, dismissible: true });
+        } else {
+          $toast.error(msg, { duration: 12000, dismissible: true });
+        }
+        console.log('[CreateSimulation] gateway B1 job result', job);
+        return job;
+      }
+      gatewayJobPanel.value = {
+        jobId,
+        status: job.status,
+        currentStage: job.currentStage,
+        error: `Unexpected status: ${job.status}`,
+      };
+      $toast.warning(`Gateway stopped at status: ${job.status}`, { duration: 7000, dismissible: true });
+      return job;
+    } catch (err: any) {
+      gatewayJobPanel.value = {
+        ...(gatewayJobPanel.value || {}),
+        error: err?.message || String(err),
+      };
+      throw err;
+    } finally {
+      gatewaySubmitting.value = false;
+    }
+  }
+
+  if (useAasGateway.value) {
+    try {
+      const userId = keycloak.tokenParsed?.sub;
+      const content = {
+        draftId: draftId.value || undefined,
+        userID: userId,
+        companyID: _companyId,
+        sensorSMID: base64UrlEncode(IDS.SM.SENSORS),
+        actuatorSMID: base64UrlEncode(IDS.SM.ACTUATORS),
+        simulationSMID: base64UrlEncode(IDS.AAS.SIMULATION),
+        companySMID: base64UrlEncode(IDS.SM.COMPANY_PROFILE),
+        plcSMID: base64UrlEncode(IDS.SM.PLC),
+        processAreaSMID: base64UrlEncode(IDS.SM.PROCESS_AREAS),
+        machinarySMID: base64UrlEncode(IDS.SM.MACHINARY),
+        vcppsPASMID: base64UrlEncode(IDS.SM.VCPPS_PA),
+        vcppsMachinarySMID: base64UrlEncode(IDS.SM.VCPPS_M),
+        multiplier: 1 / parseInt(formData.value.multiplier),
+        productionTime: formData.value.productionTime,
+        target: formData.value.target,
+        productionTarget: formData.value.productionTarget,
+        simulationName: formData.value.processName,
+        simulationDescription: formData.value.simulationDescription,
+        metadata: aasPackage,
+        simulationData: plainSkuTypes,
+        plcs: plcs.value,
+      };
+      await submitViaAasGateway(content, { ids: IDS, plainSkuTypes });
+    } catch (err: any) {
+      console.error('[CreateSimulation] gateway flow failed:', err);
+      $toast.error(`AAS Gateway failed: ${err?.message || err}`, { duration: 8000, dismissible: true });
+    }
+    return;
+  }
 
   // Handle form submission — upsert each shell and submodel individually via PUT
   // so that re-submitting the same simulation (same companyId + simName) updates
@@ -4668,7 +5053,6 @@ const handleSubmit = async (event) => {
 
   console.log(JSON.stringify(aasPackage));
 
-  const plainSkuTypes: SKU[] = [...skuTypes.value];
   console.log(plainSkuTypes);
 
   type UpsertKind = 'shell' | 'submodel';
@@ -5253,6 +5637,41 @@ function recalculateTargets() {
 // ... existing code ...
 </script>
 <style scoped>
+/* Animated "..." that signals the gateway is still working (not frozen). */
+.gateway-dots::after {
+  content: '';
+  animation: gateway-dots-anim 1.4s steps(4, end) infinite;
+}
+
+@keyframes gateway-dots-anim {
+  0% { content: ''; }
+  25% { content: '.'; }
+  50% { content: '..'; }
+  75% { content: '...'; }
+  100% { content: ''; }
+}
+
+/* Moving stripes on the progress bar while projection is in progress. */
+.gateway-progress-stripes {
+  background-image: linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.25) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.25) 50%,
+    rgba(255, 255, 255, 0.25) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-size: 1rem 1rem;
+  animation: gateway-progress-stripes-anim 1s linear infinite;
+}
+
+@keyframes gateway-progress-stripes-anim {
+  from { background-position: 0 0; }
+  to { background-position: 1rem 0; }
+}
+
 .create-simulation-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: #9d6843 #2B2623;
