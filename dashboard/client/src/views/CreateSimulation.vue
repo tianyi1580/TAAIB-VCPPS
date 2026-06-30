@@ -7,7 +7,7 @@
         v-if="initialLoading"
         class="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-black/60 backdrop-blur-sm"
     >
-      <div class="h-12 w-12 rounded-full border-4 border-orange-300/30 border-t-orange-400 animate-spin"></div>
+      <div class="sim-spinner"></div>
       <p class="text-sm font-medium text-gray-100">
         Loading simulation<span class="gateway-dots"></span>
       </p>
@@ -4822,6 +4822,10 @@ const handleSubmit = async (event) => {
     return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
+  function sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
   async function verifySubmodelExistsForB3(submodelId: string) {
     const res = await fetch(`${BASYX_VERIFY}/submodels/${b64UrlSafe(submodelId)}`, { method: 'GET' });
     if (!res.ok) {
@@ -5157,6 +5161,23 @@ function recalculateTargets() {
 // ... existing code ...
 </script>
 <style scoped>
+/* Spinning ring for the "loading existing simulation" overlay.
+   Self-contained CSS animation so it never depends on Tailwind's animate-spin. */
+.sim-spinner {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 9999px;
+  border: 4px solid rgba(255, 170, 80, 0.18);
+  border-top-color: #ff8a1f;
+  border-right-color: #ff8a1f;
+  animation: sim-spinner-rotate 0.8s linear infinite;
+  box-shadow: 0 0 12px rgba(255, 138, 31, 0.25);
+}
+
+@keyframes sim-spinner-rotate {
+  to { transform: rotate(360deg); }
+}
+
 /* Animated "..." that signals the gateway is still working (not frozen). */
 .gateway-dots::after {
   content: '';
