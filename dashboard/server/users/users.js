@@ -3,6 +3,12 @@ const Users = require('../models/Users');
 const SimulationHistory = require('../models/SimulationHistory');
 const Vcpps = require('../models/Vcpps');
 const CurrentPlan = require('../models/CurrentPlan');
+const {
+    MAX_INLINE_BYTES,
+    savePayloadToGridFS,
+    loadPayloadFromGridFS,
+    deletePayloadFromGridFS,
+} = require('../lib/simulationPayloadStore');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
 const {decode} = require("jsonwebtoken");
@@ -292,11 +298,35 @@ const savesimulation = async (req, res) => {
             ...payload,
             isDraft: false,
             draftName: "",
-            draftSchemaVersion: payload.draftSchemaVersion || 1
+            draftSchemaVersion: payload.draftSchemaVersion || 1,
+            payloadFileId: null
         };
 
+        // MongoDB caps a document at 16 MB. For large plants the heavy fields
+        // (metadata = full AAS package, simulationData, plcs) push the document
+        // past that limit, so offload them to GridFS and keep only a reference.
+        const serialized = JSON.stringify(finalPayload);
+        if (Buffer.byteLength(serialized, 'utf8') > MAX_INLINE_BYTES) {
+            const bundle = {
+                metadata: finalPayload.metadata ?? null,
+                simulationData: finalPayload.simulationData ?? [],
+                plcs: finalPayload.plcs ?? []
+            };
+            const key = `${finalPayload.simulationSMID || 'sim'}_${Date.now()}`;
+            finalPayload.payloadFileId = await savePayloadToGridFS(key, JSON.stringify(bundle));
+            finalPayload.metadata = null;
+            finalPayload.simulationData = [];
+            finalPayload.plcs = [];
+        }
+
         let savedSimulation;
+        let previousFileId = null;
         if (draftId) {
+            const existing = await SimulationHistory
+                .findOne({ _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID })
+                .select('payloadFileId');
+            previousFileId = existing?.payloadFileId || null;
+
             savedSimulation = await SimulationHistory.findOneAndUpdate(
                 { _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID },
                 { $set: finalPayload },
@@ -309,8 +339,21 @@ const savesimulation = async (req, res) => {
             savedSimulation = await simulation.save();
         }
 
+        // Drop the superseded GridFS blob from the previous draft version, if any.
+        if (previousFileId && previousFileId !== finalPayload.payloadFileId) {
+            await deletePayloadFromGridFS(previousFileId);
+        }
+
         res.status(200).json({ status: true, simulation: savedSimulation });
     } catch (error) {
+        // Surface the real cause server-side. A monolithic plant pushes the whole
+        // metadata: aasPackage into one SimulationHistory document, which can exceed
+        // MongoDB's 16 MB BSON limit and fail here with HTTP 500.
+        console.error('[savesimulation] failed:', {
+            name: error?.name,
+            code: error?.code,
+            message: error?.message,
+        });
         res.status(500).json({ status: false, message: error.message });
     }
 
@@ -594,16 +637,34 @@ const getsimulationsPaged = async (req, res) => {
     }
 }
 
+// Restore metadata/simulationData/plcs that were offloaded to GridFS, so the
+// response shape is identical whether or not the document was large.
+async function rehydrateSimulationRecord(record) {
+    if (!record || !record.payloadFileId) return record;
+    try {
+        const bundle = await loadPayloadFromGridFS(record.payloadFileId);
+        return {
+            ...record,
+            metadata: bundle.metadata ?? record.metadata ?? null,
+            simulationData: bundle.simulationData ?? record.simulationData ?? [],
+            plcs: bundle.plcs ?? record.plcs ?? []
+        };
+    } catch (err) {
+        console.error('[getsimulation] GridFS rehydrate failed:', record.payloadFileId, err.message);
+        return record;
+    }
+}
+
 const getsimulation = async (req, res) => {
     try {
         const smid = req.body.smid;
 
         console.log(smid);
 
-        let records = await SimulationHistory.find({'simulationSMID': smid});
+        const records = await SimulationHistory.find({'simulationSMID': smid}).lean();
+        const rehydrated = await Promise.all(records.map(rehydrateSimulationRecord));
 
-
-        res.status(200).json(records);
+        res.status(200).json(rehydrated);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
         res.status(500).json({error: 'Internal server error'});
