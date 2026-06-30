@@ -1,0 +1,159 @@
+const express = require('express');
+const crypto = require('crypto');
+const { requireAuth, requireTenantAdmin } = require('../middleware/subscriptionAuth');
+const tenantService = require('../services/tenantService');
+const paymentService = require('../services/paymentService');
+const { writeAudit } = require('../services/auditService');
+const { enforceUserInvite } = require('../enforcement/userLimits');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const TenantInvitation = require('../models/TenantInvitation');
+const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
+const { sendInvitationEmail } = require('../services/emailService');
+const { canAccess, checkSimulationQuota } = require('../services/entitlementService');
+
+const router = express.Router();
+
+// GET /api/subscription/tenant/context
+router.get('/context', requireAuth, async (req, res) => {
+  try {
+    const companyId = req.query.companyId;
+    if (!companyId) return res.status(400).json({ status: false, message: 'companyId required' });
+    const ctx = await tenantService.getTenantContext(companyId, req.auth.email);
+    res.json({ status: true, context: ctx });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/tenant/checkout
+router.post('/checkout', requireAuth, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'No subscription found' });
+    const session = await paymentService.createCheckoutSession({
+      tenantId: ctx.tenant._id,
+      planId: ctx.tenant.approvedPlanId,
+      successUrl: req.body.successUrl,
+      cancelUrl: req.body.cancelUrl,
+    });
+    res.json({ status: true, session });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/tenant/users
+router.get('/users', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const users = await SubscriptionTenantUser.find({ tenantId: ctx.tenant._id });
+    res.json({ status: true, users });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/tenant/invite
+router.post('/invite', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+
+    const block = await enforceUserInvite(ctx.tenant._id);
+    if (block) return res.status(block.statusCode).json(block.body);
+
+    const token = crypto.randomBytes(24).toString('hex');
+    const invitation = await TenantInvitation.create({
+      tenantId: ctx.tenant._id,
+      invitedEmail: req.body.email,
+      invitedRole: req.body.role || 'simulation_user',
+      invitedBy: req.auth.email,
+      token,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      jobTitle: req.body.jobTitle,
+      department: req.body.department,
+    });
+
+    const emailResult = await sendInvitationEmail({
+      to: req.body.email,
+      invitedBy: req.auth.email,
+      tenantName: ctx.tenant.displayName,
+      role: req.body.role,
+      token,
+    });
+
+    await writeAudit({
+      tenantId: ctx.tenant._id,
+      actorEmail: req.auth.email,
+      actorRole: 'tenant_admin',
+      actionType: 'tenant_user.invite',
+      targetEntityType: 'tenant_invitation',
+      targetEntityId: String(invitation._id),
+      summary: `Invited ${req.body.email} as ${req.body.role}`,
+    });
+
+    res.json({ status: true, invitation: { email: invitation.invitedEmail, expiresAt: invitation.expiresAt, emailSent: emailResult.sent } });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/tenant/upgrade-request
+router.post('/upgrade-request', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+
+    const request = await TenantUpgradeRequest.create({
+      tenantId: ctx.tenant._id,
+      currentPlanId: ctx.tenant.approvedPlanId,
+      requestedPlanId: req.body.requestedPlanId,
+      requestReason: req.body.requestReason,
+      requestedUserCount: req.body.requestedUserCount,
+      requestedSimulationVolume: req.body.requestedSimulationVolume,
+      requiresPrivateCloud: req.body.requiresPrivateCloud,
+      requiresMachineConnectivity: req.body.requiresMachineConnectivity || 'none',
+      requestedBy: req.auth.email,
+      requestStatus: 'submitted',
+    });
+
+    await writeAudit({
+      tenantId: ctx.tenant._id,
+      actorEmail: req.auth.email,
+      actorRole: 'tenant_admin',
+      actionType: 'tenant.upgrade_request',
+      targetEntityType: 'tenant_upgrade_request',
+      targetEntityId: String(request._id),
+      summary: 'Upgrade request submitted',
+    });
+
+    res.json({ status: true, request });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/enforcement/can-access
+router.post('/enforcement/can-access', requireAuth, async (req, res) => {
+  try {
+    const result = await canAccess({ companyId: req.body.companyId, featureKey: req.body.featureKey, scope: req.body.scope });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/enforcement/simulation-quota
+router.post('/enforcement/simulation-quota', requireAuth, async (req, res) => {
+  try {
+    const result = await checkSimulationQuota(req.body.companyId);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,119 @@
+export type TenantLifecycle =
+  | 'Draft' | 'Submitted' | 'EmailVerificationPending' | 'UnderReview' | 'MoreInfoRequired'
+  | 'ApprovedPendingPayment' | 'PaymentPending' | 'PaymentConfirmed' | 'Provisioning'
+  | 'Active' | 'Suspended' | 'Cancelled' | 'Expired' | 'Rejected';
+
+export interface SubscriptionTenant {
+  _id: string;
+  legalName: string;
+  displayName: string;
+  tenantType: string;
+  industrySector: string;
+  country: string;
+  primaryContactEmail: string;
+  primaryContactFirstName: string;
+  primaryContactLastName: string;
+  requestedPlanCode?: string;
+  lifecycleStatus: TenantLifecycle;
+  approvedPlanId?: string;
+  fraudFlag?: string;
+  approvedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SubscriptionPlan {
+  _id: string;
+  planCode: string;
+  planName: string;
+  planDisplayName: string;
+  level: number;
+  keycloakRoleName: string;
+  isActivePlan: boolean;
+  isPublicPlan: boolean;
+  planVisibility: string;
+  requiresPayment: boolean;
+  requiresManualQuote: boolean;
+  maxUsers: number;
+  unlimitedUsers: boolean;
+  maxSimulationsPerMonth: number;
+  unlimitedSimulations: boolean;
+  displayPrice?: number;
+  currency?: string;
+  billingType: string;
+  description?: string;
+  sortOrder: number;
+}
+
+export interface PlatformConfigMasked {
+  configKey: string;
+  maskedValue: string;
+  configType: string;
+  updatedBy?: string;
+  updatedAt?: string;
+  isSet: boolean;
+}
+
+export interface AccessMapping {
+  featureKey: string;
+  featureLabel: string;
+  keycloakResourceName: string;
+  scopes: string[];
+  appliesToPlanCodes: string[];
+  isActive: boolean;
+  description?: string;
+}
+
+export interface PlanMapping {
+  _id?: string;
+  planId: string | SubscriptionPlan;
+  planCode: string;
+  planName: string;
+  stripeProductId?: string;
+  stripePriceId?: string;
+  billingType?: string;
+  displayPrice?: number;
+  currency?: string;
+  isActiveMapping: boolean;
+  requiresManualQuote: boolean;
+}
+
+export interface TenantUser {
+  _id: string;
+  userEmail: string;
+  firstName?: string;
+  lastName?: string;
+  role: string;
+  status: string;
+  isPrimaryContact: boolean;
+}
+
+export const TENANT_ROLE_LABELS: Record<string, string> = {
+  tenant_admin: 'Tenant Administrator',
+  tenant_billing_contact: 'Tenant Billing Contact',
+  simulation_admin: 'Simulation Administrator',
+  simulation_user: 'Simulation User',
+  smart_manufacturing_user: 'Smart Manufacturing User',
+  intelligence_layer_user: 'Intelligence Layer User',
+  data_upload_user: 'Data Upload User',
+  dashboard_viewer: 'Visual Dashboard Viewer',
+  read_only_user: 'Read-Only User',
+};
+
+export interface UsageCounter {
+  periodKey: string;
+  simulationsCreatedThisPeriod: number;
+  maxSimulationsAllowedThisPeriod: number;
+  activeUserCount: number;
+  maxAllowedUsers: number;
+  usageLimitStatus: string;
+}
+
+export interface TenantContext {
+  tenant: SubscriptionTenant | null;
+  tenantUser: TenantUser | null;
+  subscription: { subscriptionStatus: string; paymentStatus: string; provisioningStatus: string; activatedAt?: string; renewalDate?: string } | null;
+  plan: SubscriptionPlan | null;
+  entitlements: Array<{ featureKey: string; featureLabel: string; enabled: boolean; scopes: string[] }>;
+  usage: UsageCounter | null;
+}

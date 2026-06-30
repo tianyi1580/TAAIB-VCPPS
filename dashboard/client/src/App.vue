@@ -1,27 +1,38 @@
 <template>
   <div class="min-h-screen bg-black">
-    <Registration v-if="firstLogin" />
-    <Layout v-else>
+    <Layout v-if="showLayout">
       <router-view />
     </Layout>
-<!--    <div v-else class="flex items-center justify-center h-screen">
-      <button  @click="handleLogin" class="bg-orange text-white px-6 py-3 rounded-lg shadow-lg">
-       Login
-      </button>
-    </div>-->
+    <router-view v-else />
   </div>
 </template>
+
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import Registration from './views/Registration.vue'
+import { computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import Layout from './components/layout/Layout.vue'
 
-const firstLogin = ref(false)
+const router = useRouter()
+const route = useRoute()
+
+// Routes that are designed as standalone full-page views — no sidebar needed.
+const NO_LAYOUT_PATHS = [
+  '/subscription/register',
+  '/subscription/verify-email',
+  '/subscription/accept-invitation',
+  '/logged-out',
+]
+
+const showLayout = computed(() =>
+  !NO_LAYOUT_PATHS.some((p) => route.path === p || route.path.startsWith(`${p}/`))
+)
 
 onMounted(() => {
+  // If this is a first-time Keycloak user (not yet in MongoDB Users collection),
+  // direct them to subscription registration instead of the legacy form.
   const flag = localStorage.getItem('firstLogin')
-  firstLogin.value = flag === 'true'
+  if (flag === 'true') {
+    router.push('/subscription/register')
+  }
 })
 </script>
-
-

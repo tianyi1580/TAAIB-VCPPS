@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue';
+import { tenantApi } from '../../api/subscriptionApi';
+import type { TenantContext } from '../../types/subscription';
+
+const companyId = localStorage.getItem('companyID') || '';
+const ctx = ref<TenantContext | null>(null);
+const loading = ref(false);
+const error = ref('');
+const upgradeReason = ref('');
+const upgradeSubmitted = ref(false);
+
+async function load() {
+  if (!companyId) return;
+  loading.value = true;
+  try {
+    const r = await tenantApi.getContext(companyId);
+    ctx.value = r.context;
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Failed to load subscription details';
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function payNow() {
+  const base = window.location.origin;
+  const r = await tenantApi.startCheckout(companyId, `${base}/subscription/plan?payment=success`, `${base}/subscription/plan?payment=cancel`);
+  if (r.session?.url) window.location.href = r.session.url;
+}
+
+async function requestUpgrade() {
+  if (!upgradeReason.value.trim()) return;
+  await tenantApi.requestUpgrade({ companyId, requestReason: upgradeReason.value });
+  upgradeSubmitted.value = true;
+  upgradeReason.value = '';
+}
+
+const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(ctx.value?.tenant?.lifecycleStatus || ''));
+const plan = computed(() => ctx.value?.plan);
+const sub = computed(() => ctx.value?.subscription);
+const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '—');
+
+const isPilotOrFSD = computed(() => ['pilot', 'full_scale'].includes(plan.value?.planCode || ''));
+
+onMounted(load);
+</script>
+
+<template>
+  <div class="p-6 max-w-3xl mx-auto text-gray-100">
+    <h1 class="text-2xl font-bold text-[#ECBE41] mb-4">Subscription &amp; Plan</h1>
+
+    <p v-if="error" class="text-red-400 mb-4">{{ error }}</p>
+    <p v-if="loading" class="text-gray-400">Loading…</p>
+
+    <div v-if="ctx?.tenant">
+
+      <!-- Current plan summary -->
+      <div class="bg-gray-800 rounded p-5 mb-6">
+        <div class="flex justify-between items-start mb-3">
+          <div>
+            <p class="text-xs text-gray-400 mb-0.5">Current Plan</p>
+            <h2 class="text-xl font-bold text-[#ECBE41]">{{ plan?.planDisplayName || '—' }}</h2>
+          </div>
+          <span class="text-xs px-2 py-1 rounded-full"
+            :class="lifecycleStatus === 'Active' ? 'bg-green-900/50 text-green-300 border border-green-700' : 'bg-gray-700 text-gray-400'">
+            {{ lifecycleStatus }}
+          </span>
+        </div>
+        <div class="grid grid-cols-2 gap-4 text-sm mb-4">
+          <div>
+            <p class="text-gray-400 text-xs">User allowance</p>
+            <p class="font-medium">{{ plan?.unlimitedUsers ? 'Unlimited' : plan?.maxUsers }} users</p>
+          </div>
+          <div>
+            <p class="text-gray-400 text-xs">Simulation allowance</p>
+            <p class="font-medium">{{ plan?.unlimitedSimulations ? 'Unlimited' : plan?.maxSimulationsPerMonth }} / month</p>
+          </div>
+          <div>
+            <p class="text-gray-400 text-xs">Payment status</p>
+            <p class="font-medium">{{ sub?.paymentStatus || '—' }}</p>
+          </div>
+          <div>
+            <p class="text-gray-400 text-xs">Subscription status</p>
+            <p class="font-medium">{{ sub?.subscriptionStatus || '—' }}</p>
+          </div>
+          <div v-if="sub?.renewalDate">
+            <p class="text-gray-400 text-xs">Renewal date</p>
+            <p class="font-medium">{{ new Date(sub.renewalDate).toLocaleDateString() }}</p>
+          </div>
+          <div v-if="sub?.activatedAt">
+            <p class="text-gray-400 text-xs">Activated</p>
+            <p class="font-medium">{{ new Date(sub.activatedAt).toLocaleDateString() }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Complete payment CTA -->
+      <div v-if="canPay" class="mb-6 p-4 bg-[#ECBE41]/10 border border-[#ECBE41]/40 rounded">
+        <p class="mb-2 text-sm">Complete payment to activate your subscription.</p>
+        <button class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
+      </div>
+
+      <!-- Included modules -->
+      <div class="mb-6">
+        <h2 class="font-semibold mb-3 text-sm">Included modules</h2>
+        <div class="space-y-1">
+          <div v-for="e in ctx.entitlements" :key="e.featureKey"
+            class="flex justify-between items-center p-2 rounded text-sm"
+            :class="e.enabled ? 'bg-gray-800' : 'bg-gray-900/50'"
+          >
+            <span :class="e.enabled ? 'text-gray-200' : 'text-gray-600'">{{ e.featureLabel }}</span>
+            <span :class="e.enabled ? 'text-green-400 text-xs' : 'text-gray-600 text-xs'">{{ e.enabled ? '✓ Included' : '✗ Not in plan' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upgrade request -->
+      <div class="p-4 bg-gray-800 rounded">
+        <h2 class="font-semibold mb-2 text-sm">Request a plan upgrade</h2>
+        <div v-if="isPilotOrFSD" class="mb-3 p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
+          For Pilot and Full Scale Deployment upgrades, please contact the TAAIB Platform team directly. These plans involve custom contracts and pricing.
+        </div>
+        <div v-if="upgradeSubmitted" class="text-green-400 text-sm mb-2">Upgrade request submitted. A Platform Administrator will review it.</div>
+        <div v-if="!upgradeSubmitted">
+          <textarea
+            v-model="upgradeReason"
+            class="input-sm w-full mb-3 resize-none"
+            rows="3"
+            placeholder="Describe your needs — number of users required, simulations per month, features needed, and why you need to upgrade"
+          />
+          <button
+            :disabled="!upgradeReason.trim()"
+            class="px-3 py-2 bg-gray-700 rounded text-sm hover:bg-gray-600 disabled:opacity-50"
+            @click="requestUpgrade"
+          >
+            Submit Upgrade Request
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="!loading" class="text-gray-400 text-sm">
+      No subscription found.
+      <router-link to="/subscription/register" class="text-[#ECBE41] underline ml-1">Register your organization</router-link>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.input-sm { @apply px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41]; }
+</style>

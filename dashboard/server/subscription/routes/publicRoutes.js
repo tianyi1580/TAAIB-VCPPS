@@ -1,0 +1,127 @@
+const express = require('express');
+const crypto = require('crypto');
+const tenantService = require('../services/tenantService');
+const { registrationRateLimit, getIp } = require('../middleware/rateLimit');
+const { assessRisk } = require('../services/riskService');
+const { requireAuth } = require('../middleware/subscriptionAuth');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const TenantInvitation = require('../models/TenantInvitation');
+
+const router = express.Router();
+
+// POST /api/subscription/public/register
+router.post('/register', registrationRateLimit, async (req, res) => {
+  try {
+    const { fraudFlag, riskNotes } = assessRisk(req.body);
+    req.body._fraudFlag = fraudFlag;
+    req.body._riskNotes = riskNotes;
+    req.body.acceptedTermsIp = getIp(req);
+    const result = await tenantService.registerTenant(req.body);
+    res.json({
+      status: true,
+      tenantId: result.tenant._id,
+      lifecycleStatus: result.tenant.lifecycleStatus,
+      emailSent: result.emailResult?.sent === true,
+      verificationLink: result.emailResult?.sent === false ? result.emailResult?.verifyUrl : undefined,
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/public/verify-email?token=
+router.get('/verify-email', async (req, res) => {
+  try {
+    const tenant = await tenantService.verifyEmail(req.query.token);
+    res.json({ status: true, tenantId: tenant._id, lifecycleStatus: tenant.lifecycleStatus });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/public/plans
+router.get('/plans', async (req, res) => {
+  try {
+    const SubscriptionPlan = require('../models/SubscriptionPlan');
+    const plans = await SubscriptionPlan.find({ isActivePlan: true, isPublicPlan: true }).sort({ sortOrder: 1 });
+    res.json({ status: true, plans });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/public/invitation?token= - get invitation details before accepting
+router.get('/invitation', async (req, res) => {
+  try {
+    const { token } = req.query;
+    const inv = await TenantInvitation.findOne({ token, status: 'Invited' });
+    if (!inv) return res.status(404).json({ status: false, message: 'Invitation not found or already used' });
+    if (new Date() > inv.expiresAt) {
+      inv.status = 'Expired';
+      await inv.save();
+      return res.status(400).json({ status: false, message: 'Invitation has expired' });
+    }
+    const SubscriptionTenant = require('../models/SubscriptionTenant');
+    const tenant = await SubscriptionTenant.findById(inv.tenantId).select('displayName legalName country');
+    res.json({ status: true, invitation: { invitedEmail: inv.invitedEmail, invitedRole: inv.invitedRole, invitedBy: inv.invitedBy, expiresAt: inv.expiresAt, tenant } });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/public/accept-invitation
+router.post('/accept-invitation', requireAuth, async (req, res) => {
+  try {
+    const { token } = req.body;
+    const inv = await TenantInvitation.findOne({ token, status: 'Invited' });
+    if (!inv) return res.status(404).json({ status: false, message: 'Invitation not found or already used' });
+    if (new Date() > inv.expiresAt) {
+      inv.status = 'Expired';
+      await inv.save();
+      return res.status(400).json({ status: false, message: 'Invitation has expired' });
+    }
+
+    const SubscriptionTenant = require('../models/SubscriptionTenant');
+    const tenant = await SubscriptionTenant.findById(inv.tenantId);
+    if (!tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+
+    inv.status = 'Accepted';
+    inv.acceptedAt = new Date();
+    inv.keycloakUserLinked = !!req.auth.userId;
+    await inv.save();
+
+    await SubscriptionTenantUser.findOneAndUpdate(
+      { tenantId: inv.tenantId, userEmail: inv.invitedEmail },
+      {
+        tenantId: inv.tenantId,
+        companyId: tenant.companyId,
+        userEmail: inv.invitedEmail,
+        keycloakUserId: req.auth.userId,
+        role: inv.invitedRole,
+        status: 'Active',
+        firstName: req.auth.decoded?.given_name || inv.firstName,
+        lastName: req.auth.decoded?.family_name || inv.lastName,
+        invitationId: inv._id,
+        activatedAt: new Date(),
+      },
+      { upsert: true, new: true }
+    );
+
+    const { writeAudit } = require('../services/auditService');
+    await writeAudit({
+      tenantId: inv.tenantId,
+      actorEmail: inv.invitedEmail,
+      actorRole: inv.invitedRole,
+      actionType: 'tenant_user.invitation_accepted',
+      targetEntityType: 'tenant_invitation',
+      targetEntityId: String(inv._id),
+      summary: `Invitation accepted by ${inv.invitedEmail}`,
+    });
+
+    res.json({ status: true, message: 'Invitation accepted', tenantId: inv.tenantId });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+module.exports = router;

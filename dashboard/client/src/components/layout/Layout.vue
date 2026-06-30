@@ -12,7 +12,7 @@
         >
           <button
               @click="handleNavClick"
-              class="block lg:hidden absolute flex items-center justify-center top-1.5 right-1 bg-[#ECBE41] w-[22px] h-[22px] rounded-full z-40"
+              class="lg:hidden absolute flex items-center justify-center top-1.5 right-1 bg-[#ECBE41] w-[22px] h-[22px] rounded-full z-40"
           >
             X
           </button>
@@ -181,6 +181,45 @@
             <ChartPieIcon class="h-5 w-5 mr-2"/>
             Visualizations
           </router-link>
+
+          <!-- Subscription Module -->
+          <router-link
+              to="/subscription/dashboard"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <CreditCardIcon class="h-5 w-5 mr-2"/>
+            My Dashboard
+          </router-link>
+          <router-link
+              to="/subscription/users"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <UserGroupIcon class="h-5 w-5 mr-2"/>
+            Manage Users
+          </router-link>
+          <router-link
+              to="/subscription/plan"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <DocumentTextIcon class="h-5 w-5 mr-2"/>
+            My Plan
+          </router-link>
+          <router-link
+              v-if="isPlatformAdmin"
+              to="/subscription/admin"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <ShieldCheckIcon class="h-5 w-5 mr-2"/>
+            Admin Panel
+          </router-link>
         </nav>
 
         <!-- Footer -->
@@ -256,6 +295,15 @@
   </div>
 </template>
 
+<!--
+  Vetur v1 compatibility: the script block below provides an explicit `export default`
+  so Vetur can detect the component. The actual component logic is in <script setup>.
+  This pattern is valid in Vue 3 — both blocks are merged at compile time.
+-->
+<script lang="ts">
+export default {}
+</script>
+
 <script setup lang="ts">
 import {
   Menu,
@@ -279,9 +327,14 @@ import {
   UserCircleIcon,
   CircleStackIcon,
   WrenchScrewdriverIcon,
+  CreditCardIcon,
+  ShieldCheckIcon,
+  UserGroupIcon,
+  DocumentTextIcon,
 } from '@heroicons/vue/24/outline'
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
+import { isPlatformAdmin as checkPlatformAdmin } from '../../config/subscriptionFeature'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
@@ -296,6 +349,7 @@ const isSubmenuOpen = ref(false)
 const isDatabaseOpen = ref(false)
 
 const isSidebarVisible = ref(true)
+const isPlatformAdmin = checkPlatformAdmin()
 
 const handleLogout = () => {
   //logout()

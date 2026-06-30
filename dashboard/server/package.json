@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js"
   },
   "dependencies": {
     "axios": "^1.8.4",
@@ -12,6 +13,8 @@
     "form-data": "^4.0.5",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^7.0.0",
-    "multer": "^2.1.1"
+    "multer": "^2.1.1",
+    "nodemailer": "^9.0.1",
+    "stripe": "^22.2.2"
   }
 }

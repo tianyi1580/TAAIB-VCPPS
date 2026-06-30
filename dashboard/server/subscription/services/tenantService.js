@@ -1,0 +1,308 @@
+const crypto = require('crypto');
+const Companies = require('../../models/Companies');
+const SubscriptionTenant = require('../models/SubscriptionTenant');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const TenantSubscription = require('../models/TenantSubscription');
+const SubscriptionPlan = require('../models/SubscriptionPlan');
+const ApprovalReview = require('../models/ApprovalReview');
+const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS } = require('../config');
+const { writeAudit } = require('./auditService');
+const { sendVerificationEmail } = require('./emailService');
+
+function currentPeriodKey(date = new Date()) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+async function registerTenant(fields) {
+  const {
+    legalName, displayName, tenantType, industrySector, country,
+    addressLine1, addressLine2, city, state, postalCode,
+    primaryContactFirstName, primaryContactLastName, primaryContactEmail,
+    primaryContactPhone, primaryContactPhoneCountryCode, primaryContactJobTitle,
+    primaryContactDepartment, primaryContactCountry, primaryContactTimezone,
+    keycloakUserId, requestedPlanCode, intendedUseCase, expectedUserCount,
+    expectedSimulationsPerMonth, needsHistoricalDataUpload, needsPhysicalMachineConnectivity,
+    needsPrivateCloud, needsOip3d, needsBasyxAccess, needsMongodbAccess, needsInfluxdbAccess,
+    notesToAdmin, acceptedTermsAt, acceptedTermsVersion, acceptedTermsIp,
+    acceptedPrivacyAt, dataProcessingConsentAt, authorizedRepresentativeConfirmed,
+    paymentResponsibilityConfirmed, manualApprovalAcknowledged, communicationConsent,
+    website, manufacturingSegment, businessRegistrationNumber,
+    employeeCount, annualRevenueRange, primaryOperatingLocation,
+    billingAddressSameAsBusiness, billingAddress,
+    primaryContactPreferredLanguage, primaryContactPreferredCurrency,
+    exportControlConfirmed,
+  } = fields;
+
+  const existing = await SubscriptionTenant.findOne({ primaryContactEmail });
+  if (existing && ![TENANT_LIFECYCLE.DRAFT, TENANT_LIFECYCLE.REJECTED].includes(existing.lifecycleStatus)) {
+    throw new Error('A registration for this email is already in progress');
+  }
+
+  let company = await Companies.findOne({ company_name: displayName });
+  if (!company) {
+    company = new Companies({ company_name: displayName });
+    await company.save();
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenExpiry = new Date(Date.now() + 48 * 60 * 60 * 1000);
+
+  const fraudFlag = fields._fraudFlag || 'none';
+
+  const tenantData = {
+    companyId: company._id,
+    legalName, displayName, tenantType, industrySector, country,
+    addressLine1, addressLine2, city, state, postalCode,
+    website, manufacturingSegment, businessRegistrationNumber, employeeCount,
+    annualRevenueRange, primaryOperatingLocation,
+    billingAddressSameAsBusiness: billingAddressSameAsBusiness !== false,
+    billingAddress: billingAddress || {},
+    primaryContactFirstName, primaryContactLastName, primaryContactEmail,
+    primaryContactPhone, primaryContactPhoneCountryCode, primaryContactJobTitle,
+    primaryContactDepartment, primaryContactCountry, primaryContactTimezone,
+    primaryContactPreferredLanguage: primaryContactPreferredLanguage || 'en',
+    primaryContactPreferredCurrency: primaryContactPreferredCurrency || 'USD',
+    keycloakUserId, requestedPlanCode, intendedUseCase, expectedUserCount,
+    expectedSimulationsPerMonth,
+    needsHistoricalDataUpload: !!needsHistoricalDataUpload,
+    needsPhysicalMachineConnectivity: needsPhysicalMachineConnectivity || 'none',
+    needsPrivateCloud: !!needsPrivateCloud,
+    needsOip3d: !!needsOip3d,
+    needsBasyxAccess: !!needsBasyxAccess,
+    needsMongodbAccess: !!needsMongodbAccess,
+    needsInfluxdbAccess: !!needsInfluxdbAccess,
+    notesToAdmin,
+    acceptedTermsAt, acceptedTermsVersion, acceptedTermsIp,
+    acceptedPrivacyAt, dataProcessingConsentAt,
+    authorizedRepresentativeConfirmed: !!authorizedRepresentativeConfirmed,
+    paymentResponsibilityConfirmed: !!paymentResponsibilityConfirmed,
+    manualApprovalAcknowledged: !!manualApprovalAcknowledged,
+    communicationConsent: !!communicationConsent,
+    exportControlConfirmed: !!exportControlConfirmed,
+    fraudFlag,
+    lifecycleStatus: TENANT_LIFECYCLE.EMAIL_VERIFICATION_PENDING,
+    emailVerificationToken: token,
+    emailVerificationExpiresAt: tokenExpiry,
+    submittedAt: new Date(),
+  };
+
+  let tenant;
+  if (existing) {
+    Object.assign(existing, tenantData);
+    tenant = await existing.save();
+  } else {
+    tenant = await SubscriptionTenant.create(tenantData);
+  }
+
+  await SubscriptionTenantUser.findOneAndUpdate(
+    { tenantId: tenant._id, userEmail: primaryContactEmail },
+    {
+      tenantId: tenant._id,
+      companyId: company._id,
+      userEmail: primaryContactEmail,
+      keycloakUserId,
+      firstName: primaryContactFirstName,
+      lastName: primaryContactLastName,
+      jobTitle: primaryContactJobTitle,
+      department: primaryContactDepartment,
+      phone: primaryContactPhone,
+      phoneCountryCode: primaryContactPhoneCountryCode,
+      country: primaryContactCountry,
+      timezone: primaryContactTimezone,
+      role: TENANT_ROLES.TENANT_ADMIN,
+      status: 'Invited',
+      isPrimaryContact: true,
+      mfaRequired: true,
+    },
+    { upsert: true, new: true }
+  );
+
+  await TenantSubscription.findOneAndUpdate(
+    { tenantId: tenant._id },
+    { tenantId: tenant._id, subscriptionStatus: 'pending', paymentStatus: 'none' },
+    { upsert: true, new: true }
+  );
+
+  let emailResult = { sent: false };
+  try {
+    emailResult = await sendVerificationEmail({ to: primaryContactEmail, legalName, token });
+  } catch (err) {
+    console.error('[tenantService] verification email error:', err.message);
+  }
+
+  return { tenant, verificationToken: token, emailResult };
+}
+
+async function verifyEmail(token) {
+  const tenant = await SubscriptionTenant.findOne({
+    emailVerificationToken: token,
+    emailVerificationExpiresAt: { $gt: new Date() },
+  });
+  if (!tenant) throw new Error('Invalid or expired verification token');
+  tenant.emailVerifiedAt = new Date();
+  tenant.lifecycleStatus = TENANT_LIFECYCLE.UNDER_REVIEW;
+  tenant.emailVerificationToken = undefined;
+  await tenant.save();
+  return tenant;
+}
+
+async function resendVerificationEmail(tenantId) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  if (tenant.lifecycleStatus !== TENANT_LIFECYCLE.EMAIL_VERIFICATION_PENDING) {
+    throw new Error('Tenant is not awaiting email verification');
+  }
+  const token = crypto.randomBytes(32).toString('hex');
+  tenant.emailVerificationToken = token;
+  tenant.emailVerificationExpiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+  await tenant.save();
+  return sendVerificationEmail({ to: tenant.primaryContactEmail, legalName: tenant.legalName, token });
+}
+
+async function listTenants({ status, page = 1, limit = 20 }) {
+  const query = status ? { lifecycleStatus: status } : {};
+  const skip = (page - 1) * limit;
+  const [tenants, total] = await Promise.all([
+    SubscriptionTenant.find(query).sort({ updatedAt: -1 }).skip(skip).limit(limit),
+    SubscriptionTenant.countDocuments(query),
+  ]);
+  return { tenants, total, page, pages: Math.ceil(total / limit) };
+}
+
+async function getTenantById(tenantId) {
+  const tenant = await SubscriptionTenant.findById(tenantId).populate('approvedPlanId');
+  if (!tenant) throw new Error('Tenant not found');
+  const subscription = await TenantSubscription.findOne({ tenantId }).populate('planId');
+  const tenantUsers = await SubscriptionTenantUser.find({ tenantId });
+  return { tenant, subscription, tenantUsers };
+}
+
+async function reviewTenant({ tenantId, action, performedBy, performedByRole, notes, planId, riskFlag }) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+
+  const previousStatus = tenant.lifecycleStatus;
+  let newStatus = previousStatus;
+  let approvedPlan = null;
+
+  switch (action) {
+    case REVIEW_ACTIONS.APPROVE:
+      if (planId) {
+        approvedPlan = await SubscriptionPlan.findById(planId);
+        tenant.approvedPlanId = planId;
+      } else if (tenant.approvedPlanId) {
+        approvedPlan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+      }
+      tenant.approvedAt = new Date();
+      tenant.approvedBy = performedBy;
+      newStatus = approvedPlan?.requiresPayment
+        ? TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT
+        : TENANT_LIFECYCLE.PROVISIONING;
+      break;
+
+    case REVIEW_ACTIONS.REJECT:
+      newStatus = TENANT_LIFECYCLE.REJECTED;
+      tenant.rejectedAt = new Date();
+      tenant.rejectionReason = notes;
+      break;
+
+    case REVIEW_ACTIONS.REQUEST_INFO:
+      newStatus = TENANT_LIFECYCLE.MORE_INFO_REQUIRED;
+      tenant.moreInfoRequestedAt = new Date();
+      tenant.moreInfoNotes = notes;
+      break;
+
+    case REVIEW_ACTIONS.ASSIGN_PLAN:
+      if (!planId) throw new Error('planId required for assign_plan');
+      tenant.approvedPlanId = planId;
+      break;
+
+    default:
+      throw new Error(`Unknown review action: ${action}`);
+  }
+
+  if (riskFlag) tenant.fraudFlag = riskFlag;
+  tenant.lifecycleStatus = newStatus;
+  if (notes) tenant.approvalNotes = notes;
+  await tenant.save();
+
+  await ApprovalReview.create({
+    tenantId,
+    action,
+    performedBy,
+    performedByRole,
+    requestedPlanId: tenant.approvedPlanId,
+    approvedPlanId: planId || null,
+    previousStatus,
+    newStatus,
+    approvalNotes: notes,
+    rejectionReason: action === REVIEW_ACTIONS.REJECT ? notes : undefined,
+    additionalInfoRequested: action === REVIEW_ACTIONS.REQUEST_INFO ? notes : undefined,
+    riskFlag: riskFlag || 'none',
+  });
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actorRole: performedByRole,
+    actionType: `tenant.${action}`,
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: tenantId,
+    summary: `Tenant ${action}: ${previousStatus} → ${newStatus}`,
+    details: { previousStatus, newStatus, planId, notes },
+  });
+
+  if (newStatus === TENANT_LIFECYCLE.PROVISIONING) {
+    const { provisionTenant } = require('./provisioningService');
+    await provisionTenant(tenantId, performedBy);
+  }
+
+  return tenant;
+}
+
+async function getTenantContext(companyId, userEmail) {
+  const tenant = await SubscriptionTenant.findOne({ companyId });
+  if (!tenant) return null;
+  const tenantUser = await SubscriptionTenantUser.findOne({ tenantId: tenant._id, userEmail });
+  const subscription = await TenantSubscription.findOne({ tenantId: tenant._id });
+  const plan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
+  const PlanEntitlement = require('../models/PlanEntitlement');
+  const entitlements = plan ? await PlanEntitlement.find({ planId: plan._id }) : [];
+  const UsageCounter = require('../models/UsageCounter');
+  const usage = await UsageCounter.findOne({ tenantId: tenant._id, periodKey: currentPeriodKey() });
+  return { tenant, tenantUser, subscription, plan, entitlements, usage };
+}
+
+async function suspendTenant(tenantId, reason, performedBy) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  const previousStatus = tenant.lifecycleStatus;
+  tenant.lifecycleStatus = TENANT_LIFECYCLE.SUSPENDED;
+  await tenant.save();
+  const sub = await TenantSubscription.findOne({ tenantId });
+  if (sub) { sub.suspendedAt = new Date(); sub.subscriptionStatus = 'suspended'; await sub.save(); }
+  await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.suspend', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: reason, details: { previousStatus, reason } });
+  return tenant;
+}
+
+async function reactivateTenant(tenantId, performedBy) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
+  await tenant.save();
+  await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.reactivate', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: 'Tenant reactivated' });
+  return tenant;
+}
+
+module.exports = {
+  registerTenant,
+  verifyEmail,
+  resendVerificationEmail,
+  listTenants,
+  getTenantById,
+  reviewTenant,
+  getTenantContext,
+  suspendTenant,
+  reactivateTenant,
+  currentPeriodKey,
+};
