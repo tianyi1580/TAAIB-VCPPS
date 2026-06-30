@@ -1,6 +1,18 @@
 <template>
   <!-- <div class="max-w-7xl mx-auto space-y-8 p-6"> -->
   <div class="flex items-start gap-6 h-[82vh] lg:flex-nowrap flex-wrap w-[100%]">
+    <!-- Full-screen overlay while an existing simulation/draft is being loaded
+         (data may be rehydrated from GridFS, which can take a moment). -->
+    <div
+        v-if="initialLoading"
+        class="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-black/60 backdrop-blur-sm"
+    >
+      <div class="h-12 w-12 rounded-full border-4 border-orange-300/30 border-t-orange-400 animate-spin"></div>
+      <p class="text-sm font-medium text-gray-100">
+        Loading simulation<span class="gateway-dots"></span>
+      </p>
+      <p class="text-xs text-gray-400">Fetching configuration{{ initialLoadingLabel }}</p>
+    </div>
     <div
         class="flex items-center flex-row lg:flex-col gap-2 cards rounded-lg shadow-lg overflow-auto w-[100%] lg:w-[60px] pt-4 px-4 pb-0 lg:py-4 lg:pt-0 lg:px-0 lg:pb-0">
       <button @click="addSKUButton" class="w-[50px] h-[50px] flex items-center justify-center">
@@ -20,18 +32,6 @@
         <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none">
           <input
             type="checkbox"
-            v-model="useAasGateway"
-            @change="persistGatewayToggle"
-            class="rounded border-gray-600"
-          />
-          <span>AAS Gateway (async BaSyx + save)</span>
-        </label>
-        <label
-          v-if="useAasGateway"
-          class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"
-        >
-          <input
-            type="checkbox"
             v-model="useGatewayTestDefaults"
             @change="persistGatewayTestDefaultsToggle"
             class="rounded border-gray-600"
@@ -40,7 +40,7 @@
         </label>
       </div>
       <div
-        v-if="useAasGateway && (gatewaySubmitting || gatewayJobPanel)"
+        v-if="gatewaySubmitting || gatewayJobPanel"
         class="mb-6 p-4 rounded-lg border border-orange-500/50 bg-[#1a1512] text-sm text-gray-200 space-y-2"
       >
         <p class="font-semibold text-orange-300 flex items-center gap-2">
@@ -1603,8 +1603,10 @@ const smid = route.query.smid as string;
 const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
-const useAasGateway = ref(localStorage.getItem('createSim.useAasGateway') === '1');
 const useGatewayTestDefaults = ref(localStorage.getItem('createSim.useGatewayTestDefaults') === '1');
+// Loading overlay shown while an existing simulation (smid) or draft is fetched on mount.
+const initialLoading = ref(false);
+const initialLoadingLabel = computed(() => (smid ? ' (existing simulation)' : draftId.value ? ' (draft)' : ''));
 const gatewaySubmitting = ref(false);
 const gatewayJobPanel = ref<{
   jobId?: string;
@@ -1640,17 +1642,6 @@ const gatewayPercent = computed(() => {
   return 0;
 });
 
-function persistGatewayToggle() {
-  localStorage.setItem('createSim.useAasGateway', useAasGateway.value ? '1' : '0');
-  if (!useAasGateway.value) {
-    gatewayJobPanel.value = null;
-    return;
-  }
-  if (useGatewayTestDefaults.value && !draftId.value && !smid) {
-    applyGatewayTestDefaults();
-  }
-}
-
 function applyGatewayTestDefaults() {
   const defaults = buildGatewayTestDefaults();
   formData.value = { ...formData.value, ...defaults.formData };
@@ -1667,7 +1658,7 @@ function applyGatewayTestDefaults() {
 
 function persistGatewayTestDefaultsToggle() {
   localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
-  if (useGatewayTestDefaults.value && useAasGateway.value && !draftId.value && !smid) {
+  if (useGatewayTestDefaults.value && !draftId.value && !smid) {
     applyGatewayTestDefaults();
   }
 }
@@ -1965,47 +1956,53 @@ const loadDraftById = async () => {
 };
 
 onMounted(async () => {
-  if (draftId.value) {
-    await loadDraftById();
-    return;
-  }
-
-  if (smid) {
-    try {
-      const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
-
-      if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
-        formData.value.processName = res.data[0].simulationName;
-        formData.value.multiplier = res.data[0].multiplier;
-        formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
-        formData.value.target = parseInt(res.data[0].target ?? "0");
-        formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
-
-        skuTypes.value = res.data[0].simulationData.map((item: any) => ({...item}));
-        plcs.value = res.data[0].plcs || [];
-        rebuildStepsAndAreasFromSkuTypes();
-      }
-    } catch (err) {
-      console.error('Error fetching simulation data:', err);
-    }
-  }
-
-  // Always pre-load existing sim names for duplicate guard (silent, no UI change)
-  if (!draftId.value && !smid && useGatewayTestDefaults.value && useAasGateway.value) {
-    applyGatewayTestDefaults();
-  }
-
+  // Show the overlay only when we actually have to fetch an existing record.
+  if (draftId.value || smid) initialLoading.value = true;
   try {
-    const companyID = localStorage.getItem('companyID');
-    const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
-    const records = res.data || [];
-    existingSimNames.value = records.map((s: any) => (s.simulationName || '').toLowerCase());
-    // Pre-load list for when user opens the picker manually; do NOT auto-open
-    if (!smid) {
-      simPickerList.value = records;
+    if (draftId.value) {
+      await loadDraftById();
+      return;
     }
-  } catch (e) {
-    console.error('Failed to pre-load company simulations', e);
+
+    if (smid) {
+      try {
+        const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
+
+        if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
+          formData.value.processName = res.data[0].simulationName;
+          formData.value.multiplier = res.data[0].multiplier;
+          formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
+          formData.value.target = parseInt(res.data[0].target ?? "0");
+          formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
+
+          skuTypes.value = res.data[0].simulationData.map((item: any) => ({...item}));
+          plcs.value = res.data[0].plcs || [];
+          rebuildStepsAndAreasFromSkuTypes();
+        }
+      } catch (err) {
+        console.error('Error fetching simulation data:', err);
+      }
+    }
+
+    // Always pre-load existing sim names for duplicate guard (silent, no UI change)
+    if (!draftId.value && !smid && useGatewayTestDefaults.value) {
+      applyGatewayTestDefaults();
+    }
+
+    try {
+      const companyID = localStorage.getItem('companyID');
+      const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
+      const records = res.data || [];
+      existingSimNames.value = records.map((s: any) => (s.simulationName || '').toLowerCase());
+      // Pre-load list for when user opens the picker manually; do NOT auto-open
+      if (!smid) {
+        simPickerList.value = records;
+      }
+    } catch (e) {
+      console.error('Failed to pre-load company simulations', e);
+    }
+  } finally {
+    initialLoading.value = false;
   }
 });
 
@@ -5015,521 +5012,40 @@ const handleSubmit = async (event) => {
     }
   }
 
-  if (useAasGateway.value) {
-    try {
-      const userId = keycloak.tokenParsed?.sub;
-      const content = {
-        draftId: draftId.value || undefined,
-        userID: userId,
-        companyID: _companyId,
-        sensorSMID: base64UrlEncode(IDS.SM.SENSORS),
-        actuatorSMID: base64UrlEncode(IDS.SM.ACTUATORS),
-        simulationSMID: base64UrlEncode(IDS.AAS.SIMULATION),
-        companySMID: base64UrlEncode(IDS.SM.COMPANY_PROFILE),
-        plcSMID: base64UrlEncode(IDS.SM.PLC),
-        processAreaSMID: base64UrlEncode(IDS.SM.PROCESS_AREAS),
-        machinarySMID: base64UrlEncode(IDS.SM.MACHINARY),
-        vcppsPASMID: base64UrlEncode(IDS.SM.VCPPS_PA),
-        vcppsMachinarySMID: base64UrlEncode(IDS.SM.VCPPS_M),
-        multiplier: 1 / parseInt(formData.value.multiplier),
-        productionTime: formData.value.productionTime,
-        target: formData.value.target,
-        productionTarget: formData.value.productionTarget,
-        simulationName: formData.value.processName,
-        simulationDescription: formData.value.simulationDescription,
-        metadata: aasPackage,
-        simulationData: plainSkuTypes,
-        plcs: plcs.value,
-      };
-      await submitViaAasGateway(content, { ids: IDS, plainSkuTypes });
-    } catch (err: any) {
-      console.error('[CreateSimulation] gateway flow failed:', err);
-      $toast.error(`AAS Gateway failed: ${err?.message || err}`, { duration: 8000, dismissible: true });
-    }
-    return;
-  }
-
-  // Handle form submission — upsert each shell and submodel individually via PUT
-  // so that re-submitting the same simulation (same companyId + simName) updates
-  // existing records rather than 409-ing on CompanyAAS / UsersAAS.
-  const BASYX = "https://basyx.tiemac.com";
-  const jsonHeaders = {"Content-Type": "application/json"};
-
-  console.log(JSON.stringify(aasPackage));
-
-  console.log(plainSkuTypes);
-
-  type UpsertKind = 'shell' | 'submodel';
-  type UpsertFailure = {
-    kind: UpsertKind;
-    idShort: string;
-    id: string;
-    step: 'POST' | 'PUT' | 'VERIFY';
-    url: string;
-    status: number | null;
-    message: string;
-    body?: string;
-    attempts: number;
-  };
-
-  function sleep(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  function isTransientStatus(status: number) {
-    return status === 429 || status === 502 || status === 503 || status === 504 || (status >= 500 && status <= 599);
-  }
-
-  function computeBackoffMs(attempt: number) {
-    const base = 400; // ms
-    const max = 6000;
-    const jitter = 0.85 + Math.random() * 0.3;
-    return Math.min(max, Math.round(base * Math.pow(2, attempt - 1) * jitter));
-  }
-
-  async function fetchWithRetry(url: string, init: RequestInit, opts: { maxAttempts: number }): Promise<Response> {
-    let lastErr: any = null;
-    for (let attempt = 1; attempt <= opts.maxAttempts; attempt++) {
-      try {
-        const res = await fetch(url, init);
-        if (res.ok) return res;
-        if (attempt < opts.maxAttempts && isTransientStatus(res.status)) {
-          await sleep(computeBackoffMs(attempt));
-          continue;
-        }
-        return res;
-      } catch (err: any) {
-        lastErr = err;
-        if (attempt < opts.maxAttempts) {
-          await sleep(computeBackoffMs(attempt));
-          continue;
-        }
-      }
-    }
-    throw lastErr || new Error('fetchWithRetry failed');
-  }
-
-  async function readBodySafe(res: Response) {
-    try {
-      return await res.text();
-    } catch {
-      return '';
-    }
-  }
-
-  function toUrlSafeB64(id: string) {
-    return btoa(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T, idx: number) => Promise<void>) {
-    let i = 0;
-    const runners = Array.from({ length: Math.max(1, limit) }, async () => {
-      while (i < items.length) {
-        const idx = i++;
-        await worker(items[idx], idx);
-      }
-    });
-    await Promise.all(runners);
-  }
-
-  // POST to create; if 409 or 500 (already exists — BaSyx milestone-08 sometimes returns 500
-  // instead of 409 when a submodel/shell with the same ID already exists), PUT to update.
-  // Retries on transient HTTP/network errors.
-  async function upsertShell(shell: any): Promise<void> {
-    const postRes = await fetchWithRetry(`${BASYX}/shells`, {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify(shell),
-    }, { maxAttempts: 2 });
-    if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409) {
-      const encodedId = toUrlSafeB64(shell.id);
-      const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
-        method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
-      }, { maxAttempts: 4 });
-      if (!putRes.ok) {
-        const body = await putRes.text().catch(() => '');
-        throw new Error(`BaSyx shell upsert failed (PUT) for ${shell.idShort}: HTTP ${putRes.status} ${body}`);
-      }
-      return;
-    }
-    if (postRes.status === 500) {
-      // BaSyx milestone-08 sometimes returns 500 for duplicate IDs. But 500 can also mean
-      // "payload too large" / internal processing failure. Only fall through to PUT if the
-      // element actually exists.
-      const encodedId = toUrlSafeB64(shell.id);
-      const getRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, { method: "GET" }, { maxAttempts: 2 });
-      if (getRes.ok) {
-        const putRes = await fetchWithRetry(`${BASYX}/shells/${encodedId}`, {
-          method: "PUT", headers: jsonHeaders, body: JSON.stringify(shell),
-        }, { maxAttempts: 4 });
-        if (!putRes.ok) {
-          const body = await putRes.text().catch(() => '');
-          throw new Error(`BaSyx shell upsert failed (PUT) for ${shell.idShort}: HTTP ${putRes.status} ${body}`);
-        }
-        return;
-      }
-      const body = await postRes.text().catch(() => '');
-      throw new Error(
-        `BaSyx shell upsert failed (POST) for ${shell.idShort}: HTTP ${postRes.status} ${body}\n` +
-        `Note: server returned 500 and shell does not exist on GET; this often indicates the payload is too large.`
-      );
-    }
-    {
-      const body = await postRes.text().catch(() => '');
-      throw new Error(`BaSyx shell upsert failed (POST) for ${shell.idShort}: HTTP ${postRes.status} ${body}`);
-    }
-  }
-
-  async function upsertSubmodel(sm: any): Promise<void> {
-    const postRes = await fetchWithRetry(`${BASYX}/submodels`, {
-      method: "POST", headers: jsonHeaders, body: JSON.stringify(sm),
-    }, { maxAttempts: 2 });
-    if (postRes.ok || postRes.status === 201) return;
-    if (postRes.status === 409) {
-      const encodedId = toUrlSafeB64(sm.id);
-      const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
-        method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
-      }, { maxAttempts: 4 });
-      if (!putRes.ok) {
-        const body = await putRes.text().catch(() => '');
-        throw new Error(`BaSyx submodel upsert failed (PUT) for ${sm.idShort}: HTTP ${putRes.status} ${body}`);
-      }
-      return;
-    }
-    if (postRes.status === 500) {
-      const encodedId = toUrlSafeB64(sm.id);
-      const getRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, { method: "GET" }, { maxAttempts: 2 });
-      if (getRes.ok) {
-        const putRes = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, {
-          method: "PUT", headers: jsonHeaders, body: JSON.stringify(sm),
-        }, { maxAttempts: 4 });
-        if (!putRes.ok) {
-          const body = await putRes.text().catch(() => '');
-          throw new Error(`BaSyx submodel upsert failed (PUT) for ${sm.idShort}: HTTP ${putRes.status} ${body}`);
-        }
-        return;
-      }
-      const body = await postRes.text().catch(() => '');
-      throw new Error(
-        `BaSyx submodel upsert failed (POST) for ${sm.idShort}: HTTP ${postRes.status} ${body}\n` +
-        `Note: server returned 500 and submodel does not exist on GET; this often indicates the payload is too large.`
-      );
-    }
-    {
-      const body = await postRes.text().catch(() => '');
-      throw new Error(`BaSyx submodel upsert failed (POST) for ${sm.idShort}: HTTP ${postRes.status} ${body}`);
-    }
-  }
-
-  async function verifySubmodelExists(submodelId: string): Promise<void> {
-    const encodedId = toUrlSafeB64(submodelId);
-    const res = await fetchWithRetry(`${BASYX}/submodels/${encodedId}`, { method: "GET" }, { maxAttempts: 4 });
-    if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`BaSyx submodel missing after upload: ${submodelId} (HTTP ${res.status}) ${body}`);
-    }
-  }
-
+  // AAS projection always goes through the async gateway (fragment + project to BaSyx,
+  // then save simulation history). The legacy "direct PUT to BaSyx from the browser"
+  // path was removed — it could not handle large plants (16 MB BSON limit).
   try {
-    const failures: UpsertFailure[] = [];
-    const concurrencyLimit = 3;
-
-    const shells = aasPackage.assetAdministrationShells || [];
-    const submodels = aasPackage.submodels || [];
-
-    await runWithConcurrency(shells, concurrencyLimit, async (shell) => {
-      const idShort = shell?.idShort || 'Shell';
-      const id = shell?.id || '';
-      const postUrl = `${BASYX}/shells`;
-      const putUrl = id ? `${BASYX}/shells/${toUrlSafeB64(id)}` : '';
-      try {
-        const postRes = await fetchWithRetry(postUrl, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify(shell),
-        }, { maxAttempts: 2 });
-        if (postRes.ok || postRes.status === 201) return;
-        // 409 = already exists; 500 sometimes means duplicate in BaSyx milestone-08.
-        if (postRes.status === 409) {
-          const putRes = await fetchWithRetry(putUrl, {
-            method: "PUT",
-            headers: jsonHeaders,
-            body: JSON.stringify(shell),
-          }, { maxAttempts: 4 });
-          if (!putRes.ok) {
-            failures.push({
-              kind: 'shell',
-              idShort,
-              id,
-              step: 'PUT',
-              url: putUrl,
-              status: putRes.status,
-              message: 'BaSyx shell PUT failed',
-              body: await readBodySafe(putRes),
-              attempts: 4,
-            });
-          }
-          return;
-        }
-        if (postRes.status === 500) {
-          const getRes = await fetchWithRetry(putUrl, { method: "GET" }, { maxAttempts: 2 });
-          if (getRes.ok) {
-            const putRes = await fetchWithRetry(putUrl, {
-              method: "PUT",
-              headers: jsonHeaders,
-              body: JSON.stringify(shell),
-            }, { maxAttempts: 4 });
-            if (!putRes.ok) {
-              failures.push({
-                kind: 'shell',
-                idShort,
-                id,
-                step: 'PUT',
-                url: putUrl,
-                status: putRes.status,
-                message: 'BaSyx shell PUT failed',
-                body: await readBodySafe(putRes),
-                attempts: 4,
-              });
-            }
-            return;
-          }
-        }
-        failures.push({
-          kind: 'shell',
-          idShort,
-          id,
-          step: 'POST',
-          url: postUrl,
-          status: postRes.status,
-          message: 'BaSyx shell POST failed',
-          body: await readBodySafe(postRes),
-          attempts: 2,
-        });
-      } catch (err: any) {
-        failures.push({
-          kind: 'shell',
-          idShort,
-          id,
-          step: 'POST',
-          url: postUrl,
-          status: null,
-          message: err?.message || String(err),
-          attempts: 2,
-        });
-      }
-    });
-
-    await runWithConcurrency(submodels, concurrencyLimit, async (sm) => {
-      const idShort = sm?.idShort || 'Submodel';
-      const id = sm?.id || '';
-      const postUrl = `${BASYX}/submodels`;
-      const putUrl = id ? `${BASYX}/submodels/${toUrlSafeB64(id)}` : '';
-      try {
-        const postRes = await fetchWithRetry(postUrl, {
-          method: "POST",
-          headers: jsonHeaders,
-          body: JSON.stringify(sm),
-        }, { maxAttempts: 2 });
-        if (postRes.ok || postRes.status === 201) return;
-        // 409 = already exists; 500 sometimes means duplicate in BaSyx milestone-08.
-        if (postRes.status === 409) {
-          const putRes = await fetchWithRetry(putUrl, {
-            method: "PUT",
-            headers: jsonHeaders,
-            body: JSON.stringify(sm),
-          }, { maxAttempts: 4 });
-          if (!putRes.ok) {
-            failures.push({
-              kind: 'submodel',
-              idShort,
-              id,
-              step: 'PUT',
-              url: putUrl,
-              status: putRes.status,
-              message: 'BaSyx submodel PUT failed',
-              body: await readBodySafe(putRes),
-              attempts: 4,
-            });
-          }
-          return;
-        }
-        if (postRes.status === 500) {
-          const getRes = await fetchWithRetry(putUrl, { method: "GET" }, { maxAttempts: 2 });
-          if (getRes.ok) {
-            const putRes = await fetchWithRetry(putUrl, {
-              method: "PUT",
-              headers: jsonHeaders,
-              body: JSON.stringify(sm),
-            }, { maxAttempts: 4 });
-            if (!putRes.ok) {
-              failures.push({
-                kind: 'submodel',
-                idShort,
-                id,
-                step: 'PUT',
-                url: putUrl,
-                status: putRes.status,
-                message: 'BaSyx submodel PUT failed',
-                body: await readBodySafe(putRes),
-                attempts: 4,
-              });
-            }
-            return;
-          }
-        }
-        failures.push({
-          kind: 'submodel',
-          idShort,
-          id,
-          step: 'POST',
-          url: postUrl,
-          status: postRes.status,
-          message: 'BaSyx submodel POST failed',
-          body: await readBodySafe(postRes),
-          attempts: 2,
-        });
-      } catch (err: any) {
-        failures.push({
-          kind: 'submodel',
-          idShort,
-          id,
-          step: 'POST',
-          url: postUrl,
-          status: null,
-          message: err?.message || String(err),
-          attempts: 2,
-        });
-      }
-    });
-
-    if (failures.length > 0) {
-      const err: any = new Error('BaSyx upload incomplete');
-      err.code = 'BASYX_UPSERT_FAILED';
-      err.failures = failures;
-      throw err;
-    }
-
-    // Verify the critical document targets exist before starting simulation / saving history.
-    // If these are missing, later document uploads will fail with 404.
-    await verifySubmodelExists(IDS.SM.HANDOVER_DOCS);
-    await verifySubmodelExists(IDS.SM.HANDOVER_DOCS_PA);
-    await verifySubmodelExists(IDS.SM.MAINTENANCE);
-    for (const sku of plainSkuTypes) {
-      const skuId = (sku as any).id || (sku as any).name;
-      if (skuId) await verifySubmodelExists(IDS.SM.bomForSku(String(skuId)));
-    }
-
-    console.log("Upload successful, starting simulation...");
-    startSimulation();
-  } catch (error) {
-    const errAny: any = error;
-    console.error("Upload error:", error);
-
-    if (errAny?.code === 'BASYX_UPSERT_FAILED' && Array.isArray(errAny?.failures)) {
-      const failures: any[] = errAny.failures;
-      const top = failures.slice(0, 5).map((f) => `${f.kind} ${f.idShort} (${f.step}) → ${f.status ?? 'network'}`);
-      const more = failures.length > 5 ? ` + ${failures.length - 5} more` : '';
-      const copyBlock = JSON.stringify(failures, null, 2);
-
-      console.error('[CreateSimulation] BaSyx upsert failures:', failures);
-      console.log('===== COPY_FAIL_DETAILS_START =====\n' + copyBlock + '\n===== COPY_FAIL_DETAILS_END =====');
-
-      $toast.error(
-        `Simulation creation failed while saving to BaSyx.\n` +
-        `Top failures: ${top.join(' | ')}${more}\n` +
-        `Open DevTools → Console and copy the block between COPY_FAIL_DETAILS_START/END.`,
-        { duration: 9000, dismissible: true }
-      );
-      return;
-    }
-
-    $toast.error(
-      `Failed to upload simulation configuration.\n${String(errAny?.message || errAny || '')}`.trim(),
-      { duration: 7000, dismissible: true }
-    );
-  }
-
-
-  async function startSimulation() {
-    // Handle form submission
-
     const userId = keycloak.tokenParsed?.sub;
-    console.log("🔐 Unique User ID:", userId);
-
-    const path = "https://nodered.tiemac.com/start-simulation";
-    const headers = {"Content-Type": "application/json"};
-    console.log("PROCESS NAME", formData.value.processName);
-
-
-    const plainSkuTypes: SKU[] = [...skuTypes.value];
-
-    console.log(plainSkuTypes);
-
     const content = {
-      "draftId": draftId.value || undefined,
-      "userID": userId,
-      "companyID": _companyId,
-      "sensorSMID": base64UrlEncode(IDS.SM.SENSORS),
-      "actuatorSMID": base64UrlEncode(IDS.SM.ACTUATORS),
-      "simulationSMID": base64UrlEncode(IDS.AAS.SIMULATION),
-      "companySMID": base64UrlEncode(IDS.SM.COMPANY_PROFILE),
-      "plcSMID": base64UrlEncode(IDS.SM.PLC),
-      "processAreaSMID": base64UrlEncode(IDS.SM.PROCESS_AREAS),
-      "machinarySMID": base64UrlEncode(IDS.SM.MACHINARY),
-      "vcppsPASMID": base64UrlEncode(IDS.SM.VCPPS_PA),
-      "vcppsMachinarySMID": base64UrlEncode(IDS.SM.VCPPS_M),
-      "multiplier": 1 / parseInt(formData.value.multiplier),
-      "productionTime": formData.value.productionTime,
-      "target": formData.value.target,
-      "productionTarget": formData.value.productionTarget,
-      "simulationName": formData.value.processName,
-      "simulationDescription": formData.value.simulationDescription,
-      "metadata": aasPackage,
-      "simulationData": plainSkuTypes,
-      "plcs": plcs.value
-    }
-    const body = JSON.stringify(content);
-
-    try {
-      const response = await fetch(path, {
-        method: "POST",
-        headers,
-        body: body,
-      });
-      if (response.ok) {
-        $toast.success("Simulation started successfully.", {
-          duration: 5000,
-          dismissible: true,
-        });
-
-        const response: any = await axios.post('https://client.tiemac.com/api/savesimulation', content, {
-          headers: {
-            Authorization: `Bearer ${keycloak.token}`,
-          },
-        });
-
-        draftId.value = "";
-
-
-        window.open('https://nodered.tiemac.com/preprocessing/?userid=' + userId + '&simulationsmid=' + content.simulationSMID + "&companyid=" + content.companyID, '_blank');
-
-        // Navigate back to dashboard so the new simulation appears immediately
-        router.push('/dashboard');
-
-
-      } else {
-        $toast.error("Failed to start simulation.", {
-          duration: 5000,
-          dismissible: true,
-        });
-      }
-    } catch (error) {
-      $toast.error("Failed to start simulation.", {
-        duration: 5000,
-        dismissible: true,
-      });
-    }
+      draftId: draftId.value || undefined,
+      userID: userId,
+      companyID: _companyId,
+      sensorSMID: base64UrlEncode(IDS.SM.SENSORS),
+      actuatorSMID: base64UrlEncode(IDS.SM.ACTUATORS),
+      simulationSMID: base64UrlEncode(IDS.AAS.SIMULATION),
+      companySMID: base64UrlEncode(IDS.SM.COMPANY_PROFILE),
+      plcSMID: base64UrlEncode(IDS.SM.PLC),
+      processAreaSMID: base64UrlEncode(IDS.SM.PROCESS_AREAS),
+      machinarySMID: base64UrlEncode(IDS.SM.MACHINARY),
+      vcppsPASMID: base64UrlEncode(IDS.SM.VCPPS_PA),
+      vcppsMachinarySMID: base64UrlEncode(IDS.SM.VCPPS_M),
+      multiplier: 1 / parseInt(formData.value.multiplier),
+      productionTime: formData.value.productionTime,
+      target: formData.value.target,
+      productionTarget: formData.value.productionTarget,
+      simulationName: formData.value.processName,
+      simulationDescription: formData.value.simulationDescription,
+      metadata: aasPackage,
+      simulationData: plainSkuTypes,
+      plcs: plcs.value,
+    };
+    await submitViaAasGateway(content, { ids: IDS, plainSkuTypes });
+  } catch (err: any) {
+    console.error('[CreateSimulation] gateway flow failed:', err);
+    $toast.error(`AAS Gateway failed: ${err?.message || err}`, { duration: 8000, dismissible: true });
   }
+  return;
 
   function base64UrlEncode(input: string): string {
     const base64Id = btoa(unescape(encodeURIComponent(input)));
