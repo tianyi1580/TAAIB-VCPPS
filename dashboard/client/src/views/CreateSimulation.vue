@@ -3854,7 +3854,11 @@ const handleSubmit = async (event) => {
       bomForSku: (skuId: string) => 'https://tiemaccorporation.com/ids/Submodel/BOM_' + skuId + '_' + _companyId + '_' + _simName,
       SKUS: 'https://tiemaccorporation.com/ids/Submodel/SKUs_' + _companyId + '_' + _simName,
       VCPPS_PA: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_PA_' + _companyId + '_' + _simName,
-      VCPPS_M: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_M_' + _companyId + '_' + _simName
+      VCPPS_M: 'https://tiemaccorporation.com/ids/Submodel/vCPPS_M_' + _companyId + '_' + _simName,
+      // Per-process-area submodel id (Variant A). The gateway splits the global
+      // Sensors/Actuators/Machinary/ProcessAreas payloads into one submodel per PA
+      // using this exact scheme, so references written here resolve in BaSyx.
+      processAreaSm: (paId: string) => 'https://tiemaccorporation.com/ids/Submodel/PA_' + _companyId + '_' + _simName + '/' + String(paId || '').toUpperCase()
     },
     AAS: {
       SIMULATION: 'https://tiemaccorporation.com/ids/SimulationAAS/' + _companyId + '_' + _simName,
@@ -4009,13 +4013,12 @@ const handleSubmit = async (event) => {
             property('sensorMode', mode, 'xs:string', 'Mode'),
             property('sensorQuantity', asNumberIfNumeric(qty), 'xs:double', 'Quantity'),
             refElement('process', modelRef([
-              key('Submodel', IDS.SM.PROCESS_AREAS),
-              key('SubmodelElementCollection', paIdShort),
+              key('Submodel', IDS.SM.processAreaSm(paIdShort)),
             ]), 'Process reference'),
             property('unit', s.unit ?? '', 'xs:string', 'Unit'),
             refElement('machine', modelRef([
-              key('Submodel', IDS.SM.MACHINARY),
-              key('SubmodelElementCollection', paIdShort),
+              key('Submodel', IDS.SM.processAreaSm(paIdShort)),
+              key('SubmodelElementCollection', 'Machinary'),
               key('SubmodelElementCollection', toLocalMachineId(machineId, paIdShort)),
             ]), 'Machine reference'),
             property('name', name, 'xs:string', 'Sensor Name')
@@ -4092,15 +4095,14 @@ const handleSubmit = async (event) => {
             property('to', String(to), 'xs:double', 'Maximum value'),
             property('triggerType', triggerType, 'xs:string', 'Trigger Type(s)'),
             refElement('process', modelRef([
-              key('Submodel', IDS.SM.PROCESS_AREAS),
-              key('SubmodelElementCollection', paIdShort),
+              key('Submodel', IDS.SM.processAreaSm(paIdShort)),
             ]), 'Process reference'),
             property('unit', unit, 'xs:string', 'Unit'),
             property('name', name, 'xs:string', 'Actuator Name'),
             refElement('machine', modelRef([
-              key('Submodel', IDS.SM.MACHINARY),
-              key('SubmodelElementCollection', paIdShort),
-              key('SubmodelElementCollection', machineId.replace(paIdShort, '')),
+              key('Submodel', IDS.SM.processAreaSm(paIdShort)),
+              key('SubmodelElementCollection', 'Machinary'),
+              key('SubmodelElementCollection', toLocalMachineId(machineId, paIdShort)),
             ]), 'Machine reference')
           ], `Actuator configuration for ${sku.id}`)
 
@@ -4158,8 +4160,7 @@ const handleSubmit = async (event) => {
           const skuCollection = smc(sku.id, [
             property('capacity', capacity, 'xs:double', 'Capacity value'),
             refElement('process', modelRef([
-              key('Submodel', IDS.SM.PROCESS_AREAS),
-              key('SubmodelElementCollection', paIdShort),
+              key('Submodel', IDS.SM.processAreaSm(paIdShort)),
             ]), 'Process reference'),
             property('name', name, 'xs:string', 'Machine Name')
           ], `Machinary configuration for ${sku.id}`)
@@ -4214,23 +4215,23 @@ const handleSubmit = async (event) => {
     // For sensors/actuators: Submodel → PA → Machine → Asset → SKU
     // For machines:          Submodel → PA → Machine → SKU
     // IDs are stored hierarchically (P1M1, P1M1S1); extract local parts for BaSyx navigation keys.
-    function pushNestedRef(arr, submodelId, paId, machId, assetId, skuId) {
+    // Variant A: every asset for this PA lives inside the per-PA submodel
+    // ProcessArea_<PA> under category collections (Sensors/Actuators/Machinary).
+    // Keys: Submodel(ProcessArea_<PA>) -> SMC(category) -> SMC(machine) -> [SMC(asset)] -> SMC(sku).
+    function pushNestedRef(arr, category, paId, machId, assetId, skuId) {
       const localMachId = toLocalMachineId(machId, paId)
       const localAssetId = assetId
         ? (/A\d+$/i.test(String(assetId))
             ? toLocalActuatorId(assetId, machId, paId)
             : toLocalSensorId(assetId, machId, paId))
         : null
-      const keys = localAssetId
-        ? [key('Submodel', submodelId),
-           key('SubmodelElementCollection', paId),
-           key('SubmodelElementCollection', localMachId),
-           key('SubmodelElementCollection', localAssetId),
-           key('SubmodelElementCollection', skuId)]
-        : [key('Submodel', submodelId),
-           key('SubmodelElementCollection', paId),
-           key('SubmodelElementCollection', localMachId),
-           key('SubmodelElementCollection', skuId)]
+      const keys = [
+        key('Submodel', IDS.SM.processAreaSm(paId)),
+        key('SubmodelElementCollection', category),
+        key('SubmodelElementCollection', localMachId),
+      ]
+      if (localAssetId) keys.push(key('SubmodelElementCollection', localAssetId))
+      keys.push(key('SubmodelElementCollection', skuId))
       // Qualify the ref idShort with the machine (M1S1_SKU1) so two machines in the
       // same PA don't collide on local asset ids (S1, A1) — keeps idShorts unique.
       const refLabel = localAssetId ? `${localMachId}${localAssetId}` : localMachId
@@ -4243,22 +4244,22 @@ const handleSubmit = async (event) => {
         const paName = pa.name || paIdShort
         if (!processAreas.has(paIdShort)) processAreas.set(paIdShort, { name: paName, refs: [] })
 
-        // Sensors: navigate PA → Machine → Sensor → SKU
+        // Sensors: navigate PA → Sensors → Machine → Sensor → SKU
         for (const s of (pa.sensors || [])) {
           const sensorId = s.id || DEFAULT_SENSOR_IDSHORT
           const machId = resolveMachineId(s.machine, pa.machinaries || [], paIdShort)
-          pushNestedRef(processAreas.get(paIdShort).refs, IDS.SM.SENSORS, paIdShort, machId, sensorId, sku.id)
+          pushNestedRef(processAreas.get(paIdShort).refs, 'Sensors', paIdShort, machId, sensorId, sku.id)
         }
-        // Actuators: navigate PA → Machine → Actuator → SKU
+        // Actuators: navigate PA → Actuators → Machine → Actuator → SKU
         for (const a of (pa.actuators || [])) {
           const actId = a.id || DEFAULT_ACTUATOR_IDSHORT
           const machId = resolveMachineId(a.machine, pa.machinaries || [], paIdShort)
-          pushNestedRef(processAreas.get(paIdShort).refs, IDS.SM.ACTUATORS, paIdShort, machId, actId, sku.id)
+          pushNestedRef(processAreas.get(paIdShort).refs, 'Actuators', paIdShort, machId, actId, sku.id)
         }
-        // Machinaries: navigate PA → Machine → SKU (no asset level)
+        // Machinaries: navigate PA → Machinary → Machine → SKU (no asset level)
         for (const m of (pa.machinaries || [])) {
           const machId = m.id || DEFAULT_MACHINE_IDSHORT
-          pushNestedRef(processAreas.get(paIdShort).refs, IDS.SM.MACHINARY, paIdShort, machId, null, sku.id)
+          pushNestedRef(processAreas.get(paIdShort).refs, 'Machinary', paIdShort, machId, null, sku.id)
         }
       }
     }
@@ -4362,11 +4363,10 @@ const handleSubmit = async (event) => {
           .map(toPAIdShort)
           .filter(Boolean)
 
-      // Build references to ProcessAreas/<PA>
+      // Build references to the per-PA submodel (Variant A: ProcessArea_<PA>).
       const paRefEls = paIds.map(idShort =>
           refElement(`PA_${idShort}`, modelRef([
-            key('Submodel', IDS.SM.PROCESS_AREAS),
-            key('SubmodelElementCollection', idShort)
+            key('Submodel', IDS.SM.processAreaSm(idShort))
           ]), 'Process Area reference')
       )
 
@@ -4444,6 +4444,13 @@ const handleSubmit = async (event) => {
     const machinary = buildMachinarySubmodel(skus)
     const processAreas = buildProcessAreasSubmodel(skus)
     const simConfig = buildSimulationConfigSubmodel(skus)
+
+    // Variant A: the gateway projects one submodel per process area (ProcessArea_<PA>)
+    // instead of the shared Sensors/Actuators/Machinary/ProcessAreas submodels.
+    // Register those per-PA submodels in the shells so BaSyx refs do not dangle.
+    const processAreaIds = (processAreas.submodelElements || []).map((e: any) => e.idShort)
+    const processAreaSmRefs = processAreaIds.map((paId: string) =>
+      modelRef([key('Submodel', IDS.SM.processAreaSm(paId))]))
     var finalPlc: any = []
 
 
@@ -4737,7 +4744,7 @@ const handleSubmit = async (event) => {
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.SIM_PROCESS},
         submodels: [
           modelRef([key('Submodel', IDS.SM.SIM_CONFIG)]),
-          modelRef([key('Submodel', IDS.SM.PROCESS_AREAS)])
+          ...processAreaSmRefs
         ],
         modelType: 'AssetAdministrationShell'
       },
@@ -4747,7 +4754,7 @@ const handleSubmit = async (event) => {
         modelType: 'AssetAdministrationShell',
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.PROCESS_AREA},
         submodels: [
-          modelRef([key('Submodel', IDS.SM.PROCESS_AREAS)]),
+          ...processAreaSmRefs,
           modelRef([key('Submodel', IDS.SM.HANDOVER_DOCS_PA)]),
           modelRef([key('Submodel', IDS.SM.VCPPS_PA)])
         ]
@@ -4762,9 +4769,6 @@ const handleSubmit = async (event) => {
         id: IDS.AAS.MACHINARY_AAS,
         assetInformation: {assetKind: 'Instance', globalAssetId: IDS.ASSET.MACHINARY},
         submodels: [
-          modelRef([key('Submodel', IDS.SM.SENSORS)]),
-          modelRef([key('Submodel', IDS.SM.ACTUATORS)]),
-          modelRef([key('Submodel', IDS.SM.MACHINARY)]),
           modelRef([key('Submodel', IDS.SM.PLC)]),
           modelRef([key('Submodel', IDS.SM.NAMEPLATE)]),
           modelRef([key('Submodel', IDS.SM.TECHNICAL_DATA)]),
