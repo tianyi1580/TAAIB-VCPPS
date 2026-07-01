@@ -16,7 +16,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="p-6 max-w-2xl mx-auto text-gray-100">
+  <div class="p-6 max-w-2xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <h1 class="text-xl font-bold text-[#ECBE41] mb-4">Your Access Summary</h1>
     <div v-if="ctx?.tenant">
       <div class="mb-4 p-3 bg-gray-800 rounded text-sm">

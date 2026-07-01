@@ -61,7 +61,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="p-6 max-w-4xl mx-auto text-gray-100">
+  <div class="p-6 max-w-4xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <h1 class="text-2xl font-bold text-[#ECBE41] mb-4">Tenant Dashboard</h1>
 
     <div v-if="banner" class="mb-4 p-3 bg-amber-900/30 border border-amber-600 rounded text-sm">{{ banner }}</div>

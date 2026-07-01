@@ -292,7 +292,7 @@ async function handleTabChange(tab: Tab) {
 </script>
 
 <template>
-  <div class="p-6 max-w-7xl mx-auto text-gray-100">
+  <div class="p-6 max-w-7xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <div class="flex justify-between items-center mb-6">
       <h1 class="text-2xl font-bold text-[#ECBE41]">Platform Admin — Subscription</h1>
       <button class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600" @click="seed">Seed plans</button>
