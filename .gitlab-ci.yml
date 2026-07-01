@@ -1,6 +1,6 @@
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
-  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/data3 --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env
+  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env
 
 deploy-database:
   stage: deploy
@@ -42,7 +42,8 @@ deploy-webserver:
     - web-server
   script:
     - echo "Deploying AAS Services on WebServerVM"
-    - mkdir -p ./keycloak_data && chmod 777 ./keycloak_data
+    - mkdir -p ./keycloak_data
+    - sudo chown -R 1000:1000 ./keycloak_data || true
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build intelligence ws-a ws-b ws-c ws-d-rag aas-projection-gateway
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
   only:
