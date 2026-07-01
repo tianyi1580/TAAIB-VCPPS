@@ -4,7 +4,6 @@ const Fragment = require('../models/Fragment');
 const {
     upsertShell,
     upsertSubmodel,
-    upsertSubmodelElement,
     upsertConceptDescriptions,
 } = require('../lib/basyxClient');
 
@@ -76,18 +75,12 @@ async function projectFragment(task, fragment) {
         case 'GLOBAL_CONCEPT_DESCRIPTIONS':
             await upsertConceptDescriptions(payload.conceptDescriptions || []);
             return;
+        case 'PROCESS_AREA_SUBMODEL':
+            // Variant A: each process area is its own full submodel (its own MongoDB
+            // document in BaSyx), so a plain submodel upsert stays under the 16 MB limit.
+            await upsertSubmodel(payload);
+            return;
         default:
-            // Per-process-area chunks carry the whole submodel with a single PA element.
-            // Merge that element into the (already-created) submodel instead of doing a
-            // full submodel PUT, which would overwrite sibling PAs (e.g. P2 wiping P1).
-            if (typeof task.taskType === 'string' && task.taskType.startsWith('PROCESS_AREA_')) {
-                const element = (payload.submodelElements || [])[0];
-                if (!element) {
-                    throw new Error(`PA chunk fragment has no submodel element for task ${task._id}`);
-                }
-                await upsertSubmodelElement(payload.id, element);
-                return;
-            }
             await upsertSubmodel(payload);
     }
 }

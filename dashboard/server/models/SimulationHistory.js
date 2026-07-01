@@ -24,6 +24,10 @@ const simulationHistorySchema = new mongoose.Schema({
     isDraft: { type: Boolean, required: false, default: false },
     multiplier:{type:String , required:false},
     metadata: { type: Object },
+    // When the inline document would exceed MongoDB's 16 MB limit, the heavy
+    // fields (metadata, simulationData, plcs) are offloaded to GridFS and this
+    // references that blob. getsimulation rehydrates them transparently.
+    payloadFileId: { type: String, default: null },
     simulationData: [{ type: mongoose.Schema.Types.Mixed,required:false }],
     productionTime:{type:String , required:false},
     target:{type:String , required:false},

@@ -61,7 +61,7 @@ async function start() {
     const Task = require('./models/Task');
     const Fragment = require('./models/Fragment');
     console.log('[aas-gateway] Mongo collections:', {
-        build: 'b2-projection-v4-retry-wait',
+        build: 'b2-projection-v5-pa-submodels',
         tasks: Task.collection.collectionName,
         fragments: Fragment.collection.collectionName,
         db: require('mongoose').connection.name,
