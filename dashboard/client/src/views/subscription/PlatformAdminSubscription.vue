@@ -1,0 +1,656 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue';
+import { adminApi, configApi } from '../../api/subscriptionApi';
+import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping } from '../../types/subscription';
+
+type Tab = 'dashboard' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'audit';
+
+const activeTab = ref<Tab>('dashboard');
+const tabs: { id: Tab; label: string }[] = [
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'tenants', label: 'Tenants' },
+  { id: 'upgrades', label: 'Upgrade Requests' },
+  { id: 'plans', label: 'Plans' },
+  { id: 'stripe_mappings', label: 'Stripe Mappings' },
+  { id: 'access', label: 'Access Mapping' },
+  { id: 'payment', label: 'Payment Config' },
+  { id: 'audit', label: 'Audit Log' },
+];
+
+const loading = ref(false);
+const flash = ref('');
+const flashType = ref<'ok' | 'err'>('ok');
+
+function showFlash(msg: string, type: 'ok' | 'err' = 'ok') {
+  flash.value = msg; flashType.value = type;
+  setTimeout(() => (flash.value = ''), 4000);
+}
+
+// ─── Analytics Dashboard ────────────────────────────────────────────────────
+interface TenantStats {
+  active: number;
+  pending: number;
+  review: number;
+  suspended: number;
+  rejected: number;
+  approvedPendingPayment: number;
+}
+interface AnalyticsData {
+  tenantStats?: TenantStats;
+  planDistribution?: Array<{ planCode: string; count: number }>;
+  simulationsThisMonth?: number;
+  paymentFailures?: number;
+  newTenantsThisMonth?: number;
+  upcomingRenewals?: number;
+}
+const analytics = ref<AnalyticsData | null>(null);
+
+// Computed helpers so templates never need `as` casts
+const approvedPendingPayment = computed(() => analytics.value?.tenantStats?.approvedPendingPayment ?? 0);
+const upcomingRenewals = computed(() => analytics.value?.upcomingRenewals ?? 0);
+
+async function loadAnalytics() {
+  try {
+    const r = await adminApi.getAnalytics();
+    analytics.value = r;
+  } catch { /* may not have data yet */ }
+}
+
+// ─── Upgrade Requests ───────────────────────────────────────────────────────
+interface UpgradeRequest { _id: string; requestStatus: string; requestReason: string; requestedBy: string; tenantId: Record<string, unknown>; requestedPlanId: Record<string, unknown> }
+const upgradeRequests = ref<UpgradeRequest[]>([]);
+
+async function loadUpgradeRequests() {
+  try {
+    const r = await adminApi.listUpgradeRequests();
+    upgradeRequests.value = r.requests || [];
+  } catch { /* empty */ }
+}
+
+async function approveUpgrade(id: string) {
+  await adminApi.approveUpgradeRequest(id);
+  await loadUpgradeRequests();
+  showFlash('Upgrade approved');
+}
+
+async function rejectUpgrade(id: string) {
+  await adminApi.rejectUpgradeRequest(id, 'Rejected by administrator');
+  await loadUpgradeRequests();
+  showFlash('Upgrade rejected');
+}
+
+// ─── Tenants ────────────────────────────────────────────────────────────────
+const tenants = ref<SubscriptionTenant[]>([]);
+const tenantTotal = ref(0);
+const tenantPage = ref(1);
+const statusFilter = ref('');
+const selectedTenant = ref<SubscriptionTenant | null>(null);
+const selectedTenantDetail = ref<{ tenantUsers?: unknown[] } | null>(null);
+const reviewPlanId = ref('');
+const reviewNotes = ref('');
+const reviewRiskFlag = ref('none');
+const plans = ref<SubscriptionPlan[]>([]);
+
+async function loadTenants() {
+  loading.value = true;
+  try {
+    const r = await adminApi.getTenants(statusFilter.value || undefined, tenantPage.value);
+    tenants.value = r.tenants || [];
+    tenantTotal.value = r.total || 0;
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+  finally { loading.value = false; }
+}
+
+async function selectTenant(t: SubscriptionTenant) {
+  selectedTenant.value = t;
+  const d = await adminApi.getTenant(t._id);
+  selectedTenantDetail.value = d;
+}
+
+async function reviewTenant(action: string) {
+  if (!selectedTenant.value) return;
+  try {
+    await adminApi.reviewTenant(selectedTenant.value._id, { action, planId: reviewPlanId.value || undefined, notes: reviewNotes.value, riskFlag: reviewRiskFlag.value });
+    showFlash(`Tenant ${action} completed`);
+    selectedTenant.value = null;
+    await loadTenants();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+}
+
+async function startCheckout(tenantId: string) {
+  const base = window.location.origin;
+  const r = await adminApi.startCheckout(tenantId, `${base}/subscription/tenant?payment=success`, `${base}/subscription/tenant?payment=cancel`);
+  if (r.session?.url) window.open(r.session.url, '_blank');
+}
+
+async function seed() {
+  await adminApi.seed();
+  showFlash('Plans and mappings seeded');
+  await loadPlans();
+}
+
+const STATUS_OPTIONS = ['', 'EmailVerificationPending', 'UnderReview', 'MoreInfoRequired', 'ApprovedPendingPayment', 'PaymentPending', 'Active', 'Suspended', 'Rejected'];
+
+// ─── Plans ──────────────────────────────────────────────────────────────────
+interface PlanEditForm {
+  maxUsers?: number;
+  maxSimulationsPerMonth?: number;
+  requiresPayment?: boolean;
+  isActivePlan?: boolean;
+  planVisibility?: string;
+  displayPrice?: number;
+  paymentCollectionEnabled?: boolean;
+}
+const editingPlan = ref<SubscriptionPlan | null>(null);
+const planEditForm = ref<PlanEditForm>({});
+
+async function loadPlans() {
+  const r = await adminApi.getPlans();
+  plans.value = r.plans || [];
+}
+
+function startEditPlan(p: SubscriptionPlan) {
+  editingPlan.value = p;
+  planEditForm.value = {
+    maxUsers: p.maxUsers,
+    maxSimulationsPerMonth: p.maxSimulationsPerMonth,
+    requiresPayment: p.requiresPayment,
+    isActivePlan: p.isActivePlan,
+    planVisibility: p.planVisibility,
+    displayPrice: p.displayPrice,
+    paymentCollectionEnabled: (p as SubscriptionPlan & { paymentCollectionEnabled?: boolean }).paymentCollectionEnabled ?? true,
+  };
+}
+
+async function savePlan() {
+  if (!editingPlan.value) return;
+  await adminApi.updatePlan(editingPlan.value._id, planEditForm.value as unknown as Record<string, unknown>);
+  editingPlan.value = null;
+  await loadPlans();
+  showFlash('Plan updated');
+}
+
+// ─── Stripe Mappings ─────────────────────────────────────────────────────────
+const planMappings = ref<PlanMapping[]>([]);
+const mappingForm = ref({ planId: '', stripeProductId: '', stripePriceId: '', billingType: 'monthly', displayPrice: 0, currency: 'USD', requiresManualQuote: false });
+
+async function loadPlanMappings() {
+  const r = await adminApi.getPlanMappings();
+  planMappings.value = r.mappings || [];
+}
+
+async function savePlanMapping() {
+  const plan = plans.value.find((p) => p._id === mappingForm.value.planId);
+  if (!plan) { showFlash('Select a plan first', 'err'); return; }
+  await adminApi.upsertPlanMapping({ ...mappingForm.value, planCode: plan.planCode, planName: plan.planName });
+  await loadPlanMappings();
+  showFlash('Mapping saved');
+}
+
+// ─── Access Mapping ──────────────────────────────────────────────────────────
+const accessMappings = ref<AccessMapping[]>([]);
+const editingMapping = ref<AccessMapping | null>(null);
+const mappingEditScopes = ref('');
+
+async function loadAccessMappings() {
+  const r = await adminApi.getAccessMappings();
+  accessMappings.value = r.mappings || [];
+}
+
+function editMapping(m: AccessMapping) {
+  editingMapping.value = { ...m };
+  mappingEditScopes.value = (m.scopes || []).join(', ');
+}
+
+async function saveAccessMapping() {
+  if (!editingMapping.value) return;
+  await adminApi.updateAccessMapping(editingMapping.value.featureKey, { ...editingMapping.value, scopes: mappingEditScopes.value.split(',').map((s) => s.trim()).filter(Boolean) });
+  editingMapping.value = null;
+  await loadAccessMappings();
+  showFlash('Access mapping updated');
+}
+
+// ─── Payment Config ──────────────────────────────────────────────────────────
+interface StripeConfig {
+  secretKey: string;
+  publishableKey: string;
+  webhookSecret: string;
+  mode: string;
+  currency: string;
+  paymentActivationPolicy: string;
+  failedPaymentPolicy: string;
+}
+const stripeConfig = ref<StripeConfig>({ secretKey: '', publishableKey: '', webhookSecret: '', mode: 'test', currency: 'USD', paymentActivationPolicy: 'manual_approval_required', failedPaymentPolicy: 'grace_7_days' });
+const stripeWebhookAt = ref('');
+const stripeWebhookStatus = ref('');
+const smtpConfig = ref({ host: '', port: '587', user: '', pass: '', from: '', secure: 'false' });
+const configLoading = ref(false);
+
+async function loadConfigs() {
+  configLoading.value = true;
+  try {
+    const [stripe, smtp] = await Promise.all([
+      configApi.getByType('stripe'),
+      configApi.getByType('smtp'),
+    ]);
+    const find = (arr: Array<{ configKey: string; maskedValue: string }>, key: string) => arr.find((c) => c.configKey === key)?.maskedValue || '';
+    stripeConfig.value.mode = find(stripe.configs, 'stripe_mode') || 'test';
+    stripeConfig.value.currency = find(stripe.configs, 'stripe_default_currency') || 'USD';
+    stripeConfig.value.paymentActivationPolicy = find(stripe.configs, 'stripe_payment_activation_policy') || 'manual_approval_required';
+    stripeConfig.value.failedPaymentPolicy = find(stripe.configs, 'stripe_failed_payment_policy') || 'grace_7_days';
+    stripeWebhookAt.value = find(stripe.configs, 'stripe_last_webhook_at');
+    stripeWebhookStatus.value = find(stripe.configs, 'stripe_last_webhook_status');
+    smtpConfig.value.host = find(smtp.configs, 'smtp_host');
+    smtpConfig.value.port = find(smtp.configs, 'smtp_port') || '587';
+    smtpConfig.value.from = find(smtp.configs, 'smtp_from');
+  } catch { /* no config yet */ }
+  finally { configLoading.value = false; }
+}
+
+async function saveStripe() {
+  const cfg = stripeConfig.value;
+  await configApi.setStripe({ secretKey: cfg.secretKey || undefined, publishableKey: cfg.publishableKey || undefined, webhookSecret: cfg.webhookSecret || undefined, mode: cfg.mode, currency: cfg.currency, paymentActivationPolicy: cfg.paymentActivationPolicy, failedPaymentPolicy: cfg.failedPaymentPolicy });
+  stripeConfig.value.secretKey = '';
+  stripeConfig.value.publishableKey = '';
+  stripeConfig.value.webhookSecret = '';
+  showFlash('Stripe config saved (keys encrypted in DB)');
+  await loadConfigs();
+}
+
+async function saveSmtp() {
+  await configApi.setSmtp({ host: smtpConfig.value.host, port: smtpConfig.value.port, user: smtpConfig.value.user || undefined, pass: smtpConfig.value.pass || undefined, from: smtpConfig.value.from, secure: smtpConfig.value.secure });
+  smtpConfig.value.pass = '';
+  showFlash('SMTP config saved');
+  await loadConfigs();
+}
+
+// ─── Audit Logs ──────────────────────────────────────────────────────────────
+const auditLogs = ref<Array<{ actionType: string; actorEmail: string; summary: string; eventTimestamp: string }>>([]);
+const auditPage = ref(1);
+
+async function loadAuditLogs() {
+  const r = await adminApi.getAuditLogs({ page: auditPage.value });
+  auditLogs.value = r.logs || [];
+}
+
+// ─── Init ────────────────────────────────────────────────────────────────────
+async function loadAll() {
+  await Promise.all([loadTenants(), loadPlans(), loadAnalytics()]);
+}
+
+onMounted(loadAll);
+
+async function handleTabChange(tab: Tab) {
+  activeTab.value = tab;
+  if (tab === 'dashboard') await loadAnalytics();
+  if (tab === 'upgrades') await loadUpgradeRequests();
+  if (tab === 'stripe_mappings') await loadPlanMappings();
+  if (tab === 'access') await loadAccessMappings();
+  if (tab === 'payment') await loadConfigs();
+  if (tab === 'audit') await loadAuditLogs();
+}
+</script>
+
+<template>
+  <div class="p-6 max-w-7xl mx-auto text-gray-100">
+    <div class="flex justify-between items-center mb-6">
+      <h1 class="text-2xl font-bold text-[#ECBE41]">Platform Admin — Subscription</h1>
+      <button class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600" @click="seed">Seed plans</button>
+    </div>
+
+    <!-- Flash -->
+    <div v-if="flash" class="mb-4 px-4 py-2 rounded text-sm" :class="flashType === 'ok' ? 'bg-green-900/40 text-green-300 border border-green-700' : 'bg-red-900/40 text-red-300 border border-red-700'">
+      {{ flash }}
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex flex-wrap gap-1 mb-6 border-b border-gray-700 pb-3">
+      <button v-for="t in tabs" :key="t.id" class="px-4 py-1.5 rounded text-sm font-medium" :class="activeTab === t.id ? 'bg-[#ECBE41] text-black' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'" @click="handleTabChange(t.id)">
+        {{ t.label }}
+      </button>
+    </div>
+
+    <!-- Dashboard Tab -->
+    <section v-show="activeTab === 'dashboard'">
+      <h2 class="font-semibold mb-4 text-[#ECBE41]">Overview</h2>
+      <div v-if="analytics" class="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-6">
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-green-400">{{ analytics.tenantStats?.active ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">Active</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-amber-400">{{ analytics.tenantStats?.review ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">Under Review</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-blue-400">{{ analytics.tenantStats?.pending ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">Email Pending</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-yellow-400">{{ approvedPendingPayment }}</p>
+          <p class="text-xs text-gray-400 mt-1">Approved — Awaiting Payment</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-red-400">{{ analytics.tenantStats?.suspended ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">Suspended</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-[#ECBE41]">{{ analytics.newTenantsThisMonth ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">New this month</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-red-400">{{ analytics.paymentFailures ?? 0 }}</p>
+          <p class="text-xs text-gray-400 mt-1">Payment Failures</p>
+        </div>
+        <div class="bg-gray-800 rounded p-3 text-center">
+          <p class="text-2xl font-bold text-purple-400">{{ upcomingRenewals }}</p>
+          <p class="text-xs text-gray-400 mt-1">Renewals (30 days)</p>
+        </div>
+      </div>
+      <div v-if="analytics" class="grid grid-cols-2 gap-4 mb-6">
+        <div class="bg-gray-800 rounded p-4">
+          <h3 class="text-sm font-medium mb-3 text-gray-300">Plan distribution (active tenants)</h3>
+          <ul class="space-y-1 text-sm">
+            <li v-for="p in analytics.planDistribution" :key="p.planCode" class="flex justify-between">
+              <span class="text-gray-400">{{ p.planCode }}</span>
+              <span class="font-medium">{{ p.count }}</span>
+            </li>
+            <li v-if="!analytics.planDistribution?.length" class="text-gray-600 text-xs">No active tenants yet</li>
+          </ul>
+        </div>
+        <div class="bg-gray-800 rounded p-4">
+          <h3 class="text-sm font-medium mb-3 text-gray-300">Usage this month</h3>
+          <div class="space-y-2 text-sm">
+            <div class="flex justify-between"><span class="text-gray-400">Simulations created</span><span class="font-medium">{{ analytics.simulationsThisMonth ?? 0 }}</span></div>
+          </div>
+        </div>
+      </div>
+      <p v-if="!analytics" class="text-gray-500 text-sm">Loading analytics…</p>
+    </section>
+
+    <!-- Tenants Tab -->
+    <section v-show="activeTab === 'tenants'">
+      <div class="flex gap-2 mb-3">
+        <select v-model="statusFilter" class="input-sm" @change="loadTenants">
+          <option v-for="s in STATUS_OPTIONS" :key="s" :value="s">{{ s || 'All statuses' }}</option>
+        </select>
+        <button class="px-3 py-1 text-sm bg-gray-700 rounded" @click="loadTenants">Refresh</button>
+      </div>
+      <div class="overflow-x-auto rounded border border-gray-700 mb-4">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr><th class="p-2 text-left">Company</th><th class="p-2 text-left">Email</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Risk</th><th class="p-2"></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="t in tenants" :key="t._id" class="border-t border-gray-700 hover:bg-gray-800/50">
+              <td class="p-2 font-medium">{{ t.displayName || t.legalName }}</td>
+              <td class="p-2 text-gray-400">{{ t.primaryContactEmail }}</td>
+              <td class="p-2"><span class="px-2 py-0.5 rounded-full text-xs" :class="t.lifecycleStatus === 'Active' ? 'bg-green-900 text-green-300' : t.lifecycleStatus === 'Rejected' ? 'bg-red-900 text-red-300' : 'bg-gray-700 text-gray-300'">{{ t.lifecycleStatus }}</span></td>
+              <td class="p-2 text-xs text-gray-500">{{ t.fraudFlag }}</td>
+              <td class="p-2"><button class="text-[#ECBE41] text-xs hover:underline" @click="selectTenant(t)">Review</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!tenants.length" class="text-gray-500 text-sm">No tenants found.</p>
+
+      <!-- Review Panel -->
+      <div v-if="selectedTenant" class="p-4 border border-[#ECBE41]/40 rounded bg-gray-800/50 mt-4">
+        <div class="flex justify-between items-start mb-3">
+          <div>
+            <h3 class="font-semibold text-[#ECBE41]">{{ selectedTenant.displayName }}</h3>
+            <p class="text-sm text-gray-400">{{ selectedTenant.primaryContactEmail }} — {{ selectedTenant.lifecycleStatus }}</p>
+          </div>
+          <button class="text-gray-500 text-xs" @click="selectedTenant = null">✕ Close</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs text-gray-400 mb-3">
+          <span>Type: {{ selectedTenant.tenantType }}</span>
+          <span>Country: {{ selectedTenant.country }}</span>
+          <span>Plan requested: {{ selectedTenant.requestedPlanCode || 'none' }}</span>
+          <span>Fraud flag: {{ selectedTenant.fraudFlag }}</span>
+        </div>
+        <select v-model="reviewPlanId" class="input-sm w-full mb-2">
+          <option value="">Select plan to assign</option>
+          <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid)' : '' }}</option>
+        </select>
+        <textarea v-model="reviewNotes" class="input-sm w-full mb-2 resize-none" rows="2" placeholder="Notes (required for rejection / request-info)" />
+        <select v-model="reviewRiskFlag" class="input-sm w-full mb-3">
+          <option value="none">Risk: None</option>
+          <option value="low">Risk: Low</option>
+          <option value="medium">Risk: Medium</option>
+          <option value="high">Risk: High</option>
+          <option value="manual_review">Risk: Manual Review Required</option>
+        </select>
+        <div class="flex flex-wrap gap-2">
+          <button class="px-3 py-1 bg-green-700 text-white rounded text-sm hover:bg-green-600" @click="reviewTenant('approve')">Approve</button>
+          <button class="px-3 py-1 bg-amber-700 text-white rounded text-sm hover:bg-amber-600" @click="reviewTenant('request_info')">Request Info</button>
+          <button class="px-3 py-1 bg-red-800 text-white rounded text-sm hover:bg-red-700" @click="reviewTenant('reject')">Reject</button>
+          <button v-if="selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending'" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
+          <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="reviewTenant('suspend')">Suspend</button>
+          <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Upgrade Requests Tab -->
+    <section v-show="activeTab === 'upgrades'">
+      <h2 class="font-semibold mb-3">Tenant Upgrade Requests</h2>
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr><th class="p-2 text-left">Company</th><th class="p-2 text-left">Requested Plan</th><th class="p-2 text-left">Reason</th><th class="p-2 text-left">Status</th><th class="p-2"></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in upgradeRequests" :key="r._id" class="border-t border-gray-700">
+              <td class="p-2">{{ String(r.tenantId?.displayName || r.tenantId?._id || r.tenantId || '') }}</td>
+              <td class="p-2">{{ String(r.requestedPlanId?.planDisplayName || r.requestedPlanId?._id || r.requestedPlanId || '') }}</td>
+              <td class="p-2 text-gray-400 text-xs max-w-48 truncate">{{ r.requestReason || '—' }}</td>
+              <td class="p-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="r.requestStatus === 'approved' ? 'bg-green-900 text-green-300' : r.requestStatus === 'rejected' ? 'bg-red-900 text-red-300' : 'bg-gray-700 text-gray-300'">{{ r.requestStatus }}</span></td>
+              <td class="p-2">
+                <div v-if="r.requestStatus === 'submitted'" class="flex gap-2">
+                  <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
+                  <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!upgradeRequests.length" class="text-gray-500 text-sm mt-3">No upgrade requests.</p>
+    </section>
+
+    <!-- Plans Tab -->
+    <section v-show="activeTab === 'plans'">
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Users</th><th class="p-2 text-left">Sims/mo</th><th class="p-2 text-left">Payment</th><th class="p-2 text-left">Visible</th><th class="p-2"></th></tr></thead>
+          <tbody>
+            <tr v-for="p in plans" :key="p._id" class="border-t border-gray-700">
+              <td class="p-2 font-medium">{{ p.planDisplayName }}</td>
+              <td class="p-2">{{ p.unlimitedUsers ? '∞' : p.maxUsers }}</td>
+              <td class="p-2">{{ p.unlimitedSimulations ? '∞' : p.maxSimulationsPerMonth }}</td>
+              <td class="p-2 text-xs">{{ p.requiresPayment ? 'Yes' : 'Free' }}</td>
+              <td class="p-2 text-xs">{{ p.isActivePlan ? 'Yes' : 'Hidden' }}</td>
+              <td class="p-2"><button class="text-[#ECBE41] text-xs" @click="startEditPlan(p)">Edit</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-if="editingPlan" class="mt-4 p-4 bg-gray-800 rounded max-w-lg">
+        <h3 class="font-medium mb-3">Edit: {{ editingPlan.planDisplayName }}</h3>
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div><label class="text-xs text-gray-400">Max Users</label><input v-model.number="planEditForm.maxUsers" type="number" class="input-sm w-full mt-1" /></div>
+          <div><label class="text-xs text-gray-400">Sims/month</label><input v-model.number="planEditForm.maxSimulationsPerMonth" type="number" class="input-sm w-full mt-1" /></div>
+          <div><label class="text-xs text-gray-400">Display Price</label><input v-model.number="planEditForm.displayPrice" type="number" class="input-sm w-full mt-1" /></div>
+          <div>
+            <label class="text-xs text-gray-400">Visibility</label>
+            <select v-model="planEditForm.planVisibility" class="input-sm w-full mt-1">
+              <option value="public">Public</option><option value="private">Private</option><option value="invite_only">Invite Only</option><option value="custom">Custom</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-3 text-sm mb-3">
+          <label class="flex items-center gap-2"><input v-model="planEditForm.requiresPayment" type="checkbox" /> Requires payment</label>
+          <label class="flex items-center gap-2"><input v-model="planEditForm.isActivePlan" type="checkbox" /> Active / visible</label>
+          <label class="flex items-center gap-2"><input v-model="planEditForm.paymentCollectionEnabled" type="checkbox" /> Payment collection on</label>
+        </div>
+        <!-- KC entitlement mapping linked to this plan -->
+        <div class="border-t border-gray-700 pt-3 mt-2">
+          <p class="text-xs text-gray-400 mb-2">Keycloak role assigned to this plan on provisioning:</p>
+          <p class="font-mono text-xs text-[#ECBE41] px-2 py-1 bg-gray-900 rounded inline-block">{{ editingPlan.keycloakRoleName }}</p>
+        </div>
+        <div class="flex gap-2 mt-4">
+          <button class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="savePlan">Save</button>
+          <button class="px-3 py-1 bg-gray-700 rounded text-sm" @click="editingPlan = null">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stripe Mappings Tab -->
+    <section v-show="activeTab === 'stripe_mappings'">
+      <h2 class="font-semibold mb-3">Map plans to Stripe products/prices</h2>
+      <div class="grid grid-cols-1 gap-3 max-w-lg mb-4 p-4 bg-gray-800 rounded">
+        <select v-model="mappingForm.planId" class="input-sm">
+          <option value="">Select plan</option>
+          <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }}</option>
+        </select>
+        <input v-model="mappingForm.stripeProductId" placeholder="Stripe Product ID" class="input-sm" />
+        <input v-model="mappingForm.stripePriceId" placeholder="Stripe Price ID" class="input-sm" />
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="mappingForm.billingType" class="input-sm">
+            <option value="monthly">Monthly</option><option value="annual">Annual</option><option value="pilot_fixed_term">Pilot</option><option value="enterprise_custom">Enterprise</option>
+          </select>
+          <input v-model.number="mappingForm.displayPrice" type="number" placeholder="Display price" class="input-sm" />
+        </div>
+        <label class="flex items-center gap-2 text-sm"><input v-model="mappingForm.requiresManualQuote" type="checkbox" /> Requires manual quote</label>
+        <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm w-fit" @click="savePlanMapping">Save mapping</button>
+      </div>
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm"><thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Product ID</th><th class="p-2 text-left">Price ID</th><th class="p-2 text-left">Type</th></tr></thead>
+          <tbody>
+            <tr v-for="m in planMappings" :key="String(m.planId)" class="border-t border-gray-700">
+              <td class="p-2">{{ m.planName }}</td>
+              <td class="p-2 font-mono text-xs">{{ m.stripeProductId || '—' }}</td>
+              <td class="p-2 font-mono text-xs">{{ m.stripePriceId || '—' }}</td>
+              <td class="p-2 text-xs">{{ m.billingType }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Access Mapping Tab -->
+    <section v-show="activeTab === 'access'">
+      <!-- Critical: friendly names first; raw KC identifiers in advanced view (slide 37) -->
+      <h2 class="font-semibold mb-1">Access mapping — Features to Keycloak</h2>
+      <p class="text-xs text-gray-400 mb-3">Friendly feature names are shown first. Keycloak resource identifiers are in the advanced/edit view.</p>
+      <div class="overflow-x-auto rounded border border-gray-700 mb-4">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr><th class="p-2 text-left">Feature (friendly)</th><th class="p-2 text-left">Allowed scopes</th><th class="p-2 text-left">Status</th><th class="p-2"></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in accessMappings" :key="m.featureKey" class="border-t border-gray-700">
+              <td class="p-2">
+                <p class="font-medium">{{ m.featureLabel }}</p>
+                <!-- Raw KC identifier in subdued style — not the primary focus -->
+                <p class="text-xs text-gray-600 font-mono">{{ m.keycloakResourceName }}</p>
+              </td>
+              <td class="p-2 text-xs text-gray-300">{{ (m.scopes || []).join(', ') }}</td>
+              <td class="p-2">
+                <span class="text-xs px-1.5 py-0.5 rounded" :class="m.isActive ? 'bg-green-900/50 text-green-300' : 'bg-gray-700 text-gray-500'">{{ m.isActive ? 'Active' : 'Inactive' }}</span>
+              </td>
+              <td class="p-2"><button class="text-[#ECBE41] text-xs" @click="editMapping(m)">Edit</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-if="editingMapping" class="p-4 bg-gray-800 rounded max-w-lg">
+        <h3 class="font-medium mb-1">Edit: {{ editingMapping.featureLabel }}</h3>
+        <p class="text-xs text-gray-500 mb-3">Advanced / technical identifiers</p>
+        <label class="text-xs text-gray-400 block mb-1">Keycloak Resource Name (advanced)</label>
+        <input v-model="editingMapping.keycloakResourceName" placeholder="KC resource name" class="input-sm w-full mb-2 font-mono" />
+        <label class="text-xs text-gray-400 block mb-1">Scopes (comma-separated)</label>
+        <input v-model="mappingEditScopes" placeholder="view, create, execute" class="input-sm w-full mb-2" />
+        <label class="flex items-center gap-2 text-sm mb-3"><input v-model="editingMapping.isActive" type="checkbox" /> Active</label>
+        <div class="flex gap-2">
+          <button class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="saveAccessMapping">Save</button>
+          <button class="px-3 py-1 bg-gray-700 rounded text-sm" @click="editingMapping = null">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Payment Config Tab -->
+    <section v-show="activeTab === 'payment'">
+      <div class="grid grid-cols-1 gap-6 max-w-2xl">
+        <div class="p-4 bg-gray-800 rounded">
+          <h3 class="font-semibold mb-3 text-[#ECBE41]">Stripe Configuration</h3>
+          <p class="text-xs text-gray-400 mb-3">Keys are entered here and stored AES-256-GCM encrypted in MongoDB. Only masked values are shown after save.</p>
+          <div class="space-y-2">
+            <select v-model="stripeConfig.mode" class="input-sm w-full"><option value="test">Test mode</option><option value="live">Live mode</option></select>
+            <input v-model="stripeConfig.publishableKey" placeholder="Publishable key (pk_test_…)" class="input-sm w-full" />
+            <input v-model="stripeConfig.secretKey" type="password" placeholder="Secret key (sk_test_…)" class="input-sm w-full" />
+            <input v-model="stripeConfig.webhookSecret" type="password" placeholder="Webhook signing secret (whsec_…)" class="input-sm w-full" />
+            <input v-model="stripeConfig.currency" placeholder="Default currency (USD)" class="input-sm w-full" />
+            <select v-model="stripeConfig.paymentActivationPolicy" class="input-sm w-full">
+              <option value="manual_approval_required">Payment activation: manual approval required (recommended)</option>
+              <option value="auto_on_approval">Payment activation: automatic on approval</option>
+            </select>
+            <select v-model="stripeConfig.failedPaymentPolicy" class="input-sm w-full">
+              <option value="grace_7_days">Failed payment policy: 7-day grace period then suspend</option>
+              <option value="grace_14_days">Failed payment policy: 14-day grace period then suspend</option>
+              <option value="immediate_suspend">Failed payment policy: suspend immediately</option>
+            </select>
+            <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm" @click="saveStripe">Save Stripe Config</button>
+          </div>
+          <!-- Webhook status -->
+          <div class="mt-4 border-t border-gray-700 pt-3">
+            <p class="text-xs text-gray-400 mb-1">Webhook status</p>
+            <div class="text-xs space-y-1 text-gray-300">
+              <p>Last received: <span class="text-gray-400">{{ stripeWebhookAt || 'No webhook received yet' }}</span></p>
+              <p>Status: <span :class="stripeWebhookStatus === 'ok' ? 'text-green-400' : 'text-gray-500'">{{ stripeWebhookStatus || '—' }}</span></p>
+            </div>
+          </div>
+        </div>
+        <div class="p-4 bg-gray-800 rounded">
+          <h3 class="font-semibold mb-3 text-[#ECBE41]">SMTP / Email Configuration</h3>
+          <p class="text-xs text-gray-400 mb-3">Used to send verification emails and invitations. Passwords are encrypted in DB.</p>
+          <div class="space-y-2">
+            <input v-model="smtpConfig.host" placeholder="SMTP Host (smtp.example.com)" class="input-sm w-full" />
+            <div class="grid grid-cols-3 gap-2">
+              <input v-model="smtpConfig.port" placeholder="Port (587)" class="input-sm" />
+              <select v-model="smtpConfig.secure" class="input-sm col-span-2"><option value="false">STARTTLS (587)</option><option value="true">TLS (465)</option></select>
+            </div>
+            <input v-model="smtpConfig.user" placeholder="SMTP username" class="input-sm w-full" />
+            <input v-model="smtpConfig.pass" type="password" placeholder="SMTP password" class="input-sm w-full" />
+            <input v-model="smtpConfig.from" placeholder="From address (noreply@example.com)" class="input-sm w-full" />
+            <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm" @click="saveSmtp">Save SMTP Config</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Audit Tab -->
+    <section v-show="activeTab === 'audit'">
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm"><thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Timestamp</th><th class="p-2 text-left">Actor</th><th class="p-2 text-left">Action</th><th class="p-2 text-left">Summary</th></tr></thead>
+          <tbody>
+            <tr v-for="(log, i) in auditLogs" :key="i" class="border-t border-gray-700 text-xs">
+              <td class="p-2 text-gray-400 whitespace-nowrap">{{ new Date(log.eventTimestamp).toLocaleString() }}</td>
+              <td class="p-2">{{ log.actorEmail }}</td>
+              <td class="p-2 font-mono">{{ log.actionType }}</td>
+              <td class="p-2 text-gray-400">{{ log.summary }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!auditLogs.length" class="text-gray-500 text-sm mt-3">No audit logs yet.</p>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.input-sm {
+  @apply px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41];
+}
+</style>

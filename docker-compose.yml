@@ -26,6 +26,7 @@ services:
     environment:
       - PORT=4000
       - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin"
+      - MASTER_ENCRYPTION_KEY=${MASTER_ENCRYPTION_KEY}
       - GATEWAY_URL=http://aas-projection-gateway:5010
       - GATEWAY_API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
     restart: unless-stopped

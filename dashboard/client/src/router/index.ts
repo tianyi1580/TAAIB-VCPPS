@@ -9,7 +9,7 @@ import Processes from '../views/Processes.vue'
 import AdvancedSimulations from '../views/AdvancedSimulations.vue'
 import Visulizations from '../views/Visulizations.vue'
 import Simulations from '../views/Simulations.vue'
-
+import { subscriptionGuard } from '../guards/subscriptionGuard'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -18,60 +18,79 @@ const router = createRouter({
       path: '/logged-out',
       name: 'LoggedOut',
       component: () => import('../views/LoggedOut.vue'),
-      meta: { requiresAuth: false }
+      meta: { requiresAuth: false },
     },
-    {
-      path: '/',
-      name: 'Future of Smart Manufacturing with TAAIB ',
-      component: Home
-    },
+    { path: '/', name: 'Home', component: Home },
+    { path: '/main-modules', name: 'Main Modules', component: MainModules },
+    { path: '/processes', name: 'Processes - Digital Twins', component: Processes },
+    { path: '/dashboard', name: 'Dashboard', component: Dashboard },
+    { path: '/create-simulation', name: 'Create Simulation', component: CreateSimulation },
+    { path: '/view-simulation', name: 'View Simulation', component: ViewSimulation },
+    { path: '/assets-administration-shell', name: 'Assets Administration Shell', component: Profile },
+    { path: '/advanced-simulations', name: 'Advanced Simulations', component: AdvancedSimulations },
+    { path: '/visualizations', name: 'Visulizations', component: Visulizations },
+    { path: '/simulations', name: 'Simulations', component: Simulations },
 
+    // ─── Subscription Module ────────────────────────────────────────────────
     {
-      path: '/main-modules',
-      name: 'Main Modules',
-      component: MainModules
+      path: '/subscription/register',
+      name: 'Subscription Register',
+      component: () => import('../views/subscription/PublicTenantRegistration.vue'),
     },
     {
-      path: '/processes',
-      name: 'Processes - Digital Twins',
-      component: Processes
+      path: '/subscription/verify-email',
+      name: 'Subscription Verify Email',
+      component: () => import('../views/subscription/VerifyEmail.vue'),
     },
     {
-      path: '/dashboard',
-      name: 'Dashboard',
-      component: Dashboard
+      path: '/subscription/admin',
+      name: 'Subscription Admin',
+      component: () => import('../views/subscription/PlatformAdminSubscription.vue'),
     },
     {
-      path: '/create-simulation',
-      name: 'Create Simulation',
-      component: CreateSimulation
+      path: '/subscription/tenant',
+      name: 'Subscription Tenant',
+      component: () => import('../views/subscription/TenantSubscriptionDashboard.vue'),
+    },
+    // Three focused Tenant Admin screens (slide 38)
+    {
+      path: '/subscription/dashboard',
+      name: 'Tenant Dashboard',
+      component: () => import('../views/subscription/TenantDashboard.vue'),
     },
     {
-      path: '/view-simulation',
-      name: 'View Simulation',
-      component: ViewSimulation
+      path: '/subscription/users',
+      name: 'Tenant User Management',
+      component: () => import('../views/subscription/TenantUserManagement.vue'),
     },
     {
-      path: '/assets-administration-shell',
-      name: 'Assets Administration Shell',
-      component: Profile
-    }, {
-      path: '/advanced-simulations',
-      name: 'Advanced Simulations',
-      component: AdvancedSimulations
-    },
-     {
-      path: '/visualizations',
-      name: 'Visulizations',
-      component: Visulizations
+      path: '/subscription/plan',
+      name: 'Tenant Subscription Plan',
+      component: () => import('../views/subscription/TenantSubscriptionPlan.vue'),
     },
     {
-      path: '/simulations',
-      name: 'Simulations',
-      component: Simulations
-    }
+      path: '/subscription/access',
+      name: 'Subscription Access',
+      component: () => import('../views/subscription/TenantAccessSummary.vue'),
+    },
+    {
+      path: '/subscription/accept-invitation',
+      name: 'Accept Invitation',
+      component: () => import('../views/subscription/AcceptInvitation.vue'),
+    },
+  ],
+})
 
-  ]
+// Subscription guard — redirects inactive tenants to /subscription/tenant
+router.beforeEach(async (to, _from, next) => {
+  const result = await subscriptionGuard(to)
+  if (result === true) {
+    next()
+  } else if (typeof result === 'object' && 'path' in result) {
+    next(result)
+  } else {
+    next()
+  }
 })
 
 export default router

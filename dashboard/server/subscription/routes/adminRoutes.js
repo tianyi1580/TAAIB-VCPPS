@@ -1,0 +1,252 @@
+const express = require('express');
+const {
+  requirePlatformAdmin,
+  requireWriteAdmin,
+  requireBillingAdmin,
+  requireAccessAdmin,
+} = require('../middleware/subscriptionAuth');
+const tenantService = require('../services/tenantService');
+const paymentService = require('../services/paymentService');
+const { writeAudit } = require('../services/auditService');
+const configService = require('../services/configService');
+const SubscriptionPlan = require('../models/SubscriptionPlan');
+const PlanEntitlement = require('../models/PlanEntitlement');
+const KeycloakResourceMapping = require('../models/KeycloakResourceMapping');
+const AuditLog = require('../models/AuditLog');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+
+const router = express.Router();
+// All admin routes require at minimum a platform admin role; individual routes
+// apply more specific guards (billing, access, write) as appropriate.
+router.use(requirePlatformAdmin);
+
+// --- Tenants ---
+router.get('/tenants', async (req, res) => {
+  try {
+    const { status, page, limit } = req.query;
+    const result = await tenantService.listTenants({ status, page: Number(page) || 1, limit: Number(limit) || 20 });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/tenants/:tenantId', async (req, res) => {
+  try {
+    const data = await tenantService.getTenantById(req.params.tenantId);
+    res.json({ status: true, ...data });
+  } catch (err) {
+    res.status(404).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/review', async (req, res) => {
+  try {
+    const tenant = await tenantService.reviewTenant({
+      tenantId: req.params.tenantId,
+      action: req.body.action,
+      performedBy: req.auth.email,
+      performedByRole: 'platform_admin',
+      notes: req.body.notes,
+      planId: req.body.planId,
+      riskFlag: req.body.riskFlag,
+    });
+    res.json({ status: true, tenant });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/resend-verification', async (req, res) => {
+  try {
+    const result = await tenantService.resendVerificationEmail(req.params.tenantId);
+    res.json({ status: true, emailSent: result.sent, verifyUrl: result.verifyUrl });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/suspend', async (req, res) => {
+  try {
+    const tenant = await tenantService.suspendTenant(req.params.tenantId, req.body.reason, req.auth.email);
+    res.json({ status: true, tenant });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/reactivate', async (req, res) => {
+  try {
+    const tenant = await tenantService.reactivateTenant(req.params.tenantId, req.auth.email);
+    res.json({ status: true, tenant });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/checkout', async (req, res) => {
+  try {
+    const { tenantId } = req.params;
+    const data = await tenantService.getTenantById(tenantId);
+    const session = await paymentService.createCheckoutSession({
+      tenantId,
+      planId: data.tenant.approvedPlanId,
+      successUrl: req.body.successUrl,
+      cancelUrl: req.body.cancelUrl,
+    });
+    res.json({ status: true, session });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/tenants/:tenantId/users', async (req, res) => {
+  try {
+    const users = await SubscriptionTenantUser.find({ tenantId: req.params.tenantId });
+    res.json({ status: true, users });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// --- Plans ---
+router.get('/plans', async (req, res) => {
+  const plans = await SubscriptionPlan.find({}).sort({ sortOrder: 1 });
+  res.json({ status: true, plans });
+});
+
+router.get('/plans/:planId', async (req, res) => {
+  const plan = await SubscriptionPlan.findById(req.params.planId);
+  if (!plan) return res.status(404).json({ status: false, message: 'Plan not found' });
+  const entitlements = await PlanEntitlement.find({ planId: plan._id });
+  res.json({ status: true, plan, entitlements });
+});
+
+// Plan edits require write admin (not support-only)
+router.put('/plans/:planId', requireWriteAdmin, async (req, res) => {
+  try {
+    const plan = await SubscriptionPlan.findByIdAndUpdate(req.params.planId, { $set: req.body }, { new: true });
+    await writeAudit({ actorEmail: req.auth.email, actorRole: req.auth.roles[0], actionType: 'plan.update', targetEntityType: 'subscription_plan', targetEntityId: req.params.planId, summary: `Updated plan ${plan.planCode}` });
+    res.json({ status: true, plan });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.put('/plans/:planId/entitlements/:featureKey', requireWriteAdmin, async (req, res) => {
+  try {
+    const ent = await PlanEntitlement.findOneAndUpdate(
+      { planId: req.params.planId, featureKey: req.params.featureKey },
+      { $set: req.body },
+      { upsert: true, new: true }
+    );
+    res.json({ status: true, entitlement: ent });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Access Mappings (Access Admin only for writes) ---
+router.get('/access-mappings', async (req, res) => {
+  const mappings = await KeycloakResourceMapping.find({}).sort({ featureKey: 1 });
+  res.json({ status: true, mappings });
+});
+
+router.put('/access-mappings/:featureKey', requireAccessAdmin, async (req, res) => {
+  try {
+    const mapping = await KeycloakResourceMapping.findOneAndUpdate(
+      { featureKey: req.params.featureKey },
+      { $set: req.body },
+      { upsert: true, new: true }
+    );
+    await writeAudit({ actorEmail: req.auth.email, actorRole: req.auth.roles[0], actionType: 'access_mapping.update', targetEntityType: 'keycloak_resource_mapping', targetEntityId: req.params.featureKey, summary: `Updated KC mapping: ${req.params.featureKey}` });
+    res.json({ status: true, mapping });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Stripe plan mappings (Billing Admin only for writes) ---
+router.get('/payment/plan-mappings', async (req, res) => {
+  const mappings = await paymentService.getPlanMappings();
+  res.json({ status: true, mappings });
+});
+
+router.put('/payment/plan-mappings', requireBillingAdmin, async (req, res) => {
+  try {
+    const mapping = await paymentService.upsertPlanMapping({ ...req.body, adminEmail: req.auth.email });
+    res.json({ status: true, mapping });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Audit logs ---
+router.get('/audit-logs', async (req, res) => {
+  try {
+    const { page = 1, limit = 50, tenantId } = req.query;
+    const query = tenantId ? { tenantId } : {};
+    const [logs, total] = await Promise.all([
+      AuditLog.find(query).sort({ eventTimestamp: -1 }).skip((page - 1) * limit).limit(Number(limit)),
+      AuditLog.countDocuments(query),
+    ]);
+    res.json({ status: true, logs, total, page: Number(page), pages: Math.ceil(total / limit) });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// --- Dashboard stats ---
+router.get('/stats', async (req, res) => {
+  try {
+    const SubscriptionTenant = require('../models/SubscriptionTenant');
+    const { TENANT_LIFECYCLE } = require('../config');
+    const [pending, underReview, active, suspended, rejected] = await Promise.all([
+      SubscriptionTenant.countDocuments({ lifecycleStatus: TENANT_LIFECYCLE.EMAIL_VERIFICATION_PENDING }),
+      SubscriptionTenant.countDocuments({ lifecycleStatus: TENANT_LIFECYCLE.UNDER_REVIEW }),
+      SubscriptionTenant.countDocuments({ lifecycleStatus: TENANT_LIFECYCLE.ACTIVE }),
+      SubscriptionTenant.countDocuments({ lifecycleStatus: TENANT_LIFECYCLE.SUSPENDED }),
+      SubscriptionTenant.countDocuments({ lifecycleStatus: TENANT_LIFECYCLE.REJECTED }),
+    ]);
+    res.json({ status: true, stats: { pending, underReview, active, suspended, rejected } });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// --- Seed ---
+router.post('/seed', async (req, res) => {
+  try {
+    const { seedSubscriptionPlans } = require('../seed/seedPlans');
+    const { seedKeycloakMappings } = require('../seed/seedKeycloakMappings');
+    await seedSubscriptionPlans();
+    await seedKeycloakMappings();
+    res.json({ status: true, message: 'Plans and mappings seeded' });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// --- Analytics ---
+router.get('/analytics', async (req, res) => {
+  try {
+    const { getAdminAnalytics } = require('../services/analyticsService');
+    const data = await getAdminAnalytics();
+    res.json({ status: true, ...data });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+// --- Upgrade requests ---
+router.get('/upgrade-requests', async (req, res) => {
+  try {
+    const { listUpgradeRequests } = require('../services/upgradeService');
+    const requests = await listUpgradeRequests(req.query.status);
+    res.json({ status: true, requests });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,85 @@
+import axios from 'axios';
+import keycloak from '../auth/keycloak';
+
+const BASE = '/api/subscription';
+
+function auth() {
+  return { headers: { Authorization: `Bearer ${keycloak.token}`, 'Content-Type': 'application/json' } };
+}
+
+// ─── Public ────────────────────────────────────────────────────────────────
+export const publicApi = {
+  getPlans: () => axios.get(`${BASE}/public/plans`).then((r) => r.data),
+  register: (body: Record<string, unknown>) => axios.post(`${BASE}/public/register`, body).then((r) => r.data),
+  verifyEmail: (token: string) => axios.get(`${BASE}/public/verify-email`, { params: { token } }).then((r) => r.data),
+};
+
+// ─── Admin ─────────────────────────────────────────────────────────────────
+export const adminApi = {
+  getTenants: (status?: string, page = 1, limit = 20) =>
+    axios.get(`${BASE}/admin/tenants`, { params: { status, page, limit }, ...auth() }).then((r) => r.data),
+  getTenant: (id: string) => axios.get(`${BASE}/admin/tenants/${id}`, auth()).then((r) => r.data),
+  reviewTenant: (id: string, body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/tenants/${id}/review`, body, auth()).then((r) => r.data),
+  resendVerification: (id: string) =>
+    axios.post(`${BASE}/admin/tenants/${id}/resend-verification`, {}, auth()).then((r) => r.data),
+  suspendTenant: (id: string, reason: string) =>
+    axios.post(`${BASE}/admin/tenants/${id}/suspend`, { reason }, auth()).then((r) => r.data),
+  reactivateTenant: (id: string) =>
+    axios.post(`${BASE}/admin/tenants/${id}/reactivate`, {}, auth()).then((r) => r.data),
+  startCheckout: (id: string, successUrl: string, cancelUrl: string) =>
+    axios.post(`${BASE}/admin/tenants/${id}/checkout`, { successUrl, cancelUrl }, auth()).then((r) => r.data),
+  getStats: () => axios.get(`${BASE}/admin/stats`, auth()).then((r) => r.data),
+  getPlans: () => axios.get(`${BASE}/admin/plans`, auth()).then((r) => r.data),
+  getPlan: (id: string) => axios.get(`${BASE}/admin/plans/${id}`, auth()).then((r) => r.data),
+  updatePlan: (id: string, body: Record<string, unknown>) =>
+    axios.put(`${BASE}/admin/plans/${id}`, body, auth()).then((r) => r.data),
+  updateEntitlement: (planId: string, featureKey: string, body: Record<string, unknown>) =>
+    axios.put(`${BASE}/admin/plans/${planId}/entitlements/${featureKey}`, body, auth()).then((r) => r.data),
+  getAccessMappings: () => axios.get(`${BASE}/admin/access-mappings`, auth()).then((r) => r.data),
+  updateAccessMapping: (featureKey: string, body: Record<string, unknown>) =>
+    axios.put(`${BASE}/admin/access-mappings/${featureKey}`, body, auth()).then((r) => r.data),
+  getPlanMappings: () => axios.get(`${BASE}/admin/payment/plan-mappings`, auth()).then((r) => r.data),
+  upsertPlanMapping: (body: Record<string, unknown>) =>
+    axios.put(`${BASE}/admin/payment/plan-mappings`, body, auth()).then((r) => r.data),
+  getAuditLogs: (params?: Record<string, unknown>) =>
+    axios.get(`${BASE}/admin/audit-logs`, { params, ...auth() }).then((r) => r.data),
+  seed: () => axios.post(`${BASE}/admin/seed`, {}, auth()).then((r) => r.data),
+  getAnalytics: () => axios.get(`${BASE}/admin/analytics`, auth()).then((r) => r.data),
+  listUpgradeRequests: (status?: string) =>
+    axios.get(`${BASE}/upgrade-requests`, { params: { status }, ...auth() }).then((r) => r.data),
+  approveUpgradeRequest: (id: string, requiresNewCheckout = false) =>
+    axios.post(`${BASE}/upgrade-requests/${id}/approve`, { requiresNewCheckout }, auth()).then((r) => r.data),
+  rejectUpgradeRequest: (id: string, notes: string) =>
+    axios.post(`${BASE}/upgrade-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
+};
+
+// ─── Config (Platform Admin) ────────────────────────────────────────────────
+export const configApi = {
+  getByType: (configType: string) =>
+    axios.get(`${BASE}/config`, { params: { configType }, ...auth() }).then((r) => r.data),
+  setStripe: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/config/bulk/stripe`, body, auth()).then((r) => r.data),
+  setSmtp: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/config/bulk/smtp`, body, auth()).then((r) => r.data),
+  set: (key: string, value: string, configType: string, description?: string) =>
+    axios.put(`${BASE}/config/${key}`, { value, configType, description }, auth()).then((r) => r.data),
+};
+
+// ─── Tenant ──────────────────────────────────────────────────────────────
+export const tenantApi = {
+  getContext: (companyId: string) =>
+    axios.get(`${BASE}/tenant/context`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  startCheckout: (companyId: string, successUrl: string, cancelUrl: string) =>
+    axios.post(`${BASE}/tenant/checkout`, { companyId, successUrl, cancelUrl }, auth()).then((r) => r.data),
+  getUsers: (companyId: string) =>
+    axios.get(`${BASE}/tenant/users`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  inviteUser: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/invite`, body, auth()).then((r) => r.data),
+  requestUpgrade: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/upgrade-request`, body, auth()).then((r) => r.data),
+  canAccess: (companyId: string, featureKey: string, scope?: string) =>
+    axios.post(`${BASE}/tenant/enforcement/can-access`, { companyId, featureKey, scope }, auth()).then((r) => r.data),
+  checkQuota: (companyId: string) =>
+    axios.post(`${BASE}/tenant/enforcement/simulation-quota`, { companyId }, auth()).then((r) => r.data),
+};

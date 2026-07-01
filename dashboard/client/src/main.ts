@@ -85,19 +85,33 @@ keycloak
                     "Full Scale"
                 ];
 
+                // Platform admin roles used by subscription module
+                const platformAdminRoles = [
+                    "platform_super_admin",
+                    "platform_subscription_admin",
+                    "platform_support_admin",
+                    "platform_billing_admin",
+                    "platform_access_admin",
+                    "platform_admin"
+                ];
 
                 const roles = keycloak.tokenParsed?.realm_access?.roles || [];
 
-
                 const userLevel = roles.find(role => validRoles.includes(role));
-
+                const platformAdminRole = roles.find(role => platformAdminRoles.includes(role));
 
                 if (userLevel) {
                     localStorage.setItem("user_role", userLevel);
                     console.log("Saved user level:", userLevel);
+                } else if (platformAdminRole) {
+                    localStorage.setItem("user_role", platformAdminRole);
+                    console.log("Saved platform admin role:", platformAdminRole);
                 } else {
                     console.warn("No matching user level found in roles.");
                 }
+
+                // Store all KC roles for subscription role checks
+                localStorage.setItem("user_roles", JSON.stringify(roles));
 
                 localStorage.setItem("firstLogin","false");
 

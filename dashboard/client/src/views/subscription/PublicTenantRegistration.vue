@@ -1,0 +1,417 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue';
+import { publicApi } from '../../api/subscriptionApi';
+import keycloak from '../../auth/keycloak';
+import type { SubscriptionPlan } from '../../types/subscription';
+
+const DRAFT_KEY = 'subscription_registration_draft';
+const TOTAL_STEPS = 5;
+
+const step = ref(1);
+const plans = ref<SubscriptionPlan[]>([]);
+const loading = ref(false);
+const error = ref('');
+const successMsg = ref('');
+const verifyLink = ref('');
+const draftSaved = ref(false);
+
+const form = ref({
+  // Step 1 — Organization
+  legalName: '',
+  displayName: '',
+  tenantType: '',
+  industrySector: '',
+  manufacturingSegment: '',
+  country: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  postalCode: '',
+  businessRegistrationNumber: '',
+  website: '',
+  employeeCount: '',
+  annualRevenueRange: '',
+  primaryOperatingLocation: '',
+  billingAddressSameAsBusiness: true,
+  billingAddress: {
+    addressLine1: '',
+    addressLine2: '',
+    city: '',
+    state: '',
+    postalCode: '',
+    country: '',
+  },
+  // Step 2 — Contact
+  primaryContactFirstName: '',
+  primaryContactLastName: '',
+  primaryContactEmail: keycloak.tokenParsed?.email || '',
+  primaryContactEmailConfirm: keycloak.tokenParsed?.email || '',
+  primaryContactPhone: '',
+  primaryContactPhoneCountryCode: '+1',
+  primaryContactJobTitle: '',
+  primaryContactDepartment: '',
+  primaryContactCountry: '',
+  primaryContactTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+  primaryContactPreferredLanguage: 'en',
+  primaryContactPreferredCurrency: 'USD',
+  keycloakUserId: keycloak.tokenParsed?.sub || '',
+  // Step 3 — Subscription request
+  requestedPlanCode: '',
+  intendedUseCase: '',
+  manufacturingUseCaseType: '',
+  expectedUserCount: 1,
+  expectedSimulationsPerMonth: 1,
+  needsHistoricalDataUpload: false,
+  needsPhysicalMachineConnectivity: 'none',
+  needsPrivateCloud: false,
+  needsOip3d: false,
+  needsBasyxAccess: false,
+  needsMongodbAccess: false,
+  needsInfluxdbAccess: false,
+  requestedStartDate: '',
+  notesToAdmin: '',
+  // Step 4 — Compliance
+  acceptedTerms: false,
+  acceptedPrivacy: false,
+  dataProcessingConsent: false,
+  exportControlConfirmed: false,
+  authorizedRepresentativeConfirmed: false,
+  paymentResponsibilityConfirmed: false,
+  manualApprovalAcknowledged: false,
+  communicationConsent: false,
+});
+
+const stepLabels = ['Organization', 'Contact', 'Subscription', 'Compliance', 'Submitted'];
+const progress = computed(() => Math.round(((step.value - 1) / (TOTAL_STEPS - 1)) * 100));
+const emailsMatch = computed(() => form.value.primaryContactEmail === form.value.primaryContactEmailConfirm);
+
+const canSubmit = computed(() =>
+  form.value.acceptedTerms &&
+  form.value.acceptedPrivacy &&
+  form.value.dataProcessingConsent &&
+  form.value.authorizedRepresentativeConfirmed &&
+  form.value.paymentResponsibilityConfirmed &&
+  form.value.manualApprovalAcknowledged
+);
+
+// ─── Draft persistence ───────────────────────────────────────────────────────
+function saveDraft() {
+  localStorage.setItem(DRAFT_KEY, JSON.stringify(form.value));
+  draftSaved.value = true;
+  setTimeout(() => (draftSaved.value = false), 2000);
+}
+
+function loadDraft() {
+  const saved = localStorage.getItem(DRAFT_KEY);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      // Only restore non-identity fields (keep KC values fresh)
+      const { primaryContactEmail, primaryContactEmailConfirm, keycloakUserId, ...rest } = parsed;
+      Object.assign(form.value, rest);
+    } catch { /* ignore */ }
+  }
+}
+
+function clearDraft() {
+  localStorage.removeItem(DRAFT_KEY);
+}
+
+// ─── Navigation ──────────────────────────────────────────────────────────────
+function next() {
+  if (step.value === 2 && !emailsMatch.value) {
+    error.value = 'Email addresses do not match. Please confirm your business email.';
+    return;
+  }
+  error.value = '';
+  if (step.value < TOTAL_STEPS) step.value++;
+}
+function prev() { if (step.value > 1) step.value--; }
+
+async function submit() {
+  loading.value = true;
+  error.value = '';
+  try {
+    const now = new Date().toISOString();
+    const payload = {
+      ...form.value,
+      acceptedTermsAt: form.value.acceptedTerms ? now : undefined,
+      acceptedTermsVersion: '1.0',
+      acceptedTermsIp: '',
+      acceptedPrivacyAt: form.value.acceptedPrivacy ? now : undefined,
+      dataProcessingConsentAt: form.value.dataProcessingConsent ? now : undefined,
+    };
+    // Do not send confirm-email field to server
+    delete (payload as Record<string, unknown>).primaryContactEmailConfirm;
+    const res = await publicApi.register(payload);
+    clearDraft();
+    successMsg.value = res.emailSent
+      ? 'Registration submitted! Check your email for the verification link.'
+      : 'Registration submitted! Use the verification link below:';
+    if (res.verificationLink) verifyLink.value = res.verificationLink;
+    step.value = TOTAL_STEPS;
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Registration failed';
+  } finally {
+    loading.value = false;
+  }
+}
+
+const tenantTypes = ['manufacturer', 'university', 'research_lab', 'consultant', 'system_integrator', 'government', 'startup', 'enterprise', 'other'];
+const connectivityOptions = [
+  { value: 'none', label: 'None' },
+  { value: 'one', label: 'One machine' },
+  { value: 'multiple', label: 'Multiple machines' },
+  { value: 'unlimited', label: 'Unlimited / Custom' },
+];
+const useCaseTypes = ['discrete', 'continuous', 'batch', 'hybrid', 'research', 'training', 'demo', 'pilot'];
+const revenueRanges = ['Under $1M', '$1M–$10M', '$10M–$50M', '$50M–$200M', '$200M+'];
+const languages = [{ code: 'en', label: 'English' }, { code: 'fr', label: 'French' }, { code: 'de', label: 'German' }, { code: 'es', label: 'Spanish' }, { code: 'ar', label: 'Arabic' }];
+const currencies = [{ code: 'USD', label: 'USD — US Dollar' }, { code: 'EUR', label: 'EUR — Euro' }, { code: 'GBP', label: 'GBP — British Pound' }, { code: 'AED', label: 'AED — UAE Dirham' }, { code: 'CAD', label: 'CAD — Canadian Dollar' }];
+
+const mfaEnrolled = computed(() => {
+  // Check KC token for MFA — amr claim includes 'otp' if MFA used
+  const amr: string[] = (keycloak.tokenParsed as Record<string, unknown>)?.amr as string[] || [];
+  return amr.includes('otp') || amr.includes('mfa') || amr.includes('sms');
+});
+
+onMounted(async () => {
+  loadDraft();
+  const res = await publicApi.getPlans();
+  plans.value = res.plans || [];
+});
+</script>
+
+<template>
+  <div class="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-gray-800 rounded-xl shadow-lg p-8">
+
+      <h1 class="text-2xl font-bold text-[#ECBE41] mb-1">Register for TAAIB vCPPS</h1>
+      <p class="text-sm text-gray-400 mb-2">Step {{ step }} of {{ TOTAL_STEPS }}: {{ stepLabels[step - 1] }}</p>
+
+      <!-- Status banner -->
+      <div v-if="step < TOTAL_STEPS" class="mb-4 p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
+        No payment is required until your application is manually approved by a TAAIB Platform Administrator.
+      </div>
+
+      <!-- Progress bar -->
+      <div class="w-full bg-gray-700 rounded-full h-1.5 mb-6">
+        <div class="bg-[#ECBE41] h-1.5 rounded-full transition-all" :style="{ width: `${progress}%` }" />
+      </div>
+
+      <p v-if="error" class="text-red-400 mb-4 text-sm">{{ error }}</p>
+      <p v-if="draftSaved" class="text-green-400 mb-2 text-xs">Draft saved</p>
+
+      <!-- Step 1: Organization -->
+      <div v-if="step === 1" class="space-y-3">
+        <input v-model="form.legalName" placeholder="Legal / Registered Name *" class="input" />
+        <input v-model="form.displayName" placeholder="Display Name (shown in platform) *" class="input" />
+        <select v-model="form.tenantType" class="input">
+          <option value="">Tenant Type *</option>
+          <option v-for="t in tenantTypes" :key="t" :value="t">{{ t.replace(/_/g, ' ') }}</option>
+        </select>
+        <input v-model="form.industrySector" placeholder="Industry Sector *" class="input" />
+        <input v-model="form.manufacturingSegment" placeholder="Manufacturing Segment (e.g. tire, pharma)" class="input" />
+        <input v-model="form.country" placeholder="Country *" class="input" />
+        <input v-model="form.addressLine1" placeholder="Address Line 1 *" class="input" />
+        <input v-model="form.addressLine2" placeholder="Address Line 2" class="input" />
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="form.city" placeholder="City *" class="input" />
+          <input v-model="form.state" placeholder="State/Region" class="input" />
+          <input v-model="form.postalCode" placeholder="Postal Code" class="input" />
+        </div>
+        <input v-model="form.businessRegistrationNumber" placeholder="Business Registration Number" class="input" />
+        <input v-model="form.website" placeholder="Website" class="input" />
+        <div class="grid grid-cols-2 gap-2">
+          <input v-model="form.employeeCount" placeholder="Employees (approx.)" class="input" />
+          <select v-model="form.annualRevenueRange" class="input">
+            <option value="">Annual Revenue Range</option>
+            <option v-for="r in revenueRanges" :key="r" :value="r">{{ r }}</option>
+          </select>
+        </div>
+        <input v-model="form.primaryOperatingLocation" placeholder="Primary Operating Location (if different from address)" class="input" />
+
+        <!-- Billing address -->
+        <label class="flex items-center gap-2 text-sm">
+          <input v-model="form.billingAddressSameAsBusiness" type="checkbox" />
+          Billing address same as business address
+        </label>
+        <div v-if="!form.billingAddressSameAsBusiness" class="space-y-2 border border-gray-600 rounded p-3">
+          <p class="text-xs text-gray-400">Billing Address</p>
+          <input v-model="form.billingAddress.addressLine1" placeholder="Address Line 1" class="input" />
+          <input v-model="form.billingAddress.addressLine2" placeholder="Address Line 2" class="input" />
+          <div class="grid grid-cols-3 gap-2">
+            <input v-model="form.billingAddress.city" placeholder="City" class="input" />
+            <input v-model="form.billingAddress.state" placeholder="State" class="input" />
+            <input v-model="form.billingAddress.postalCode" placeholder="Postal Code" class="input" />
+          </div>
+          <input v-model="form.billingAddress.country" placeholder="Country" class="input" />
+        </div>
+      </div>
+
+      <!-- Step 2: Contact -->
+      <div v-if="step === 2" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <input v-model="form.primaryContactFirstName" placeholder="First Name *" class="input" />
+          <input v-model="form.primaryContactLastName" placeholder="Last Name *" class="input" />
+        </div>
+        <input v-model="form.primaryContactEmail" type="email" placeholder="Business Email *" class="input" />
+        <div>
+          <input v-model="form.primaryContactEmailConfirm" type="email" placeholder="Confirm Business Email *" class="input" :class="{ 'border-red-500': form.primaryContactEmailConfirm && !emailsMatch }" />
+          <p v-if="form.primaryContactEmailConfirm && !emailsMatch" class="text-xs text-red-400 mt-1">Emails do not match</p>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="form.primaryContactPhoneCountryCode" placeholder="+1" class="input" />
+          <input v-model="form.primaryContactPhone" placeholder="Phone *" class="input col-span-2" />
+        </div>
+        <input v-model="form.primaryContactJobTitle" placeholder="Job Title *" class="input" />
+        <input v-model="form.primaryContactDepartment" placeholder="Department / Function" class="input" />
+        <input v-model="form.primaryContactCountry" placeholder="Country of User *" class="input" />
+        <input v-model="form.primaryContactTimezone" placeholder="Timezone *" class="input" />
+        <div class="grid grid-cols-2 gap-2">
+          <select v-model="form.primaryContactPreferredLanguage" class="input">
+            <option v-for="l in languages" :key="l.code" :value="l.code">{{ l.label }}</option>
+          </select>
+          <select v-model="form.primaryContactPreferredCurrency" class="input">
+            <option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.label }}</option>
+          </select>
+        </div>
+        <!-- MFA status (informational) -->
+        <div class="p-3 rounded border text-xs" :class="mfaEnrolled ? 'bg-green-900/30 border-green-700 text-green-300' : 'bg-amber-900/30 border-amber-700 text-amber-300'">
+          MFA status: {{ mfaEnrolled ? 'Enrolled via Keycloak' : 'Not enrolled — MFA is strongly recommended for Tenant Administrators. Set it up in your Keycloak account settings.' }}
+        </div>
+      </div>
+
+      <!-- Step 3: Subscription Request -->
+      <div v-if="step === 3" class="space-y-3">
+        <select v-model="form.requestedPlanCode" class="input">
+          <option value="">Select subscription level *</option>
+          <option v-for="p in plans" :key="p.planCode" :value="p.planCode">
+            {{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid — payment after approval)' : ' (free)' }}
+          </option>
+        </select>
+        <textarea v-model="form.intendedUseCase" placeholder="Intended use case * (brief description)" class="input h-20 resize-none" />
+        <select v-model="form.manufacturingUseCaseType" class="input">
+          <option value="">Manufacturing use case type (recommended)</option>
+          <option v-for="u in useCaseTypes" :key="u" :value="u">{{ u }}</option>
+        </select>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs text-gray-400">Expected Users *</label>
+            <input v-model.number="form.expectedUserCount" type="number" min="1" class="input mt-1" />
+          </div>
+          <div>
+            <label class="text-xs text-gray-400">Simulations/month *</label>
+            <input v-model.number="form.expectedSimulationsPerMonth" type="number" min="1" class="input mt-1" />
+          </div>
+        </div>
+        <div>
+          <label class="text-xs text-gray-400 block mb-1">Physical machine connectivity *</label>
+          <select v-model="form.needsPhysicalMachineConnectivity" class="input">
+            <option v-for="o in connectivityOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-sm">
+          <label class="flex items-center gap-2"><input v-model="form.needsBasyxAccess" type="checkbox" />BaSyx visual access</label>
+          <label class="flex items-center gap-2"><input v-model="form.needsMongodbAccess" type="checkbox" />MongoDB visual access</label>
+          <label class="flex items-center gap-2"><input v-model="form.needsInfluxdbAccess" type="checkbox" />InfluxDB visual access</label>
+          <label class="flex items-center gap-2"><input v-model="form.needsOip3d" type="checkbox" />OIP 3D Visualization</label>
+          <label class="flex items-center gap-2"><input v-model="form.needsHistoricalDataUpload" type="checkbox" />Historical data upload</label>
+          <label class="flex items-center gap-2"><input v-model="form.needsPrivateCloud" type="checkbox" />Private cloud tenancy</label>
+        </div>
+        <div>
+          <label class="text-xs text-gray-400 block mb-1">Requested start date (optional)</label>
+          <input v-model="form.requestedStartDate" type="date" class="input" />
+        </div>
+        <textarea v-model="form.notesToAdmin" placeholder="Notes to platform administrator" class="input h-20 resize-none" />
+      </div>
+
+      <!-- Step 4: Compliance -->
+      <div v-if="step === 4" class="space-y-4 text-sm">
+        <p class="text-gray-300">Please read and accept the following before submitting. Fields marked * are required.</p>
+        <label class="flex items-start gap-3">
+          <input v-model="form.acceptedTerms" type="checkbox" class="mt-1" />
+          <span>I accept the <a href="#" class="text-[#ECBE41] underline">Terms of Use</a> for the TAAIB vCPPS Platform. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.acceptedPrivacy" type="checkbox" class="mt-1" />
+          <span>I accept the <a href="#" class="text-[#ECBE41] underline">Privacy Policy</a>. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.dataProcessingConsent" type="checkbox" class="mt-1" />
+          <span>I consent to data processing as described in the Privacy Policy, including cross-border data transfer where applicable. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.exportControlConfirmed" type="checkbox" class="mt-1" />
+          <span>I confirm that our intended use complies with applicable export control regulations, including industrial simulation and machine connectivity. (Recommended)</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.authorizedRepresentativeConfirmed" type="checkbox" class="mt-1" />
+          <span>I confirm I am an authorized representative of the organization named above. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.paymentResponsibilityConfirmed" type="checkbox" class="mt-1" />
+          <span>I confirm that I am authorized to initiate billing after administrator approval. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.manualApprovalAcknowledged" type="checkbox" class="mt-1" />
+          <span>I understand that access is subject to TAAIB Platform Administrator manual approval before any payment is requested. *</span>
+        </label>
+        <label class="flex items-start gap-3">
+          <input v-model="form.communicationConsent" type="checkbox" class="mt-1" />
+          <span>I consent to receive support, billing, onboarding, and security communications from Tiemac. (Recommended)</span>
+        </label>
+      </div>
+
+      <!-- Step 5: Submitted -->
+      <div v-if="step === TOTAL_STEPS" class="text-center py-6">
+        <div v-if="successMsg">
+          <div class="text-5xl mb-4">✓</div>
+          <h2 class="text-xl font-bold text-[#ECBE41] mb-3">Application Submitted</h2>
+          <p class="text-gray-300 mb-2">{{ successMsg }}</p>
+          <a v-if="verifyLink" :href="verifyLink" class="inline-block px-4 py-2 bg-[#ECBE41] text-black rounded font-medium mb-4">Verify Email Now</a>
+          <div class="mt-4 p-4 bg-gray-900 rounded text-left text-xs text-gray-400 space-y-1">
+            <p class="text-gray-300 font-medium mb-2">What happens next:</p>
+            <p>1. Verify your email using the link sent to {{ form.primaryContactEmail }}</p>
+            <p>2. A TAAIB Platform Administrator will review your application</p>
+            <p>3. You will be notified of the decision</p>
+            <p>4. If approved, payment is requested only for paid subscription tiers</p>
+            <p>5. Once provisioned, you can invite users and access the platform</p>
+          </div>
+        </div>
+        <div v-else class="text-gray-400">Ready to submit. Click Submit Application below.</div>
+      </div>
+
+      <!-- Navigation -->
+      <div class="flex justify-between mt-8">
+        <div class="flex gap-2">
+          <button v-if="step > 1 && step < TOTAL_STEPS" class="px-4 py-2 bg-gray-700 rounded hover:bg-gray-600 text-sm" @click="prev">Back</button>
+          <button v-if="step < TOTAL_STEPS" class="px-3 py-2 bg-gray-700 rounded hover:bg-gray-600 text-xs text-gray-400" @click="saveDraft">Save Draft</button>
+        </div>
+        <div v-if="step < 1" />
+        <button
+          v-if="step < TOTAL_STEPS - 1"
+          class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400"
+          @click="next"
+        >
+          Next
+        </button>
+        <button
+          v-else-if="step === TOTAL_STEPS - 1"
+          class="px-4 py-2 bg-green-600 text-white rounded font-medium hover:bg-green-500 disabled:opacity-50"
+          :disabled="loading || !canSubmit"
+          @click="submit"
+        >
+          {{ loading ? 'Submitting…' : 'Submit Application' }}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.input {
+  @apply w-full px-3 py-2 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41];
+}
+</style>
