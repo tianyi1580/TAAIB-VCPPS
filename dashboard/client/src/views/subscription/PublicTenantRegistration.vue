@@ -123,6 +123,7 @@ function validateStep(s: number): string {
   const f = form.value;
   if (s === 1) {
     if (!f.legalName.trim())      return 'Legal / Registered Name is required.';
+    if (!f.displayName.trim())    return 'Display Name is required.';
     if (!f.tenantType)            return 'Tenant Type is required.';
     if (!f.industrySector.trim()) return 'Industry Sector is required.';
     if (!f.country.trim())        return 'Country is required.';
@@ -189,7 +190,16 @@ async function submit() {
     if (res.verificationLink) verifyLink.value = res.verificationLink;
     step.value = TOTAL_STEPS;
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Registration failed';
+    const axiosErr = e as { response?: { status?: number; data?: { message?: string } }; message?: string };
+    if (axiosErr?.response?.status === 429) {
+      error.value = 'Too many attempts. Please wait 15 minutes and try again.';
+    } else if (axiosErr?.response?.data?.message) {
+      error.value = axiosErr.response.data.message;
+    } else if (axiosErr?.message) {
+      error.value = axiosErr.message;
+    } else {
+      error.value = 'Registration failed. Please try again.';
+    }
   } finally {
     loading.value = false;
   }
@@ -243,7 +253,7 @@ onMounted(async () => {
       <!-- Step 1: Organization -->
       <div v-if="step === 1" class="space-y-3">
         <input v-model="form.legalName" placeholder="Legal / Registered Name *" class="input" :class="{'border-red-500': !form.legalName.trim() && error}" />
-        <input v-model="form.displayName" placeholder="Display Name (shown in platform)" class="input" />
+        <input v-model="form.displayName" placeholder="Display Name (shown in platform) *" class="input" :class="{'border-red-500': !form.displayName.trim() && error}" />
         <select v-model="form.tenantType" class="input" :class="{'border-red-500': !form.tenantType && error}">
           <option value="">Tenant Type *</option>
           <option v-for="t in tenantTypes" :key="t" :value="t">{{ t.replace(/_/g, ' ') }}</option>
