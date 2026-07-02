@@ -118,18 +118,55 @@ function clearDraft() {
   localStorage.removeItem(DRAFT_KEY);
 }
 
+// ─── Per-step validation ─────────────────────────────────────────────────────
+function validateStep(s: number): string {
+  const f = form.value;
+  if (s === 1) {
+    if (!f.legalName.trim())      return 'Legal / Registered Name is required.';
+    if (!f.tenantType)            return 'Tenant Type is required.';
+    if (!f.industrySector.trim()) return 'Industry Sector is required.';
+    if (!f.country.trim())        return 'Country is required.';
+    if (!f.addressLine1.trim())   return 'Address Line 1 is required.';
+    if (!f.city.trim())           return 'City is required.';
+  }
+  if (s === 2) {
+    if (!f.primaryContactFirstName.trim()) return 'First Name is required.';
+    if (!f.primaryContactLastName.trim())  return 'Last Name is required.';
+    if (!f.primaryContactEmail.trim())     return 'Business Email is required.';
+    if (!f.primaryContactEmailConfirm.trim()) return 'Please confirm your Business Email.';
+    if (!emailsMatch.value)                return 'Email addresses do not match.';
+    if (!f.primaryContactPhone.trim())     return 'Phone number is required.';
+    if (!f.primaryContactJobTitle.trim())  return 'Job Title is required.';
+    if (!f.primaryContactCountry.trim())   return 'Country of User is required.';
+    if (!f.keycloakUserId)                 return 'Session error — please log out and log in again.';
+  }
+  if (s === 3) {
+    if (!f.requestedPlanCode)          return 'Please select a subscription level.';
+    if (!f.intendedUseCase.trim())     return 'Intended use case is required.';
+  }
+  if (s === 4) {
+    if (!f.acceptedTerms)                     return 'You must accept the Terms of Use.';
+    if (!f.acceptedPrivacy)                   return 'You must accept the Privacy Policy.';
+    if (!f.dataProcessingConsent)             return 'Data processing consent is required.';
+    if (!f.authorizedRepresentativeConfirmed) return 'Please confirm you are an authorized representative.';
+    if (!f.paymentResponsibilityConfirmed)    return 'Please confirm billing authorization.';
+    if (!f.manualApprovalAcknowledged)        return 'Please acknowledge the manual approval process.';
+  }
+  return '';
+}
+
 // ─── Navigation ──────────────────────────────────────────────────────────────
 function next() {
-  if (step.value === 2 && !emailsMatch.value) {
-    error.value = 'Email addresses do not match. Please confirm your business email.';
-    return;
-  }
+  const err = validateStep(step.value);
+  if (err) { error.value = err; return; }
   error.value = '';
   if (step.value < TOTAL_STEPS) step.value++;
 }
-function prev() { if (step.value > 1) step.value--; }
+function prev() { error.value = ''; if (step.value > 1) step.value--; }
 
 async function submit() {
+  const err = validateStep(4);
+  if (err) { error.value = err; return; }
   loading.value = true;
   error.value = '';
   try {
@@ -205,16 +242,16 @@ onMounted(async () => {
 
       <!-- Step 1: Organization -->
       <div v-if="step === 1" class="space-y-3">
-        <input v-model="form.legalName" placeholder="Legal / Registered Name *" class="input" />
-        <input v-model="form.displayName" placeholder="Display Name (shown in platform) *" class="input" />
-        <select v-model="form.tenantType" class="input">
+        <input v-model="form.legalName" placeholder="Legal / Registered Name *" class="input" :class="{'border-red-500': !form.legalName.trim() && error}" />
+        <input v-model="form.displayName" placeholder="Display Name (shown in platform)" class="input" />
+        <select v-model="form.tenantType" class="input" :class="{'border-red-500': !form.tenantType && error}">
           <option value="">Tenant Type *</option>
           <option v-for="t in tenantTypes" :key="t" :value="t">{{ t.replace(/_/g, ' ') }}</option>
         </select>
-        <input v-model="form.industrySector" placeholder="Industry Sector *" class="input" />
+        <input v-model="form.industrySector" placeholder="Industry Sector *" class="input" :class="{'border-red-500': !form.industrySector.trim() && error}" />
         <input v-model="form.manufacturingSegment" placeholder="Manufacturing Segment (e.g. tire, pharma)" class="input" />
-        <input v-model="form.country" placeholder="Country *" class="input" />
-        <input v-model="form.addressLine1" placeholder="Address Line 1 *" class="input" />
+        <input v-model="form.country" placeholder="Country *" class="input" :class="{'border-red-500': !form.country.trim() && error}" />
+        <input v-model="form.addressLine1" placeholder="Address Line 1 *" class="input" :class="{'border-red-500': !form.addressLine1.trim() && error}" />
         <input v-model="form.addressLine2" placeholder="Address Line 2" class="input" />
         <div class="grid grid-cols-3 gap-2">
           <input v-model="form.city" placeholder="City *" class="input" />
@@ -253,21 +290,21 @@ onMounted(async () => {
       <!-- Step 2: Contact -->
       <div v-if="step === 2" class="space-y-3">
         <div class="grid grid-cols-2 gap-3">
-          <input v-model="form.primaryContactFirstName" placeholder="First Name *" class="input" />
-          <input v-model="form.primaryContactLastName" placeholder="Last Name *" class="input" />
+          <input v-model="form.primaryContactFirstName" placeholder="First Name *" class="input" :class="{'border-red-500': !form.primaryContactFirstName.trim() && error}" />
+          <input v-model="form.primaryContactLastName" placeholder="Last Name *" class="input" :class="{'border-red-500': !form.primaryContactLastName.trim() && error}" />
         </div>
-        <input v-model="form.primaryContactEmail" type="email" placeholder="Business Email *" class="input" />
+        <input v-model="form.primaryContactEmail" type="email" placeholder="Business Email *" class="input" :class="{'border-red-500': !form.primaryContactEmail.trim() && error}" />
         <div>
-          <input v-model="form.primaryContactEmailConfirm" type="email" placeholder="Confirm Business Email *" class="input" :class="{ 'border-red-500': form.primaryContactEmailConfirm && !emailsMatch }" />
+          <input v-model="form.primaryContactEmailConfirm" type="email" placeholder="Confirm Business Email *" class="input" :class="{ 'border-red-500': (form.primaryContactEmailConfirm && !emailsMatch) || (!form.primaryContactEmailConfirm.trim() && error) }" />
           <p v-if="form.primaryContactEmailConfirm && !emailsMatch" class="text-xs text-red-400 mt-1">Emails do not match</p>
         </div>
         <div class="grid grid-cols-3 gap-2">
           <input v-model="form.primaryContactPhoneCountryCode" placeholder="+1" class="input" />
-          <input v-model="form.primaryContactPhone" placeholder="Phone *" class="input col-span-2" />
+          <input v-model="form.primaryContactPhone" placeholder="Phone *" class="input col-span-2" :class="{'border-red-500': !form.primaryContactPhone.trim() && error}" />
         </div>
-        <input v-model="form.primaryContactJobTitle" placeholder="Job Title *" class="input" />
+        <input v-model="form.primaryContactJobTitle" placeholder="Job Title *" class="input" :class="{'border-red-500': !form.primaryContactJobTitle.trim() && error}" />
         <input v-model="form.primaryContactDepartment" placeholder="Department / Function" class="input" />
-        <input v-model="form.primaryContactCountry" placeholder="Country of User *" class="input" />
+        <input v-model="form.primaryContactCountry" placeholder="Country of User *" class="input" :class="{'border-red-500': !form.primaryContactCountry.trim() && error}" />
         <input v-model="form.primaryContactTimezone" placeholder="Timezone *" class="input" />
         <div class="grid grid-cols-2 gap-2">
           <select v-model="form.primaryContactPreferredLanguage" class="input">
@@ -285,13 +322,13 @@ onMounted(async () => {
 
       <!-- Step 3: Subscription Request -->
       <div v-if="step === 3" class="space-y-3">
-        <select v-model="form.requestedPlanCode" class="input">
+        <select v-model="form.requestedPlanCode" class="input" :class="{'border-red-500': !form.requestedPlanCode && error}">
           <option value="">Select subscription level *</option>
           <option v-for="p in plans" :key="p.planCode" :value="p.planCode">
             {{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid — payment after approval)' : ' (free)' }}
           </option>
         </select>
-        <textarea v-model="form.intendedUseCase" placeholder="Intended use case * (brief description)" class="input h-20 resize-none" />
+        <textarea v-model="form.intendedUseCase" placeholder="Intended use case * (brief description)" class="input h-20 resize-none" :class="{'border-red-500': !form.intendedUseCase.trim() && error}" />
         <select v-model="form.manufacturingUseCaseType" class="input">
           <option value="">Manufacturing use case type (recommended)</option>
           <option v-for="u in useCaseTypes" :key="u" :value="u">{{ u }}</option>
