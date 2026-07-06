@@ -18,6 +18,7 @@ deploy-database:
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
     - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"
+    - docker restart nginxdb
   only:
     - main
 
@@ -33,6 +34,7 @@ deploy-application:
     - echo "Fixing Node-RED uibuilder permissions on shared volume"
     - timeout 60 bash -c 'until [ "$(docker inspect --format={{.State.Running}} nodered 2>/dev/null)" = "true" ]; do sleep 2; done'
     - docker exec -u 0 nodered sh -lc 'mkdir -p /data/uibuilder && chown -R node-red:node-red /data/uibuilder && chmod -R u+rwX,g+rwX /data/uibuilder'
+    - docker restart nginxapp
   only:
     - main
 
