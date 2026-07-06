@@ -41,7 +41,7 @@ deploy-webserver:
   tags:
     - web-server
   script:
-    - echo "Deploying AAS Services on WebServerVM"
+    - echo "Deploying AAS Services on WebServerVM (45.17.104.90)"
     - mkdir -p ./keycloak_data
     - sudo chown -R 1000:1000 ./keycloak_data || true
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build dashboard server intelligence ws-a ws-b ws-c ws-d-rag aas-projection-gateway
