@@ -10,10 +10,11 @@ ENV NODE_OPTIONS=$NODE_OPTIONS
 ENV VITE_APP_VERSION=$VITE_APP_VERSION
 ENV VITE_APP_COMMIT_SHA=$VITE_APP_COMMIT_SHA
 ENV VITE_APP_BUILD_DATE=$VITE_APP_BUILD_DATE
+ENV CI=true
 # Set working directory
 WORKDIR /app
 # Copy package manifests and install scripts
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts ./scripts
 # Enable pnpm via Corepack
 RUN corepack enable
