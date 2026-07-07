@@ -75,4 +75,65 @@ async function sendInvitationEmail({ to, invitedBy, tenantName, role, token }) {
   return { sent: true, acceptUrl, mode: 'smtp' };
 }
 
-module.exports = { sendVerificationEmail, sendInvitationEmail, getAppBaseUrl };
+async function sendPaymentConfirmationEmail({ to, legalName, planName, planCode, amountPaid, currency, invoiceUrl, periodStart, periodEnd, features }) {
+  const baseUrl = await getAppBaseUrl();
+  const dashboardUrl = `${baseUrl.replace(/\/$/, '')}/subscription/dashboard`;
+  const planUrl = `${baseUrl.replace(/\/$/, '')}/subscription/plan`;
+
+  const formatAmount = (amount, curr) => {
+    if (!amount || amount === 0) return 'N/A';
+    const symbol = { USD: '$', EUR: '€', GBP: '£', AED: 'AED', CAD: 'CA$' }[curr?.toUpperCase()] || '';
+    return `${symbol}${(amount / 100).toFixed(2)} ${curr?.toUpperCase() || ''}`.trim();
+  };
+
+  const featureListHtml = features && features.length
+    ? `<ul style="margin:8px 0;padding-left:20px;color:#d1d5db">${features.map((f) => `<li>${f}</li>`).join('')}</ul>`
+    : '';
+
+  const periodHtml = (periodStart && periodEnd)
+    ? `<p style="color:#9ca3af;font-size:13px">Subscription period: <strong style="color:#e5e7eb">${new Date(periodStart).toLocaleDateString()} – ${new Date(periodEnd).toLocaleDateString()}</strong></p>`
+    : '';
+
+  const subject = `Payment confirmed — ${planName} subscription activated on TAAIB vCPPS`;
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Payment Confirmed</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+
+      <p>Dear <strong>${legalName}</strong>,</p>
+      <p>Your payment has been received and your <strong style="color:#ECBE41">${planName}</strong> subscription is now <strong style="color:#4ade80">active</strong>.</p>
+
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <table style="width:100%;border-collapse:collapse">
+          <tr><td style="color:#9ca3af;padding:4px 0">Plan</td><td style="text-align:right;color:#ECBE41;font-weight:bold">${planName} (${planCode})</td></tr>
+          <tr><td style="color:#9ca3af;padding:4px 0">Amount charged</td><td style="text-align:right;color:#e5e7eb">${formatAmount(amountPaid, currency)}</td></tr>
+        </table>
+        ${periodHtml}
+      </div>
+
+      ${featureListHtml ? `<p style="color:#9ca3af;font-size:13px;margin-bottom:4px">Features included in your plan:</p>${featureListHtml}` : ''}
+
+      <div style="margin:24px 0;display:flex;gap:12px;flex-wrap:wrap">
+        <a href="${dashboardUrl}" style="display:inline-block;padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold">Go to Dashboard</a>
+        ${invoiceUrl ? `<a href="${invoiceUrl}" style="display:inline-block;padding:10px 20px;background:#1f2937;color:#ECBE41;border:1px solid #ECBE41;text-decoration:none;border-radius:4px">View Invoice</a>` : ''}
+        <a href="${planUrl}" style="display:inline-block;padding:10px 20px;background:#1f2937;color:#9ca3af;border:1px solid #374151;text-decoration:none;border-radius:4px">Manage Subscription</a>
+      </div>
+
+      <p style="color:#6b7280;font-size:12px;margin-top:32px;border-top:1px solid #374151;padding-top:16px">
+        This is an automated email from TAAIB vCPPS Platform. If you have any questions about your subscription, please contact support.
+      </p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Payment confirmation for ${to} (plan: ${planName}, amount: ${formatAmount(amountPaid, currency)})`);
+    return { sent: false, mode: 'log' };
+  }
+
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, mode: 'smtp' };
+}
+
+module.exports = { sendVerificationEmail, sendInvitationEmail, getAppBaseUrl, sendPaymentConfirmationEmail };

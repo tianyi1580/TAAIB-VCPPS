@@ -48,9 +48,14 @@ class StripePaymentProvider extends PaymentProvider {
       case 'checkout.session.completed':
         if (tenantId) {
           const { provisionTenant } = require('../../services/provisioningService');
+          const { sendPaymentConfirmationEmail } = require('../../services/emailService');
           const SubscriptionTenant = require('../../models/SubscriptionTenant');
+          const SubscriptionPlan = require('../../models/SubscriptionPlan');
           const TenantSubscription = require('../../models/TenantSubscription');
           const { TENANT_LIFECYCLE } = require('../../config');
+          const configService = require('../../services/configService');
+          const { CONFIG_KEYS } = require('../../config');
+
           const tenant = await SubscriptionTenant.findById(tenantId);
           if (tenant) {
             tenant.lifecycleStatus = TENANT_LIFECYCLE.PAYMENT_CONFIRMED;
@@ -60,12 +65,80 @@ class StripePaymentProvider extends PaymentProvider {
               { tenantId },
               { paymentStatus: 'paid', externalCustomerId: obj.customer, externalSubscriptionId: obj.subscription, checkoutSessionId: obj.id },
             );
-            await provisionTenant(tenantId, 'stripe_webhook');
+            const { plan } = await provisionTenant(tenantId, 'stripe_webhook');
+
+            // Retrieve Stripe invoice for hosted invoice URL
+            let invoiceUrl = null;
+            let amountPaid = obj.amount_total;
+            let currency = obj.currency;
+            try {
+              if (obj.invoice) {
+                const secretKey = await configService.getConfig(CONFIG_KEYS.STRIPE_SECRET_KEY);
+                if (secretKey) {
+                  const stripe = getStripe(secretKey);
+                  const invoice = await stripe.invoices.retrieve(obj.invoice);
+                  invoiceUrl = invoice.hosted_invoice_url || null;
+                  amountPaid = invoice.amount_paid ?? amountPaid;
+                  currency = invoice.currency ?? currency;
+                }
+              }
+            } catch (err) {
+              console.warn('[StripeProvider] Could not retrieve invoice for email:', err.message);
+            }
+
+            // Build feature list from plan entitlements
+            const features = [];
+            if (plan) {
+              if (plan.maxUsers) features.push(`Up to ${plan.unlimitedUsers ? 'unlimited' : plan.maxUsers} users`);
+              if (plan.maxSimulationsPerMonth) features.push(`Up to ${plan.unlimitedSimulations ? 'unlimited' : plan.maxSimulationsPerMonth} simulations/month`);
+              if (plan.features?.simulation) features.push('Simulation module');
+              if (plan.features?.smartManufacturing) features.push('Smart Manufacturing module');
+              if (plan.features?.intelligenceLayer) features.push('Intelligence Layer module');
+            }
+
+            try {
+              await sendPaymentConfirmationEmail({
+                to: tenant.primaryContactEmail,
+                legalName: tenant.legalName || tenant.displayName,
+                planName: plan?.planDisplayName || plan?.planCode || 'Subscription',
+                planCode: plan?.planCode || '',
+                amountPaid,
+                currency,
+                invoiceUrl,
+                features,
+              });
+            } catch (err) {
+              console.warn('[StripeProvider] Payment confirmation email failed (non-blocking):', err.message);
+            }
           }
         }
         break;
 
       case 'invoice.paid':
+        // Send invoice email on renewal payments (recurring billing)
+        if (tenantId) {
+          const { sendPaymentConfirmationEmail } = require('../../services/emailService');
+          const SubscriptionTenant = require('../../models/SubscriptionTenant');
+          const SubscriptionPlan = require('../../models/SubscriptionPlan');
+          try {
+            const tenant = await SubscriptionTenant.findById(tenantId).populate('approvedPlanId');
+            if (tenant) {
+              const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+              await sendPaymentConfirmationEmail({
+                to: tenant.primaryContactEmail,
+                legalName: tenant.legalName || tenant.displayName,
+                planName: plan?.planDisplayName || 'Subscription',
+                planCode: plan?.planCode || '',
+                amountPaid: obj.amount_paid,
+                currency: obj.currency,
+                invoiceUrl: obj.hosted_invoice_url || null,
+                features: [],
+              });
+            }
+          } catch (err) {
+            console.warn('[StripeProvider] Renewal invoice email failed (non-blocking):', err.message);
+          }
+        }
         break;
 
       case 'invoice.payment_failed':
