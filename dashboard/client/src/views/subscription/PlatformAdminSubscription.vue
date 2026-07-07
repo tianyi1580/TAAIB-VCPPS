@@ -220,11 +220,19 @@ interface StripeConfig {
   paymentActivationPolicy: string;
   failedPaymentPolicy: string;
 }
+interface ConnectionStatus { ok: boolean; error?: string; testedAt?: string }
+
 const stripeConfig = ref<StripeConfig>({ secretKey: '', publishableKey: '', webhookSecret: '', mode: 'test', currency: 'USD', paymentActivationPolicy: 'manual_approval_required', failedPaymentPolicy: 'grace_7_days' });
 const stripeWebhookAt = ref('');
 const stripeWebhookStatus = ref('');
+const stripeIsConfigured = ref(false);
+const stripeConnection = ref<ConnectionStatus | null>(null);
 const smtpConfig = ref({ host: '', port: '587', user: '', pass: '', from: '', secure: 'false' });
+const smtpIsConfigured = ref(false);
+const smtpConnection = ref<ConnectionStatus | null>(null);
 const configLoading = ref(false);
+const stripeSaving = ref(false);
+const smtpSaving = ref(false);
 
 async function loadConfigs() {
   configLoading.value = true;
@@ -233,34 +241,71 @@ async function loadConfigs() {
       configApi.getByType('stripe'),
       configApi.getByType('smtp'),
     ]);
-    const find = (arr: Array<{ configKey: string; maskedValue: string }>, key: string) => arr.find((c) => c.configKey === key)?.maskedValue || '';
-    stripeConfig.value.mode = find(stripe.configs, 'stripe_mode') || 'test';
-    stripeConfig.value.currency = find(stripe.configs, 'stripe_default_currency') || 'USD';
-    stripeConfig.value.paymentActivationPolicy = find(stripe.configs, 'stripe_payment_activation_policy') || 'manual_approval_required';
-    stripeConfig.value.failedPaymentPolicy = find(stripe.configs, 'stripe_failed_payment_policy') || 'grace_7_days';
-    stripeWebhookAt.value = find(stripe.configs, 'stripe_last_webhook_at');
-    stripeWebhookStatus.value = find(stripe.configs, 'stripe_last_webhook_status');
-    smtpConfig.value.host = find(smtp.configs, 'smtp_host');
-    smtpConfig.value.port = find(smtp.configs, 'smtp_port') || '587';
-    smtpConfig.value.from = find(smtp.configs, 'smtp_from');
+    const configs = stripe.configs as Array<{ configKey: string; maskedValue: string; isSet?: boolean }>;
+    const smtpConfigs = smtp.configs as Array<{ configKey: string; maskedValue: string; isSet?: boolean }>;
+    const find = (arr: typeof configs, key: string) => arr.find((c) => c.configKey === key)?.maskedValue || '';
+    const isSet = (arr: typeof configs, key: string) => !!arr.find((c) => c.configKey === key && c.isSet);
+
+    stripeConfig.value.mode = find(configs, 'stripe_mode') || 'test';
+    stripeConfig.value.currency = find(configs, 'stripe_default_currency') || 'USD';
+    stripeConfig.value.paymentActivationPolicy = find(configs, 'stripe_payment_activation_policy') || 'manual_approval_required';
+    stripeConfig.value.failedPaymentPolicy = find(configs, 'stripe_failed_payment_policy') || 'grace_7_days';
+    stripeWebhookAt.value = find(configs, 'stripe_last_webhook_at');
+    stripeWebhookStatus.value = find(configs, 'stripe_last_webhook_status');
+    stripeIsConfigured.value = isSet(configs, 'stripe_secret_key');
+    const stripeConnRaw = find(configs, 'stripe_connection_status');
+    stripeConnection.value = stripeConnRaw ? (() => { try { return JSON.parse(stripeConnRaw); } catch { return null; } })() : null;
+
+    smtpConfig.value.host = find(smtpConfigs, 'smtp_host');
+    smtpConfig.value.port = find(smtpConfigs, 'smtp_port') || '587';
+    smtpConfig.value.from = find(smtpConfigs, 'smtp_from');
+    smtpIsConfigured.value = isSet(smtpConfigs, 'smtp_host');
+    const smtpConnRaw = find(smtpConfigs, 'smtp_connection_status');
+    smtpConnection.value = smtpConnRaw ? (() => { try { return JSON.parse(smtpConnRaw); } catch { return null; } })() : null;
   } catch { /* no config yet */ }
   finally { configLoading.value = false; }
 }
 
 async function saveStripe() {
-  const cfg = stripeConfig.value;
-  await configApi.setStripe({ secretKey: cfg.secretKey || undefined, publishableKey: cfg.publishableKey || undefined, webhookSecret: cfg.webhookSecret || undefined, mode: cfg.mode, currency: cfg.currency, paymentActivationPolicy: cfg.paymentActivationPolicy, failedPaymentPolicy: cfg.failedPaymentPolicy });
-  stripeConfig.value.secretKey = '';
-  stripeConfig.value.publishableKey = '';
-  stripeConfig.value.webhookSecret = '';
-  showFlash('Stripe config saved (keys encrypted in DB)');
+  stripeSaving.value = true;
+  try {
+    const cfg = stripeConfig.value;
+    const r = await configApi.setStripe({ secretKey: cfg.secretKey || undefined, publishableKey: cfg.publishableKey || undefined, webhookSecret: cfg.webhookSecret || undefined, mode: cfg.mode, currency: cfg.currency, paymentActivationPolicy: cfg.paymentActivationPolicy, failedPaymentPolicy: cfg.failedPaymentPolicy });
+    stripeConfig.value.secretKey = '';
+    stripeConfig.value.publishableKey = '';
+    stripeConfig.value.webhookSecret = '';
+    if (r.connectionResult) stripeConnection.value = r.connectionResult;
+    showFlash(r.connectionResult?.ok ? 'Stripe saved — connection verified ✓' : `Stripe saved — connection failed: ${r.connectionResult?.error || 'unknown'}`, r.connectionResult?.ok ? 'ok' : 'err');
+    await loadConfigs();
+  } finally { stripeSaving.value = false; }
+}
+
+async function clearStripe() {
+  if (!confirm('Clear all Stripe configuration? This cannot be undone.')) return;
+  await configApi.clearStripe();
+  stripeIsConfigured.value = false;
+  stripeConnection.value = null;
+  showFlash('Stripe configuration cleared');
   await loadConfigs();
 }
 
 async function saveSmtp() {
-  await configApi.setSmtp({ host: smtpConfig.value.host, port: smtpConfig.value.port, user: smtpConfig.value.user || undefined, pass: smtpConfig.value.pass || undefined, from: smtpConfig.value.from, secure: smtpConfig.value.secure });
-  smtpConfig.value.pass = '';
-  showFlash('SMTP config saved');
+  smtpSaving.value = true;
+  try {
+    const r = await configApi.setSmtp({ host: smtpConfig.value.host, port: smtpConfig.value.port, user: smtpConfig.value.user || undefined, pass: smtpConfig.value.pass || undefined, from: smtpConfig.value.from, secure: smtpConfig.value.secure });
+    smtpConfig.value.pass = '';
+    if (r.connectionResult) smtpConnection.value = r.connectionResult;
+    showFlash(r.connectionResult?.ok ? 'SMTP saved — connection verified ✓' : `SMTP saved — connection failed: ${r.connectionResult?.error || 'unknown'}`, r.connectionResult?.ok ? 'ok' : 'err');
+    await loadConfigs();
+  } finally { smtpSaving.value = false; }
+}
+
+async function clearSmtp() {
+  if (!confirm('Clear all SMTP configuration?')) return;
+  await configApi.clearSmtp();
+  smtpIsConfigured.value = false;
+  smtpConnection.value = null;
+  showFlash('SMTP configuration cleared');
   await loadConfigs();
 }
 
@@ -583,13 +628,32 @@ async function handleTabChange(tab: Tab) {
     <!-- Payment Config Tab -->
     <section v-show="activeTab === 'payment'">
       <div class="grid grid-cols-1 gap-6 max-w-2xl">
+
+        <!-- Stripe -->
         <div class="p-4 bg-gray-800 rounded">
-          <h3 class="font-semibold mb-3 text-[#ECBE41]">Stripe Configuration</h3>
-          <p class="text-xs text-gray-400 mb-3">Keys are entered here and stored AES-256-GCM encrypted in MongoDB. Only masked values are shown after save.</p>
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="font-semibold text-[#ECBE41]">Stripe Configuration</h3>
+            <!-- Connection badge -->
+            <span v-if="stripeConnection" class="text-xs px-2 py-0.5 rounded-full font-medium"
+              :class="stripeConnection.ok ? 'bg-green-900/50 text-green-300 border border-green-700' : 'bg-red-900/50 text-red-300 border border-red-700'">
+              {{ stripeConnection.ok ? '✓ Connected' : '✗ Connection failed' }}
+            </span>
+            <span v-else-if="stripeIsConfigured" class="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700">Keys stored — not tested</span>
+            <span v-else class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-400">Not configured</span>
+          </div>
+          <p class="text-xs text-gray-400 mb-3">Keys stored AES-256-GCM encrypted. Connection is tested automatically on save.</p>
+
+          <!-- Current config summary (when configured) -->
+          <div v-if="stripeIsConfigured" class="mb-3 p-2 bg-gray-900 rounded text-xs space-y-1 text-gray-300">
+            <p>Mode: <span class="text-[#ECBE41]">{{ stripeConfig.mode }}</span> &nbsp;|&nbsp; Currency: <span class="text-[#ECBE41]">{{ stripeConfig.currency }}</span></p>
+            <p v-if="stripeConnection?.error" class="text-red-400">Last error: {{ stripeConnection.error }}</p>
+            <p v-if="stripeConnection?.testedAt" class="text-gray-500">Tested: {{ new Date(stripeConnection.testedAt).toLocaleString() }}</p>
+          </div>
+
           <div class="space-y-2">
             <select v-model="stripeConfig.mode" class="input-sm w-full"><option value="test">Test mode</option><option value="live">Live mode</option></select>
-            <input v-model="stripeConfig.publishableKey" placeholder="Publishable key (pk_test_…)" class="input-sm w-full" />
-            <input v-model="stripeConfig.secretKey" type="password" placeholder="Secret key (sk_test_…)" class="input-sm w-full" />
+            <input v-model="stripeConfig.publishableKey" placeholder="Publishable key (pk_test_… or pk_live_…)" class="input-sm w-full" />
+            <input v-model="stripeConfig.secretKey" type="password" placeholder="Secret key (sk_test_… or sk_live_…)" class="input-sm w-full" />
             <input v-model="stripeConfig.webhookSecret" type="password" placeholder="Webhook signing secret (whsec_…)" class="input-sm w-full" />
             <input v-model="stripeConfig.currency" placeholder="Default currency (USD)" class="input-sm w-full" />
             <select v-model="stripeConfig.paymentActivationPolicy" class="input-sm w-full">
@@ -601,20 +665,41 @@ async function handleTabChange(tab: Tab) {
               <option value="grace_14_days">Failed payment policy: 14-day grace period then suspend</option>
               <option value="immediate_suspend">Failed payment policy: suspend immediately</option>
             </select>
-            <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm" @click="saveStripe">Save Stripe Config</button>
-          </div>
-          <!-- Webhook status -->
-          <div class="mt-4 border-t border-gray-700 pt-3">
-            <p class="text-xs text-gray-400 mb-1">Webhook status</p>
-            <div class="text-xs space-y-1 text-gray-300">
-              <p>Last received: <span class="text-gray-400">{{ stripeWebhookAt || 'No webhook received yet' }}</span></p>
-              <p>Status: <span :class="stripeWebhookStatus === 'ok' ? 'text-green-400' : 'text-gray-500'">{{ stripeWebhookStatus || '—' }}</span></p>
+            <div class="flex gap-2 pt-1">
+              <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="stripeSaving" @click="saveStripe">
+                {{ stripeSaving ? 'Saving & testing…' : 'Save Stripe Config' }}
+              </button>
+              <button v-if="stripeIsConfigured" class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearStripe">
+                Clear / Switch account
+              </button>
             </div>
           </div>
+          <!-- Webhook status -->
+          <div class="mt-4 border-t border-gray-700 pt-3 text-xs text-gray-400 space-y-1">
+            <p class="font-medium text-gray-300">Stripe webhook events</p>
+            <p>Last received: <span>{{ stripeWebhookAt || 'No webhook received yet' }}</span></p>
+            <p>Status: <span :class="stripeWebhookStatus === 'ok' ? 'text-green-400' : 'text-gray-500'">{{ stripeWebhookStatus || '—' }}</span></p>
+            <p class="text-gray-600">Webhook URL: <span class="font-mono">https://client.tiemac.com/api/subscription/webhooks/stripe</span></p>
+          </div>
         </div>
+
+        <!-- SMTP -->
         <div class="p-4 bg-gray-800 rounded">
-          <h3 class="font-semibold mb-3 text-[#ECBE41]">SMTP / Email Configuration</h3>
-          <p class="text-xs text-gray-400 mb-3">Used to send verification emails and invitations. Passwords are encrypted in DB.</p>
+          <div class="flex items-center justify-between mb-1">
+            <h3 class="font-semibold text-[#ECBE41]">SMTP / Email Configuration</h3>
+            <span v-if="smtpConnection" class="text-xs px-2 py-0.5 rounded-full font-medium"
+              :class="smtpConnection.ok ? 'bg-green-900/50 text-green-300 border border-green-700' : 'bg-red-900/50 text-red-300 border border-red-700'">
+              {{ smtpConnection.ok ? '✓ Connected' : '✗ Connection failed' }}
+            </span>
+            <span v-else-if="smtpIsConfigured" class="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700">Host stored — not tested</span>
+            <span v-else class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-400">Not configured</span>
+          </div>
+          <p class="text-xs text-gray-400 mb-3">Used for verification emails and invitations. Passwords encrypted in DB.</p>
+
+          <div v-if="smtpIsConfigured && smtpConnection?.error" class="mb-3 p-2 bg-gray-900 rounded text-xs text-red-400">
+            Last error: {{ smtpConnection.error }}
+          </div>
+
           <div class="space-y-2">
             <input v-model="smtpConfig.host" placeholder="SMTP Host (smtp.example.com)" class="input-sm w-full" />
             <div class="grid grid-cols-3 gap-2">
@@ -624,9 +709,17 @@ async function handleTabChange(tab: Tab) {
             <input v-model="smtpConfig.user" placeholder="SMTP username" class="input-sm w-full" />
             <input v-model="smtpConfig.pass" type="password" placeholder="SMTP password" class="input-sm w-full" />
             <input v-model="smtpConfig.from" placeholder="From address (noreply@example.com)" class="input-sm w-full" />
-            <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm" @click="saveSmtp">Save SMTP Config</button>
+            <div class="flex gap-2 pt-1">
+              <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="smtpSaving" @click="saveSmtp">
+                {{ smtpSaving ? 'Saving & testing…' : 'Save SMTP Config' }}
+              </button>
+              <button v-if="smtpIsConfigured" class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearSmtp">
+                Clear / Switch account
+              </button>
+            </div>
           </div>
         </div>
+
       </div>
     </section>
 

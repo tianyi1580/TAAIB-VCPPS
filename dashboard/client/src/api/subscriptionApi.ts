@@ -62,6 +62,10 @@ export const configApi = {
     axios.post(`${BASE}/config/bulk/stripe`, body, auth()).then((r) => r.data),
   setSmtp: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/config/bulk/smtp`, body, auth()).then((r) => r.data),
+  clearStripe: () =>
+    axios.delete(`${BASE}/config/bulk/stripe`, auth()).then((r) => r.data),
+  clearSmtp: () =>
+    axios.delete(`${BASE}/config/bulk/smtp`, auth()).then((r) => r.data),
   set: (key: string, value: string, configType: string, description?: string) =>
     axios.put(`${BASE}/config/${key}`, { value, configType, description }, auth()).then((r) => r.data),
 };

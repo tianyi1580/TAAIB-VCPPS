@@ -7,6 +7,7 @@ const {
   PLATFORM_ROLES,
   TENANT_ROLES,
 } = require('../config');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 
 function decodeKeycloakToken(req) {
   const auth = req.headers.authorization || '';
@@ -81,17 +82,30 @@ function requireAccessAdmin(req, res, next) {
   next();
 }
 
-/** Tenant Admin or any platform admin */
-function requireTenantAdmin(req, res, next) {
+/** Tenant Admin or any platform admin.
+ * Checks: (1) KC platform admin roles, (2) KC tenant_admin realm role (legacy),
+ * (3) MongoDB subscription_tenant_users — primary contact or tenant_admin role in DB. */
+async function requireTenantAdmin(req, res, next) {
   const ctx = getAuthContext(req);
   if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
   req.auth = ctx;
-  const isPlatformAdmin = ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r));
-  const isTenantAdmin = ctx.roles.includes(TENANT_ROLES.TENANT_ADMIN);
-  if (!isPlatformAdmin && !isTenantAdmin) {
-    return res.status(403).json({ status: false, message: 'Tenant administrator access required' });
-  }
-  next();
+
+  // Platform admins always pass
+  if (ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) return next();
+
+  // KC realm role check (legacy — if tenant_admin was explicitly assigned in KC)
+  if (ctx.roles.includes(TENANT_ROLES.TENANT_ADMIN)) return next();
+
+  // MongoDB role check — user is tenant_admin or primary contact in subscription_tenant_users
+  try {
+    const dbUser = await SubscriptionTenantUser.findOne({
+      userEmail: ctx.email,
+      role: { $in: ['tenant_admin', 'tenant_billing_contact'] },
+    });
+    if (dbUser) return next();
+  } catch { /* fall through to 403 */ }
+
+  return res.status(403).json({ status: false, message: 'Tenant administrator access required' });
 }
 
 module.exports = {
