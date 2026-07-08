@@ -136,4 +136,4 @@ async function sendPaymentConfirmationEmail({ to, legalName, planName, planCode,
   return { sent: true, mode: 'smtp' };
 }
 
-module.exports = { sendVerificationEmail, sendInvitationEmail, getAppBaseUrl, sendPaymentConfirmationEmail };
+module.exports = { sendVerificationEmail, sendInvitationEmail, getAppBaseUrl, sendPaymentConfirmationEmail, getSmtpTransport, getFromAddress };
