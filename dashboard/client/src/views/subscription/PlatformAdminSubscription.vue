@@ -492,7 +492,7 @@ async function handleTabChange(tab: Tab) {
           <button v-if="selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending'" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
           <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="reviewTenant('suspend')">Suspend</button>
           <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
-          <button class="px-3 py-1 bg-red-700 text-white rounded text-sm hover:bg-red-600 border border-red-500" @click="deleteTenant" title="Permanently delete tenant and all data">🗑 Delete Tenant</button>
+          <button class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
         </div>
         <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant and all associated data. This cannot be undone.</p>
       </div>
@@ -518,7 +518,7 @@ async function handleTabChange(tab: Tab) {
                     <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
                     <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
                   </template>
-                  <button class="text-gray-500 text-xs hover:text-red-400 hover:underline ml-1" @click="deleteUpgradeRequest(r._id)" title="Delete request">🗑</button>
+                  <button class="px-2 py-0.5 text-xs rounded border border-gray-600 text-gray-400 hover:border-red-600 hover:text-red-400 hover:bg-red-900/20 transition-colors" @click="deleteUpgradeRequest(r._id)" title="Delete request">Delete</button>
                 </div>
               </td>
             </tr>
