@@ -9,13 +9,34 @@ const status = ref<'loading' | 'ok' | 'error'>('loading');
 const message = ref('');
 
 onMounted(async () => {
-  const token = route.query.token as string;
-  if (!token) { status.value = 'error'; message.value = 'Missing verification token.'; return; }
+  // Try URL param first, then sessionStorage fallback
+  // (Keycloak responseMode:"query" can strip custom query params during session handling)
+  let token = route.query.token as string;
+
+  if (!token) {
+    token = sessionStorage.getItem('pendingVerificationToken') || '';
+  }
+
+  if (!token) {
+    // Check if KC state params replaced our token — look in the full URL before router parses
+    try {
+      const raw = new URL(window.location.href);
+      token = raw.searchParams.get('token') || '';
+    } catch { /* ignore */ }
+  }
+
+  if (!token) {
+    status.value = 'error';
+    message.value = 'Missing verification token. Please click the link in your email again, or register again to receive a new link.';
+    return;
+  }
+
   try {
     const data = await publicApi.verifyEmail(token);
+    sessionStorage.removeItem('pendingVerificationToken');
     status.value = 'ok';
     message.value = `Email verified. Your application is now under review. Status: ${data.lifecycleStatus}`;
-    setTimeout(() => router.push('/subscription/tenant'), 3000);
+    setTimeout(() => router.push('/subscription/dashboard'), 3000);
   } catch (e: unknown) {
     status.value = 'error';
     message.value = e instanceof Error ? e.message : 'Verification failed or link expired.';

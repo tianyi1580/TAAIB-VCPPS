@@ -184,10 +184,37 @@ async function submit() {
     delete (payload as Record<string, unknown>).primaryContactEmailConfirm;
     const res = await publicApi.register(payload);
     clearDraft();
-    successMsg.value = res.emailSent
-      ? 'Registration submitted! Check your email for the verification link.'
-      : 'Registration submitted! Use the verification link below:';
-    if (res.verificationLink) verifyLink.value = res.verificationLink;
+    // Mark firstLogin done so App.vue stops redirecting to register
+    localStorage.setItem('firstLogin', 'false');
+
+    // If SMTP not configured, server returns the verify link with token.
+    // Save token to sessionStorage so VerifyEmail.vue can read it even if
+    // Keycloak URL processing strips the query param from the URL.
+    if (res.verificationLink) {
+      verifyLink.value = res.verificationLink;
+      try {
+        const url = new URL(res.verificationLink);
+        const token = url.searchParams.get('token');
+        if (token) sessionStorage.setItem('pendingVerificationToken', token);
+      } catch { /* ignore */ }
+    }
+
+    // Auto-verify inline if token is available (user is already authenticated)
+    if (res.verificationLink) {
+      try {
+        const url = new URL(res.verificationLink);
+        const token = url.searchParams.get('token');
+        if (token) {
+          await publicApi.verifyEmail(token);
+          successMsg.value = 'Registration submitted and email verified automatically! Your application is now under review.';
+          sessionStorage.removeItem('pendingVerificationToken');
+        }
+      } catch {
+        successMsg.value = 'Registration submitted! Use the verification link below to verify your email:';
+      }
+    } else {
+      successMsg.value = 'Registration submitted! Check your email for the verification link.';
+    }
     step.value = TOTAL_STEPS;
   } catch (e: unknown) {
     const axiosErr = e as { response?: { status?: number; data?: { message?: string } }; message?: string };

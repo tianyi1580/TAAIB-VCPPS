@@ -30,8 +30,11 @@ const showLayout = computed(() =>
 onMounted(() => {
   // If this is a first-time Keycloak user (not yet in MongoDB Users collection),
   // direct them to subscription registration instead of the legacy form.
+  // Skip if already on a subscription path (registration, verify, etc.)
   const flag = localStorage.getItem('firstLogin')
-  if (flag === 'true') {
+  const currentPath = window.location.pathname
+  const alreadyOnSubscriptionPath = currentPath.startsWith('/subscription/')
+  if (flag === 'true' && !alreadyOnSubscriptionPath) {
     router.push('/subscription/register')
   }
 })
