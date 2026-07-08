@@ -261,8 +261,26 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
 }
 
 async function getTenantContext(companyId, userEmail) {
-  const tenant = await SubscriptionTenant.findOne({ companyId });
+  // Primary lookup: by companyId (matches when subscription module created the company)
+  let tenant = companyId ? await SubscriptionTenant.findOne({ companyId }) : null;
+
+  // Fallback: companyId from localStorage may differ from subscription tenant companyId
+  // (legacy verifyuser creates company by email domain; registration creates by display name)
+  // So look up via the user's email in subscription_tenant_users
+  if (!tenant && userEmail) {
+    const userRecord = await SubscriptionTenantUser.findOne({ userEmail });
+    if (userRecord) {
+      tenant = await SubscriptionTenant.findById(userRecord.tenantId);
+    }
+  }
+
+  // Second fallback: look up by primaryContactEmail directly on tenant
+  if (!tenant && userEmail) {
+    tenant = await SubscriptionTenant.findOne({ primaryContactEmail: userEmail });
+  }
+
   if (!tenant) return null;
+
   const tenantUser = await SubscriptionTenantUser.findOne({ tenantId: tenant._id, userEmail });
   const subscription = await TenantSubscription.findOne({ tenantId: tenant._id });
   const plan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
