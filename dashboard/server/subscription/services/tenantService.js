@@ -294,6 +294,36 @@ async function reactivateTenant(tenantId, performedBy) {
   return tenant;
 }
 
+async function deleteTenant(tenantId, actorEmail) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+
+  const displayName = tenant.displayName || tenant.legalName;
+
+  // Remove all related records
+  await Promise.all([
+    SubscriptionTenantUser.deleteMany({ tenantId }),
+    TenantSubscription.deleteMany({ tenantId }),
+    ApprovalReview.deleteMany({ tenantId }),
+    require('../models/TenantInvitation').deleteMany({ tenantId }),
+    require('../models/TenantUpgradeRequest').deleteMany({ tenantId }),
+    require('../models/UsageCounter').deleteMany({ tenantId }),
+    require('../models/BillingEvent').deleteMany({ tenantId }),
+  ]);
+
+  await SubscriptionTenant.findByIdAndDelete(tenantId);
+
+  await writeAudit({
+    actorEmail,
+    actionType: 'tenant.deleted',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenantId),
+    summary: `Hard deleted tenant: ${displayName} (${tenantId})`,
+  });
+
+  return { deleted: true, tenantId, displayName };
+}
+
 module.exports = {
   registerTenant,
   verifyEmail,
@@ -304,5 +334,6 @@ module.exports = {
   getTenantContext,
   suspendTenant,
   reactivateTenant,
+  deleteTenant,
   currentPeriodKey,
 };

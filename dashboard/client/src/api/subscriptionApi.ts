@@ -27,6 +27,8 @@ export const adminApi = {
     axios.post(`${BASE}/admin/tenants/${id}/suspend`, { reason }, auth()).then((r) => r.data),
   reactivateTenant: (id: string) =>
     axios.post(`${BASE}/admin/tenants/${id}/reactivate`, {}, auth()).then((r) => r.data),
+  deleteTenant: (id: string) =>
+    axios.delete(`${BASE}/admin/tenants/${id}`, auth()).then((r) => r.data),
   startCheckout: (id: string, successUrl: string, cancelUrl: string) =>
     axios.post(`${BASE}/admin/tenants/${id}/checkout`, { successUrl, cancelUrl }, auth()).then((r) => r.data),
   getStats: () => axios.get(`${BASE}/admin/stats`, auth()).then((r) => r.data),

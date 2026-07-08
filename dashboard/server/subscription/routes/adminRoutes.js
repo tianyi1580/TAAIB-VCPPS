@@ -84,6 +84,16 @@ router.post('/tenants/:tenantId/reactivate', async (req, res) => {
   }
 });
 
+// Hard delete — Super Admin only
+router.delete('/tenants/:tenantId', requireWriteAdmin, async (req, res) => {
+  try {
+    const result = await tenantService.deleteTenant(req.params.tenantId, req.auth.email);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 router.post('/tenants/:tenantId/checkout', async (req, res) => {
   try {
     const { tenantId } = req.params;

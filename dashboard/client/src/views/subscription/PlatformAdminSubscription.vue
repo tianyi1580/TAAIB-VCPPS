@@ -123,6 +123,18 @@ async function startCheckout(tenantId: string) {
   if (r.session?.url) window.open(r.session.url, '_blank');
 }
 
+async function deleteTenant() {
+  if (!selectedTenant.value) return;
+  const name = selectedTenant.value.displayName || selectedTenant.value.legalName || selectedTenant.value._id;
+  if (!confirm(`HARD DELETE: This will permanently delete tenant "${name}" and all their data (users, subscriptions, billing, invitations, usage records).\n\nThis cannot be undone. Are you sure?`)) return;
+  try {
+    await adminApi.deleteTenant(selectedTenant.value._id);
+    showFlash(`Tenant "${name}" permanently deleted`);
+    selectedTenant.value = null;
+    await loadTenants();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Delete failed', 'err'); }
+}
+
 async function seed() {
   await adminApi.seed();
   showFlash('Plans and mappings seeded');
@@ -473,7 +485,9 @@ async function handleTabChange(tab: Tab) {
           <button v-if="selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending'" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
           <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="reviewTenant('suspend')">Suspend</button>
           <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
+          <button class="px-3 py-1 bg-red-700 text-white rounded text-sm hover:bg-red-600 border border-red-500" @click="deleteTenant" title="Permanently delete tenant and all data">🗑 Delete Tenant</button>
         </div>
+        <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant and all associated data. This cannot be undone.</p>
       </div>
     </section>
 
