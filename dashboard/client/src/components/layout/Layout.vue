@@ -182,34 +182,37 @@
             Visualizations
           </router-link>
 
-          <!-- Subscription Module -->
-          <router-link
-              to="/subscription/dashboard"
-              class="sidebar-link"
-              active-class="active"
-              @click="handleNavClick"
-          >
-            <CreditCardIcon class="h-5 w-5 mr-2"/>
-            My Dashboard
-          </router-link>
-          <router-link
-              to="/subscription/users"
-              class="sidebar-link"
-              active-class="active"
-              @click="handleNavClick"
-          >
-            <UserGroupIcon class="h-5 w-5 mr-2"/>
-            Manage Users
-          </router-link>
-          <router-link
-              to="/subscription/plan"
-              class="sidebar-link"
-              active-class="active"
-              @click="handleNavClick"
-          >
-            <DocumentTextIcon class="h-5 w-5 mr-2"/>
-            My Plan
-          </router-link>
+          <!-- Subscription Module — tenant links only for non-admin users -->
+          <template v-if="!isPlatformAdmin">
+            <router-link
+                to="/subscription/dashboard"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <CreditCardIcon class="h-5 w-5 mr-2"/>
+              My Dashboard
+            </router-link>
+            <router-link
+                to="/subscription/users"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <UserGroupIcon class="h-5 w-5 mr-2"/>
+              Manage Users
+            </router-link>
+            <router-link
+                to="/subscription/plan"
+                class="sidebar-link"
+                active-class="active"
+                @click="handleNavClick"
+            >
+              <DocumentTextIcon class="h-5 w-5 mr-2"/>
+              My Plan
+            </router-link>
+          </template>
+          <!-- Admin Panel — only for platform admins -->
           <router-link
               v-if="isPlatformAdmin"
               to="/subscription/admin"

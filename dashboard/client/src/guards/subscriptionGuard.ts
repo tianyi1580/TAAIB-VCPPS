@@ -40,7 +40,14 @@ async function resolveStatus(companyId: string) {
 export async function subscriptionGuard(to: RouteLocationNormalized) {
   if (!SUBSCRIPTION_ENABLED) return true;
   if (isOpenPath(to.path)) return true;
-  if (isPlatformAdmin()) return true;
+
+  // Platform admins can always access admin routes; redirect away from tenant-only routes
+  if (isPlatformAdmin()) {
+    if (isTenantSubscriptionPath(to.path)) {
+      return { path: '/subscription/admin' };
+    }
+    return true;
+  }
 
   const companyId = localStorage.getItem('companyID');
   if (!companyId) return true;
