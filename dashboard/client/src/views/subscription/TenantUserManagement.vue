@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { tenantApi } from '../../api/subscriptionApi';
-import type { TenantUser } from '../../types/subscription';
+import { tenantApi, adminApi } from '../../api/subscriptionApi';
+import type { TenantUser, SubscriptionPlan } from '../../types/subscription';
 
 const companyId = localStorage.getItem('companyID') || '';
 const users = ref<TenantUser[]>([]);
 const loading = ref(false);
 const error = ref('');
+const errorType = ref<'limit' | 'general' | ''>('');
 const flash = ref('');
+const planLimit = ref(0);
+const planUsed = ref(0);
+const planName = ref('');
 
 const inviteForm = ref({
   email: '',
@@ -37,14 +41,41 @@ const ALL_ROLES = [
 async function load() {
   if (!companyId) return;
   loading.value = true;
+  error.value = '';
+  errorType.value = '';
   try {
-    const r = await tenantApi.getUsers(companyId);
-    users.value = r.users || [];
+    const [usersRes, ctxRes] = await Promise.allSettled([
+      tenantApi.getUsers(companyId),
+      tenantApi.getContext(companyId),
+    ]);
+    if (usersRes.status === 'fulfilled') users.value = usersRes.value.users || [];
+    if (ctxRes.status === 'fulfilled') {
+      const ctx = ctxRes.value.context;
+      planName.value = ctx?.plan?.planDisplayName || '';
+      planLimit.value = ctx?.plan?.unlimitedUsers ? 999 : (ctx?.plan?.maxUsers || 0);
+    }
+    planUsed.value = users.value.length;
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load users';
+    errorType.value = 'general';
   } finally {
     loading.value = false;
   }
+}
+
+function extractErrorMessage(e: unknown): string {
+  const ax = e as { response?: { data?: { message?: string; reason?: string }; status?: number } };
+  if (ax?.response?.status === 403) {
+    const msg = ax.response.data?.message || '';
+    const reason = ax.response.data?.reason || '';
+    if (msg.toLowerCase().includes('limit') || msg.toLowerCase().includes('quota')) {
+      errorType.value = 'limit';
+      return msg;
+    }
+    return `Access denied: ${msg || reason || 'You do not have permission to perform this action.'}`;
+  }
+  if (ax?.response?.data?.message) return ax.response.data.message;
+  return e instanceof Error ? e.message : 'An error occurred.';
 }
 
 async function invite() {
@@ -59,9 +90,10 @@ async function invite() {
     inviteForm.value.lastName = '';
     await load();
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Invite failed';
+    error.value = extractErrorMessage(e);
   } finally {
-    inviting.value = false; }
+    inviting.value = false;
+  }
 }
 
 const statusBadge = (status: string) =>
@@ -76,9 +108,30 @@ onMounted(load);
   <div class="p-6 max-w-4xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <h1 class="text-2xl font-bold text-[#ECBE41] mb-4">User Management</h1>
 
-    <p v-if="error" class="text-red-400 mb-4">{{ error }}</p>
+    <!-- Limit warning banner (plan user quota reached) -->
+    <div v-if="errorType === 'limit'" class="mb-4 p-4 bg-amber-900/30 border border-amber-700 rounded text-sm">
+      <p class="font-semibold text-amber-300 mb-1">User limit reached for your plan</p>
+      <p class="text-amber-200">{{ error }}</p>
+      <p class="text-amber-400 text-xs mt-2">
+        You have <strong>{{ planUsed }}</strong> team member{{ planUsed !== 1 ? 's' : '' }} and your
+        <strong>{{ planName || 'current' }}</strong> plan allows up to <strong>{{ planLimit }}</strong> user{{ planLimit !== 1 ? 's' : '' }}.
+        To add more users, request a plan upgrade from
+        <router-link to="/subscription/plan" class="underline text-[#ECBE41]">My Plan</router-link>.
+      </p>
+    </div>
+    <!-- General error -->
+    <p v-else-if="error" class="text-red-400 mb-4 p-3 bg-red-900/20 border border-red-800 rounded text-sm">{{ error }}</p>
+
     <div v-if="flash" class="mb-4 p-2 bg-green-900/30 border border-green-700 rounded text-sm text-green-300">{{ flash }}</div>
     <p v-if="loading" class="text-gray-400">Loading…</p>
+
+    <!-- User quota indicator -->
+    <div v-if="planLimit && planLimit < 999 && !loading" class="mb-4 flex items-center gap-2 text-xs text-gray-400">
+      <div class="flex-1 bg-gray-700 rounded-full h-1.5">
+        <div class="bg-[#ECBE41] h-1.5 rounded-full transition-all" :style="{ width: `${Math.min((planUsed / planLimit) * 100, 100)}%` }" />
+      </div>
+      <span>{{ planUsed }} / {{ planLimit }} users used</span>
+    </div>
 
     <!-- User list -->
     <section class="mb-8">

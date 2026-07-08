@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { tenantApi } from '../../api/subscriptionApi';
-import type { TenantContext } from '../../types/subscription';
+import { tenantApi, adminApi } from '../../api/subscriptionApi';
+import type { TenantContext, SubscriptionPlan } from '../../types/subscription';
 
 const companyId = localStorage.getItem('companyID') || '';
 const ctx = ref<TenantContext | null>(null);
 const loading = ref(false);
 const error = ref('');
 const upgradeReason = ref('');
+const upgradeRequestedPlanId = ref('');
 const upgradeSubmitted = ref(false);
+const availablePlans = ref<SubscriptionPlan[]>([]);
 
 async function load() {
   if (!companyId) return;
@@ -31,9 +33,14 @@ async function payNow() {
 
 async function requestUpgrade() {
   if (!upgradeReason.value.trim()) return;
-  await tenantApi.requestUpgrade({ companyId, requestReason: upgradeReason.value });
+  await tenantApi.requestUpgrade({
+    companyId,
+    requestReason: upgradeReason.value,
+    requestedPlanId: upgradeRequestedPlanId.value || undefined,
+  });
   upgradeSubmitted.value = true;
   upgradeReason.value = '';
+  upgradeRequestedPlanId.value = '';
 }
 
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(ctx.value?.tenant?.lifecycleStatus || ''));
@@ -43,7 +50,16 @@ const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '�
 
 const isPilotOrFSD = computed(() => ['pilot', 'full_scale'].includes(plan.value?.planCode || ''));
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  // Load available plans for upgrade selection (exclude current plan)
+  try {
+    const r = await adminApi.getPlans();
+    availablePlans.value = (r.plans || []).filter((p: SubscriptionPlan) =>
+      p.isActivePlan && p.planCode !== ctx.value?.plan?.planCode
+    );
+  } catch { /* non-blocking */ }
+});
 </script>
 
 <template>
@@ -121,17 +137,36 @@ onMounted(load);
         <div v-if="isPilotOrFSD" class="mb-3 p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
           For Pilot and Full Scale Deployment upgrades, please contact the TAAIB Platform team directly. These plans involve custom contracts and pricing.
         </div>
-        <div v-if="upgradeSubmitted" class="text-green-400 text-sm mb-2">Upgrade request submitted. A Platform Administrator will review it.</div>
-        <div v-if="!upgradeSubmitted">
-          <textarea
-            v-model="upgradeReason"
-            class="input-sm w-full mb-3 resize-none"
-            rows="3"
-            placeholder="Describe your needs — number of users required, simulations per month, features needed, and why you need to upgrade"
-          />
+        <div v-if="upgradeSubmitted" class="p-3 bg-green-900/30 border border-green-700 rounded text-sm text-green-300">
+          ✓ Upgrade request submitted. A Platform Administrator will review it and get back to you.
+        </div>
+        <div v-if="!upgradeSubmitted" class="space-y-3">
+          <!-- Plan selection -->
+          <div>
+            <label class="text-xs text-gray-400 block mb-1">Plan you want to upgrade to <span class="text-gray-600">(optional but recommended)</span></label>
+            <select v-model="upgradeRequestedPlanId" class="input-sm w-full">
+              <option value="">— Select a plan (or describe in reason below) —</option>
+              <option v-for="p in availablePlans" :key="p._id" :value="p._id">
+                {{ p.planDisplayName }}
+                {{ p.requiresPayment ? ' (paid)' : ' (free)' }}
+                {{ p.maxUsers ? ` — up to ${p.unlimitedUsers ? 'unlimited' : p.maxUsers} users` : '' }}
+                {{ p.maxSimulationsPerMonth ? `, ${p.unlimitedSimulations ? 'unlimited' : p.maxSimulationsPerMonth} sims/month` : '' }}
+              </option>
+            </select>
+          </div>
+          <!-- Reason -->
+          <div>
+            <label class="text-xs text-gray-400 block mb-1">Reason for upgrade *</label>
+            <textarea
+              v-model="upgradeReason"
+              class="input-sm w-full resize-none"
+              rows="3"
+              placeholder="Describe your needs — number of users required, simulations per month, features needed, and why you need to upgrade"
+            />
+          </div>
           <button
             :disabled="!upgradeReason.trim()"
-            class="px-3 py-2 bg-gray-700 rounded text-sm hover:bg-gray-600 disabled:opacity-50"
+            class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium hover:bg-yellow-400 disabled:opacity-50"
             @click="requestUpgrade"
           >
             Submit Upgrade Request
