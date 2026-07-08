@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { tenantApi, adminApi } from '../../api/subscriptionApi';
-import type { TenantUser, SubscriptionPlan } from '../../types/subscription';
+import { tenantApi } from '../../api/subscriptionApi';
+import type { TenantUser } from '../../types/subscription';
 
 const companyId = localStorage.getItem('companyID') || '';
 const users = ref<TenantUser[]>([]);
