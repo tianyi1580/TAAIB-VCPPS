@@ -54,6 +54,8 @@ export const adminApi = {
     axios.post(`${BASE}/upgrade-requests/${id}/approve`, { requiresNewCheckout }, auth()).then((r) => r.data),
   rejectUpgradeRequest: (id: string, notes: string) =>
     axios.post(`${BASE}/upgrade-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
+  deleteUpgradeRequest: (id: string) =>
+    axios.delete(`${BASE}/upgrade-requests/${id}`, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────

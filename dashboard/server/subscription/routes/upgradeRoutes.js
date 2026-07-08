@@ -32,4 +32,17 @@ router.post('/:requestId/reject', async (req, res) => {
   }
 });
 
+router.delete('/:requestId', async (req, res) => {
+  try {
+    const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
+    const request = await TenantUpgradeRequest.findByIdAndDelete(req.params.requestId);
+    if (!request) return res.status(404).json({ status: false, message: 'Request not found' });
+    const { writeAudit } = require('../services/auditService');
+    await writeAudit({ actorEmail: req.auth.email, actionType: 'upgrade_request.deleted', targetEntityType: 'tenant_upgrade_request', targetEntityId: req.params.requestId, summary: `Deleted upgrade request ${req.params.requestId}` });
+    res.json({ status: true, deleted: true });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;

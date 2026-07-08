@@ -79,6 +79,13 @@ async function rejectUpgrade(id: string) {
   showFlash('Upgrade rejected');
 }
 
+async function deleteUpgradeRequest(id: string) {
+  if (!confirm('Delete this upgrade request? This cannot be undone.')) return;
+  await adminApi.deleteUpgradeRequest(id);
+  await loadUpgradeRequests();
+  showFlash('Upgrade request deleted');
+}
+
 // ─── Tenants ────────────────────────────────────────────────────────────────
 const tenants = ref<SubscriptionTenant[]>([]);
 const tenantTotal = ref(0);
@@ -506,9 +513,12 @@ async function handleTabChange(tab: Tab) {
               <td class="p-2 text-gray-400 text-xs max-w-48 truncate">{{ r.requestReason || '—' }}</td>
               <td class="p-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="r.requestStatus === 'approved' ? 'bg-green-900 text-green-300' : r.requestStatus === 'rejected' ? 'bg-red-900 text-red-300' : 'bg-gray-700 text-gray-300'">{{ r.requestStatus }}</span></td>
               <td class="p-2">
-                <div v-if="r.requestStatus === 'submitted'" class="flex gap-2">
-                  <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
-                  <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
+                <div class="flex gap-2 items-center">
+                  <template v-if="r.requestStatus === 'submitted'">
+                    <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
+                    <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
+                  </template>
+                  <button class="text-gray-500 text-xs hover:text-red-400 hover:underline ml-1" @click="deleteUpgradeRequest(r._id)" title="Delete request">🗑</button>
                 </div>
               </td>
             </tr>
