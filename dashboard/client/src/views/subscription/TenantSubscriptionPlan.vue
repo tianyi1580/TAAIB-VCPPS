@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { tenantApi, adminApi } from '../../api/subscriptionApi';
+import { tenantApi, publicApi } from '../../api/subscriptionApi';
 import type { TenantContext, SubscriptionPlan } from '../../types/subscription';
 
 const companyId = localStorage.getItem('companyID') || '';
@@ -53,10 +53,11 @@ const isPilotOrFSD = computed(() => ['pilot', 'full_scale'].includes(plan.value?
 onMounted(async () => {
   await load();
   // Load available plans for upgrade selection (exclude current plan)
+  // Uses the public endpoint — no admin role required for tenants
   try {
-    const r = await adminApi.getPlans();
+    const r = await publicApi.getPlans();
     availablePlans.value = (r.plans || []).filter((p: SubscriptionPlan) =>
-      p.isActivePlan && p.planCode !== ctx.value?.plan?.planCode
+      p.planCode !== ctx.value?.plan?.planCode
     );
   } catch { /* non-blocking */ }
 });
