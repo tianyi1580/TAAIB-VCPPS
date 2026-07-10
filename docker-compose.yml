@@ -343,7 +343,9 @@ services:
     ports:
       - '1883:1883'
     volumes:
-      - ./mosquitto:/mosquitto:z
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,z
+      - ./mosquitto/data:/mosquitto/data:z
+      - ./mosquitto/log:/mosquitto/log:z
     healthcheck:
       test: [ "CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3 ]
       interval: 5s
