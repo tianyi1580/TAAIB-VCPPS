@@ -4893,7 +4893,7 @@ const handleSubmit = async (event) => {
         basyxProjectionEnabled: job.basyxProjectionEnabled,
       };
       if (terminal.has(job.status)) return job;
-      await sleep(Date.now() - started < 30000 ? 2000 : 5000);
+      await sleep(gatewayPollIntervalMs(Date.now() - started));
     }
   }
 

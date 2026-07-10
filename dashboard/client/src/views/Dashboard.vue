@@ -259,6 +259,15 @@
                   >
                     View Docs
                   </button>
+                  <button
+                    v-if="!simulation.isLegacy"
+                    @click="openDeleteConfirm(simulation)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-red-800 text-white hover:bg-red-700 disabled:opacity-50"
+                    :disabled="deletingSimulationSMID === simulation.simulationSMID"
+                    title="Delete simulation, all vCPPS instances, and BaSyx resources"
+                  >
+                    {{ deletingSimulationSMID === simulation.simulationSMID ? 'Deleting…' : 'Delete' }}
+                  </button>
                 </div>
               </td>
             </tr>
@@ -375,6 +384,46 @@
     :sim-name="viewModalSim.simName"
     @close="showViewModal = false"
   />
+
+  <!-- Delete simulation confirm -->
+  <div
+    v-if="deleteConfirmSim"
+    class="fixed inset-0 z-[120] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    @click.self="closeDeleteConfirm"
+  >
+    <div class="w-full max-w-lg rounded-lg border border-gray-700 bg-gray-900 p-6 shadow-xl text-gray-100">
+      <h3 class="text-lg font-semibold text-white mb-2">Delete simulation?</h3>
+      <p class="text-sm text-gray-300 mb-3">
+        You are about to permanently delete
+        <span class="font-medium text-white">{{ deleteConfirmSim.name }}</span>.
+      </p>
+      <ul class="text-sm text-gray-400 list-disc pl-5 space-y-1 mb-5">
+        <li>Simulation configuration in MongoDB (SimulationHistory)</li>
+        <li>All vCPPS runtime instances and their history (<code>vcpps</code>, <code>vcpps_states</code>)</li>
+        <li>BaSyx shells and simulation-scoped submodels</li>
+      </ul>
+      <p class="text-xs text-amber-400 mb-5">
+        This cannot be undone. Deletion is blocked if an Intelligence Layer modeling session is linked.
+      </p>
+      <p v-if="deleteError" class="text-sm text-red-400 mb-4">{{ deleteError }}</p>
+      <div class="flex justify-end gap-3">
+        <button
+          class="px-4 py-2 text-sm rounded bg-gray-700 hover:bg-gray-600"
+          :disabled="!!deletingSimulationSMID"
+          @click="closeDeleteConfirm"
+        >
+          Cancel
+        </button>
+        <button
+          class="px-4 py-2 text-sm rounded bg-red-700 hover:bg-red-600 disabled:opacity-50"
+          :disabled="!!deletingSimulationSMID"
+          @click="confirmDeleteSimulation"
+        >
+          {{ deletingSimulationSMID ? 'Deleting…' : 'Delete permanently' }}
+        </button>
+      </div>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -769,6 +818,59 @@ const deleteDraft = async (draftId: string) => {
     fetchSimulationHistory();
   } catch (err) {
     console.error(err);
+  }
+};
+
+const deleteConfirmSim = ref<{ name: string; simulationSMID: string } | null>(null);
+const deleteError = ref('');
+const deletingSimulationSMID = ref('');
+
+function openDeleteConfirm(sim: { name: string; simulationSMID: string }) {
+  deleteError.value = '';
+  deleteConfirmSim.value = { name: sim.name, simulationSMID: sim.simulationSMID };
+}
+
+function closeDeleteConfirm() {
+  if (deletingSimulationSMID.value) return;
+  deleteConfirmSim.value = null;
+  deleteError.value = '';
+}
+
+async function confirmDeleteSimulation() {
+  if (!deleteConfirmSim.value) return;
+  const userID = keycloak.tokenParsed?.sub;
+  const companyID = localStorage.getItem('companyID');
+  const simulationSMID = deleteConfirmSim.value.simulationSMID;
+  if (!simulationSMID || !companyID) {
+    deleteError.value = 'Missing simulation or company context.';
+    return;
+  }
+
+  deletingSimulationSMID.value = simulationSMID;
+  deleteError.value = '';
+  try {
+    const res = await axios.post('https://client.tiemac.com/api/deletesimulation', {
+      simulationSMID,
+      userID,
+      companyID,
+    });
+    if (!res.data?.deleted) {
+      deleteError.value = res.data?.message || 'Simulation was not deleted.';
+      return;
+    }
+    deleteConfirmSim.value = null;
+    deleteError.value = '';
+    if (currentSimulations.value.length === 1 && recentPage.value > 1) {
+      recentPage.value -= 1;
+    }
+    await fetchSimulationHistory();
+  } catch (err: any) {
+    const msg = err?.response?.data?.message
+      || err?.message
+      || 'Delete failed.';
+    deleteError.value = msg;
+  } finally {
+    deletingSimulationSMID.value = '';
   }
 };
 

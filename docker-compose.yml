@@ -343,7 +343,9 @@ services:
     ports:
       - '1883:1883'
     volumes:
-      - ./mosquitto:/mosquitto:z
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro,z
+      - ./mosquitto/data:/mosquitto/data:z
+      - ./mosquitto/log:/mosquitto/log:z
     healthcheck:
       test: [ "CMD-SHELL", mosquitto_sub -p 1883 -t 'topic' -C 1 -E -i probe -W 3 ]
       interval: 5s
@@ -404,6 +406,7 @@ services:
       - PORT=5010
       - API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
       - BASYX_PROJECTION_ENABLED=true
+      - BASYX_PROJECTION_CONCURRENCY=8
     expose:
       - "5010"
     restart: always

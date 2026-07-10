@@ -16,8 +16,10 @@ const {
     getsimulationdraftsPaged,
     getsimulationdraft,
     deletesimulationdraft,
+    deletesimulation,
     uploaddocument,
     getsimulationsbycompany} = require("./users/users");
+const { simulationDeleteAuth } = require('./middleware/simulationDeleteAuth');
 const {
     proxyGatewayHealth,
     proxySimulationProject,
@@ -125,6 +127,10 @@ app.post('/getsimulationdraft', async (req, res) => {
 
 app.post('/deletesimulationdraft', async (req, res) => {
     await deletesimulationdraft(req, res);
+});
+
+app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
+    await deletesimulation(req, res);
 });
 
 app.post('/uploaddocument', upload.single('file'), async (req, res) => {
