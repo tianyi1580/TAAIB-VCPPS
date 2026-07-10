@@ -1,0 +1,238 @@
+const mongoose = require('mongoose');
+const SimulationHistory = require('../models/SimulationHistory');
+const Vcpps = require('../models/Vcpps');
+const { loadPayloadFromGridFS, deletePayloadFromGridFS } = require('../lib/simulationPayloadStore');
+const { deleteSubmodel, deleteShell, toUrlSafeB64 } = require('../lib/basyxDelete');
+
+const INTELLIGENCE_DB = process.env.INTELLIGENCE_MONGO_DB || 'taaib';
+const INTELLIGENCE_COLLECTION = process.env.INTELLIGENCE_MONGO_COLLECTION || 'modeling_context_sessions';
+
+function sanitizeString(str) {
+    return String(str || '').replace(/[^a-zA-Z0-9]/g, '');
+}
+
+function decodeSmid(smid) {
+    if (!smid) return null;
+    try {
+        const b64 = String(smid).replace(/-/g, '+').replace(/_/g, '/');
+        const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+        return Buffer.from(b64 + pad, 'base64').toString('utf8');
+    } catch {
+        return null;
+    }
+}
+
+function isLegacySimulation(simulation) {
+    const decoded = decodeSmid(simulation.simulationSMID);
+    return !decoded || !decoded.includes('SimulationAAS/');
+}
+
+async function hydrateSimulationBundle(simulation) {
+    if (!simulation?.payloadFileId) {
+        return {
+            metadata: simulation.metadata,
+            simulationData: simulation.simulationData,
+            plcs: simulation.plcs,
+        };
+    }
+    try {
+        return await loadPayloadFromGridFS(simulation.payloadFileId);
+    } catch (err) {
+        console.warn('[deletesimulation] GridFS rehydrate failed:', simulation.payloadFileId, err.message);
+        return {
+            metadata: simulation.metadata,
+            simulationData: simulation.simulationData,
+            plcs: simulation.plcs,
+        };
+    }
+}
+
+function collectBasyxTargets(simulation, bundle) {
+    const shells = new Set();
+    const submodels = new Set();
+    const companyId = simulation.companyID;
+    const simName = sanitizeString(simulation.simulationName);
+    const meta = bundle?.metadata || simulation.metadata;
+    const simData = Array.isArray(bundle?.simulationData) ? bundle.simulationData : [];
+
+    if (simulation.simulationSMID) {
+        shells.add(simulation.simulationSMID);
+    }
+
+    if (companyId && simName && !isLegacySimulation(simulation)) {
+        shells.add(toUrlSafeB64(`https://tiemaccorporation.com/ids/ProcessAreaAAS/${companyId}_${simName}`));
+        shells.add(toUrlSafeB64(`https://tiemaccorporation.com/ids/MachineryAAS/${companyId}_${simName}`));
+    }
+
+    const submodelFields = [
+        'sensorSMID',
+        'actuatorSMID',
+        'machinarySMID',
+        'processAreaSMID',
+        'plcSMID',
+        'vcppsPASMID',
+        'vcppsMachinarySMID',
+    ];
+    for (const field of submodelFields) {
+        if (simulation[field]) submodels.add(simulation[field]);
+    }
+
+    if (Array.isArray(meta?.submodels)) {
+        for (const sm of meta.submodels) {
+            const id = sm?.id;
+            if (!id) continue;
+            const decoded = id.includes('tiemaccorporation.com') ? id : decodeSmid(id);
+            if (decoded && decoded.includes('CompanyProfile_') && !decoded.includes(`_${simName}`)) {
+                continue;
+            }
+            submodels.add(id.includes('tiemaccorporation.com') ? toUrlSafeB64(id) : id);
+        }
+    }
+
+    for (const sku of simData) {
+        const skuId = sku?.id || sku?.name;
+        for (const pa of sku?.productionAreas || []) {
+            const paId = pa?.id || pa?.name;
+            if (!paId || !companyId || !simName) continue;
+            submodels.add(toUrlSafeB64(
+                `https://tiemaccorporation.com/ids/Submodel/PA_${companyId}_${simName}/${String(paId).toUpperCase()}`,
+            ));
+        }
+        if (skuId && companyId && simName) {
+            submodels.add(toUrlSafeB64(
+                `https://tiemaccorporation.com/ids/Submodel/BOM_${skuId}_${companyId}_${simName}`,
+            ));
+        }
+    }
+
+    for (const shell of shells) {
+        submodels.delete(shell);
+    }
+
+    return {
+        shells: [...shells].filter(Boolean),
+        submodels: [...submodels].filter(Boolean),
+    };
+}
+
+async function findChildVcpps(simulationSMID) {
+    return Vcpps.find({ 'payload.simulationSMID': simulationSMID }).lean();
+}
+
+async function hasIntelligenceLayerSessions(vcppsIds) {
+    if (!vcppsIds.length) return false;
+    try {
+        const db = mongoose.connection?.client?.db(INTELLIGENCE_DB);
+        if (!db) return false;
+        const count = await db.collection(INTELLIGENCE_COLLECTION).countDocuments({
+            vcpps: { $in: vcppsIds },
+        });
+        return count > 0;
+    } catch (err) {
+        console.warn('[deletesimulation] Intelligence layer check failed:', err.message);
+        return false;
+    }
+}
+
+async function deleteVcppsStates(vcppsIds) {
+    if (!vcppsIds.length) return 0;
+    try {
+        const col = mongoose.connection.db.collection('vcpps_states');
+        const result = await col.deleteMany({ vcppsId: { $in: vcppsIds } });
+        return result.deletedCount || 0;
+    } catch (err) {
+        console.warn('[deletesimulation] vcpps_states delete failed:', err.message);
+        return 0;
+    }
+}
+
+async function deleteBasyxResources(targets) {
+    const warnings = [];
+    let removed = 0;
+
+    for (const submodelId of targets.submodels) {
+        const result = await deleteSubmodel(submodelId);
+        if (result.ok) {
+            if (result.status !== 404) removed += 1;
+        } else if (!result.skipped) {
+            warnings.push(`submodel ${submodelId}: ${result.message || result.status}`);
+        }
+    }
+
+    for (const shellId of targets.shells) {
+        const result = await deleteShell(shellId);
+        if (result.ok) {
+            if (result.status !== 404) removed += 1;
+        } else if (!result.skipped) {
+            warnings.push(`shell ${shellId}: ${result.message || result.status}`);
+        }
+    }
+
+    return { removed, warnings };
+}
+
+/**
+ * Delete a committed simulation and all runtime children (vCPPS + BaSyx).
+ * Node-RED UI will call the same handler later via dashboard/server.
+ */
+async function deleteSimulation({ simulationSMID, userID, companyID }) {
+    const simulation = await SimulationHistory.findOne({
+        simulationSMID,
+        companyID,
+        isDraft: { $ne: true },
+    }).lean();
+
+    if (!simulation) {
+        const err = new Error('Simulation not found');
+        err.code = 'NOT_FOUND';
+        throw err;
+    }
+
+    if (userID && simulation.userID && simulation.userID !== userID) {
+        const err = new Error('Simulation not found');
+        err.code = 'NOT_FOUND';
+        throw err;
+    }
+
+    const childVcpps = await findChildVcpps(simulationSMID);
+    const vcppsIds = childVcpps
+        .map((doc) => doc?.payload?.vcppsId)
+        .filter(Boolean);
+
+    if (await hasIntelligenceLayerSessions(vcppsIds)) {
+        const err = new Error(
+            'This simulation cannot be deleted because an Intelligence Layer modeling session is linked to one of its vCPPS instances.',
+        );
+        err.code = 'INTELLIGENCE_LAYER_LINKED';
+        throw err;
+    }
+
+    const bundle = await hydrateSimulationBundle(simulation);
+    const basyxTargets = collectBasyxTargets(simulation, bundle);
+
+    const vcppsDelete = await Vcpps.deleteMany({ 'payload.simulationSMID': simulationSMID });
+    const vcppsStatesRemoved = await deleteVcppsStates(vcppsIds);
+    const basyx = await deleteBasyxResources(basyxTargets);
+
+    if (simulation.payloadFileId) {
+        await deletePayloadFromGridFS(simulation.payloadFileId);
+    }
+
+    const historyDelete = await SimulationHistory.deleteOne({ _id: simulation._id });
+
+    return {
+        deleted: historyDelete.deletedCount > 0,
+        simulationSMID,
+        simulationName: simulation.simulationName,
+        vcppsRemoved: vcppsDelete.deletedCount || 0,
+        vcppsStatesRemoved,
+        basyxResourcesRemoved: basyx.removed,
+        warnings: basyx.warnings,
+    };
+}
+
+module.exports = {
+    deleteSimulation,
+    collectBasyxTargets,
+    hasIntelligenceLayerSessions,
+};

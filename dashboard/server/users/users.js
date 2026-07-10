@@ -9,6 +9,7 @@ const {
     loadPayloadFromGridFS,
     deletePayloadFromGridFS,
 } = require('../lib/simulationPayloadStore');
+const { deleteSimulation } = require('../services/simulationDeleteService');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
 const {decode} = require("jsonwebtoken");
@@ -509,6 +510,35 @@ const deletesimulationdraft = async (req, res) => {
 
 }
 
+const deletesimulation = async (req, res) => {
+    try {
+        const { simulationSMID, userID, companyID } = req.body;
+        if (!simulationSMID || !companyID) {
+            return res.status(400).json({
+                status: false,
+                message: 'simulationSMID and companyID are required',
+            });
+        }
+
+        const result = await deleteSimulation({ simulationSMID, userID, companyID });
+        return res.status(200).json({ status: true, ...result });
+    } catch (error) {
+        if (error.code === 'NOT_FOUND') {
+            return res.status(404).json({ status: false, message: error.message });
+        }
+        if (error.code === 'INTELLIGENCE_LAYER_LINKED') {
+            return res.status(409).json({
+                status: false,
+                blocked: true,
+                reason: 'intelligence_layer_linked',
+                message: error.message,
+            });
+        }
+        console.error('[deletesimulation] failed:', error);
+        return res.status(500).json({ status: false, message: error.message });
+    }
+};
+
 const getsimulations = async (req, res) => {
     try {
         const userID = req.body.userID;
@@ -900,5 +930,6 @@ module.exports = {
     getsimulationdraftsPaged,
     getsimulationdraft,
     deletesimulationdraft,
+    deletesimulation,
     uploaddocument
 };
