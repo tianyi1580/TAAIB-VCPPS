@@ -1971,7 +1971,10 @@ onMounted(async () => {
 
         if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
           formData.value.processName = res.data[0].simulationName;
-          formData.value.multiplier = res.data[0].multiplier;
+          const storedMultiplier = parseFloat(res.data[0].multiplier);
+          formData.value.multiplier = storedMultiplier > 0 && storedMultiplier < 1
+            ? String(1 / storedMultiplier)
+            : String(res.data[0].multiplier);
           formData.value.productionTime = parseInt(res.data[0].productionTime ?? "0");
           formData.value.target = parseInt(res.data[0].target ?? "0");
           formData.value.productionTarget = parseInt(res.data[0].productionTarget ?? "0");
@@ -4306,7 +4309,7 @@ const handleSubmit = async (event) => {
         property('Target', formData.value.target, 'xs:positiveInteger'),
         property('ProductionTarget', formData.value.productionTarget, 'xs:positiveInteger'),
         property('ProductionTime', formData.value.productionTime, 'xs:double'),
-        property('Multiplier', 1 / parseInt(formData.value.multiplier), 'xs:double'),
+        property('Multiplier', parseInt(formData.value.multiplier), 'xs:double'),
         smc('SKUPercentages', skuPercentages),
         smc('CalculatedTargets', calculatedTargets)
       ],
@@ -5052,7 +5055,7 @@ const handleSubmit = async (event) => {
       machinarySMID: base64UrlEncode(IDS.SM.MACHINARY),
       vcppsPASMID: base64UrlEncode(IDS.SM.VCPPS_PA),
       vcppsMachinarySMID: base64UrlEncode(IDS.SM.VCPPS_M),
-      multiplier: 1 / parseInt(formData.value.multiplier),
+      multiplier: parseInt(formData.value.multiplier),
       productionTime: formData.value.productionTime,
       target: formData.value.target,
       productionTarget: formData.value.productionTarget,
