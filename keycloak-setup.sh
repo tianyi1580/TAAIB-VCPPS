@@ -73,7 +73,8 @@ if [ -z "$CLIENT_PUBLIC_UUID" ]; then
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
         -s 'redirectUris=["https://client.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
-        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]'
+        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]' \
+        -s 'attributes.post.logout.redirect.uris=https://client.tiemac.com/logged-out'
 else
     echo "Public client already exists with UUID: $CLIENT_PUBLIC_UUID"
     echo "Updating public client configuration..."
@@ -84,7 +85,8 @@ else
         -s standardFlowEnabled=true \
         -s directAccessGrantsEnabled=true \
         -s 'redirectUris=["https://client.tiemac.com/*","https://intelligence.tiemac.com/*"]' \
-        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]'
+        -s 'webOrigins=["https://client.tiemac.com","https://intelligence.tiemac.com"]' \
+        -s 'attributes.post.logout.redirect.uris=https://client.tiemac.com/logged-out'
 fi
 
 # Create user 'developer'
@@ -123,7 +125,11 @@ echo "Confidential client $CLIENT_ID (for oauth2-proxy):"
 
 echo ""
 echo "Public client $CLIENT_ID_PUBLIC (for dashboard JavaScript):"
-/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields clientId,publicClient
+/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields clientId,publicClient,attributes
+
+echo ""
+echo "Post-logout redirect (taaib-vcpps-public):"
+/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields attributes | grep -i logout || true
 
 echo ""
 echo "User 'developer' details:"
