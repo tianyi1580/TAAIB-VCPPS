@@ -232,7 +232,7 @@ async function submit() {
   } catch (e: unknown) {
     const axiosErr = e as { response?: { status?: number; data?: { message?: string } }; message?: string };
     if (axiosErr?.response?.status === 429) {
-      error.value = 'Too many attempts. Please wait 15 minutes and try again.';
+      error.value = 'Too many attempts. Please wait 10 seconds and try again.';
     } else if (axiosErr?.response?.data?.message) {
       error.value = axiosErr.response.data.message;
     } else if (axiosErr?.message) {
