@@ -115,6 +115,58 @@ function collectBasyxTargets(simulation, bundle) {
     };
 }
 
+function vcppsOwnerUserId(doc) {
+    return doc?.payload?.userId || doc?.payload?.userID || null;
+}
+
+function vcppsCompanyId(doc) {
+    return doc?.payload?.companyId || doc?.payload?.companyID || null;
+}
+
+function assertVcppsOwnership(childVcpps, userID, companyID) {
+    if (!childVcpps.length) return;
+
+    if (userID) {
+        const ownerIds = new Set(childVcpps.map(vcppsOwnerUserId).filter(Boolean));
+        if (ownerIds.size && !ownerIds.has(userID)) {
+            const err = new Error('Simulation not found');
+            err.code = 'NOT_FOUND';
+            throw err;
+        }
+    }
+
+    if (companyID) {
+        const companyIds = new Set(childVcpps.map(vcppsCompanyId).filter(Boolean));
+        if (companyIds.size && !companyIds.has(companyID)) {
+            const err = new Error('Simulation not found');
+            err.code = 'NOT_FOUND';
+            throw err;
+        }
+    }
+}
+
+function collectLegacyBasyxTargets(childVcpps) {
+    const shells = new Set();
+    const submodels = new Set();
+
+    for (const doc of childVcpps) {
+        const payload = doc?.payload || {};
+        if (payload.simulationSMID) shells.add(payload.simulationSMID);
+        for (const field of ['sensorSMID', 'actuatorSMID', 'machinarySMID', 'processAreaSMID', 'plcSMID']) {
+            if (payload[field]) submodels.add(payload[field]);
+        }
+    }
+
+    for (const shell of shells) {
+        submodels.delete(shell);
+    }
+
+    return {
+        shells: [...shells].filter(Boolean),
+        submodels: [...submodels].filter(Boolean),
+    };
+}
+
 async function findChildVcpps(simulationSMID) {
     return Vcpps.find({ 'payload.simulationSMID': simulationSMID }).lean();
 }
@@ -176,25 +228,26 @@ async function deleteBasyxResources(targets) {
  * Node-RED UI will call the same handler later via dashboard/server.
  */
 async function deleteSimulation({ simulationSMID, userID, companyID }) {
-    const simulation = await SimulationHistory.findOne({
+    const childVcpps = await findChildVcpps(simulationSMID);
+    let simulation = await SimulationHistory.findOne({
         simulationSMID,
         companyID,
         isDraft: { $ne: true },
     }).lean();
 
     if (!simulation) {
+        if (!childVcpps.length) {
+            const err = new Error('Simulation not found');
+            err.code = 'NOT_FOUND';
+            throw err;
+        }
+        assertVcppsOwnership(childVcpps, userID, companyID);
+    } else if (userID && simulation.userID && simulation.userID !== userID) {
         const err = new Error('Simulation not found');
         err.code = 'NOT_FOUND';
         throw err;
     }
 
-    if (userID && simulation.userID && simulation.userID !== userID) {
-        const err = new Error('Simulation not found');
-        err.code = 'NOT_FOUND';
-        throw err;
-    }
-
-    const childVcpps = await findChildVcpps(simulationSMID);
     const vcppsIds = childVcpps
         .map((doc) => doc?.payload?.vcppsId)
         .filter(Boolean);
@@ -207,23 +260,32 @@ async function deleteSimulation({ simulationSMID, userID, companyID }) {
         throw err;
     }
 
-    const bundle = await hydrateSimulationBundle(simulation);
-    const basyxTargets = collectBasyxTargets(simulation, bundle);
+    let basyxTargets;
+    if (simulation) {
+        const bundle = await hydrateSimulationBundle(simulation);
+        basyxTargets = collectBasyxTargets(simulation, bundle);
+    } else {
+        basyxTargets = collectLegacyBasyxTargets(childVcpps);
+    }
 
     const vcppsDelete = await Vcpps.deleteMany({ 'payload.simulationSMID': simulationSMID });
     const vcppsStatesRemoved = await deleteVcppsStates(vcppsIds);
     const basyx = await deleteBasyxResources(basyxTargets);
 
-    if (simulation.payloadFileId) {
+    if (simulation?.payloadFileId) {
         await deletePayloadFromGridFS(simulation.payloadFileId);
     }
 
-    const historyDelete = await SimulationHistory.deleteOne({ _id: simulation._id });
+    let historyDelete = { deletedCount: 0 };
+    if (simulation?._id) {
+        historyDelete = await SimulationHistory.deleteOne({ _id: simulation._id });
+    }
 
     return {
-        deleted: historyDelete.deletedCount > 0,
+        deleted: historyDelete.deletedCount > 0 || vcppsDelete.deletedCount > 0,
         simulationSMID,
-        simulationName: simulation.simulationName,
+        simulationName: simulation?.simulationName || childVcpps[0]?.payload?.simulationName || simulationSMID,
+        legacyOnly: !simulation,
         vcppsRemoved: vcppsDelete.deletedCount || 0,
         vcppsStatesRemoved,
         basyxResourcesRemoved: basyx.removed,
