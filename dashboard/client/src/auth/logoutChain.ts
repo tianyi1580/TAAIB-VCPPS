@@ -15,11 +15,12 @@ export const OAUTH2_PROXY_ORIGINS = [
 
 export const CLIENT_HOME_URL = 'https://client.tiemac.com/';
 export const LOGGED_OUT_URL = 'https://client.tiemac.com/logged-out';
+export const OAUTH2_CLEANUP_FLAG = 'pendingOAuth2LogoutCleanup';
 
 const KEYCLOAK_LOGOUT_URL =
     'https://keycloak.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/logout';
 
-/** Nest oauth2-proxy sign_out redirects; innermost URL is visited last in the chain. */
+/** Phase 2: clear oauth2-proxy cookies on every Tiemac domain (short redirect chain). */
 export function buildOAuth2ProxySignOutChain(finalRedirect: string): string {
     let next = finalRedirect;
     for (let i = OAUTH2_PROXY_ORIGINS.length - 1; i >= 0; i--) {
@@ -40,17 +41,29 @@ function buildKeycloakLogoutUrl(postLogoutRedirect: string, idToken?: string): s
 }
 
 /**
- * Full logout: clear app storage, oauth2-proxy sessions on all Tiemac domains, then Keycloak SSO.
+ * Phase 1: Keycloak SSO logout → /logged-out.
+ * Phase 2 runs from main.ts (oauth2-proxy chain across all domains).
+ *
+ * Two phases avoid a single URL nesting Keycloak + 9 oauth2 sign_out hops (breaks in browsers/nginx).
  */
 export function startGlobalLogout(keycloak: Keycloak): void {
     localStorage.clear();
     sessionStorage.clear();
+    sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
 
     const idToken = keycloak.idToken;
     keycloak.clearToken();
 
-    const keycloakLogout = buildKeycloakLogoutUrl(LOGGED_OUT_URL, idToken);
-    window.location.href = buildOAuth2ProxySignOutChain(keycloakLogout);
+    window.location.href = buildKeycloakLogoutUrl(LOGGED_OUT_URL, idToken);
+}
+
+export function shouldRunOAuth2LogoutCleanup(): boolean {
+    return sessionStorage.getItem(OAUTH2_CLEANUP_FLAG) === '1';
+}
+
+export function runOAuth2LogoutCleanup(): void {
+    sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
+    window.location.replace(buildOAuth2ProxySignOutChain(LOGGED_OUT_URL));
 }
 
 /** Clean login entry point after logout (no stale query params in redirect_uri). */

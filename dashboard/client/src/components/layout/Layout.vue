@@ -106,8 +106,10 @@
 
               <a
                   href="https://aas.tiemac.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   class=" sidebar-link"
-                  active-class="active"
+                  active-class="active"               
 
               >
                 <BuildingOffice2Icon class="h-5 w-5 mr-2"/>
@@ -279,9 +281,10 @@
                 <MenuItem>
                   <button
                       @click="handleLogout"
-                      class="btn-secondary-hover inline-block px-4 py-2 text-sm w-full text-left "
+                      :disabled="isLoggingOut"
+                      class="btn-secondary-hover inline-block px-4 py-2 text-sm w-full text-left disabled:opacity-50"
                   >
-                    Logout
+                    {{ isLoggingOut ? 'Logging out…' : 'Logout' }}
                   </button>
                 </MenuItem>
               </div>
@@ -354,15 +357,12 @@ const isDatabaseOpen = ref(false)
 
 const isSidebarVisible = ref(true)
 const isPlatformAdmin = checkPlatformAdmin()
+const isLoggingOut = ref(false)
 
 const handleLogout = () => {
-  //logout()
-  handleKeyCloakLogout();
-  //getUserInfo();
-}
-
-const handleKeyCloakLogout = () => {
-  startGlobalLogout(keycloak);
+  if (isLoggingOut.value) return
+  isLoggingOut.value = true
+  startGlobalLogout(keycloak)
 }
 
 // const getUserInfo = async () => {

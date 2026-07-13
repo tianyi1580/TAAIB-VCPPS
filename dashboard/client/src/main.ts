@@ -5,6 +5,7 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';
+import { runOAuth2LogoutCleanup, shouldRunOAuth2LogoutCleanup } from './auth/logoutChain.ts';
 import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -128,19 +129,22 @@ async function verifyUserAndMountApp() {
 }
 
 if (isLoggedOutPage) {
-    // Drop stale OIDC callback params left on /logged-out after a broken logout/login cycle.
-    if (window.location.search) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-    }
+    if (shouldRunOAuth2LogoutCleanup()) {
+        runOAuth2LogoutCleanup();
+    } else {
+        if (window.location.search) {
+            window.history.replaceState({}, document.title, window.location.pathname);
+        }
 
-    keycloak
-        .init({
-            onLoad: 'check-sso',
-            checkLoginIframe: false,
-            responseMode: 'query',
-        })
-        .then(() => mountApp())
-        .catch((error:any) => console.error("Keycloak initialization failed", error));
+        keycloak
+            .init({
+                onLoad: 'check-sso',
+                checkLoginIframe: false,
+                responseMode: 'query',
+            })
+            .then(() => mountApp())
+            .catch((error:any) => console.error("Keycloak initialization failed", error));
+    }
 } else {
     keycloak
         .init({
