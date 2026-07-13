@@ -1593,7 +1593,7 @@ import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
 import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
-import { buildGatewayTestDefaults } from "@/fixtures/gatewayTestDefaults";
+import { buildGatewayTestDefaults, isGatewayTestSimulationName } from "@/fixtures/gatewayTestDefaults";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -5058,7 +5058,11 @@ const handleSubmit = async (event) => {
       productionTarget: formData.value.productionTarget,
       simulationName: formData.value.processName,
       simulationDescription: formData.value.simulationDescription,
-      metadata: aasPackage,
+      metadata: {
+        ...aasPackage,
+        isGatewayTestSimulation: isGatewayTestSimulationName(formData.value.processName),
+        simulationName: formData.value.processName,
+      },
       simulationData: plainSkuTypes,
       plcs: plcs.value,
     };

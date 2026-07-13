@@ -844,6 +844,161 @@ const app = createApp({
             });
         };
 
+        const GATEWAY_TEST_SIMULATION_NAME_RE = /^GWT_\d{6}$/i;
+
+        const GATEWAY_TEST_DEFAULT_RULE_TEMPLATES = [
+            {
+                pa: 'P1',
+                machine: 'Compound Mixer',
+                sensor: 'Batch Temperature',
+                comparison: 'gte',
+                value: 80,
+                actuator: 'Compound Feed Valve',
+                command: 'true',
+                comment: 'Gateway test: enable mixer when batch is warm enough',
+            },
+            {
+                pa: 'P1',
+                machine: 'Tire Builder',
+                sensor: 'Ply Tension',
+                comparison: 'gte',
+                value: 80,
+                actuator: 'Bead Clamp',
+                command: 'true',
+                comment: 'Gateway test: clamp when ply tension is in working range',
+            },
+            {
+                pa: 'P2',
+                machine: 'Curing Press',
+                sensor: 'Mold Temperature',
+                comparison: 'gte',
+                value: 160,
+                actuator: 'Heat Zone',
+                command: 'true',
+                comment: 'Gateway test: heat zone on when mold is at cure temperature',
+            },
+            {
+                pa: 'P2',
+                machine: 'Inspection Station',
+                sensor: 'Uniformity Index',
+                comparison: 'gte',
+                value: 90,
+                actuator: 'Reject Gate',
+                command: 'true',
+                comment: 'Gateway test: allow flow when uniformity is acceptable',
+            },
+        ];
+
+        const isGatewayTestSimulation = computed(() => {
+            const meta = vcppsData.value?.simulationHistoryMetadata;
+            if (meta?.isGatewayTestSimulation === true) return true;
+            const names = [
+                userFriendlyName.value,
+                meta?.simulationName,
+                vcppsData.value?.otherInformation?.userFriendlyName,
+            ].filter(Boolean);
+            return names.some((n) => GATEWAY_TEST_SIMULATION_NAME_RE.test(String(n).trim()));
+        });
+
+        const matchesGatewayTestPlantStructure = (skuAreas) => {
+            const areas = Array.isArray(skuAreas) ? skuAreas : [];
+            const findPa = (id, namePart) => areas.find(
+                (a) => a.id === id || String(a.name || '').toLowerCase().includes(namePart),
+            );
+            const p1 = findPa('P1', 'mixing');
+            const p2 = findPa('P2', 'curing');
+            if (!p1 || !p2) return false;
+            const machineNames = (pa) => (pa.machineries || []).map((m) => m.name);
+            const p1Names = machineNames(p1);
+            const p2Names = machineNames(p2);
+            return p1Names.includes('Compound Mixer')
+                && p1Names.includes('Tire Builder')
+                && p2Names.includes('Curing Press')
+                && p2Names.includes('Inspection Station');
+        };
+
+        const showGatewayTestRuleDefaults = computed(() => (
+            isGatewayTestSimulation.value && matchesGatewayTestPlantStructure(currentSkuAreas.value)
+        ));
+
+        const buildGatewayTestDefaultRule = (template, skuName, priority) => ({
+            id: Date.now() + priority,
+            groupLogic: 'AND',
+            conditions: [{
+                processArea: template.pa,
+                machine: template.machine,
+                sensor: template.sensor,
+                comparison: template.comparison,
+                value: template.value,
+                evaluationMode: 'real-time',
+                duration: 0,
+                hysteresis: 0,
+                fuzzyThreshold: 0.1,
+                spcRule: 'none',
+            }],
+            actions: [{
+                processArea: template.pa,
+                machine: template.machine,
+                actuator: template.actuator,
+                command: template.command,
+                pulseDuration: 0,
+                safetyInterlock: 'none',
+            }],
+            sku: skuName,
+            plc: '',
+            priority,
+            comment: template.comment,
+            isContinuous: false,
+            wipBinCapacity: 100,
+        });
+
+        const applyDefaultGatewayTestRules = () => {
+            if (!showGatewayTestRuleDefaults.value) {
+                alert('Default gateway-test rules are only available for GWT_* tire-plant test simulations.');
+                return;
+            }
+
+            const skuName = getCurrentSku()?.name;
+            if (!skuName) {
+                alert('No SKU selected for rule defaults.');
+                return;
+            }
+
+            const confirmed = confirm(
+                `Apply gateway test default production rules for ${skuName}?\n` +
+                'This replaces existing PLC rules for this SKU only.',
+            );
+            if (!confirmed) return;
+
+            const areas = currentSkuAreas.value || [];
+            const built = [];
+            let priority = 1;
+
+            GATEWAY_TEST_DEFAULT_RULE_TEMPLATES.forEach((template) => {
+                const pa = areas.find((a) => a.id === template.pa);
+                const machine = pa?.machineries?.find((m) => m.name === template.machine);
+                const hasSensor = (machine?.sensors || []).some((s) => s.name === template.sensor);
+                const hasActuator = (machine?.actuators || []).some((a) => a.name === template.actuator);
+                if (!pa || !machine || !hasSensor || !hasActuator) return;
+                built.push(buildGatewayTestDefaultRule(template, skuName, priority));
+                priority += 1;
+            });
+
+            if (built.length === 0) {
+                alert('Could not build default rules — plant structure does not match the gateway test template.');
+                return;
+            }
+
+            plcLogic.value = plcLogic.value.filter((rule) => rule.sku !== skuName);
+            plcLogic.value.push(...built);
+            rulesConfigured.value = true;
+            executionLogs.value.push({
+                id: Date.now(),
+                timestamp: new Date().toISOString(),
+                message: `Applied ${built.length} gateway test default rule(s) for ${skuName}`,
+            });
+        };
+
         // Get available WIP BINs from any process area, including special process points
         const getAvailableWipBins = (currentProcessArea, currentMachine) => {
             const wipBins = currentSkuAreas.value.map(pa => ({
@@ -2140,6 +2295,9 @@ const app = createApp({
             getAvailableMachines,
             getAvailableWipBins,
             applyDefaultSequentialFlow,
+            applyDefaultGatewayTestRules,
+            showGatewayTestRuleDefaults,
+            isGatewayTestSimulation,
             updateMBPConfig,
             updateDetectionPoints,
             getMBPDescription,

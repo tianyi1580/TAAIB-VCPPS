@@ -6,6 +6,11 @@ export function newGatewayTestProcessName(): string {
   return `GWT_${stamp}`;
 }
 
+/** Matches Create Simulation gateway-test fixture names (GWT_HHMMSS). */
+export function isGatewayTestSimulationName(name: unknown): boolean {
+  return /^GWT_\d{6}$/i.test(String(name || '').trim());
+}
+
 type SensorSpec = {
   name: string;
   type: string;

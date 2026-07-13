@@ -383,6 +383,15 @@
                                 Rules will only apply to process areas and machines available for this SKU.
                             </p>
                         </div>
+
+                        <div v-if="showGatewayTestRuleDefaults" style="margin-bottom: 16px;">
+                            <button type="button" @click="applyDefaultGatewayTestRules">
+                                Apply Gateway Test Default Rules ({{ getCurrentSku()?.name }})
+                            </button>
+                            <p style="margin: 8px 0 0 0; font-size: 0.85em; color: #666;">
+                                Tire-plant GWT_* fixture only. Adds 4 production-enable rules for the current SKU and replaces any existing rules for that SKU.
+                            </p>
+                        </div>
                         
                         <div class="rule-form">
                             <!-- Rule Group for Nested Conditions -->
