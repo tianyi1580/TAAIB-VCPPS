@@ -24,6 +24,69 @@ const app = createApp({
             otherInformation: { createdAt: '', updatedAt: '', mode: 'operations', additionalInfo: {} }
         });
 
+        // TAAIB stores sensor.machine / actuator.machine as machine id (e.g. P1M1), not display name.
+        const componentBelongsToMachine = (componentRef, machine) => {
+            if (componentRef == null || componentRef === '') return true;
+            const ref = String(componentRef).trim().toLowerCase();
+            const keys = [machine?.id, machine?.name].filter(Boolean).map(v => String(v).trim().toLowerCase());
+            return keys.includes(ref);
+        };
+
+        const normalizeSensorFields = (sensor) => {
+            if (!sensor || typeof sensor !== 'object') return sensor;
+            const range = Array.isArray(sensor.range) ? sensor.range : null;
+            const from = Number(sensor.from ?? sensor.minRange ?? range?.[0] ?? 0);
+            const to = Number(sensor.to ?? sensor.maxRange ?? range?.[1] ?? 100);
+            return {
+                ...sensor,
+                from: Number.isFinite(from) ? from : 0,
+                to: Number.isFinite(to) ? to : 100,
+            };
+        };
+
+        const normalizeActuatorFields = (actuator) => {
+            if (!actuator || typeof actuator !== 'object') return actuator;
+            const motionParams = { ...(actuator.motionParams || {}) };
+            const range = Array.isArray(actuator.range) ? actuator.range : null;
+            const from = Number(
+                actuator.from ?? actuator.minRange ?? actuator.start ?? range?.[0] ?? motionParams.min ?? motionParams.start ?? 0
+            );
+            const to = Number(
+                actuator.to ?? actuator.maxRange ?? actuator.end ?? range?.[1] ?? motionParams.max ?? motionParams.end ?? 100
+            );
+            const out = {
+                ...actuator,
+                motionParams,
+                from: Number.isFinite(from) ? from : 0,
+                to: Number.isFinite(to) ? to : 100,
+            };
+            if (motionParams.min == null) motionParams.min = out.from;
+            if (motionParams.max == null) motionParams.max = out.to;
+            return out;
+        };
+
+        const mapAreaSensorsForMachine = (area, machine) => (area.sensors || [])
+            .filter(s => componentBelongsToMachine(s.machine, machine))
+            .map(s => normalizeSensorFields(s));
+
+        const mapAreaActuatorsForMachine = (area, machine) => (area.actuators || [])
+            .filter(a => componentBelongsToMachine(a.machine, machine))
+            .map(a => normalizeActuatorFields(a));
+
+        const sensorsForMachineRecord = (area, machine) => {
+            const list = Array.isArray(machine.sensors) && machine.sensors.length > 0
+                ? machine.sensors
+                : mapAreaSensorsForMachine(area, machine);
+            return list.map(normalizeSensorFields);
+        };
+
+        const actuatorsForMachineRecord = (area, machine) => {
+            const list = Array.isArray(machine.actuators) && machine.actuators.length > 0
+                ? machine.actuators
+                : mapAreaActuatorsForMachine(area, machine);
+            return list.map(normalizeActuatorFields);
+        };
+
         // Convert SKU-keyed processAreas to UI format
         const convertSkuKeyedData = (vcpps, msgTopic = null) => {
             const skuAreas = vcpps.data.processAreas; // { SKU1: [...], SKU2: [...] }
@@ -47,31 +110,9 @@ const app = createApp({
                     wipBinCapacity: area.wipBinCapacity || 100,
                     outputType: area.outputType || 'discrete',
                     machineries: (area.machineries || area.machinaries || []).map(machine => {
-                        // Normalize per machine by shape (not by message topic/status):
-                        // prefer embedded machine sensors/actuators, fallback to area-level legacy arrays.
                         const normalizedMachineName = machine.name || machine.id || '';
-                        const machineSensors = Array.isArray(machine.sensors) && machine.sensors.length > 0
-                            ? machine.sensors
-                            : (area.sensors || [])
-                                .filter(s => !s.machine || s.machine === normalizedMachineName)
-                                .map(s => ({
-                                    id: s.id || '',
-                                    name: s.name,
-                                    from: s.minRange || s.from || 0,
-                                    to: s.maxRange || s.to || 100,
-                                    unit: s.unit || s.customUnit || '',
-                                    randomness: s.randomness || 0,
-                                    errorRate: s.errorRate || 0
-                                }));
-                        const machineActuators = Array.isArray(machine.actuators) && machine.actuators.length > 0
-                            ? machine.actuators
-                            : (area.actuators || [])
-                                .filter(a => !a.machine || a.machine === normalizedMachineName)
-                                .map(a => ({
-                                    id: a.id || '',
-                                    name: a.name,
-                                    unit: a.unit || a.customUnit || ''
-                                }));
+                        const machineSensors = sensorsForMachineRecord(area, machine);
+                        const machineActuators = actuatorsForMachineRecord(area, machine);
 
                         return {
                             ...machine,
@@ -135,31 +176,19 @@ const app = createApp({
                 normalized[skuName] = (Array.isArray(areas) ? areas : []).map(area => {
                     const machines = (area.machineries || area.machinaries || []).map(machine => {
                         const machineName = machine.name || machine.id || '';
-                        const fallbackSensors = (area.sensors || [])
-                            .filter(s => !s.machine || s.machine === machineName)
-                            .map(s => ({
-                                id: s.id || '',
-                                name: s.name || '',
-                                from: s.minRange ?? s.from ?? 0,
-                                to: s.maxRange ?? s.to ?? 100,
-                                unit: s.unit || s.customUnit || '',
-                                randomness: s.randomness || 0,
-                                errorRate: s.errorRate || 0
-                            }));
-                        const fallbackActuators = (area.actuators || [])
-                            .filter(a => !a.machine || a.machine === machineName)
-                            .map(a => ({
-                                id: a.id || '',
-                                name: a.name || '',
-                                unit: a.unit || a.customUnit || ''
-                            }));
+                        const fallbackSensors = mapAreaSensorsForMachine(area, machine);
+                        const fallbackActuators = mapAreaActuatorsForMachine(area, machine);
 
                         return {
                             ...machine,
                             id: machine.id || machine.name || '',
                             name: machine.name || machine.id || '',
-                            sensors: Array.isArray(machine.sensors) ? machine.sensors : fallbackSensors,
-                            actuators: Array.isArray(machine.actuators) ? machine.actuators : fallbackActuators,
+                            sensors: Array.isArray(machine.sensors) && machine.sensors.length > 0
+                                ? machine.sensors.map(normalizeSensorFields)
+                                : fallbackSensors,
+                            actuators: Array.isArray(machine.actuators) && machine.actuators.length > 0
+                                ? machine.actuators.map(normalizeActuatorFields)
+                                : fallbackActuators,
                             inputSources: Array.isArray(machine.inputSources) ? machine.inputSources : [],
                             outputDestinations: Array.isArray(machine.outputDestinations) ? machine.outputDestinations : []
                         };
