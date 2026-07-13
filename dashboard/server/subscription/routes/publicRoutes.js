@@ -9,6 +9,22 @@ const TenantInvitation = require('../models/TenantInvitation');
 
 const router = express.Router();
 
+// POST /api/subscription/public/account-signup
+router.post('/account-signup', registrationRateLimit, async (req, res) => {
+  try {
+    const accountSignupService = require('../services/accountSignupService');
+    const request = await accountSignupService.createSignupRequest(req.body);
+    res.json({
+      status: true,
+      requestId: request._id,
+      lifecycleStatus: request.status,
+      message: 'Sign-up request submitted. You will receive an email when an administrator reviews your request.',
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/public/register
 router.post('/register', registrationRateLimit, async (req, res) => {
   try {

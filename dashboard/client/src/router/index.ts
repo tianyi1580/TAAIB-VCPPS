@@ -41,7 +41,7 @@ const router = createRouter({
     {
       path: '/subscription/signup',
       name: 'Subscription Signup',
-      component: () => import('../views/subscription/PublicTenantRegistration.vue'),
+      component: () => import('../views/subscription/PublicAccountSignup.vue'),
       meta: { signupMode: 'public', requiresAuth: false },
     },
     {

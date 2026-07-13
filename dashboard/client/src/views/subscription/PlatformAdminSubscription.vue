@@ -3,11 +3,12 @@ import { ref, computed, onMounted } from 'vue';
 import { adminApi, configApi } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping } from '../../types/subscription';
 
-type Tab = 'dashboard' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
 const tabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
+  { id: 'account_requests', label: 'Account Requests' },
   { id: 'tenants', label: 'Tenants' },
   { id: 'upgrades', label: 'Upgrade Requests' },
   { id: 'plans', label: 'Plans' },
@@ -84,6 +85,58 @@ async function deleteUpgradeRequest(id: string) {
   await adminApi.deleteUpgradeRequest(id);
   await loadUpgradeRequests();
   showFlash('Upgrade request deleted');
+}
+
+// ─── Account sign-up requests ────────────────────────────────────────────────
+interface AccountSignupRequest {
+  _id: string;
+  username: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  status: string;
+  submittedAt?: string;
+  createdAt?: string;
+}
+
+const accountRequests = ref<AccountSignupRequest[]>([]);
+const accountRequestFilter = ref('PendingApproval');
+const accountReviewNotes = ref('');
+
+async function loadAccountRequests() {
+  try {
+    const r = await adminApi.getAccountRequests(accountRequestFilter.value || undefined);
+    accountRequests.value = r.requests || [];
+  } catch { accountRequests.value = []; }
+}
+
+async function approveAccountRequest(id: string) {
+  try {
+    await adminApi.approveAccountRequest(id, accountReviewNotes.value || undefined);
+    showFlash('Account approved — user can sign in');
+    accountReviewNotes.value = '';
+    await loadAccountRequests();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+}
+
+async function rejectAccountRequest(id: string) {
+  const notes = accountReviewNotes.value.trim() || 'Rejected by administrator';
+  if (!confirm('Reject this account request?')) return;
+  try {
+    await adminApi.rejectAccountRequest(id, notes);
+    showFlash('Account request rejected');
+    accountReviewNotes.value = '';
+    await loadAccountRequests();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+}
+
+async function deleteAccountRequest(id: string) {
+  if (!confirm('Delete this account request?')) return;
+  try {
+    await adminApi.deleteAccountRequest(id);
+    showFlash('Account request deleted');
+    await loadAccountRequests();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
 }
 
 // ─── Tenants ────────────────────────────────────────────────────────────────
@@ -381,6 +434,7 @@ onMounted(loadAll);
 async function handleTabChange(tab: Tab) {
   activeTab.value = tab;
   if (tab === 'dashboard') await loadAnalytics();
+  if (tab === 'account_requests') await loadAccountRequests();
   if (tab === 'upgrades') await loadUpgradeRequests();
   if (tab === 'stripe_mappings') await loadPlanMappings();
   if (tab === 'access') await loadAccessMappings();
@@ -464,6 +518,54 @@ async function handleTabChange(tab: Tab) {
         </div>
       </div>
       <p v-if="!analytics" class="text-gray-500 text-sm">Loading analytics…</p>
+    </section>
+
+    <!-- Account Requests Tab -->
+    <section v-show="activeTab === 'account_requests'">
+      <p class="text-sm text-gray-400 mb-3">Public sign-up requests. Approve to create a Keycloak login, then the user completes organization registration after first sign-in.</p>
+      <div class="flex gap-2 mb-3">
+        <select v-model="accountRequestFilter" class="input-sm" @change="loadAccountRequests">
+          <option value="">All</option>
+          <option value="PendingApproval">Pending Approval</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
+        </select>
+        <button class="px-3 py-1 text-sm bg-gray-700 rounded" @click="loadAccountRequests">Refresh</button>
+      </div>
+      <textarea v-model="accountReviewNotes" class="input-sm w-full mb-3 resize-none" rows="2" placeholder="Notes for approve/reject (optional)" />
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr>
+              <th class="p-2 text-left">Username</th>
+              <th class="p-2 text-left">Email</th>
+              <th class="p-2 text-left">Name</th>
+              <th class="p-2 text-left">Status</th>
+              <th class="p-2 text-left">Submitted</th>
+              <th class="p-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in accountRequests" :key="r._id" class="border-t border-gray-700 hover:bg-gray-800/50">
+              <td class="p-2 font-medium">{{ r.username }}</td>
+              <td class="p-2 text-gray-400">{{ r.email }}</td>
+              <td class="p-2 text-gray-400">{{ r.firstName }} {{ r.lastName }}</td>
+              <td class="p-2">
+                <span class="px-2 py-0.5 rounded-full text-xs" :class="r.status === 'Approved' ? 'bg-green-900 text-green-300' : r.status === 'Rejected' ? 'bg-red-900 text-red-300' : 'bg-amber-900 text-amber-300'">{{ r.status }}</span>
+              </td>
+              <td class="p-2 text-xs text-gray-500">{{ formatDate(r.submittedAt || r.createdAt) }}</td>
+              <td class="p-2">
+                <div v-if="r.status === 'PendingApproval'" class="flex gap-2">
+                  <button class="text-green-400 text-xs hover:underline" @click="approveAccountRequest(r._id)">Approve</button>
+                  <button class="text-red-400 text-xs hover:underline" @click="rejectAccountRequest(r._id)">Reject</button>
+                  <button class="text-gray-500 text-xs hover:underline" @click="deleteAccountRequest(r._id)">Delete</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!accountRequests.length" class="text-gray-500 text-sm mt-3">No account requests found.</p>
     </section>
 
     <!-- Tenants Tab -->

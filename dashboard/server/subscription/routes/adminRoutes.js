@@ -14,6 +14,7 @@ const PlanEntitlement = require('../models/PlanEntitlement');
 const KeycloakResourceMapping = require('../models/KeycloakResourceMapping');
 const AuditLog = require('../models/AuditLog');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const accountSignupService = require('../services/accountSignupService');
 
 const router = express.Router();
 // All admin routes require at minimum a platform admin role; individual routes
@@ -105,6 +106,54 @@ router.post('/tenants/:tenantId/checkout', async (req, res) => {
       cancelUrl: req.body.cancelUrl,
     });
     res.json({ status: true, session });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Account sign-up requests (public user access) ---
+router.get('/account-requests', async (req, res) => {
+  try {
+    const { status, page, limit } = req.query;
+    const result = await accountSignupService.listSignupRequests({
+      status,
+      page: Number(page) || 1,
+      limit: Number(limit) || 20,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/account-requests/:requestId/approve', async (req, res) => {
+  try {
+    const request = await accountSignupService.approveSignupRequest(req.params.requestId, {
+      performedBy: req.auth.email,
+      notes: req.body.notes,
+    });
+    res.json({ status: true, request });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/account-requests/:requestId/reject', async (req, res) => {
+  try {
+    const request = await accountSignupService.rejectSignupRequest(req.params.requestId, {
+      performedBy: req.auth.email,
+      notes: req.body.notes || req.body.reason,
+    });
+    res.json({ status: true, request });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.delete('/account-requests/:requestId', requireWriteAdmin, async (req, res) => {
+  try {
+    const result = await accountSignupService.deleteSignupRequest(req.params.requestId, req.auth.email);
+    res.json({ status: true, ...result });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
   }

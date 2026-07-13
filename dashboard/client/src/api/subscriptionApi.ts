@@ -10,6 +10,7 @@ function auth() {
 // ─── Public ────────────────────────────────────────────────────────────────
 export const publicApi = {
   getPlans: () => axios.get(`${BASE}/public/plans`).then((r) => r.data),
+  accountSignup: (body: Record<string, unknown>) => axios.post(`${BASE}/public/account-signup`, body).then((r) => r.data),
   register: (body: Record<string, unknown>) => axios.post(`${BASE}/public/register`, body).then((r) => r.data),
   verifyEmail: (token: string) => axios.get(`${BASE}/public/verify-email`, { params: { token } }).then((r) => r.data),
 };
@@ -56,6 +57,14 @@ export const adminApi = {
     axios.post(`${BASE}/upgrade-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
   deleteUpgradeRequest: (id: string) =>
     axios.delete(`${BASE}/upgrade-requests/${id}`, auth()).then((r) => r.data),
+  getAccountRequests: (status?: string, page = 1) =>
+    axios.get(`${BASE}/admin/account-requests`, { params: { status, page }, ...auth() }).then((r) => r.data),
+  approveAccountRequest: (id: string, notes?: string) =>
+    axios.post(`${BASE}/admin/account-requests/${id}/approve`, { notes }, auth()).then((r) => r.data),
+  rejectAccountRequest: (id: string, notes: string) =>
+    axios.post(`${BASE}/admin/account-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
+  deleteAccountRequest: (id: string) =>
+    axios.delete(`${BASE}/admin/account-requests/${id}`, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────

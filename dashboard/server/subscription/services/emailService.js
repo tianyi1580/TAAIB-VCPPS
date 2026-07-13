@@ -136,9 +136,6 @@ async function sendPaymentConfirmationEmail({ to, legalName, planName, planCode,
   return { sent: true, mode: 'smtp' };
 }
 
-  return { sent: true, mode: 'smtp' };
-}
-
 async function sendSignupUnderReviewEmail({ to, legalName, displayName }) {
   const baseUrl = await getAppBaseUrl();
   const loginUrl = `${baseUrl.replace(/\/$/, '')}/`;
@@ -266,6 +263,62 @@ async function sendTenantRejectionEmail({ to, legalName, notes }) {
   return { sent: true, mode: 'smtp' };
 }
 
+async function sendAccountSignupReceivedEmail({ to, firstName, username }) {
+  const subject = 'Sign-up request received — pending administrator review';
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Request Received</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+      <p>Hello <strong>${firstName || username}</strong>,</p>
+      <p>Your account sign-up request has been received and is <strong style="color:#fbbf24">pending review</strong> by a TAAIB Platform Administrator.</p>
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <p style="margin:0;color:#9ca3af">Username requested</p>
+        <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#ECBE41">${username}</p>
+      </div>
+      <p style="color:#9ca3af;font-size:13px">We will email you when your request is approved. After approval you can sign in and complete your organization registration.</p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Account signup received for ${to}`);
+    return { sent: false, mode: 'log' };
+  }
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, mode: 'smtp' };
+}
+
+async function sendAccountAccessApprovedEmail({ to, firstName, username }) {
+  const baseUrl = await getAppBaseUrl();
+  const loginUrl = `${baseUrl.replace(/\/$/, '')}/`;
+
+  const subject = 'Your TAAIB vCPPS account has been approved';
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Account Approved ✓</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+      <p>Hello <strong>${firstName || username}</strong>,</p>
+      <p>Your sign-up request has been <strong style="color:#4ade80">approved</strong>. You can now sign in with the username and password you chose.</p>
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <p style="margin:0;color:#9ca3af">Username</p>
+        <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#ECBE41">${username}</p>
+      </div>
+      <a href="${loginUrl}" style="display:inline-block;padding:12px 24px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold;margin-top:8px">Click Here to Sign In</a>
+      <p style="color:#9ca3af;font-size:13px;margin-top:20px">After your first login you will complete organization registration, email verification, and subscription setup.</p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Account approved for ${to}`);
+    return { sent: false, loginUrl, mode: 'log' };
+  }
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, loginUrl, mode: 'smtp' };
+}
+
 module.exports = {
   sendVerificationEmail,
   sendInvitationEmail,
@@ -276,4 +329,6 @@ module.exports = {
   sendSignupUnderReviewEmail,
   sendTenantApprovalEmail,
   sendTenantRejectionEmail,
+  sendAccountSignupReceivedEmail,
+  sendAccountAccessApprovedEmail,
 };
