@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { publicApi } from '../../api/subscriptionApi';
 import keycloak from '../../auth/keycloak';
+import { startLogin } from '../../auth/logoutChain';
 import type { SubscriptionPlan } from '../../types/subscription';
 
-const DRAFT_KEY = 'subscription_registration_draft';
+const route = useRoute();
+const isPublicSignup = computed(() => route.meta.signupMode === 'public' || route.path === '/subscription/signup');
+
+const DRAFT_KEY = computed(() => isPublicSignup.value ? 'subscription_public_signup_draft' : 'subscription_registration_draft');
 const TOTAL_STEPS = 5;
 
 const step = ref(1);
@@ -97,13 +102,13 @@ const canSubmit = computed(() =>
 
 // ─── Draft persistence ───────────────────────────────────────────────────────
 function saveDraft() {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(form.value));
+  localStorage.setItem(DRAFT_KEY.value, JSON.stringify(form.value));
   draftSaved.value = true;
   setTimeout(() => (draftSaved.value = false), 2000);
 }
 
 function loadDraft() {
-  const saved = localStorage.getItem(DRAFT_KEY);
+  const saved = localStorage.getItem(DRAFT_KEY.value);
   if (saved) {
     try {
       const parsed = JSON.parse(saved);
@@ -115,7 +120,7 @@ function loadDraft() {
 }
 
 function clearDraft() {
-  localStorage.removeItem(DRAFT_KEY);
+  localStorage.removeItem(DRAFT_KEY.value);
 }
 
 // ─── Per-step validation ─────────────────────────────────────────────────────
@@ -139,7 +144,7 @@ function validateStep(s: number): string {
     if (!f.primaryContactPhone.trim())     return 'Phone number is required.';
     if (!f.primaryContactJobTitle.trim())  return 'Job Title is required.';
     if (!f.primaryContactCountry.trim())   return 'Country of User is required.';
-    if (!f.keycloakUserId)                 return 'Session error — please log out and log in again.';
+    if (!isPublicSignup.value && !f.keycloakUserId) return 'Session error — please log out and log in again.';
   }
   if (s === 3) {
     if (!f.requestedPlanCode)          return 'Please select a subscription level.';
@@ -174,22 +179,26 @@ async function submit() {
     const now = new Date().toISOString();
     const payload = {
       ...form.value,
+      isPublicSignup: isPublicSignup.value,
       acceptedTermsAt: form.value.acceptedTerms ? now : undefined,
       acceptedTermsVersion: '1.0',
       acceptedTermsIp: '',
       acceptedPrivacyAt: form.value.acceptedPrivacy ? now : undefined,
       dataProcessingConsentAt: form.value.dataProcessingConsent ? now : undefined,
     };
+    if (isPublicSignup.value) {
+      delete (payload as Record<string, unknown>).keycloakUserId;
+    }
     // Do not send confirm-email field to server
     delete (payload as Record<string, unknown>).primaryContactEmailConfirm;
     const res = await publicApi.register(payload);
     clearDraft();
-    // Mark firstLogin done so App.vue stops redirecting to register
-    localStorage.setItem('firstLogin', 'false');
+    if (!isPublicSignup.value) {
+      // Mark firstLogin done so App.vue stops redirecting to register
+      localStorage.setItem('firstLogin', 'false');
+    }
 
     // If SMTP not configured, server returns the verify link with token.
-    // Save token to sessionStorage so VerifyEmail.vue can read it even if
-    // Keycloak URL processing strips the query param from the URL.
     if (res.verificationLink) {
       verifyLink.value = res.verificationLink;
       try {
@@ -199,8 +208,8 @@ async function submit() {
       } catch { /* ignore */ }
     }
 
-    // Auto-verify inline if token is available (user is already authenticated)
-    if (res.verificationLink) {
+    // Auto-verify inline only for authenticated registration (user already logged in)
+    if (!isPublicSignup.value && res.verificationLink) {
       try {
         const url = new URL(res.verificationLink);
         const token = url.searchParams.get('token');
@@ -212,8 +221,12 @@ async function submit() {
       } catch {
         successMsg.value = 'Registration submitted! Use the verification link below to verify your email:';
       }
+    } else if (res.verificationLink) {
+      successMsg.value = 'Sign-up request submitted! Please verify your email using the link below. After verification, your application will be reviewed by our team.';
     } else {
-      successMsg.value = 'Registration submitted! Check your email for the verification link.';
+      successMsg.value = isPublicSignup.value
+        ? 'Sign-up request submitted! Check your email to verify your address. Once verified, your application will be under review.'
+        : 'Registration submitted! Check your email for the verification link.';
     }
     step.value = TOTAL_STEPS;
   } catch (e: unknown) {
@@ -245,10 +258,15 @@ const languages = [{ code: 'en', label: 'English' }, { code: 'fr', label: 'Frenc
 const currencies = [{ code: 'USD', label: 'USD — US Dollar' }, { code: 'EUR', label: 'EUR — Euro' }, { code: 'GBP', label: 'GBP — British Pound' }, { code: 'AED', label: 'AED — UAE Dirham' }, { code: 'CAD', label: 'CAD — Canadian Dollar' }];
 
 const mfaEnrolled = computed(() => {
+  if (isPublicSignup.value) return false;
   // Check KC token for MFA — amr claim includes 'otp' if MFA used
   const amr: string[] = (keycloak.tokenParsed as Record<string, unknown>)?.amr as string[] || [];
   return amr.includes('otp') || amr.includes('mfa') || amr.includes('sms');
 });
+
+function goToLogin() {
+  startLogin(keycloak, window.location.origin + '/');
+}
 
 onMounted(async () => {
   loadDraft();
@@ -261,8 +279,19 @@ onMounted(async () => {
   <div class="min-h-screen bg-gray-900 text-gray-100 flex items-center justify-center p-4">
     <div class="w-full max-w-2xl bg-gray-800 rounded-xl shadow-lg p-8">
 
-      <h1 class="text-2xl font-bold text-[#ECBE41] mb-1">Register for TAAIB vCPPS</h1>
-      <p class="text-sm text-gray-400 mb-2">Step {{ step }} of {{ TOTAL_STEPS }}: {{ stepLabels[step - 1] }}</p>
+      <h1 class="text-2xl font-bold text-[#ECBE41] mb-1">
+        {{ isPublicSignup ? 'Sign Up for TAAIB vCPPS' : 'Register for TAAIB vCPPS' }}
+      </h1>
+      <p class="text-sm text-gray-400 mb-2">
+        {{ isPublicSignup ? 'Public tenant sign-up request' : `Step ${step} of ${TOTAL_STEPS}: ${stepLabels[step - 1]}` }}
+      </p>
+      <p v-if="isPublicSignup && step < TOTAL_STEPS" class="text-xs text-gray-500 mb-2">
+        No account required to submit. After admin approval you will receive an email with login instructions.
+      </p>
+      <p v-if="isPublicSignup" class="text-xs text-gray-500 mb-4">
+        Already have an account?
+        <button type="button" class="text-[#ECBE41] underline ml-1" @click="goToLogin">Sign in</button>
+      </p>
 
       <!-- Status banner -->
       <div v-if="step < TOTAL_STEPS" class="mb-4 p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
@@ -351,9 +380,12 @@ onMounted(async () => {
             <option v-for="c in currencies" :key="c.code" :value="c.code">{{ c.label }}</option>
           </select>
         </div>
-        <!-- MFA status (informational) -->
-        <div class="p-3 rounded border text-xs" :class="mfaEnrolled ? 'bg-green-900/30 border-green-700 text-green-300' : 'bg-amber-900/30 border-amber-700 text-amber-300'">
+        <!-- MFA status (authenticated flow only) -->
+        <div v-if="!isPublicSignup" class="p-3 rounded border text-xs" :class="mfaEnrolled ? 'bg-green-900/30 border-green-700 text-green-300' : 'bg-amber-900/30 border-amber-700 text-amber-300'">
           MFA status: {{ mfaEnrolled ? 'Enrolled via Keycloak' : 'Not enrolled — MFA is strongly recommended for Tenant Administrators. Set it up in your Keycloak account settings.' }}
+        </div>
+        <div v-else class="p-3 rounded border text-xs bg-blue-900/30 border-blue-700 text-blue-300">
+          Your platform login account will be created after a TAAIB administrator approves this sign-up request.
         </div>
       </div>
 
@@ -442,9 +474,10 @@ onMounted(async () => {
       <div v-if="step === TOTAL_STEPS" class="text-center py-6">
         <div v-if="successMsg">
           <div class="text-5xl mb-4">✓</div>
-          <h2 class="text-xl font-bold text-[#ECBE41] mb-3">Application Submitted</h2>
+          <h2 class="text-xl font-bold text-[#ECBE41] mb-3">{{ isPublicSignup ? 'Sign-Up Request Submitted' : 'Application Submitted' }}</h2>
           <p class="text-gray-300 mb-2">{{ successMsg }}</p>
           <a v-if="verifyLink" :href="verifyLink" class="inline-block px-4 py-2 bg-[#ECBE41] text-black rounded font-medium mb-4">Verify Email Now</a>
+          <button v-if="isPublicSignup" type="button" class="inline-block px-4 py-2 bg-gray-700 text-gray-200 rounded font-medium mb-4 ml-2" @click="goToLogin">Back to Sign In</button>
           <div class="mt-4 p-4 bg-gray-900 rounded text-left text-xs text-gray-400 space-y-1">
             <p class="text-gray-300 font-medium mb-2">What happens next:</p>
             <p>1. Verify your email using the link sent to {{ form.primaryContactEmail }}</p>

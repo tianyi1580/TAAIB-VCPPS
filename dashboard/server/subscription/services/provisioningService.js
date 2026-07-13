@@ -29,6 +29,67 @@ async function getKeycloakAdminToken() {
   }
 }
 
+async function ensureKeycloakUser(primaryUser, tenant, adminToken) {
+  if (primaryUser?.keycloakUserId) {
+    return { userId: primaryUser.keycloakUserId, created: false };
+  }
+  if (!adminToken || !primaryUser?.userEmail) {
+    return { skipped: true, reason: 'no_admin_token_or_email' };
+  }
+
+  const baseUsername = primaryUser.userEmail.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '_') || 'tenant_user';
+  let username = baseUsername;
+  let userId = null;
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const resp = await axios.post(
+        `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`,
+        {
+          username: attempt === 0 ? username : `${username}_${attempt}`,
+          email: primaryUser.userEmail,
+          firstName: primaryUser.firstName || '',
+          lastName: primaryUser.lastName || '',
+          enabled: true,
+          emailVerified: true,
+        },
+        { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+      );
+      const location = resp.headers.location || resp.headers.Location;
+      userId = location ? String(location).split('/').pop() : null;
+      if (userId) break;
+    } catch (err) {
+      if (attempt === 2) {
+        console.warn('[provisioningService] KC user create error:', err.message);
+        return { skipped: true, error: err.message };
+      }
+    }
+  }
+
+  if (!userId) return { skipped: true, reason: 'user_create_failed' };
+
+  primaryUser.keycloakUserId = userId;
+  await primaryUser.save();
+  tenant.keycloakUserId = userId;
+  await tenant.save();
+
+  try {
+    await axios.put(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${userId}/execute-actions-email`,
+      ['UPDATE_PASSWORD'],
+      {
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        params: { client_id: 'taaib-vcpps-public' },
+        timeout: 10000,
+      }
+    );
+  } catch (err) {
+    console.warn('[provisioningService] KC password setup email failed (non-blocking):', err.message);
+  }
+
+  return { userId, created: true };
+}
+
 async function assignKeycloakRole(keycloakUserId, roleName, adminToken) {
   if (!adminToken || !keycloakUserId) return { skipped: true };
   try {
@@ -83,6 +144,13 @@ async function provisionTenant(tenantId, actorEmail) {
   const primaryUser = await SubscriptionTenantUser.findOne({ tenantId, isPrimaryContact: true });
   const adminToken = await getKeycloakAdminToken();
   let kcResult = { skipped: true };
+
+  if (primaryUser && adminToken) {
+    const ensured = await ensureKeycloakUser(primaryUser, tenant, adminToken);
+    if (ensured.userId && !primaryUser.keycloakUserId) {
+      primaryUser.keycloakUserId = ensured.userId;
+    }
+  }
 
   if (plan && primaryUser?.keycloakUserId) {
     kcResult = await assignKeycloakRole(primaryUser.keycloakUserId, plan.keycloakRoleName, adminToken);

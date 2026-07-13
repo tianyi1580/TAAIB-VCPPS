@@ -7,7 +7,7 @@ const SubscriptionPlan = require('../models/SubscriptionPlan');
 const ApprovalReview = require('../models/ApprovalReview');
 const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS } = require('../config');
 const { writeAudit } = require('./auditService');
-const { sendVerificationEmail } = require('./emailService');
+const { sendVerificationEmail, sendSignupUnderReviewEmail, sendTenantApprovalEmail, sendTenantRejectionEmail } = require('./emailService');
 
 function currentPeriodKey(date = new Date()) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -31,6 +31,7 @@ async function registerTenant(fields) {
     billingAddressSameAsBusiness, billingAddress,
     primaryContactPreferredLanguage, primaryContactPreferredCurrency,
     exportControlConfirmed,
+    isPublicSignup,
   } = fields;
 
   const existing = await SubscriptionTenant.findOne({ primaryContactEmail });
@@ -80,6 +81,7 @@ async function registerTenant(fields) {
     communicationConsent: !!communicationConsent,
     exportControlConfirmed: !!exportControlConfirmed,
     fraudFlag,
+    registrationSource: isPublicSignup ? 'public_signup' : 'authenticated',
     lifecycleStatus: TENANT_LIFECYCLE.EMAIL_VERIFICATION_PENDING,
     emailVerificationToken: token,
     emailVerificationExpiresAt: tokenExpiry,
@@ -100,7 +102,7 @@ async function registerTenant(fields) {
       tenantId: tenant._id,
       companyId: company._id,
       userEmail: primaryContactEmail,
-      keycloakUserId,
+      keycloakUserId: keycloakUserId || undefined,
       firstName: primaryContactFirstName,
       lastName: primaryContactLastName,
       jobTitle: primaryContactJobTitle,
@@ -110,7 +112,7 @@ async function registerTenant(fields) {
       country: primaryContactCountry,
       timezone: primaryContactTimezone,
       role: TENANT_ROLES.TENANT_ADMIN,
-      status: 'Invited',
+      status: keycloakUserId ? 'Invited' : 'PendingRegistration',
       isPrimaryContact: true,
       mfaRequired: true,
     },
@@ -143,6 +145,17 @@ async function verifyEmail(token) {
   tenant.lifecycleStatus = TENANT_LIFECYCLE.UNDER_REVIEW;
   tenant.emailVerificationToken = undefined;
   await tenant.save();
+
+  try {
+    await sendSignupUnderReviewEmail({
+      to: tenant.primaryContactEmail,
+      legalName: tenant.legalName,
+      displayName: tenant.displayName,
+    });
+  } catch (err) {
+    console.error('[tenantService] under-review email error:', err.message);
+  }
+
   return tenant;
 }
 
@@ -255,6 +268,41 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   if (newStatus === TENANT_LIFECYCLE.PROVISIONING) {
     const { provisionTenant } = require('./provisioningService');
     await provisionTenant(tenantId, performedBy);
+    try {
+      const refreshed = await SubscriptionTenant.findById(tenantId).populate('approvedPlanId');
+      await sendTenantApprovalEmail({
+        to: refreshed.primaryContactEmail,
+        legalName: refreshed.legalName,
+        displayName: refreshed.displayName,
+        planName: refreshed.approvedPlanId?.planDisplayName || refreshed.requestedPlanCode || 'Your plan',
+        requiresPayment: false,
+      });
+    } catch (err) {
+      console.error('[tenantService] approval email error:', err.message);
+    }
+  } else if (action === REVIEW_ACTIONS.APPROVE && newStatus === TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT) {
+    try {
+      const plan = approvedPlan || await SubscriptionPlan.findById(tenant.approvedPlanId);
+      await sendTenantApprovalEmail({
+        to: tenant.primaryContactEmail,
+        legalName: tenant.legalName,
+        displayName: tenant.displayName,
+        planName: plan?.planDisplayName || tenant.requestedPlanCode || 'Your plan',
+        requiresPayment: true,
+      });
+    } catch (err) {
+      console.error('[tenantService] approval email error:', err.message);
+    }
+  } else if (action === REVIEW_ACTIONS.REJECT) {
+    try {
+      await sendTenantRejectionEmail({
+        to: tenant.primaryContactEmail,
+        legalName: tenant.legalName,
+        notes,
+      });
+    } catch (err) {
+      console.error('[tenantService] rejection email error:', err.message);
+    }
   }
 
   return tenant;

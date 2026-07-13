@@ -2,15 +2,22 @@
 import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { publicApi } from '../../api/subscriptionApi';
+import keycloak from '../../auth/keycloak';
+import { startLogin } from '../../auth/logoutChain';
 
 const route = useRoute();
 const router = useRouter();
 const status = ref<'loading' | 'ok' | 'error'>('loading');
 const message = ref('');
+const isAuthenticated = ref(false);
+
+function goToLogin() {
+  startLogin(keycloak, window.location.origin + '/');
+}
 
 onMounted(async () => {
-  // Try URL param first, then sessionStorage fallback
-  // (Keycloak responseMode:"query" can strip custom query params during session handling)
+  isAuthenticated.value = !!keycloak.authenticated;
+
   let token = route.query.token as string;
 
   if (!token) {
@@ -18,7 +25,6 @@ onMounted(async () => {
   }
 
   if (!token) {
-    // Check if KC state params replaced our token — look in the full URL before router parses
     try {
       const raw = new URL(window.location.href);
       token = raw.searchParams.get('token') || '';
@@ -35,8 +41,11 @@ onMounted(async () => {
     const data = await publicApi.verifyEmail(token);
     sessionStorage.removeItem('pendingVerificationToken');
     status.value = 'ok';
-    message.value = `Email verified. Your application is now under review. Status: ${data.lifecycleStatus}`;
-    setTimeout(() => router.push('/subscription/dashboard'), 3000);
+    message.value = `Email verified successfully. Your sign-up request is now under review. Status: ${data.lifecycleStatus}. We will email you when an administrator makes a decision.`;
+
+    if (isAuthenticated.value) {
+      setTimeout(() => router.push('/subscription/dashboard'), 4000);
+    }
   } catch (e: unknown) {
     status.value = 'error';
     message.value = e instanceof Error ? e.message : 'Verification failed or link expired.';
@@ -52,13 +61,17 @@ onMounted(async () => {
         <div class="text-5xl mb-4 text-green-400">✓</div>
         <h2 class="text-xl font-bold text-[#ECBE41] mb-3">Email Verified</h2>
         <p class="text-gray-300">{{ message }}</p>
-        <p class="text-sm text-gray-500 mt-4">Redirecting you to your subscription dashboard…</p>
+        <p v-if="isAuthenticated" class="text-sm text-gray-500 mt-4">Redirecting you to your subscription dashboard…</p>
+        <div v-else class="mt-6 flex flex-col gap-3">
+          <button type="button" class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="goToLogin">Sign In</button>
+          <router-link to="/subscription/signup" class="text-[#ECBE41] underline text-sm">Submit another sign-up request</router-link>
+        </div>
       </div>
       <div v-else>
         <div class="text-5xl mb-4 text-red-400">✗</div>
         <h2 class="text-xl font-bold mb-3">Verification Failed</h2>
         <p class="text-red-400">{{ message }}</p>
-        <router-link to="/subscription/register" class="inline-block mt-4 text-[#ECBE41] underline text-sm">Register again</router-link>
+        <router-link to="/subscription/signup" class="inline-block mt-4 text-[#ECBE41] underline text-sm">Sign up again</router-link>
       </div>
     </div>
   </div>

@@ -92,7 +92,11 @@ const tenantTotal = ref(0);
 const tenantPage = ref(1);
 const statusFilter = ref('');
 const selectedTenant = ref<SubscriptionTenant | null>(null);
-const selectedTenantDetail = ref<{ tenantUsers?: unknown[] } | null>(null);
+const selectedTenantDetail = ref<{
+  tenant?: SubscriptionTenant & Record<string, unknown>;
+  subscription?: Record<string, unknown>;
+  tenantUsers?: Array<Record<string, unknown>>;
+} | null>(null);
 const reviewPlanId = ref('');
 const reviewNotes = ref('');
 const reviewRiskFlag = ref('none');
@@ -110,8 +114,37 @@ async function loadTenants() {
 
 async function selectTenant(t: SubscriptionTenant) {
   selectedTenant.value = t;
+  reviewPlanId.value = '';
+  reviewNotes.value = '';
+  reviewRiskFlag.value = t.fraudFlag || 'none';
   const d = await adminApi.getTenant(t._id);
   selectedTenantDetail.value = d;
+  if (d?.tenant) selectedTenant.value = d.tenant as SubscriptionTenant;
+}
+
+function detailValue(value: unknown, fallback = '—') {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return String(value);
+}
+
+function formatDate(value: unknown) {
+  if (!value) return '—';
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+}
+
+async function suspendSelectedTenant() {
+  if (!selectedTenant.value) return;
+  const reason = reviewNotes.value.trim() || 'Suspended by administrator';
+  if (!confirm(`Suspend tenant "${selectedTenant.value.displayName}"?`)) return;
+  try {
+    await adminApi.suspendTenant(selectedTenant.value._id, reason);
+    showFlash('Tenant suspended');
+    selectedTenant.value = null;
+    selectedTenantDetail.value = null;
+    await loadTenants();
+  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
 }
 
 async function reviewTenant(action: string) {
@@ -120,6 +153,7 @@ async function reviewTenant(action: string) {
     await adminApi.reviewTenant(selectedTenant.value._id, { action, planId: reviewPlanId.value || undefined, notes: reviewNotes.value, riskFlag: reviewRiskFlag.value });
     showFlash(`Tenant ${action} completed`);
     selectedTenant.value = null;
+    selectedTenantDetail.value = null;
     await loadTenants();
   } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
 }
@@ -443,12 +477,13 @@ async function handleTabChange(tab: Tab) {
       <div class="overflow-x-auto rounded border border-gray-700 mb-4">
         <table class="w-full text-sm">
           <thead class="bg-gray-800 text-gray-400">
-            <tr><th class="p-2 text-left">Company</th><th class="p-2 text-left">Email</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Risk</th><th class="p-2"></th></tr>
+            <tr><th class="p-2 text-left">Company</th><th class="p-2 text-left">Email</th><th class="p-2 text-left">Source</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Risk</th><th class="p-2"></th></tr>
           </thead>
           <tbody>
             <tr v-for="t in tenants" :key="t._id" class="border-t border-gray-700 hover:bg-gray-800/50">
               <td class="p-2 font-medium">{{ t.displayName || t.legalName }}</td>
               <td class="p-2 text-gray-400">{{ t.primaryContactEmail }}</td>
+              <td class="p-2 text-xs text-gray-500">{{ t.registrationSource === 'public_signup' ? 'Public' : 'Authenticated' }}</td>
               <td class="p-2"><span class="px-2 py-0.5 rounded-full text-xs" :class="t.lifecycleStatus === 'Active' ? 'bg-green-900 text-green-300' : t.lifecycleStatus === 'Rejected' ? 'bg-red-900 text-red-300' : 'bg-gray-700 text-gray-300'">{{ t.lifecycleStatus }}</span></td>
               <td class="p-2 text-xs text-gray-500">{{ t.fraudFlag }}</td>
               <td class="p-2"><button class="text-[#ECBE41] text-xs hover:underline" @click="selectTenant(t)">Review</button></td>
@@ -472,6 +507,59 @@ async function handleTabChange(tab: Tab) {
           <span>Country: {{ selectedTenant.country }}</span>
           <span>Plan requested: {{ selectedTenant.requestedPlanCode || 'none' }}</span>
           <span>Fraud flag: {{ selectedTenant.fraudFlag }}</span>
+          <span>Source: {{ selectedTenant.registrationSource === 'public_signup' ? 'Public sign-up' : 'Authenticated registration' }}</span>
+          <span>Submitted: {{ formatDate(selectedTenant.submittedAt || selectedTenant.createdAt) }}</span>
+        </div>
+
+        <div v-if="selectedTenantDetail?.tenant" class="mb-4 space-y-3 max-h-72 overflow-y-auto pr-1">
+          <details open class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Organization Details</summary>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
+              <span>Legal name: {{ detailValue(selectedTenantDetail.tenant.legalName) }}</span>
+              <span>Display name: {{ detailValue(selectedTenantDetail.tenant.displayName) }}</span>
+              <span>Industry: {{ detailValue(selectedTenantDetail.tenant.industrySector) }}</span>
+              <span>Segment: {{ detailValue(selectedTenantDetail.tenant.manufacturingSegment) }}</span>
+              <span>Website: {{ detailValue(selectedTenantDetail.tenant.website) }}</span>
+              <span>Employees: {{ detailValue(selectedTenantDetail.tenant.employeeCount) }}</span>
+              <span>Revenue: {{ detailValue(selectedTenantDetail.tenant.annualRevenueRange) }}</span>
+              <span>Reg. number: {{ detailValue(selectedTenantDetail.tenant.businessRegistrationNumber) }}</span>
+              <span class="col-span-2">Address: {{ detailValue(selectedTenantDetail.tenant.addressLine1) }}, {{ detailValue(selectedTenantDetail.tenant.city) }}, {{ detailValue(selectedTenantDetail.tenant.state) }} {{ detailValue(selectedTenantDetail.tenant.postalCode) }}</span>
+            </div>
+          </details>
+
+          <details open class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Primary Contact</summary>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
+              <span>Name: {{ detailValue(selectedTenantDetail.tenant.primaryContactFirstName) }} {{ detailValue(selectedTenantDetail.tenant.primaryContactLastName) }}</span>
+              <span>Email: {{ detailValue(selectedTenantDetail.tenant.primaryContactEmail) }}</span>
+              <span>Phone: {{ detailValue(selectedTenantDetail.tenant.primaryContactPhoneCountryCode) }} {{ detailValue(selectedTenantDetail.tenant.primaryContactPhone) }}</span>
+              <span>Job title: {{ detailValue(selectedTenantDetail.tenant.primaryContactJobTitle) }}</span>
+              <span>Department: {{ detailValue(selectedTenantDetail.tenant.primaryContactDepartment) }}</span>
+              <span>Timezone: {{ detailValue(selectedTenantDetail.tenant.primaryContactTimezone) }}</span>
+            </div>
+          </details>
+
+          <details open class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Subscription Request</summary>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
+              <span>Plan: {{ detailValue(selectedTenantDetail.tenant.requestedPlanCode) }}</span>
+              <span>Expected users: {{ detailValue(selectedTenantDetail.tenant.expectedUserCount) }}</span>
+              <span>Simulations/mo: {{ detailValue(selectedTenantDetail.tenant.expectedSimulationsPerMonth) }}</span>
+              <span>Use case: {{ detailValue(selectedTenantDetail.tenant.intendedUseCase) }}</span>
+              <span>BaSyx: {{ detailValue(selectedTenantDetail.tenant.needsBasyxAccess) }}</span>
+              <span>MongoDB: {{ detailValue(selectedTenantDetail.tenant.needsMongodbAccess) }}</span>
+              <span>InfluxDB: {{ detailValue(selectedTenantDetail.tenant.needsInfluxdbAccess) }}</span>
+              <span>Private cloud: {{ detailValue(selectedTenantDetail.tenant.needsPrivateCloud) }}</span>
+              <span class="col-span-2">Notes: {{ detailValue(selectedTenantDetail.tenant.notesToAdmin) }}</span>
+            </div>
+          </details>
+
+          <details v-if="selectedTenantDetail.tenantUsers?.length" class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Tenant Users ({{ selectedTenantDetail.tenantUsers.length }})</summary>
+            <div v-for="u in selectedTenantDetail.tenantUsers" :key="String(u._id)" class="text-xs text-gray-400 border-t border-gray-700 pt-2 mt-2">
+              {{ u.userEmail }} — {{ u.role }} — {{ u.status }}
+            </div>
+          </details>
         </div>
         <select v-model="reviewPlanId" class="input-sm w-full mb-2">
           <option value="">Select plan to assign</option>
@@ -490,7 +578,7 @@ async function handleTabChange(tab: Tab) {
           <button class="px-3 py-1 bg-amber-700 text-white rounded text-sm hover:bg-amber-600" @click="reviewTenant('request_info')">Request Info</button>
           <button class="px-3 py-1 bg-red-800 text-white rounded text-sm hover:bg-red-700" @click="reviewTenant('reject')">Reject</button>
           <button v-if="selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending'" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
-          <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="reviewTenant('suspend')">Suspend</button>
+          <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="suspendSelectedTenant">Suspend</button>
           <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
           <button class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
         </div>

@@ -17,6 +17,8 @@ export interface SubscriptionTenant {
   lifecycleStatus: TenantLifecycle;
   approvedPlanId?: string;
   fraudFlag?: string;
+  registrationSource?: 'authenticated' | 'public_signup';
+  submittedAt?: string;
   approvedAt?: string;
   createdAt?: string;
   updatedAt?: string;

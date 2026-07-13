@@ -4,7 +4,7 @@ import { tenantApi } from '../api/subscriptionApi';
 import type { TenantLifecycle } from '../types/subscription';
 
 const ACTIVE: TenantLifecycle[] = ['Active', 'Provisioning', 'PaymentConfirmed'];
-const OPEN_PATHS = ['/subscription', '/logged-out'];
+const OPEN_PATHS = ['/subscription', '/logged-out', '/subscription/signup'];
 const TENANT_SUBSCRIPTION_PATHS = ['/subscription/tenant', '/subscription/dashboard', '/subscription/plan', '/subscription/users', '/subscription/access'];
 
 let _cache: { companyId: string; lifecycleStatus: TenantLifecycle | null; hasTenant: boolean; ts: number } | null = null;

@@ -10,7 +10,8 @@
 
     <div style="margin-top: 20px;">
       <a :href="clientHomeUrl">🏠 Go to Home</a> |
-      <a href="#" @click.prevent="login">🔐 Log in again</a>
+      <a href="#" @click.prevent="login">🔐 Log in again</a> |
+      <a href="/subscription/signup">📝 Sign up as a tenant</a>
     </div>
   </div>
 </template>

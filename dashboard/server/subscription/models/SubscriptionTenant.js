@@ -106,6 +106,7 @@ const subscriptionTenantSchema = new mongoose.Schema(
     fraudFlag: { type: String, enum: ['none', 'low', 'medium', 'high', 'manual_review'], default: 'none' },
     approvalNotes: { type: String },
     approvedBy: { type: String },
+    registrationSource: { type: String, enum: ['authenticated', 'public_signup'], default: 'authenticated' },
 
     // Sync state
     syncStatus: {

@@ -136,4 +136,144 @@ async function sendPaymentConfirmationEmail({ to, legalName, planName, planCode,
   return { sent: true, mode: 'smtp' };
 }
 
-module.exports = { sendVerificationEmail, sendInvitationEmail, getAppBaseUrl, sendPaymentConfirmationEmail, getSmtpTransport, getFromAddress };
+  return { sent: true, mode: 'smtp' };
+}
+
+async function sendSignupUnderReviewEmail({ to, legalName, displayName }) {
+  const baseUrl = await getAppBaseUrl();
+  const loginUrl = `${baseUrl.replace(/\/$/, '')}/`;
+
+  const subject = `Sign-up request received — ${displayName || legalName} is under review`;
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Request Received</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+
+      <p>Dear <strong>${legalName}</strong>,</p>
+      <p>Thank you for submitting your tenant sign-up request for <strong>${displayName || legalName}</strong>.</p>
+
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <p style="margin:0;color:#9ca3af">Current status</p>
+        <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#fbbf24">Under Review</p>
+        <p style="margin:12px 0 0;color:#9ca3af;font-size:13px">
+          Your email has been verified and your application is now pending review by a TAAIB Platform Administrator.
+          We will notify you by email once a decision has been made.
+        </p>
+      </div>
+
+      <p style="color:#9ca3af;font-size:13px">Typical review time depends on plan type and compliance checks. No payment is required until your application is approved.</p>
+
+      <p style="color:#6b7280;font-size:12px;margin-top:32px;border-top:1px solid #374151;padding-top:16px">
+        This is an automated notification from TAAIB vCPPS Platform. Please do not reply to this email.
+        If you did not submit this request, you can safely ignore this message.
+      </p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Under-review notification for ${to}`);
+    return { sent: false, loginUrl, mode: 'log' };
+  }
+
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, loginUrl, mode: 'smtp' };
+}
+
+async function sendTenantApprovalEmail({ to, legalName, displayName, planName, requiresPayment }) {
+  const baseUrl = await getAppBaseUrl();
+  const loginUrl = `${baseUrl.replace(/\/$/, '')}/`;
+  const dashboardUrl = `${baseUrl.replace(/\/$/, '')}/subscription/dashboard`;
+
+  const subject = `Your tenant account has been approved — ${displayName || legalName}`;
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Account Approved ✓</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+
+      <p>Dear <strong>${legalName}</strong>,</p>
+      <p>Great news! Your tenant sign-up request for <strong>${displayName || legalName}</strong> has been <strong style="color:#4ade80">approved</strong>.</p>
+
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <p style="margin:0;color:#9ca3af">Assigned plan</p>
+        <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#ECBE41">${planName}</p>
+        ${requiresPayment
+          ? '<p style="margin:12px 0 0;color:#9ca3af;font-size:13px">Your plan requires payment. You will receive a separate email or notification to complete checkout after signing in.</p>'
+          : '<p style="margin:12px 0 0;color:#9ca3af;font-size:13px">Your account has been provisioned and you can now access the platform.</p>'}
+      </div>
+
+      <a href="${loginUrl}" style="display:inline-block;padding:12px 24px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold;margin-top:8px">Click Here to Access Your Account</a>
+      ${!requiresPayment ? `<p style="margin-top:16px"><a href="${dashboardUrl}" style="color:#ECBE41;font-size:13px">Go directly to your subscription dashboard →</a></p>` : ''}
+
+      <p style="color:#9ca3af;font-size:13px;margin-top:20px">
+        Sign in with the email address you used for registration. If this is your first login, check your inbox for a password setup email from Keycloak.
+      </p>
+
+      <p style="color:#6b7280;font-size:12px;margin-top:32px;border-top:1px solid #374151;padding-top:16px">
+        This is an automated notification from TAAIB vCPPS Platform. Please do not reply to this email.
+      </p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Approval notification for ${to} (plan: ${planName})`);
+    return { sent: false, loginUrl, mode: 'log' };
+  }
+
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, loginUrl, mode: 'smtp' };
+}
+
+async function sendTenantRejectionEmail({ to, legalName, notes }) {
+  const baseUrl = await getAppBaseUrl();
+  const signupUrl = `${baseUrl.replace(/\/$/, '')}/subscription/signup`;
+
+  const subject = `Update on your tenant sign-up request — TAAIB vCPPS`;
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h1 style="color:#ECBE41;margin-bottom:4px">Sign-Up Request Update</h1>
+      <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
+
+      <p>Dear <strong>${legalName}</strong>,</p>
+      <p>We have reviewed your tenant sign-up request for the TAAIB vCPPS Platform.</p>
+
+      <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+        <p style="margin:0;color:#9ca3af">Decision</p>
+        <p style="margin:4px 0 0;color:#f87171;font-weight:bold">Not approved at this time</p>
+        ${notes ? `<p style="margin:12px 0 0;color:#9ca3af;font-size:13px">Administrator note: <span style="color:#e5e7eb">${notes}</span></p>` : ''}
+      </div>
+
+      <p style="color:#9ca3af;font-size:13px">If you believe this was in error or your circumstances have changed, you may submit a new request.</p>
+      <a href="${signupUrl}" style="display:inline-block;padding:10px 20px;background:#1f2937;color:#ECBE41;border:1px solid #ECBE41;text-decoration:none;border-radius:4px;margin-top:8px">Submit a New Request</a>
+
+      <p style="color:#6b7280;font-size:12px;margin-top:32px;border-top:1px solid #374151;padding-top:16px">
+        This is an automated notification from TAAIB vCPPS Platform. Please do not reply to this email.
+      </p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Rejection notification for ${to}`);
+    return { sent: false, mode: 'log' };
+  }
+
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, mode: 'smtp' };
+}
+
+module.exports = {
+  sendVerificationEmail,
+  sendInvitationEmail,
+  getAppBaseUrl,
+  sendPaymentConfirmationEmail,
+  getSmtpTransport,
+  getFromAddress,
+  sendSignupUnderReviewEmail,
+  sendTenantApprovalEmail,
+  sendTenantRejectionEmail,
+};

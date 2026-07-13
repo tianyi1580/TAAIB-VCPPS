@@ -18,6 +18,7 @@ const route = useRoute()
 // Routes that are designed as standalone full-page views — no sidebar needed.
 const NO_LAYOUT_PATHS = [
   '/subscription/register',
+  '/subscription/signup',
   '/subscription/verify-email',
   '/subscription/accept-invitation',
   '/logged-out',

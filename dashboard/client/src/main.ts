@@ -21,6 +21,9 @@ import axios from "axios";
 const urlParams = new URLSearchParams(window.location.search);
 const subscriptionId:any = urlParams.get("subscriptionId");
 const isLoggedOutPage = window.location.pathname === '/logged-out';
+const isPublicNoAuthPath = ['/subscription/signup', '/subscription/verify-email'].some(
+    (p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`)
+);
 
 if (window.location.pathname.startsWith('/subscription/verify-email')) {
     const verifyToken = urlParams.get('token');
@@ -105,7 +108,31 @@ function initLoggedOutPage() {
         });
 }
 
-if (isLoggedOutPage) {
+function initPublicApp() {
+    if (window.location.pathname.startsWith('/subscription/verify-email')) {
+        const verifyToken = urlParams.get('token');
+        if (verifyToken) {
+            sessionStorage.setItem('pendingVerificationToken', verifyToken);
+        }
+    }
+
+    keycloak
+        .init({
+            onLoad: 'check-sso',
+            checkLoginIframe: false,
+            responseMode: 'query',
+            redirectUri: CLIENT_HOME_URL,
+        })
+        .then(() => mountApp())
+        .catch((error: any) => {
+            console.error('Keycloak initialization failed', error);
+            mountApp();
+        });
+}
+
+if (isPublicNoAuthPath) {
+    initPublicApp();
+} else if (isLoggedOutPage) {
     // OIDC callback on /logged-out → infinite loop if we init Keycloak here
     if (hasStaleOAuthCallbackOnLoggedOut()) {
         finishLogoutToLogin();
