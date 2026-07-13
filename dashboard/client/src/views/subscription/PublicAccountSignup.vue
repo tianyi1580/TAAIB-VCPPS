@@ -71,7 +71,7 @@ async function submit() {
       </div>
     </template>
 
-    <form v-else id="kc-form-signup" @submit.prevent="submit">
+    <form v-else id="kc-form-signup" class="pf-v5-c-form" @submit.prevent="submit">
       <p v-if="error" class="kc-auth-alert">{{ error }}</p>
 
       <div class="pf-v5-c-form__group">

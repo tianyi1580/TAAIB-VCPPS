@@ -71,9 +71,10 @@ body#keycloak-bg #app > div {
   }
 }
 
-/* Signup form spacing — extra gap after username before email */
-#kc-form-signup .pf-v5-c-form__group:first-of-type {
-  margin-bottom: var(--pf-v5-global--spacer--lg);
+/* Vertical spacing between each label + input block */
+#kc-form-signup.pf-v5-c-form,
+#kc-form-login.pf-v5-c-form {
+  --pf-v5-c-form--GridGap: var(--pf-v5-global--spacer--xl);
 }
 
 /* Signup-only helpers (alerts not in default login form) */
