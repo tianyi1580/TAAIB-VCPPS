@@ -24,6 +24,47 @@ async function getKeycloakAdminToken() {
   }
 }
 
+async function searchKeycloakUsers(params, adminToken) {
+  if (!adminToken) return [];
+  try {
+    const resp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`,
+      {
+        params: { exact: true, max: 5, ...params },
+        headers: { Authorization: `Bearer ${adminToken}` },
+        timeout: 10000,
+      }
+    );
+    return Array.isArray(resp.data) ? resp.data : [];
+  } catch (err) {
+    console.warn('[keycloakAdminService] user search failed:', err.message);
+    return [];
+  }
+}
+
+/** Returns a matching Keycloak user if username or email is already taken. */
+async function findExistingKeycloakUser({ username, email }, adminToken) {
+  if (!adminToken) return null;
+
+  if (username) {
+    const byUsername = await searchKeycloakUsers({ username }, adminToken);
+    const match = byUsername.find(
+      (u) => String(u.username || '').toLowerCase() === String(username).toLowerCase()
+    );
+    if (match) return match;
+  }
+
+  if (email) {
+    const byEmail = await searchKeycloakUsers({ email }, adminToken);
+    const match = byEmail.find(
+      (u) => String(u.email || '').toLowerCase() === String(email).toLowerCase()
+    );
+    if (match) return match;
+  }
+
+  return null;
+}
+
 async function createUserWithPassword({ username, email, firstName, lastName, password, emailVerified = true }, adminToken) {
   if (!adminToken) throw new Error('Keycloak admin credentials not configured on server');
 
@@ -67,4 +108,10 @@ async function createUserWithPassword({ username, email, firstName, lastName, pa
   return { userId };
 }
 
-module.exports = { getKeycloakAdminToken, createUserWithPassword, KEYCLOAK_URL, KEYCLOAK_REALM };
+module.exports = {
+  getKeycloakAdminToken,
+  findExistingKeycloakUser,
+  createUserWithPassword,
+  KEYCLOAK_URL,
+  KEYCLOAK_REALM,
+};

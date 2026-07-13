@@ -2,7 +2,11 @@ const AccountSignupRequest = require('../models/AccountSignupRequest');
 const Users = require('../../models/Users');
 const { encrypt, decrypt } = require('../crypto/encryption');
 const { writeAudit } = require('./auditService');
-const { getKeycloakAdminToken, createUserWithPassword } = require('./keycloakAdminService');
+const {
+  getKeycloakAdminToken,
+  createUserWithPassword,
+  findExistingKeycloakUser,
+} = require('./keycloakAdminService');
 const {
   sendAccountSignupReceivedEmail,
   sendAccountAccessApprovedEmail,
@@ -32,21 +36,38 @@ async function createSignupRequest(fields) {
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedUsername = username.trim();
 
-  const existingUser = await Users.findOne({
-    $or: [{ user_email: normalizedEmail }, { user_username: normalizedUsername }],
-  });
-  if (existingUser) throw new Error('An account with this email or username already exists');
-
-  const existingRequest = await AccountSignupRequest.findOne({
+  // Only a pending request should block a new submission.
+  const pendingRequest = await AccountSignupRequest.findOne({
     $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
-    status: { $in: ['PendingApproval', 'Approved'] },
+    status: 'PendingApproval',
   });
-  if (existingRequest) {
-    throw new Error(
-      existingRequest.status === 'PendingApproval'
-        ? 'A sign-up request for this email or username is already pending review'
-        : 'An account with this email or username already exists'
-    );
+  if (pendingRequest) {
+    throw new Error('A sign-up request for this email or username is already pending review');
+  }
+
+  // Keycloak is the source of truth for live login accounts.
+  const adminToken = await getKeycloakAdminToken();
+  const liveKeycloakUser = await findExistingKeycloakUser(
+    { username: normalizedUsername, email: normalizedEmail },
+    adminToken
+  );
+  if (liveKeycloakUser) {
+    throw new Error('An account with this email or username already exists');
+  }
+
+  // Stale Approved/Rejected rows (e.g. after Keycloak user was deleted) must not block re-signup.
+  await AccountSignupRequest.deleteMany({
+    $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
+    status: { $in: ['Approved', 'Rejected'] },
+  });
+
+  // Users collection may still hold an orphaned profile after Keycloak deletion.
+  // Only block when we cannot verify Keycloak (no admin token).
+  if (!adminToken) {
+    const existingUser = await Users.findOne({
+      $or: [{ user_email: normalizedEmail }, { user_username: normalizedUsername }],
+    });
+    if (existingUser) throw new Error('An account with this email or username already exists');
   }
 
   const request = await AccountSignupRequest.create({
@@ -178,8 +199,8 @@ async function rejectSignupRequest(requestId, { performedBy, notes }) {
 async function deleteSignupRequest(requestId, performedBy) {
   const request = await AccountSignupRequest.findById(requestId);
   if (!request) throw new Error('Sign-up request not found');
-  if (request.status === 'Approved') throw new Error('Cannot delete an approved request');
 
+  // Allow deleting Approved rows so admins can clear leftovers after removing a Keycloak user.
   await AccountSignupRequest.findByIdAndDelete(requestId);
 
   await writeAudit({

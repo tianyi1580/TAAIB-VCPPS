@@ -555,9 +555,11 @@ async function handleTabChange(tab: Tab) {
               </td>
               <td class="p-2 text-xs text-gray-500">{{ formatDate(r.submittedAt || r.createdAt) }}</td>
               <td class="p-2">
-                <div v-if="r.status === 'PendingApproval'" class="flex gap-2">
-                  <button class="text-green-400 text-xs hover:underline" @click="approveAccountRequest(r._id)">Approve</button>
-                  <button class="text-red-400 text-xs hover:underline" @click="rejectAccountRequest(r._id)">Reject</button>
+                <div class="flex gap-2">
+                  <template v-if="r.status === 'PendingApproval'">
+                    <button class="text-green-400 text-xs hover:underline" @click="approveAccountRequest(r._id)">Approve</button>
+                    <button class="text-red-400 text-xs hover:underline" @click="rejectAccountRequest(r._id)">Reject</button>
+                  </template>
                   <button class="text-gray-500 text-xs hover:underline" @click="deleteAccountRequest(r._id)">Delete</button>
                 </div>
               </td>
