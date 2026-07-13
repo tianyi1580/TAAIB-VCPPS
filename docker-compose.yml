@@ -577,7 +577,9 @@ services:
     restart: always
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.5.3
+    build:
+      context: ./keycloak
+    image: taaib-vcpps-keycloak
     container_name: keycloak
     user: "1000:1000"
     command: start-dev
@@ -590,7 +592,6 @@ services:
       - KC_LOG_LEVEL=INFO
     volumes:
       - ./keycloak_data:/opt/keycloak/data:z
-      - ./keycloak/themes:/opt/keycloak/themes:ro
     ports:
       - "9001:8080"
     restart: always
