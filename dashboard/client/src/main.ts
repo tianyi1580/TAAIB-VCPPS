@@ -7,8 +7,11 @@ import router from './router'
 import keycloak from './auth/keycloak.ts';
 import {
     appendLogoutCleanupLog,
+    CLIENT_HOME_URL,
     finishLogoutToLogin,
+    hasStaleOAuthCallbackOnLoggedOut,
     initLogoutCleanupUI,
+    LOGOUT_CLEANUP_RUNNING_FLAG,
     runOAuth2LogoutCleanupResilient,
     setLogoutCleanupTitle,
     shouldRunOAuth2LogoutCleanup,
@@ -32,18 +35,9 @@ const azureToken:any = isSubscriptionPath ? null : urlParams.get('token');
 if (azureToken) {
     fetch('https://client.tiemac.com/api/decode', {
         method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token:azureToken })
-    })
-        .then((res) => res.json())
-        .then((data) => {
-            console.log('SaaS Subscription Info:', data);
-        })
-        .catch((err) => {
-            console.error('Error fetching subscription:', err);
-        });
+    }).catch((err) => console.error('Error fetching subscription:', err));
 
     localStorage.setItem("aztoken",azureToken);
     localStorage.setItem("subscriptionId",subscriptionId);
@@ -64,47 +58,31 @@ async function verifyUserAndMountApp() {
     const userId = keycloak.tokenParsed?.sub;
 
     const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
-        email,
-        userId,
-        azureToken
+        email, userId, azureToken
     }, {
-        headers: {
-            Authorization: `Bearer ${keycloak.token}`,
-        },
+        headers: { Authorization: `Bearer ${keycloak.token}` },
     });
 
     if(!response.data.status){
         localStorage.setItem("firstLogin","true");
     } else {
-        const validRoles = [
-            "level0", "level1", "level2", "level3", "level4", "level5",
-            "Pilot", "Full Scale"
-        ];
+        const validRoles = ["level0","level1","level2","level3","level4","level5","Pilot","Full Scale"];
         const platformAdminRoles = [
-            "platform_super_admin", "platform_subscription_admin",
-            "platform_support_admin", "platform_billing_admin",
-            "platform_access_admin", "platform_admin"
+            "platform_super_admin","platform_subscription_admin","platform_support_admin",
+            "platform_billing_admin","platform_access_admin","platform_admin"
         ];
-
         const roles = keycloak.tokenParsed?.realm_access?.roles || [];
         const userLevel = roles.find((role: string) => validRoles.includes(role));
         const platformAdminRole = roles.find((role: string) => platformAdminRoles.includes(role));
-
-        if (userLevel) {
-            localStorage.setItem("user_role", userLevel);
-        } else if (platformAdminRole) {
-            localStorage.setItem("user_role", platformAdminRole);
-        }
-
+        if (userLevel) localStorage.setItem("user_role", userLevel);
+        else if (platformAdminRole) localStorage.setItem("user_role", platformAdminRole);
         localStorage.setItem("user_roles", JSON.stringify(roles));
         localStorage.setItem("firstLogin","false");
-
         if(response.data.company){
-            localStorage.setItem("companyID",response.data.company._id)
-            localStorage.setItem("companyName",response.data.company.company_name)
+            localStorage.setItem("companyID",response.data.company._id);
+            localStorage.setItem("companyName",response.data.company.company_name);
         }
     }
-
     mountApp();
 }
 
@@ -118,25 +96,34 @@ function initLoggedOutPage() {
             onLoad: 'check-sso',
             checkLoginIframe: false,
             responseMode: 'query',
+            redirectUri: CLIENT_HOME_URL,
         })
         .then(() => mountApp())
-        .catch((error: any) => console.error('Keycloak initialization failed', error));
+        .catch((error: any) => {
+            console.error('Keycloak init on logged-out failed', error);
+            mountApp();
+        });
 }
 
 if (isLoggedOutPage) {
-    if (shouldRunOAuth2LogoutCleanup()) {
+    // OIDC callback on /logged-out → infinite loop if we init Keycloak here
+    if (hasStaleOAuthCallbackOnLoggedOut()) {
+        finishLogoutToLogin();
+    } else if (shouldRunOAuth2LogoutCleanup()) {
         initLogoutCleanupUI();
         runOAuth2LogoutCleanupResilient((origin, result) => {
             appendLogoutCleanupLog(origin, result);
         })
             .then(() => {
                 setLogoutCleanupTitle('Done — redirecting to login');
-                window.setTimeout(() => finishLogoutToLogin(keycloak), 700);
+                window.setTimeout(() => finishLogoutToLogin(), 400);
             })
             .catch((err) => {
                 console.error('[logout] oauth2 cleanup failed', err);
-                finishLogoutToLogin(keycloak);
+                finishLogoutToLogin();
             });
+    } else if (sessionStorage.getItem(LOGOUT_CLEANUP_RUNNING_FLAG) === '1') {
+        finishLogoutToLogin();
     } else {
         initLoggedOutPage();
     }

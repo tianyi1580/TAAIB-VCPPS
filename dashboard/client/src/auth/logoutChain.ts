@@ -1,6 +1,5 @@
 import type Keycloak from 'keycloak-js';
 
-/** All oauth2-proxy fronts (docker-compose OAUTH2_PROXY_REDIRECT_URL hosts). */
 export const OAUTH2_PROXY_ORIGINS = [
     'https://mongo.tiemac.com',
     'https://nodered.tiemac.com',
@@ -18,11 +17,12 @@ export const OAUTH2_PROXY_VISIT_ORDER = [...OAUTH2_PROXY_ORIGINS];
 export const CLIENT_HOME_URL = 'https://client.tiemac.com/';
 export const LOGGED_OUT_URL = 'https://client.tiemac.com/logged-out';
 export const OAUTH2_CLEANUP_FLAG = 'pendingOAuth2LogoutCleanup';
+export const LOGOUT_CLEANUP_RUNNING_FLAG = 'logoutCleanupRunning';
 
 const KEYCLOAK_LOGOUT_URL =
     'https://keycloak.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/logout';
 
-const SIGN_OUT_TIMEOUT_MS = 3500;
+const SIGN_OUT_TIMEOUT_MS = 2500;
 
 export type SignOutAttemptResult = 'ok' | 'timeout' | 'error';
 export type LogoutProgressCallback = (origin: string, result: SignOutAttemptResult) => void;
@@ -59,9 +59,13 @@ export function initLogoutCleanupUI(): void {
   </div>
 </div>`;
 
+    restartDotsAnimation();
+}
+
+function restartDotsAnimation(): void {
     const dotsEl = document.getElementById('logout-dots');
-    let n = 0;
     if (dotsTimer) clearInterval(dotsTimer);
+    let n = 0;
     dotsTimer = setInterval(() => {
         if (!dotsEl) return;
         n = (n % 3) + 1;
@@ -79,7 +83,8 @@ export function stopLogoutCleanupUI(): void {
 export function setLogoutCleanupTitle(text: string): void {
     const title = document.getElementById('logout-cleanup-title');
     if (!title) return;
-    title.innerHTML = `${text}<span id="logout-dots"></span>`;
+    title.innerHTML = `${text}<span id="logout-dots">.</span>`;
+    restartDotsAnimation();
 }
 
 export function appendLogoutCleanupLog(origin: string, result: SignOutAttemptResult): void {
@@ -127,13 +132,16 @@ export function signOutOriginViaIframe(
     });
 }
 
-/** Phase 2: best-effort sign_out per domain; failures are skipped. */
 export async function runOAuth2LogoutCleanupResilient(
     onProgress?: LogoutProgressCallback,
 ): Promise<void> {
     sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
+    sessionStorage.setItem(LOGOUT_CLEANUP_RUNNING_FLAG, '1');
 
     for (const origin of OAUTH2_PROXY_VISIT_ORDER) {
+        const label = origin.replace('https://', '');
+        setLogoutCleanupTitle(`Signing out ${label}`);
+
         let result: SignOutAttemptResult = 'error';
         try {
             result = await signOutOriginViaIframe(origin);
@@ -149,9 +157,9 @@ export async function runOAuth2LogoutCleanupResilient(
     localStorage.clear();
 }
 
-/** Phase 1: Keycloak SSO logout → /logged-out (phase 2 runs there). */
 export function startGlobalLogout(keycloak: Keycloak): void {
     sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
+    sessionStorage.removeItem(LOGOUT_CLEANUP_RUNNING_FLAG);
 
     const promise = keycloak.logout({ redirectUri: LOGGED_OUT_URL });
     if (promise && typeof promise.then === 'function') {
@@ -165,37 +173,24 @@ export function shouldRunOAuth2LogoutCleanup(): boolean {
     return sessionStorage.getItem(OAUTH2_CLEANUP_FLAG) === '1';
 }
 
-/** End logout: go to Keycloak login (no retry loop back to /logged-out). */
-export function finishLogoutToLogin(keycloak: Keycloak): void {
+/** Stale OIDC callback landed on /logged-out — leave immediately (prevents infinite loop). */
+export function hasStaleOAuthCallbackOnLoggedOut(): boolean {
+    const params = new URLSearchParams(window.location.search);
+    return params.has('code') || params.has('session_state') || params.has('state');
+}
+
+/**
+ * Leave /logged-out with a hard redirect. Never call keycloak.init() on this path.
+ */
+export function finishLogoutToLogin(): void {
     stopLogoutCleanupUI();
     sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
+    sessionStorage.removeItem(LOGOUT_CLEANUP_RUNNING_FLAG);
     localStorage.clear();
 
-    if (window.location.search) {
-        window.history.replaceState({}, document.title, window.location.pathname);
-    }
+    setLogoutCleanupTitle('Redirecting to login…');
 
-    const openLogin = () => {
-        keycloak.login({ redirectUri: CLIENT_HOME_URL, prompt: 'login' });
-    };
-
-    keycloak
-        .init({
-            onLoad: 'check-sso',
-            checkLoginIframe: false,
-            responseMode: 'query',
-        })
-        .then(openLogin)
-        .catch((err) => {
-            console.error('[logout] keycloak init before login failed', err);
-            window.location.replace(CLIENT_HOME_URL);
-        });
-
-    window.setTimeout(() => {
-        if (window.location.pathname === '/logged-out') {
-            window.location.replace(CLIENT_HOME_URL);
-        }
-    }, 4000);
+    window.location.replace(CLIENT_HOME_URL);
 }
 
 export function startLogin(keycloak: Keycloak, redirectUri: string = CLIENT_HOME_URL): void {
