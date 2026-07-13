@@ -24,6 +24,10 @@ else
     echo "Realm $REALM already exists"
 fi
 
+# Apply custom login theme (Sign up link on login page)
+echo "Setting login theme to taaib-vcpps..."
+/opt/keycloak/bin/kcadm.sh update realms/$REALM -s loginTheme=taaib-vcpps
+
 # Check if client exists
 echo "Checking confidential client $CLIENT_ID (for oauth2-proxy)..."
 CLIENT_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID\"" | grep "\"id\"" | cut -d'"' -f4)
