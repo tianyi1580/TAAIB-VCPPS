@@ -66,17 +66,26 @@
                                 <ul>
                                     <li v-for="machinery in processArea.machineries" :key="machinery.name">
                                         <div class="machine-name">
-                                            <span v-if="machinery.id" class="machine-id-chip">{{ machinery.id }}</span>
+                                            <span v-if="machinery.id" class="machine-id-chip">{{ formatShortId(machinery, processArea.id) }}</span>
                                             <span>{{ machinery.name }}</span>
                                         </div>
                                         <ul>
                                             <li v-for="sensor in machinery.sensors" :key="sensor.name" class="sensor-item">
-                                                <strong>Sensor:</strong> {{ sensor.id }} - {{ sensor.name }} 
+                                                <strong>Sensor:</strong> {{ formatComponentDisplayName(sensor, machinery.id) }}
                                                 <span class="sensor-details">(Range: {{ sensor.from }} to {{ sensor.to }}, Randomness: {{ sensor.randomness }}%, Error Rate: {{ sensor.errorRate }}%, Unit: {{ sensor.unit || '-' }})</span>
                                             </li>
                                             <li v-for="actuator in machinery.actuators" :key="actuator.name" class="actuator-item">
-                                                <strong>Actuator:</strong> {{ actuator.id }} - {{ actuator.name }} 
-                                                <span class="actuator-details">(Unit: {{ actuator.unit || '-' }})</span>
+                                                <strong>Actuator:</strong> {{ formatComponentDisplayName(actuator, machinery.id) }}
+                                                <span class="actuator-details">
+                                                    (Unit: {{ actuator.unit || '-' }}
+                                                    <template v-if="actuator.motionType === 'linear' && actuator.motionParams && actuator.motionParams.start != null && actuator.motionParams.end != null">
+                                                        , Range: {{ actuator.motionParams.start }} to {{ actuator.motionParams.end }}
+                                                    </template>
+                                                    <template v-else-if="actuator.from != null && actuator.to != null">
+                                                        , Range: {{ actuator.from }} to {{ actuator.to }}
+                                                    </template>
+                                                    )
+                                                </span>
                                             </li>
                                         </ul>
                                     </li>
@@ -248,7 +257,7 @@
                             <!-- Machineries Configuration -->
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machinery">
-                                <h5><span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}</h5>
+                                <h5><span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}</h5>
                                 <!-- Basic Machine Settings -->
                                 <div class="settings">
                                     <div>
@@ -268,7 +277,7 @@
                                             <option v-for="otherMachine in getOtherMachines(paIndex, mIndex)"
                                                     :key="otherMachine.name"
                                                     :value="otherMachine.name">
-                                                {{ formatMachineDisplayName(otherMachine) }}
+                                                {{ formatMachineDisplayName(otherMachine, processArea.id) }}
                                             </option>
                                         </select>
 
@@ -394,13 +403,13 @@
                                     <label>Machine:</label>
                                     <select v-model="condition.machine" :disabled="!condition.processArea" @change="clearConditionFields(cIndex, 'machine')">
                                         <option v-for="machine in machinesForProcessArea(condition.processArea)" :key="machine.name" :value="machine.name">
-                                            {{ formatMachineDisplayName(machine) }}
+                                            {{ formatMachineDisplayName(machine, condition.processArea) }}
                                         </option>
                                     </select>
                                     <label>Sensor:</label>
                                     <select v-model="condition.sensor" :disabled="!condition.machine">
                                         <option v-for="sensor in sensorsForMachine(condition.processArea, condition.machine)" :key="sensor.name" :value="sensor.name">
-                                            {{ sensor.name }}
+                                            {{ formatComponentDisplayName(sensor, machinesForProcessArea(condition.processArea).find(m => m.name === condition.machine)?.id) }}
                                         </option>
                                     </select>
                                     <label>Comparison:</label>
@@ -454,13 +463,13 @@
                                     <label>Machine:</label>
                                     <select v-model="action.machine" :disabled="!action.processArea" @change="clearActionFields(aIndex, 'machine')">
                                         <option v-for="machine in machinesForProcessArea(action.processArea)" :key="machine.name" :value="machine.name">
-                                            {{ formatMachineDisplayName(machine) }}
+                                            {{ formatMachineDisplayName(machine, action.processArea) }}
                                         </option>
                                     </select>
                                     <label>Actuator:</label>
                                     <select v-model="action.actuator" :disabled="!action.machine">
                                         <option v-for="actuator in actuatorsForMachine(action.processArea, action.machine)" :key="actuator.name" :value="actuator.name">
-                                            {{ actuator.name }}
+                                            {{ formatComponentDisplayName(actuator, machinesForProcessArea(action.processArea).find(m => m.name === action.machine)?.id) }}
                                         </option>
                                     </select>
                                     <label>Action:</label>
@@ -517,7 +526,7 @@
                             <li v-for="(rule, index) in plcLogic" :key="index">
                                 If {{ rule.groupLogic }} (
                                 <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
-                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ condition.sensor }}
+                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ formatSensorDisplayName(condition.processArea, condition.machine, condition.sensor) }}
                                     {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
                                     (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
@@ -527,7 +536,7 @@
                                 <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
-                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ action.actuator }} to
+                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ formatActuatorDisplayName(action.processArea, action.machine, action.actuator) }} to
                                     {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
                                     <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
                                 <span v-if="aIndex < rule.actions.length - 1">, </span>
@@ -561,7 +570,7 @@
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machine-behavior">
                                 <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
                                     <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
                                 </h5>
 
@@ -573,7 +582,7 @@
                                         <div v-for="(actuator, aIndex) in machine.actuators" :key="actuator.name"
                                             class="behavior-item">
                                             <div class="item-header">
-                                                <strong>{{ actuator.name }}</strong>
+                                                <strong>{{ formatComponentDisplayName(actuator, machine.id) }}</strong>
                                                 <span class="unit">({{ actuator.unit || 'No unit' }})</span>
                                             </div>
 
@@ -670,7 +679,7 @@
                                         <div v-for="(sensor, sIndex) in machine.sensors" :key="sensor.name"
                                             class="behavior-item">
                                             <div class="item-header">
-                                                <strong>{{ sensor.name }}</strong>
+                                                <strong>{{ formatComponentDisplayName(sensor, machine.id) }}</strong>
                                                 <span class="unit">({{ sensor.unit || 'No unit' }})</span>
                                             </div>
 
@@ -692,7 +701,7 @@
                                                         <select v-model="sensor.linkedActuator">
                                                         <option value="">Select Actuator</option>
                                                         <option v-for="actuator in machine.actuators" :key="actuator.name" :value="actuator.name">
-                                                            {{ actuator.name }}
+                                                            {{ formatComponentDisplayName(actuator, machine.id) }}
                                                         </option>
                                                     </select>
                                                     </div>
@@ -835,7 +844,7 @@
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machine-behavior">
                                 <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
                                     <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
                                 </h5>
 
@@ -1094,7 +1103,7 @@
                             <h6>Machineries:</h6>
                             <ul>
                                 <li v-for="machine in processArea.machineries" :key="machine.name">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ machine.id }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
                                     <span v-if="machine.isGrouped"> - Grouped with {{ formatMachineInArea(processArea.id, machine.groupWith) }} (Batch Size: {{ machine.batchSize }})</span>
                                 </li>
                             </ul>
@@ -1104,7 +1113,7 @@
                             <li v-for="rule in plcLogic.filter(r => !r.sku || r.sku === getCurrentSku()?.name)" :key="rule.id">
                                 If {{ rule.groupLogic }} (
                                 <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
-                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ condition.sensor }}
+                                    {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ formatSensorDisplayName(condition.processArea, condition.machine, condition.sensor) }}
                                     {{ conditionDisplay(condition.comparison) }} {{ condition.value }}
                                     (Mode: {{ condition.evaluationMode }}, Priority: {{ rule.priority }})
                                     <span v-if="cIndex < rule.conditions.length - 1">{{ rule.groupLogic }}</span>
@@ -1114,7 +1123,7 @@
                                 <span v-if="rule.plc">(PLC: {{ rule.plc }})</span>,
                                 then:
                                 <span v-for="(action, aIndex) in rule.actions" :key="aIndex">
-                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ action.actuator }} to
+                                    set {{ getProcessAreaDisplayName(action.processArea) }}/{{ formatMachineInArea(action.processArea, action.machine) }}/{{ formatActuatorDisplayName(action.processArea, action.machine, action.actuator) }} to
                                     {{ action.command === 'true' ? 'ON' : action.command === 'false' ? 'OFF' : 'PULSE' }}
                                     <span v-if="action.safetyInterlock !== 'none'">(Interlock: {{ action.safetyInterlock }})</span>
                                 <span v-if="aIndex < rule.actions.length - 1">, </span>

@@ -33,7 +33,7 @@
                                 <span>{{ vcpps.userFriendlyName }} ({{ vcpps.vcppsId }}) — Created: {{ vcpps.createdAt }} — Status: {{ vcpps.status }} — AI control: {{ vcpps.aiControl || 'no' }}</span>
                                 <span>
                                     <button v-if="hasDashboard(vcpps)" @click="openDashboard(vcpps)">Dashboard</button>
-                                    <button @click="deleteVcpps(vcpps.vcppsId)">Delete</button>                                    
+                                    <button @click="openDeleteConfirm(vcpps)">Delete</button>                                    
                                     <button @click="loadVcpps(vcpps.vcppsId)">Load</button>
                                 </span>
                             </li>
@@ -43,6 +43,45 @@
                     <button @click="createNewVcpps">Create New vCPPS</button>
                 </div>
             </main>
+            <!-- Delete simulation confirm (same scope as dashboard /deletesimulation) -->
+            <div
+                v-if="deleteConfirmTarget"
+                class="delete-modal-overlay"
+                @click.self="closeDeleteConfirm"
+            >
+                <div class="delete-modal">
+                    <h3>Delete simulation?</h3>
+                    <p>
+                        You are about to permanently delete
+                        <strong>{{ deleteConfirmTarget.name }}</strong>.
+                    </p>
+                    <ul>
+                        <li>Simulation configuration in MongoDB (SimulationHistory)</li>
+                        <li>All vCPPS runtime instances and their history (<code>vcpps</code>, <code>vcpps_states</code>)</li>
+                        <li>BaSyx shells and simulation-scoped submodels</li>
+                    </ul>
+                    <p class="delete-modal-warning">
+                        This cannot be undone. Deletion is blocked if an Intelligence Layer modeling session is linked.
+                    </p>
+                    <p v-if="deleteError" class="delete-modal-error">{{ deleteError }}</p>
+                    <div class="delete-modal-actions">
+                        <button
+                            class="delete-modal-cancel"
+                            :disabled="!!deletingSimulationSMID"
+                            @click="closeDeleteConfirm"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            class="delete-modal-confirm"
+                            :disabled="!!deletingSimulationSMID"
+                            @click="confirmDeleteSimulation"
+                        >
+                            {{ deletingSimulationSMID ? 'Deleting…' : 'Delete permanently' }}
+                        </button>
+                    </div>
+                </div>
+            </div>
             <footer class="footer">
                 <!-- <img src="https://tiemaccorporation.com/logo.png" alt="Tiemac Logo" class="footer-logo" /> -->
                 <img src="logo.png" alt="Tiemac Logo" class="footer-logo" />

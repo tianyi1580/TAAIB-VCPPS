@@ -80,6 +80,7 @@ const app = createApp({
         const defectStatus = ref({});
         const defectData = ref({});
         const machineGroups = ref({});
+        const dashboardInitStarted = ref(false);
 
         // AMBP (Advanced Machine Behavior Profile) state
         const ambpConfigs = ref({});
@@ -97,7 +98,8 @@ const app = createApp({
                 userId: urlParams.get('userId') || urlParams.get('userid') || 'N/A',
                 companyId: urlParams.get('companyId') || urlParams.get('companyid') || 'N/A',
                 vcppsId: urlParams.get('vcppsId') || urlParams.get('vcppsid') || 'N/A',
-                simulationSMID: urlParams.get('simulationSMID') || urlParams.get('simulationsmid') || 'N/A'
+                simulationSMID: urlParams.get('simulationSMID') || urlParams.get('simulationsmid') || 'N/A',
+                processAreaSMID: urlParams.get('processAreaSMID') || urlParams.get('processareasmid') || 'N/A'
             };
         };
 
@@ -398,6 +400,149 @@ const app = createApp({
             console.log('Cleared AMBP data for session change');
         };
 
+        const AMBP_ASPECT_KEYS = ['mttf', 'liquidFlow', 'energy', 'quality', 'supplyChain'];
+
+        const buildAmbpConfigsFromVcpps = (vcppsData) => {
+            const configs = {};
+            const bySku = vcppsData?.data?.processAreas;
+            if (!bySku || typeof bySku !== 'object') return configs;
+
+            Object.values(bySku).forEach((areas) => {
+                if (!Array.isArray(areas)) return;
+                areas.forEach((pa) => {
+                    (pa.machineries || pa.machinaries || []).forEach((ma) => {
+                        const ambp = ma?.ambp;
+                        if (!ambp) return;
+                        const enabledComponents = {
+                            mttf: !!ambp.mttf?.enabled,
+                            liquidFlow: !!ambp.liquidFlow?.enabled,
+                            energy: !!ambp.energy?.enabled,
+                            quality: !!ambp.quality?.enabled,
+                            supplyChain: !!ambp.supplyChain?.enabled
+                        };
+                        if (!Object.values(enabledComponents).some(Boolean)) return;
+                        const machineKey = ma.name || ma.id;
+                        if (!machineKey) return;
+                        configs[machineKey] = {
+                            machine: machineKey,
+                            processArea: pa.id || pa.name || 'Unknown',
+                            enabledComponents,
+                            rawConfig: ambp
+                        };
+                    });
+                });
+            });
+            return configs;
+        };
+
+        const hydrateAmbpFromVcpps = (vcppsData) => {
+            const extracted = buildAmbpConfigsFromVcpps(vcppsData);
+            if (Object.keys(extracted).length === 0) return;
+            ambpConfigs.value = { ...ambpConfigs.value, ...extracted };
+            applyStatisticalFromConfigs(ambpConfigs.value);
+        };
+
+        const applyStatisticalFromConfigs = (configs) => {
+            const componentBreakdown = { mttf: 0, liquidFlow: 0, energy: 0, quality: 0, supplyChain: 0 };
+            const distributionTypes = { weibull: 0, normal: 0, exponential: 0, binomial: 0, poisson: 0, gamma: 0 };
+            let totalEnabledComponents = 0;
+
+            Object.values(configs || {}).forEach((cfg) => {
+                if (!cfg || cfg.sessionInfo) return;
+                const raw = cfg.rawConfig || cfg;
+                const enabled = cfg.enabledComponents || {};
+                AMBP_ASPECT_KEYS.forEach((aspect) => {
+                    const isOn = enabled[aspect] || raw?.[aspect]?.enabled;
+                    if (!isOn) return;
+                    componentBreakdown[aspect]++;
+                    totalEnabledComponents++;
+                    const dist = raw?.[aspect]?.distribution;
+                    if (dist && Object.prototype.hasOwnProperty.call(distributionTypes, dist)) {
+                        distributionTypes[dist]++;
+                    }
+                });
+            });
+
+            if (totalEnabledComponents === 0) return;
+
+            statisticalData.value = {
+                ...statisticalData.value,
+                totalEnabledComponents,
+                totalMachinesWithAMBP: Object.keys(configs).filter((k) => k !== 'sessionInfo').length,
+                componentBreakdown,
+                configuredOnly: !statisticalData.value?.totalEnabledComponents || statisticalData.value?.configuredOnly
+            };
+            ambpStatus.value = {
+                ...ambpStatus.value,
+                distributionTypes: ambpStatus.value?.distributionTypes || distributionTypes,
+                processedMachines: ambpStatus.value?.processedMachines || Object.keys(configs).filter((k) => k !== 'sessionInfo').length
+            };
+        };
+
+        const AMBP_PARAM_LABELS = {
+            distribution: 'Distribution',
+            beta: 'Weibull β',
+            eta: 'Weibull η (cycles)',
+            lambda: 'λ (rate)',
+            mean: 'Mean',
+            stdDev: 'Std dev',
+            shape: 'Shape',
+            scale: 'Scale',
+            trials: 'Trials',
+            probability: 'Probability',
+            basePower: 'Base power',
+            cycleCount: 'Cycle count',
+            motorEfficiency: 'Motor efficiency',
+            faultIncrease: 'Fault increase',
+            valvePosition: 'Valve position (%)'
+        };
+
+        const AMBP_ASPECT_LABELS = {
+            mttf: 'MTTF (Mean Time to Failure)',
+            liquidFlow: 'Liquid Flow Modeling',
+            energy: 'Energy Consumption',
+            quality: 'Quality Control',
+            supplyChain: 'Supply Chain Modeling'
+        };
+
+        const getAmbpAspectDetails = (rawConfig) => {
+            if (!rawConfig || typeof rawConfig !== 'object') return [];
+            return AMBP_ASPECT_KEYS
+                .filter((aspect) => rawConfig[aspect]?.enabled)
+                .map((aspect) => {
+                    const aspectCfg = rawConfig[aspect] || {};
+                    const params = Object.entries(aspectCfg)
+                        .filter(([key, val]) => key !== 'enabled' && val !== null && val !== undefined && val !== '' && typeof val !== 'object')
+                        .map(([key, val]) => ({
+                            key,
+                            label: AMBP_PARAM_LABELS[key] || key,
+                            value: typeof val === 'number' ? (Number.isInteger(val) ? val : Number(val.toFixed(4))) : val
+                        }));
+                    return { aspect, label: AMBP_ASPECT_LABELS[aspect] || aspect, params };
+                });
+        };
+
+        const hasRuntimeBehaviorProfiles = computed(() => {
+            const profiles = behaviorProfiles.value || {};
+            return Object.keys(profiles).some((k) => k !== 'sessionInfo');
+        });
+
+        const hasConfiguredAmbp = computed(() => {
+            const configs = ambpConfigs.value || {};
+            return Object.values(configs).some((cfg) => {
+                if (cfg?.enabledComponents && Object.values(cfg.enabledComponents).some(Boolean)) return true;
+                const raw = cfg?.rawConfig || cfg;
+                return AMBP_ASPECT_KEYS.some((k) => raw?.[k]?.enabled);
+            });
+        });
+
+        const showAmbpSection = computed(() => {
+            if (ambpStatus.value?.enabled) return true;
+            if (ambpStatus.value?.configured) return true;
+            if (behaviorProfiles.value && Object.keys(behaviorProfiles.value).length > 0) return true;
+            return hasConfiguredAmbp.value;
+        });
+
         // Message handlers for better organization
         const messageHandlers = {
             [TOPICS.LOGO_DATA]: (payload) => {
@@ -409,6 +554,7 @@ const app = createApp({
 
                     // Store full vCPPS data for flow analysis. Accept either payload.vcppsData or payload itself
                     window.lastVcppsData = payload.vcppsData || payload;
+                    hydrateAmbpFromVcpps(window.lastVcppsData);
 
                 // Only update these if they match current session
                 if (payload.userId === userId.value && payload.vcppsId === vcppsId.value) {
@@ -624,46 +770,62 @@ const app = createApp({
 
             [TOPICS.VCPPS_DATA]: (payload) => {
                 window.lastVcppsData = payload;
+                hydrateAmbpFromVcpps(payload);
             },
 
             [TOPICS.AMBP_CONFIGS]: (payload) => {
-                // Only update AMBP data if it belongs to current session
-                if (payload.sessionInfo &&
-                    (payload.sessionInfo.userId !== userId.value ||
-                        payload.sessionInfo.vcppsId !== vcppsId.value)) {
-                    return; // Skip if not for this session
+                const raw = payload?.data || payload || {};
+                if (raw.sessionInfo &&
+                    (raw.sessionInfo.userId !== userId.value ||
+                        raw.sessionInfo.vcppsId !== vcppsId.value)) {
+                    return;
                 }
-                ambpConfigs.value = payload.data || payload;
+                const { sessionInfo: _ignored, ...incoming } = raw;
+                ambpConfigs.value = { ...ambpConfigs.value, ...incoming };
+                applyStatisticalFromConfigs(ambpConfigs.value);
             },
 
             [TOPICS.AMBP_STATUS]: (payload) => {
-                // Only update AMBP data if it belongs to current session
-                if (payload.sessionInfo &&
-                    (payload.sessionInfo.userId !== userId.value ||
-                        payload.sessionInfo.vcppsId !== vcppsId.value)) {
-                    return; // Skip if not for this session
+                const raw = payload?.data || payload || {};
+                if (raw.sessionInfo &&
+                    (raw.sessionInfo.userId !== userId.value ||
+                        raw.sessionInfo.vcppsId !== vcppsId.value)) {
+                    return;
                 }
-                ambpStatus.value = payload.data || payload;
+                const { sessionInfo: _ignored, ...status } = raw;
+                if (status.configured && !status.enabled) {
+                    ambpStatus.value = { ...ambpStatus.value, ...status };
+                } else {
+                    ambpStatus.value = status;
+                }
             },
 
             [TOPICS.BEHAVIOR_PROFILES]: (payload) => {
-                // Only update AMBP data if it belongs to current session
-                if (payload.sessionInfo &&
-                    (payload.sessionInfo.userId !== userId.value ||
-                        payload.sessionInfo.vcppsId !== vcppsId.value)) {
-                    return; // Skip if not for this session
+                const raw = payload?.data || payload || {};
+                if (raw.sessionInfo &&
+                    (raw.sessionInfo.userId !== userId.value ||
+                        raw.sessionInfo.vcppsId !== vcppsId.value)) {
+                    return;
                 }
-                behaviorProfiles.value = payload.data || payload;
+                const { sessionInfo: _ignored, ...profiles } = raw;
+                behaviorProfiles.value = profiles;
             },
 
             [TOPICS.STATISTICAL_DATA]: (payload) => {
-                // Only update AMBP data if it belongs to current session
-                if (payload.sessionInfo &&
-                    (payload.sessionInfo.userId !== userId.value ||
-                        payload.sessionInfo.vcppsId !== vcppsId.value)) {
-                    return; // Skip if not for this session
+                const raw = payload?.data || payload || {};
+                if (raw.sessionInfo &&
+                    (raw.sessionInfo.userId !== userId.value ||
+                        raw.sessionInfo.vcppsId !== vcppsId.value)) {
+                    return;
                 }
-                statisticalData.value = payload.data || payload;
+                const { sessionInfo: _ignored, ...stats } = raw;
+                if (stats.configuredOnly) {
+                    if (!statisticalData.value?.totalEnabledComponents || statisticalData.value?.configuredOnly) {
+                        statisticalData.value = stats;
+                    }
+                } else {
+                    statisticalData.value = stats;
+                }
             },
 
             [TOPICS.MACHINE_GROUPS]: (payload) => {
@@ -853,37 +1015,50 @@ const app = createApp({
                 clearAmbpData();
             }
 
-            // Initial data requests
-            sendMessage(TOPICS.GET_LOGO, { userId: userId.value });
-            sendMessage(TOPICS.GET_VCPPS_STATES, {
-                userId: userId.value,
-                vcppsId: vcppsId.value
-            });
+            const startDashboardSession = () => {
+                if (dashboardInitStarted.value) return;
+                dashboardInitStarted.value = true;
 
-            // Set up refresh interval for vcpps states
-            setInterval(() => {
+                // Initial data requests
+                sendMessage(TOPICS.GET_LOGO, { userId: userId.value });
                 sendMessage(TOPICS.GET_VCPPS_STATES, {
                     userId: userId.value,
                     vcppsId: vcppsId.value
                 });
-            }, CONFIG.REFRESH_INTERVAL);
 
-            // Set up message handling
-            uibuilder.onChange('msg', handleMessage);
+                // Set up refresh interval for vcpps states
+                setInterval(() => {
+                    sendMessage(TOPICS.GET_VCPPS_STATES, {
+                        userId: userId.value,
+                        vcppsId: vcppsId.value
+                    });
+                }, CONFIG.REFRESH_INTERVAL);
 
-            // Set up heartbeat to maintain session
-            setInterval(() => {
-                sendMessage(TOPICS.SESSION_HEARTBEAT, {
-                    userId: userId.value,
-                    vcppsId: vcppsId.value,
-                    timestamp: new Date().toISOString()
-                });
-            }, CONFIG.HEARTBEAT_INTERVAL);
+                // Set up message handling
+                uibuilder.onChange('msg', handleMessage);
 
-            // Initialize Tabulator table (delay to ensure DOM is ready)
-            setTimeout(() => {
-                initMachineTable();
-            }, 1000);
+                // Set up heartbeat to maintain session
+                setInterval(() => {
+                    sendMessage(TOPICS.SESSION_HEARTBEAT, {
+                        userId: userId.value,
+                        vcppsId: vcppsId.value,
+                        timestamp: new Date().toISOString()
+                    });
+                }, CONFIG.HEARTBEAT_INTERVAL);
+
+                // Initialize Tabulator table (delay to ensure DOM is ready)
+                setTimeout(() => {
+                    initMachineTable();
+                }, 1000);
+            };
+
+            // Avoid sending before uibuilder has a connected client id.
+            try { uibuilder.start(); } catch (e) { console.warn('uibuilder.start failed or already started', e); }
+            uibuilder.onChange('ioConnected', (connected) => {
+                if (connected) startDashboardSession();
+            });
+            // Fallback in case ioConnected event is missed.
+            setTimeout(() => startDashboardSession(), 1200);
         });
 
         // Watch for vcppsId changes and clear AMBP data accordingly
@@ -1546,16 +1721,53 @@ const app = createApp({
             return list.find(m => m && String(m.name) === key) || null;
         };
 
-        /** Dashboard labels: "M1 : 50" when id differs from name; else name or id */
+        const stripParentPrefix = (childId, parentId) => {
+            if (childId == null || childId === '') return '';
+            const child = String(childId).trim();
+            if (!parentId) return child;
+            const parent = String(parentId).trim();
+            if (parent && child.toUpperCase().startsWith(parent.toUpperCase())) {
+                const rest = child.slice(parent.length);
+                return rest || child;
+            }
+            return child;
+        };
+
+        const formatComponentDisplayName = (component, parentId) => {
+            if (!component) return '';
+            const name = component.name != null ? String(component.name) : '';
+            const shortId = stripParentPrefix(component.id, parentId) || (component.id != null ? String(component.id) : '');
+            if (shortId && name) return `${shortId} — ${name}`;
+            return shortId || name;
+        };
+
+        const findComponentMeta = (processAreaId, machineNameKey, componentKey) => {
+            const m = findMachineryMeta(processAreaId, machineNameKey);
+            if (!m || componentKey == null) return null;
+            const ref = String(componentKey);
+            const sensors = m.sensors || [];
+            const actuators = m.actuators || [];
+            return sensors.find(s => s && (String(s.name) === ref || String(s.id) === ref))
+                || actuators.find(a => a && (String(a.name) === ref || String(a.id) === ref))
+                || null;
+        };
+
+        const formatComponentStateLabel = (processAreaId, machineNameKey, componentKey) => {
+            const m = findMachineryMeta(processAreaId, machineNameKey);
+            const comp = findComponentMeta(processAreaId, machineNameKey, componentKey);
+            if (comp) return formatComponentDisplayName(comp, m?.id);
+            if (m?.id) return stripParentPrefix(componentKey, m.id) || String(componentKey);
+            return String(componentKey);
+        };
+
+        /** Dashboard labels: short id + name within process area context */
         const formatMachineDisplay = (processAreaId, machineNameKey) => {
             const m = findMachineryMeta(processAreaId, machineNameKey);
             if (!m) return String(machineNameKey);
-            const id = m.id;
             const name = m.name != null ? String(m.name) : '';
-            if (id != null && String(id) !== name) {
-                return `${id} : ${name}`;
-            }
-            return id != null ? String(id) : name;
+            const shortId = stripParentPrefix(m.id, processAreaId);
+            if (shortId && name && shortId !== name) return `${shortId} — ${name}`;
+            return shortId || name || (m.id != null ? String(m.id) : String(machineNameKey));
         };
 
         const formatMachineNamesList = (processAreaId, names) => {
@@ -1677,16 +1889,12 @@ const app = createApp({
                         const groupWith = machine.groupWith || '';
                         const groupBatchSize = machine.batchSize || 1;
 
-                        const machineDisplay = (machine.id != null && String(machine.id) !== String(machine.name))
-                            ? `${machine.id} : ${machine.name}`
-                            : (machine.name != null ? String(machine.name) : String(machine.id || ''));
+                        const machineDisplay = formatMachineDisplay(processArea.id, machine.name);
                         let groupWithDisplay = groupWith;
                         if (isGrouped && groupWith) {
                             const partner = processArea.machineries?.find(x => x.name === groupWith);
                             if (partner) {
-                                groupWithDisplay = (partner.id != null && String(partner.id) !== String(partner.name))
-                                    ? `${partner.id} : ${partner.name}`
-                                    : String(partner.name || partner.id || groupWith);
+                                groupWithDisplay = formatMachineDisplay(processArea.id, partner.name);
                             }
                         }
 
@@ -2021,6 +2229,10 @@ const app = createApp({
             ambpStatus,
             behaviorProfiles,
             statisticalData,
+            showAmbpSection,
+            hasConfiguredAmbp,
+            hasRuntimeBehaviorProfiles,
+            getAmbpAspectDetails,
 
             // Tooltip functions
             showTooltip,
@@ -2036,6 +2248,7 @@ const app = createApp({
             formatProcessAreaDisplay,
             formatMachineDisplay,
             formatMachineNamesList,
+            formatComponentStateLabel,
             
             // Tabulator
             initMachineTable,

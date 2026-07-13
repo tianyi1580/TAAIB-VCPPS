@@ -10,6 +10,7 @@ const app = createApp({
         const userId = ref('N/A');
         const companyId = ref('N/A');
         const simulationSMID = ref('N/A');
+        const processAreaSMID = ref('N/A');
         const vcppsId = ref('N/A');
         const sessionTime = ref(0);
         const logo = ref(null);
@@ -40,7 +41,7 @@ const app = createApp({
             return {
                 ...sensor,
                 from: Number.isFinite(from) ? from : 0,
-                to: Number.isFinite(to) ? to : 100,
+                to: Number.isFinite(to) ? to : 100
             };
         };
 
@@ -58,7 +59,7 @@ const app = createApp({
                 ...actuator,
                 motionParams,
                 from: Number.isFinite(from) ? from : 0,
-                to: Number.isFinite(to) ? to : 100,
+                to: Number.isFinite(to) ? to : 100
             };
             if (motionParams.min == null) motionParams.min = out.from;
             if (motionParams.max == null) motionParams.max = out.to;
@@ -67,11 +68,31 @@ const app = createApp({
 
         const mapAreaSensorsForMachine = (area, machine) => (area.sensors || [])
             .filter(s => componentBelongsToMachine(s.machine, machine))
-            .map(s => normalizeSensorFields(s));
+            .map(s => normalizeSensorFields({
+                id: s.id || '',
+                name: s.name,
+                from: s.minRange ?? s.from ?? 0,
+                to: s.maxRange ?? s.to ?? 100,
+                unit: s.unit || s.customUnit || '',
+                randomness: s.randomness || 0,
+                errorRate: s.errorRate || 0,
+                minRange: s.minRange,
+                maxRange: s.maxRange
+            }));
 
         const mapAreaActuatorsForMachine = (area, machine) => (area.actuators || [])
             .filter(a => componentBelongsToMachine(a.machine, machine))
-            .map(a => normalizeActuatorFields(a));
+            .map(a => normalizeActuatorFields({
+                id: a.id || '',
+                name: a.name,
+                unit: a.unit || a.customUnit || '',
+                minRange: a.minRange,
+                maxRange: a.maxRange,
+                from: a.from,
+                to: a.to,
+                motionType: a.motionType,
+                motionParams: a.motionParams
+            }));
 
         const sensorsForMachineRecord = (area, machine) => {
             const list = Array.isArray(machine.sensors) && machine.sensors.length > 0
@@ -175,20 +196,12 @@ const app = createApp({
             Object.entries(skuAreas || {}).forEach(([skuName, areas]) => {
                 normalized[skuName] = (Array.isArray(areas) ? areas : []).map(area => {
                     const machines = (area.machineries || area.machinaries || []).map(machine => {
-                        const machineName = machine.name || machine.id || '';
-                        const fallbackSensors = mapAreaSensorsForMachine(area, machine);
-                        const fallbackActuators = mapAreaActuatorsForMachine(area, machine);
-
                         return {
                             ...machine,
                             id: machine.id || machine.name || '',
                             name: machine.name || machine.id || '',
-                            sensors: Array.isArray(machine.sensors) && machine.sensors.length > 0
-                                ? machine.sensors.map(normalizeSensorFields)
-                                : fallbackSensors,
-                            actuators: Array.isArray(machine.actuators) && machine.actuators.length > 0
-                                ? machine.actuators.map(normalizeActuatorFields)
-                                : fallbackActuators,
+                            sensors: sensorsForMachineRecord(area, machine),
+                            actuators: actuatorsForMachineRecord(area, machine),
                             inputSources: Array.isArray(machine.inputSources) ? machine.inputSources : [],
                             outputDestinations: Array.isArray(machine.outputDestinations) ? machine.outputDestinations : []
                         };
@@ -227,6 +240,7 @@ const app = createApp({
         const isDraftSaving = ref(false);
         const draftStatusMessage = ref('');
         let draftSaveTimeoutId = null;
+        const initialFetchStarted = ref(false);
         const quickEditSku = ref('');
         
         // Per-SKU configuration tracking
@@ -315,22 +329,88 @@ const app = createApp({
             return processArea ? `${processArea.id} - ${processArea.name}` : processAreaId;
         };
 
-        /** Short machine id (e.g. M1) + human name for labels; rule values stay machine.name */
-        const formatMachineDisplayName = (machine) => {
-            if (!machine) return '';
-            const id = machine.id;
-            const name = machine.name != null ? String(machine.name) : '';
-            if (id != null && String(id) !== name) {
-                return `${id} — ${name}`;
+        /** Strip parent prefix: P1M1 under P1 → M1, P1M1S1 under P1M1 → S1 (display only). */
+        const stripParentPrefix = (childId, parentId) => {
+            if (childId == null || childId === '') return '';
+            const child = String(childId).trim();
+            if (!parentId) return child;
+            const parent = String(parentId).trim();
+            if (parent && child.toUpperCase().startsWith(parent.toUpperCase())) {
+                const rest = child.slice(parent.length);
+                return rest || child;
             }
-            return id != null ? String(id) : name;
+            return child;
+        };
+
+        const formatShortId = (component, parentId) => {
+            if (!component) return '';
+            const id = component.id != null ? String(component.id) : '';
+            return stripParentPrefix(id, parentId) || id;
+        };
+
+        /** Display label: short id + name; stored values (machine.name, sensor.name) unchanged. */
+        const formatComponentDisplayName = (component, parentId) => {
+            if (!component) return '';
+            const name = component.name != null ? String(component.name) : '';
+            const shortId = formatShortId(component, parentId);
+            if (shortId && name) return `${shortId} — ${name}`;
+            return shortId || name;
+        };
+
+        const formatMachineDisplayName = (machine, processAreaId = '') => {
+            if (!machine) return '';
+            const name = machine.name != null ? String(machine.name) : '';
+            const shortId = stripParentPrefix(machine.id, processAreaId);
+            if (shortId && name && shortId !== name) return `${shortId} — ${name}`;
+            return shortId || name || (machine.id != null ? String(machine.id) : '');
         };
 
         const formatMachineInArea = (processAreaId, machineName) => {
             if (!processAreaId || !machineName) return machineName || '';
             const pa = currentSkuAreas.value.find(p => p.id === processAreaId);
             const m = pa?.machineries?.find(x => x.name === machineName);
-            return m ? formatMachineDisplayName(m) : String(machineName);
+            return m ? formatMachineDisplayName(m, processAreaId) : String(machineName);
+        };
+
+        const findSensorInContext = (processAreaId, machineName, sensorRef) => {
+            if (!processAreaId || !machineName || sensorRef == null) return null;
+            const pa = currentSkuAreas.value.find(p => p.id === processAreaId);
+            const m = pa?.machineries?.find(x => x.name === machineName);
+            const ref = String(sensorRef);
+            return m?.sensors?.find(s => s.name === ref || String(s.id) === ref) || null;
+        };
+
+        const findActuatorInContext = (processAreaId, machineName, actuatorRef) => {
+            if (!processAreaId || !machineName || actuatorRef == null) return null;
+            const pa = currentSkuAreas.value.find(p => p.id === processAreaId);
+            const m = pa?.machineries?.find(x => x.name === machineName);
+            const ref = String(actuatorRef);
+            return m?.actuators?.find(a => a.name === ref || String(a.id) === ref) || null;
+        };
+
+        const formatSensorDisplayName = (processAreaId, machineName, sensorRef) => {
+            const sensor = typeof sensorRef === 'object' ? sensorRef : findSensorInContext(processAreaId, machineName, sensorRef);
+            if (sensor) {
+                const m = currentSkuAreas.value.find(p => p.id === processAreaId)
+                    ?.machineries?.find(x => x.name === machineName);
+                return formatComponentDisplayName(sensor, m?.id);
+            }
+            return sensorRef != null ? String(sensorRef) : '';
+        };
+
+        const formatActuatorDisplayName = (processAreaId, machineName, actuatorRef) => {
+            const actuator = typeof actuatorRef === 'object' ? actuatorRef : findActuatorInContext(processAreaId, machineName, actuatorRef);
+            if (actuator) {
+                const m = currentSkuAreas.value.find(p => p.id === processAreaId)
+                    ?.machineries?.find(x => x.name === machineName);
+                return formatComponentDisplayName(actuator, m?.id);
+            }
+            return actuatorRef != null ? String(actuatorRef) : '';
+        };
+
+        const isValidSkuVolume = (value) => {
+            const n = Number(value);
+            return Number.isFinite(n) && n >= 0;
         };
 
         // SKU data management
@@ -351,9 +431,8 @@ const app = createApp({
                 return {
                     name: skuName,
                     displayName: productionData.name || skuName,
-                    // Map the correct fields from skuProduction
-                    minSimulationVolume: productionData.volume || productionData.minimumSimulationVolume || 0,
-                    dailyMinSimulationVolume: productionData.dailyVolume || productionData.dailyMinimumVolume || 0
+                    minSimulationVolume: Number(productionData.volume ?? productionData.minimumSimulationVolume ?? 0) || 0,
+                    dailyMinSimulationVolume: Number(productionData.dailyVolume ?? productionData.dailyMinimumVolume ?? 0) || 0
                 };
             });
             
@@ -551,11 +630,9 @@ const app = createApp({
             if (!currentSku) return;
 
             // Validate SKU data directly from the form
-            const isValid = currentSku && 
-                           typeof currentSku.minSimulationVolume === 'number' && 
-                           currentSku.minSimulationVolume >= 0 &&
-                           typeof currentSku.dailyMinSimulationVolume === 'number' && 
-                           currentSku.dailyMinSimulationVolume >= 0;
+            const isValid = currentSku &&
+                           isValidSkuVolume(currentSku.minSimulationVolume) &&
+                           isValidSkuVolume(currentSku.dailyMinSimulationVolume);
 
             if (!isValid) {
                 alert('Please ensure all settings for the current SKU are valid before proceeding.');
@@ -1257,16 +1334,99 @@ const app = createApp({
             }
         };
 
-        const buildSubmitSkuAreas = () => {
-            const submitSkuAreas = JSON.parse(JSON.stringify(vcppsData.value.skuAreas || {}));
-            Object.values(submitSkuAreas).forEach(areas => {
-                (areas || []).forEach(pa => {
-                    (pa.machineries || []).forEach(machine => {
-                        if (!machine.mbpConfig || typeof machine.mbpConfig !== 'object') {
-                            machine.mbpConfig = { type: '', actuators: {}, sensors: {} };
-                        }
+        const buildSubmitSkuAreas = (opts = {}) => {
+            const expandMbpProfiles = opts.expandMbpProfiles !== false;
+            const compactMode = opts.compactMode === true;
+            const sourceSkuAreas = vcppsData.value.skuAreas || {};
+
+            // Full-fidelity mode for Commit and Save:
+            // preserve all existing process-area/machine fields and only normalize MBP maps.
+            if (!compactMode) {
+                const submitSkuAreas = JSON.parse(JSON.stringify(sourceSkuAreas));
+                Object.values(submitSkuAreas).forEach(areas => {
+                    (areas || []).forEach(pa => {
+                        (pa.machineries || pa.machinaries || []).forEach(machine => {
+                            if (!machine.mbpConfig || typeof machine.mbpConfig !== 'object') {
+                                machine.mbpConfig = { type: '', actuators: {}, sensors: {} };
+                            }
+                            if (!expandMbpProfiles) return;
+
+                            const actuators = {};
+                            (machine.actuators || []).forEach((a, idx) => {
+                                const key = a.id || a.name || `actuator_${idx}`;
+                                actuators[key] = {
+                                    name: a.name || '',
+                                    motionType: a.motionType || 'random',
+                                    motionParams: a.motionParams || {},
+                                    from: a.from ?? null,
+                                    to: a.to ?? null
+                                };
+                            });
+
+                            const sensors = {};
+                            (machine.sensors || []).forEach((s, idx) => {
+                                const key = s.id || s.name || `sensor_${idx}`;
+                                sensors[key] = {
+                                    name: s.name || '',
+                                    behaviorType: s.behaviorType || 'random',
+                                    linkParams: s.linkParams || {},
+                                    timeParams: s.timeParams || {},
+                                    faultParams: s.faultParams || {},
+                                    enableFaults: !!s.enableFaults,
+                                    faultProbability: s.faultProbability ?? 5,
+                                    faultType: s.faultType || 'drift',
+                                    constantValue: s.constantValue ?? null,
+                                    from: s.from ?? 0,
+                                    to: s.to ?? 100
+                                };
+                            });
+                            machine.mbpConfig.actuators = actuators;
+                            machine.mbpConfig.sensors = sensors;
+                        });
+                    });
+                });
+                return submitSkuAreas;
+            }
+
+            const submitSkuAreas = {};
+
+            Object.entries(sourceSkuAreas).forEach(([skuName, areas]) => {
+                submitSkuAreas[skuName] = (Array.isArray(areas) ? areas : []).map((pa) => {
+                    const sourceMachines = pa?.machineries || pa?.machinaries || [];
+                    const mappedMachines = (Array.isArray(sourceMachines) ? sourceMachines : []).map((machine) => {
+                        const compactSensorList = (machine?.sensors || []).map((s) => ({
+                            id: s.id || '',
+                            name: s.name || '',
+                            from: s.from ?? s.minRange ?? 0,
+                            to: s.to ?? s.maxRange ?? 100,
+                            unit: s.unit || s.customUnit || '',
+                            randomness: s.randomness || 0,
+                            errorRate: s.errorRate || 0,
+                            behaviorType: s.behaviorType || 'random',
+                            linkParams: s.linkParams || {},
+                            timeParams: s.timeParams || {},
+                            faultParams: s.faultParams || {},
+                            enableFaults: !!s.enableFaults,
+                            faultProbability: s.faultProbability ?? 5,
+                            faultType: s.faultType || 'drift',
+                            constantValue: s.constantValue ?? null
+                        }));
+
+                        const compactActuatorList = (machine?.actuators || []).map((a) => ({
+                            id: a.id || '',
+                            name: a.name || '',
+                            unit: a.unit || a.customUnit || '',
+                            motionType: a.motionType || 'random',
+                            motionParams: a.motionParams || {},
+                            from: a.from ?? null,
+                            to: a.to ?? null
+                        }));
+
+                        const sourceActuators = machine?.actuators || [];
+                        const sourceSensors = machine?.sensors || [];
+
                         const actuators = {};
-                        (machine.actuators || []).forEach((a, idx) => {
+                        sourceActuators.forEach((a, idx) => {
                             const key = a.id || a.name || `actuator_${idx}`;
                             actuators[key] = {
                                 name: a.name || '',
@@ -1276,8 +1436,9 @@ const app = createApp({
                                 to: a.to ?? null
                             };
                         });
+
                         const sensors = {};
-                        (machine.sensors || []).forEach((s, idx) => {
+                        sourceSensors.forEach((s, idx) => {
                             const key = s.id || s.name || `sensor_${idx}`;
                             sensors[key] = {
                                 name: s.name || '',
@@ -1293,11 +1454,44 @@ const app = createApp({
                                 to: s.to ?? 100
                             };
                         });
-                        machine.mbpConfig.actuators = actuators;
-                        machine.mbpConfig.sensors = sensors;
+
+                        const baseMbp = (machine?.mbpConfig && typeof machine.mbpConfig === 'object')
+                            ? machine.mbpConfig
+                            : { type: '' };
+
+                        return {
+                            id: machine?.id || machine?.name || '',
+                            name: machine?.name || machine?.id || '',
+                            capacity: Number(machine?.capacity) || 0,
+                            sensors: compactSensorList,
+                            actuators: compactActuatorList,
+                            inputSources: Array.isArray(machine?.inputSources) ? machine.inputSources : [],
+                            outputDestinations: Array.isArray(machine?.outputDestinations) ? machine.outputDestinations : [],
+                            isGrouped: !!machine?.isGrouped,
+                            groupWith: machine?.groupWith || '',
+                            batchSize: Number(machine?.batchSize) || 1,
+                            mbpConfig: {
+                                ...baseMbp,
+                                actuators,
+                                sensors
+                            },
+                            ambp: machine?.ambp || {}
+                        };
                     });
+
+                    return {
+                        id: pa?.id || '',
+                        name: pa?.name || '',
+                        skuName: pa?.skuName || skuName,
+                        skuDisplayName: pa?.skuDisplayName || skuName,
+                        isContinuous: !!pa?.isContinuous,
+                        wipBinCapacity: Number(pa?.wipBinCapacity) || 100,
+                        outputType: pa?.outputType || 'discrete',
+                        machineries: mappedMachines
+                    };
                 });
             });
+
             return submitSkuAreas;
         };
 
@@ -1320,17 +1514,16 @@ const app = createApp({
 
         const buildPayloadForSave = (opts = {}) => {
             const nowIso = new Date().toISOString();
-            const details = vcppsData.value?.vcppsDetails || {};
-            const otherInfo = vcppsData.value?.otherInformation || {};
+            const includeSimulationHistoryMetadata = opts.includeSimulationHistoryMetadata !== false;
             return {
                 userId: userId.value,
                 companyId: companyId.value,
                 vcppsId: vcppsId.value,
-                userFriendlyName: opts.userFriendlyName || userFriendlyName.value || otherInfo.userFriendlyName || '',
+                userFriendlyName: opts.userFriendlyName || userFriendlyName.value || vcppsData.value.otherInformation?.userFriendlyName || '',
                 simulationSMID: simulationSMID.value,
                 sensorSMID: vcppsData.value.sensorSMID || null,
                 actuatorSMID: vcppsData.value.actuatorSMID || null,
-                processAreaSMID: vcppsData.value.processAreaSMID || null,
+                processAreaSMID: vcppsData.value.processAreaSMID || processAreaSMID.value || null,
                 machinarySMID: vcppsData.value.machinarySMID || null,
                 companySMID: vcppsData.value.companySMID || null,
                 status: opts.status || vcppsData.value.status || 'created',
@@ -1339,18 +1532,21 @@ const app = createApp({
                 skuSwitchingMode: vcppsData.value.skuSwitchingMode || 'total',
                 skuProduction: buildMappedSkuProduction(),
                 data: {
-                    processAreas: buildSubmitSkuAreas(),
-                    productionTime: details.productionTime ?? 0,
-                    simulationSpeedMultiplier: details.simulationSpeedMultiplier ?? 0.1,
-                    totalProductionTarget: details.totalProductionTarget ?? 0,
+                    processAreas: buildSubmitSkuAreas({
+                        expandMbpProfiles: opts.expandMbpProfiles !== false,
+                        compactMode: opts.compactMode === true
+                    }),
+                    productionTime: vcppsData.value.vcppsDetails.productionTime,
+                    simulationSpeedMultiplier: vcppsData.value.vcppsDetails.simulationSpeedMultiplier,
+                    totalProductionTarget: vcppsData.value.vcppsDetails.totalProductionTarget,
                     communicationProtocol: vcppsData.value.communicationProtocol,
                     plcs: vcppsData.value.plcs || []
                 },
                 plcLogic: plcLogic.value,
                 createdAt: vcppsData.value.createdAt || nowIso,
                 updatedAt: nowIso,
-                mode: otherInfo.mode || 'operations',
-                ...(vcppsData.value.simulationHistoryMetadata != null
+                mode: vcppsData.value.otherInformation.mode || 'operations',
+                ...(includeSimulationHistoryMetadata && vcppsData.value.simulationHistoryMetadata != null
                     ? { simulationHistoryMetadata: vcppsData.value.simulationHistoryMetadata }
                     : {}),
                 aiControl: vcppsData.value.aiControl != null && vcppsData.value.aiControl !== ''
@@ -1377,15 +1573,30 @@ const app = createApp({
                 clearTimeout(draftSaveTimeoutId);
                 draftSaveTimeoutId = null;
             }
-            // Prevent permanent "Saving..." state when backend flow does not answer.
             draftSaveTimeoutId = setTimeout(() => {
                 if (!isDraftSaving.value) return;
                 isDraftSaving.value = false;
-                draftStatusMessage.value = 'Draft save timed out. Check Node-RED Debug for errors from "Prepare Draft vCPPS Update" or "Format Draft Mongo Update".';
+                draftStatusMessage.value = 'Draft save timed out. Check Node-RED debug for save-draft path.';
                 alert(draftStatusMessage.value);
                 draftSaveTimeoutId = null;
-            }, 12000);
-            const payload = buildPayloadForSave({ status: 'creation_in_progress' });
+            }, 45000);
+            // Draft save should stay lightweight for very large simulations.
+            // Keep all SKUs but in a compact configuration-only shape.
+            const buildStartedAt = performance.now();
+            const payload = buildPayloadForSave({
+                status: 'creation_in_progress',
+                includeSimulationHistoryMetadata: false,
+                expandMbpProfiles: false,
+                compactMode: true
+            });
+            const buildDurationMs = Math.round(performance.now() - buildStartedAt);
+            console.log(`[saveDraft] payload build took ${buildDurationMs}ms`);
+            try {
+                const serialized = JSON.stringify(payload);
+                console.log(`[saveDraft] payload bytes ${new Blob([serialized]).size}`);
+            } catch (e) {
+                console.warn('[saveDraft] payload serialization failed', e);
+            }
             uibuilder.send({
                 topic: 'save-draft-logic',
                 payload: {
@@ -1520,17 +1731,39 @@ const app = createApp({
             // Parse URL parameters
             const urlParams = new URLSearchParams(window.location.search);
             userId.value = urlParams.get('userId') || urlParams.get('userid') || 'N/A';
-            // #todo (I think those would have to be removed) 
-            // companyId.value = urlParams.get('companyId') || urlParams.get('companyid') || 'N/A';
-            // simulationSMID.value = urlParams.get('simulationSMID') || urlParams.get('simulationsmid') || 'N/A';
+            companyId.value =
+                urlParams.get('companyId') ||
+                urlParams.get('companyid') ||
+                urlParams.get('companyID') ||
+                'N/A';
+            simulationSMID.value =
+                urlParams.get('simulationSMID') ||
+                urlParams.get('simulationsmid') ||
+                urlParams.get('simulationId') ||
+                'N/A';
+            processAreaSMID.value =
+                urlParams.get('processAreaSMID') ||
+                urlParams.get('processareasmid') ||
+                'N/A';
             vcppsId.value = urlParams.get('vcppsId') || urlParams.get('vcppsid') || `${simulationSMID.value}-${userId.value}-${Date.now()}`;
 
-            // Fetch initial data
-            uibuilder.send({ topic: 'get-logo', payload: { userId: userId.value } });
-            uibuilder.send({
-                topic: 'get-vcpps',
-                payload: { userId: userId.value, vcppsId: vcppsId.value }
+            const requestInitialData = () => {
+                if (initialFetchStarted.value) return;
+                initialFetchStarted.value = true;
+                uibuilder.send({ topic: 'get-logo', payload: { userId: userId.value } });
+                uibuilder.send({
+                    topic: 'get-vcpps',
+                    payload: { userId: userId.value, vcppsId: vcppsId.value }
+                });
+            };
+
+            // Avoid _client.id undefined race: send only after socket connects.
+            try { uibuilder.start(); } catch (e) { console.warn('uibuilder.start failed or already started', e); }
+            uibuilder.onChange('ioConnected', (connected) => {
+                if (connected) requestInitialData();
             });
+            // Fallback in case ioConnected event was missed.
+            setTimeout(() => requestInitialData(), 1200);
         });
 
         // Handle incoming messages from Node-RED
@@ -1667,6 +1900,7 @@ const app = createApp({
                                     // Set default behavior for actuators and sensors
                                     if (m.actuators) {
                                         m.actuators.forEach(actuator => {
+                                            normalizeActuatorFields(actuator);
                                             if (!actuator.motionType) actuator.motionType = 'random';
                                             if (!actuator.motionParams) actuator.motionParams = {};
                                         });
@@ -1674,6 +1908,7 @@ const app = createApp({
 
                                     if (m.sensors) {
                                         m.sensors.forEach(sensor => {
+                                            normalizeSensorFields(sensor);
                                             if (!sensor.behaviorType) sensor.behaviorType = 'random';
                                             if (!sensor.linkParams) sensor.linkParams = { multiplier: 1, offset: 0 };
                                             if (!sensor.timeParams) sensor.timeParams = { rate: 1, min: 0, max: 100 };
@@ -1783,6 +2018,9 @@ const app = createApp({
                 case 'constant':
                     if (!item.motionParams.value) item.motionParams.value = 50;
                     break;
+                case 'random':
+                    normalizeActuatorFields(item);
+                    break;
             }
         };
 
@@ -1812,6 +2050,9 @@ const app = createApp({
                     break;
                 case 'constant':
                     if (!sensor.constantValue) sensor.constantValue = 50;
+                    break;
+                case 'random':
+                    normalizeSensorFields(sensor);
                     break;
             }
         };
@@ -1849,6 +2090,7 @@ const app = createApp({
             userId,
             companyId,
             simulationSMID,
+            processAreaSMID,
             vcppsId,
             sessionTime,
             formattedSessionTime,
@@ -1910,6 +2152,10 @@ const app = createApp({
             getProcessAreaDisplayName,
             formatMachineDisplayName,
             formatMachineInArea,
+            formatShortId,
+            formatComponentDisplayName,
+            formatSensorDisplayName,
+            formatActuatorDisplayName,
             // SKU configuration
             allUniqueSkus,
             initializeSkus,

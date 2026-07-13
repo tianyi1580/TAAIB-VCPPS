@@ -121,7 +121,7 @@
                             <div v-for="(machine, machineName) in process" :key="machineName">
                                 <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                 <div v-for="(sensor, sensorKey) in machine" :key="sensorKey">
-                                    <p>{{ sensorKey }}: {{ formatNumber(sensor.currentValue) }} {{ sensor.unit || '' }}</p>
+                                    <p>{{ formatComponentStateLabel(processId, machineName, sensorKey) }}: {{ formatNumber(sensor.currentValue) }} {{ sensor.unit || '' }}</p>
                                     <!-- Temporarily disabled charts -->
                                     <!-- <canvas :id="'chart-' + processId + '-' + machineName + '-' + sensorKey"></canvas> -->
                                 </div>
@@ -138,7 +138,7 @@
                             <div v-for="(machine, machineName) in process" :key="machineName">
                                 <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                 <div v-for="(actuator, actuatorName) in machine" :key="actuatorName">
-                                    <p>{{ actuatorName }}: {{ formatActuatorValue(actuator.currentValue, actuator.unit) }}</p>
+                                    <p>{{ formatComponentStateLabel(processId, machineName, actuatorName) }}: {{ formatActuatorValue(actuator.currentValue, actuator.unit) }}</p>
                                 </div>
                             </div>
                         </div>
@@ -451,7 +451,7 @@
             </main>
             
             <!-- AMBP (Advanced Machine Behavior Profile) Section - Full Width -->
-            <section class="ambp-full-section" v-if="ambpStatus && ambpStatus.enabled">
+            <section class="ambp-full-section" v-if="showAmbpSection">
                 <div class="ambp-container">
                     <h2>Advanced Machine Behavior Profiles (AMBP)</h2>
                     
@@ -460,10 +460,10 @@
                         <div class="ambp-status-card">
                             <h3>AMBP Status</h3>
                             <div class="status-info">
-                                <p>Status: <span :class="ambpStatus.enabled ? 'status-enabled' : 'status-disabled'">
-                                    {{ ambpStatus.enabled ? 'Active' : 'Inactive' }}
+                                <p>Status: <span :class="(ambpStatus.enabled || hasConfiguredAmbp) ? 'status-enabled' : 'status-disabled'">
+                                    {{ (ambpStatus.enabled || hasConfiguredAmbp) ? 'Active' : 'Inactive' }}
                                 </span></p>
-                                <p>Machines with AMBP: {{ ambpStatus.processedMachines || 0 }}</p>
+                                <p>Machines with AMBP: {{ ambpStatus.processedMachines || Object.keys(ambpConfigs || {}).length || 0 }}</p>
                                 <p>Statistical Distributions: <span :class="ambpStatus.statisticalDistributionsActive ? 'status-enabled' : 'status-disabled'">
                                     {{ ambpStatus.statisticalDistributionsActive ? 'Active' : 'Inactive' }}
                                 </span></p>
@@ -472,9 +472,12 @@
                         </div>
 
                         <!-- Statistical Data Summary -->
-                        <div class="statistical-summary-card" v-if="statisticalData">
+                        <div class="statistical-summary-card" v-if="statisticalData && (statisticalData.totalEnabledComponents || hasConfiguredAmbp)">
                             <h3>Statistical Summary</h3>
                             <p>Total AMBP Components: {{ statisticalData.totalEnabledComponents || 0 }}</p>
+                            <p v-if="statisticalData.configuredOnly && !ambpStatus.statisticalDistributionsActive" class="config-hint">
+                                <em>Configured models — runtime values appear after simulation start.</em>
+                            </p>
                             <div v-if="statisticalData.componentBreakdown" class="component-breakdown">
                                 <h4>Component Breakdown:</h4>
                                 <ul>
@@ -498,7 +501,7 @@
                     </div>
 
                     <!-- Active Behavior Profiles - Full Width Row -->
-                    <div class="behavior-profiles-section" v-if="behaviorProfiles && Object.keys(behaviorProfiles).length > 0">
+                    <div class="behavior-profiles-section" v-if="hasRuntimeBehaviorProfiles">
                         <h3>Active Behavior Profiles</h3>
                         <div class="behavior-profiles-grid">
                             <div v-for="(profile, machineKey) in behaviorProfiles" :key="machineKey" class="behavior-profile-card">
@@ -649,6 +652,14 @@
                         </div>
                     </div>
 
+                    <div class="behavior-profiles-placeholder" v-else-if="hasConfiguredAmbp">
+                        <h3>Active Behavior Profiles</h3>
+                        <p class="config-hint">
+                            Runtime AMBP telemetry (MTTF, flow, quality sensors) appears here once the simulation is running.
+                            Refresh the dashboard or wait for the next poll after start.
+                        </p>
+                    </div>
+
                     <!-- AMBP Configuration Details - Full Width Row -->
                     <div class="ambp-configs-section" v-if="ambpConfigs && Object.keys(ambpConfigs).length > 0">
                         <h3>AMBP Configurations</h3>
@@ -658,13 +669,24 @@
                                 <div class="enabled-components">
                                     <h5>Enabled Components:</h5>
                                     <ul>
-                                        <li v-if="config.enabledComponents.mttf" class="enabled">✓ MTTF (Mean Time to Failure)</li>
-                                        <li v-if="config.enabledComponents.liquidFlow" class="enabled">✓ Liquid Flow Modeling</li>
-                                        <li v-if="config.enabledComponents.energy" class="enabled">✓ Energy Consumption</li>
-                                        <li v-if="config.enabledComponents.quality" class="enabled">✓ Quality Control</li>
-                                        <li v-if="config.enabledComponents.supplyChain" class="enabled">✓ Supply Chain Modeling</li>
+                                        <li v-if="config.enabledComponents.mttf" class="enabled">MTTF (Mean Time to Failure)</li>
+                                        <li v-if="config.enabledComponents.liquidFlow" class="enabled">Liquid Flow Modeling</li>
+                                        <li v-if="config.enabledComponents.energy" class="enabled">Energy Consumption</li>
+                                        <li v-if="config.enabledComponents.quality" class="enabled">Quality Control</li>
+                                        <li v-if="config.enabledComponents.supplyChain" class="enabled">Supply Chain Modeling</li>
                                     </ul>
                                 </div>
+                                <details v-if="getAmbpAspectDetails(config.rawConfig).length" class="config-params">
+                                    <summary>Model Parameters</summary>
+                                    <div v-for="aspect in getAmbpAspectDetails(config.rawConfig)" :key="aspect.aspect" class="aspect-params">
+                                        <strong>{{ aspect.label }}</strong>
+                                        <ul>
+                                            <li v-for="param in aspect.params" :key="param.key">
+                                                {{ param.label }}: {{ param.value }}
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </details>
                             </div>
                         </div>
                     </div>

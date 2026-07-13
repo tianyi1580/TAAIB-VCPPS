@@ -510,6 +510,47 @@ button:disabled {
     padding-bottom: 8px;
 }
 
+.config-hint {
+    color: #6c757d;
+    font-size: 0.95em;
+    margin: 8px 0 0;
+}
+
+.behavior-profiles-placeholder {
+    margin: 24px 0;
+    padding: 16px 20px;
+    background: #f8f9fa;
+    border: 1px dashed #dee2e6;
+    border-radius: 8px;
+}
+
+.config-params {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid #e9ecef;
+}
+
+.config-params summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 8px;
+}
+
+.config-params[open] summary {
+    margin-bottom: 12px;
+}
+
+.aspect-params {
+    margin-bottom: 10px;
+}
+
+.aspect-params ul {
+    margin: 4px 0 0 18px;
+    padding: 0;
+    font-size: 0.9em;
+}
+
 /* Status indicators */
 .status-enabled {
     color: #28a745;
