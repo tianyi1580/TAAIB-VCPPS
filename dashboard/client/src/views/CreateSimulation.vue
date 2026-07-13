@@ -4827,6 +4827,13 @@ const handleSubmit = async (event) => {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  /** Back off gateway job polling: 2s → 5s → 10s by elapsed wait time. */
+  function gatewayPollIntervalMs(elapsedMs: number): number {
+    if (elapsedMs < 30_000) return 2_000;
+    if (elapsedMs < 120_000) return 5_000;
+    return 10_000;
+  }
+
   async function verifySubmodelExistsForB3(submodelId: string) {
     const res = await fetch(`${BASYX_VERIFY}/submodels/${b64UrlSafe(submodelId)}`, { method: 'GET' });
     if (!res.ok) {
