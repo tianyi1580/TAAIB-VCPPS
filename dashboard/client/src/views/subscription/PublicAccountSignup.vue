@@ -28,6 +28,9 @@ function validate(): string {
     return 'Username must be 3–64 characters (letters, numbers, . _ - only).';
   }
   if (!f.email.trim()) return 'Email is required.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) return 'Invalid email address.';
+  if (!f.firstName.trim()) return 'First name is required.';
+  if (!f.lastName.trim()) return 'Last name is required.';
   if (!f.password) return 'Password is required.';
   if (f.password.length < 8) return 'Password must be at least 8 characters.';
   if (f.password !== f.confirmPassword) return 'Passwords do not match.';
@@ -90,7 +93,7 @@ async function submit() {
             </div>
 
             <div class="kc-field">
-              <label class="kc-field__label" for="email">Email</label>
+              <label class="kc-field__label" for="email">Email <span class="kc-required">*</span></label>
               <input
                 id="email"
                 v-model="form.email"
@@ -102,24 +105,26 @@ async function submit() {
             </div>
 
             <div class="kc-field">
-              <label class="kc-field__label" for="firstName">First name</label>
+              <label class="kc-field__label" for="firstName">First name <span class="kc-required">*</span></label>
               <input
                 id="firstName"
                 v-model="form.firstName"
                 class="kc-field__input"
                 type="text"
                 autocomplete="given-name"
+                required
               />
             </div>
 
             <div class="kc-field">
-              <label class="kc-field__label" for="lastName">Last name</label>
+              <label class="kc-field__label" for="lastName">Last name <span class="kc-required">*</span></label>
               <input
                 id="lastName"
                 v-model="form.lastName"
                 class="kc-field__input"
                 type="text"
                 autocomplete="family-name"
+                required
               />
             </div>
 

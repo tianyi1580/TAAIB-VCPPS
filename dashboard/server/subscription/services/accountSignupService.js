@@ -9,13 +9,15 @@ const {
   sendTenantRejectionEmail,
 } = require('./emailService');
 
-function validateSignupInput({ username, email, password, confirmPassword }) {
+function validateSignupInput({ username, email, firstName, lastName, password, confirmPassword }) {
   if (!username?.trim()) throw new Error('Username is required');
   if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username.trim())) {
     throw new Error('Username must be 3–64 characters (letters, numbers, . _ - only)');
   }
   if (!email?.trim()) throw new Error('Email is required');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Invalid email address');
+  if (!firstName?.trim()) throw new Error('First name is required');
+  if (!lastName?.trim()) throw new Error('Last name is required');
   if (!password || password.length < 8) throw new Error('Password must be at least 8 characters');
   if (password !== confirmPassword) throw new Error('Passwords do not match');
 }
@@ -25,7 +27,7 @@ async function createSignupRequest(fields) {
     username, email, firstName, lastName, password, confirmPassword,
   } = fields;
 
-  validateSignupInput({ username, email, password, confirmPassword });
+  validateSignupInput({ username, email, firstName, lastName, password, confirmPassword });
 
   const normalizedEmail = email.trim().toLowerCase();
   const normalizedUsername = username.trim();

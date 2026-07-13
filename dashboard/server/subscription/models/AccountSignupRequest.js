@@ -4,8 +4,8 @@ const accountSignupRequestSchema = new mongoose.Schema(
   {
     username: { type: String, required: true, trim: true, index: true },
     email: { type: String, required: true, trim: true, lowercase: true, index: true },
-    firstName: { type: String, trim: true },
-    lastName: { type: String, trim: true },
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
     passwordEncrypted: {
       ciphertext: String,
       iv: String,
