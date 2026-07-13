@@ -21,9 +21,13 @@ import axios from "axios";
 const urlParams = new URLSearchParams(window.location.search);
 const subscriptionId:any = urlParams.get("subscriptionId");
 const isLoggedOutPage = window.location.pathname === '/logged-out';
-const isPublicNoAuthPath = ['/subscription/signup', '/subscription/verify-email'].some(
-    (p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`)
-);
+function isPublicPath(pathname: string = window.location.pathname) {
+    return ['/subscription/signup', '/subscription/verify-email'].some(
+        (p) => pathname === p || pathname.startsWith(`${p}/`)
+    );
+}
+
+const isPublicNoAuthPath = isPublicPath();
 
 if (window.location.pathname.startsWith('/subscription/verify-email')) {
     const verifyToken = urlParams.get('token');
@@ -116,18 +120,8 @@ function initPublicApp() {
         }
     }
 
-    keycloak
-        .init({
-            onLoad: 'check-sso',
-            checkLoginIframe: false,
-            responseMode: 'query',
-            redirectUri: CLIENT_HOME_URL,
-        })
-        .then(() => mountApp())
-        .catch((error: any) => {
-            console.error('Keycloak initialization failed', error);
-            mountApp();
-        });
+    // Public signup/verify must never require Keycloak login.
+    mountApp();
 }
 
 if (isPublicNoAuthPath) {
@@ -155,6 +149,9 @@ if (isPublicNoAuthPath) {
         initLoggedOutPage();
     }
 } else {
+    if (isPublicPath()) {
+        initPublicApp();
+    } else {
     keycloak
         .init({
             onLoad: "login-required",
@@ -169,4 +166,5 @@ if (isPublicNoAuthPath) {
             }
         })
         .catch((error:any) => console.error("Keycloak initialization failed", error));
+    }
 }
