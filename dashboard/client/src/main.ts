@@ -5,7 +5,12 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';
-import { runOAuth2LogoutCleanup, retryKeycloakLogoutIfNeeded, shouldRunOAuth2LogoutCleanup } from './auth/logoutChain.ts';
+import {
+    runOAuth2LogoutCleanupResilient,
+    retryKeycloakLogoutIfNeeded,
+    shouldRunOAuth2LogoutCleanup,
+    showLogoutCleanupStatus,
+} from './auth/logoutChain.ts';
 import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -128,27 +133,37 @@ async function verifyUserAndMountApp() {
     mountApp();
 }
 
+function initLoggedOutApp() {
+    if (window.location.search) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    return keycloak
+        .init({
+            onLoad: 'check-sso',
+            checkLoginIframe: false,
+            responseMode: 'query',
+        })
+        .then((authenticated) => {
+            if (retryKeycloakLogoutIfNeeded(keycloak, !!authenticated)) {
+                return;
+            }
+            mountApp();
+        })
+        .catch((error: any) => console.error('Keycloak initialization failed', error));
+}
+
 if (isLoggedOutPage) {
     if (shouldRunOAuth2LogoutCleanup()) {
-        runOAuth2LogoutCleanup();
+        showLogoutCleanupStatus('Signing out of all services…');
+        runOAuth2LogoutCleanupResilient()
+            .then(() => initLoggedOutApp())
+            .catch((err) => {
+                console.error('[logout] oauth2 cleanup failed', err);
+                initLoggedOutApp();
+            });
     } else {
-        if (window.location.search) {
-            window.history.replaceState({}, document.title, window.location.pathname);
-        }
-
-        keycloak
-            .init({
-                onLoad: 'check-sso',
-                checkLoginIframe: false,
-                responseMode: 'query',
-            })
-            .then((authenticated) => {
-                if (retryKeycloakLogoutIfNeeded(keycloak, !!authenticated)) {
-                    return;
-                }
-                mountApp();
-            })
-            .catch((error:any) => console.error("Keycloak initialization failed", error));
+        initLoggedOutApp();
     }
 } else {
     keycloak
