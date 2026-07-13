@@ -1,10 +1,14 @@
-@import url('https://cdn.jsdelivr.net/npm/@patternfly/patternfly@5.4.2/patternfly.min.css');
-@import url('https://cdn.jsdelivr.net/npm/@patternfly/patternfly@5.4.2/patternfly-addons.css');
+@import '@patternfly/patternfly/patternfly.css';
+@import '@patternfly/patternfly/patternfly-addons.css';
 
 /* Keycloak taaib-vcpps / keycloak.v2 theme overrides */
 :root {
   --keycloak-bg-logo-url: url('../assets/keycloak-bg-darken.svg');
   --keycloak-card-top-color: var(--pf-v5-global--palette--blue-400);
+}
+
+.pf-v5-c-login {
+  min-height: 100vh;
 }
 
 .pf-v5-c-login__container {
@@ -26,12 +30,25 @@
   padding-bottom: 0;
 }
 
-.login-pf body,
-body#keycloak-bg {
+/* Full-page Keycloak background (same as login-pf body) */
+html.login-pf,
+body#keycloak-bg,
+body#keycloak-bg #app,
+body#keycloak-bg #app > div {
   background: var(--keycloak-bg-logo-url) no-repeat center center fixed;
   background-size: cover;
-  height: 100%;
+  min-height: 100vh;
   margin: 0;
+}
+
+/* Realm title floats on the pattern — transparent header like Keycloak login */
+.pf-v5-c-login__header,
+#kc-header,
+#kc-header-wrapper,
+.pf-v5-c-brand {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
 }
 
 #kc-header-wrapper {
@@ -44,10 +61,19 @@ body#keycloak-bg {
   text-align: center;
 }
 
+.pf-v5-c-login__header {
+  margin-bottom: var(--pf-v5-global--spacer--2xl);
+}
+
 @media (min-width: 768px) {
   div.pf-v5-c-login__main-header {
     grid-template-columns: 70% 30%;
   }
+}
+
+/* Signup form spacing — extra gap after username before email */
+#kc-form-signup .pf-v5-c-form__group:first-of-type {
+  margin-bottom: var(--pf-v5-global--spacer--lg);
 }
 
 /* Signup-only helpers (alerts not in default login form) */

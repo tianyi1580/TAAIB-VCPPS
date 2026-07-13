@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-black">
+  <div class="min-h-screen" :class="{ 'bg-black': showLayout }">
     <Layout v-if="showLayout">
       <router-view />
     </Layout>
