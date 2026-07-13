@@ -303,14 +303,14 @@
                 <div class="flex items-center gap-2 flex-wrap">
                   <div class="relative inline-block" v-if="simulation.aasLinks">
                     <button
-                      @click="toggleAasMenu('legacy-' + simulation.id)"
+                      @click="toggleAasMenu(simulation.id)"
                       class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
                       title="Open related AAS shells in BaSyx"
                     >
                       AAS ▾
                     </button>
                     <div
-                      v-if="openAasMenu === 'legacy-' + simulation.id"
+                      v-if="openAasMenu === simulation.id"
                       class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
                     >
                       <a
