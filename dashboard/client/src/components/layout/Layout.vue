@@ -338,6 +338,7 @@ import {
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import { isPlatformAdmin as checkPlatformAdmin } from '../../config/subscriptionFeature'
+import { startGlobalLogout } from '../../auth/logoutChain'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
@@ -360,25 +361,8 @@ const handleLogout = () => {
   //getUserInfo();
 }
 
-const handleKeyCloakLogout=()=>{
-
- // keycloak.clearToken();
-
-  // Step 2: Redirect to Azure logout manually
-  localStorage.clear();
-  keycloak.logout({
-    redirectUri: 'https://client.tiemac.com/logged-out'
-  });
-
-/*
-  keycloak.logout({
-    redirectUri: 'https://client.tiemac.com'  // Redirect user to home after logout
-  }).then(() => {
-    console.log("✅ Logged out successfully!");
-    router.push("/");  // Ensure user is redirected to home page
-  }).catch((error:any) => {
-    console.error("🚨 Logout failed", error);
-  });*/
+const handleKeyCloakLogout = () => {
+  startGlobalLogout(keycloak);
 }
 
 // const getUserInfo = async () => {

@@ -9,6 +9,7 @@ import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
 const subscriptionId:any = urlParams.get("subscriptionId");
+const isLoggedOutPage = window.location.pathname === '/logged-out';
 
 // ── Email verification token rescue ──────────────────────────────────────────
 // The verify-email page uses ?token= as its verification token. The Azure SaaS
@@ -49,107 +50,110 @@ if (azureToken) {
     window.history.replaceState({}, document.title, window.location.pathname);
 }
 
-// Initialize Keycloak and wait for authentication
-keycloak
-    .init({
-        onLoad: "login-required",  // Ensures the login page loads
-        checkLoginIframe: false,   // Fix iframe login issue
-        responseMode: "query",     // Ensures Keycloak returns tokens correctly
-    })
-    .then(async(authenticated:boolean) => {
-        if (authenticated) {
+function mountApp() {
+    const app = createApp(App);
+    app.use(router);
+    app.use(ToastPlugin);
+    app.provide("$keycloak", keycloak);
+    app.config.globalProperties.$keycloak = keycloak;
+    app.mount('#app');
+}
 
-            const email = keycloak.tokenParsed?.email;
-            const userId = keycloak.tokenParsed?.sub;
+async function verifyUserAndMountApp() {
+    const email = keycloak.tokenParsed?.email;
+    const userId = keycloak.tokenParsed?.sub;
 
-            console.log("Token Parsed:");
-            console.log(keycloak.tokenParsed);
+    console.log("Token Parsed:");
+    console.log(keycloak.tokenParsed);
 
-            const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
-                email,
-                userId,
-                azureToken
-            }, {
-                headers: {
-                    Authorization: `Bearer ${keycloak.token}`,
-                },
-            });
+    const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
+        email,
+        userId,
+        azureToken
+    }, {
+        headers: {
+            Authorization: `Bearer ${keycloak.token}`,
+        },
+    });
 
-            //  const isValid = response.data?.valid;
+    if(!response.data.status){
+        localStorage.setItem("firstLogin","true");
+    } else {
+        const validRoles = [
+            "level0",
+            "level1",
+            "level2",
+            "level3",
+            "level4",
+            "level5",
+            "Pilot",
+            "Full Scale"
+        ];
 
+        const platformAdminRoles = [
+            "platform_super_admin",
+            "platform_subscription_admin",
+            "platform_support_admin",
+            "platform_billing_admin",
+            "platform_access_admin",
+            "platform_admin"
+        ];
 
-            if(!response.data.status){
+        const roles = keycloak.tokenParsed?.realm_access?.roles || [];
 
+        const userLevel = roles.find((role: string) => validRoles.includes(role));
+        const platformAdminRole = roles.find((role: string) => platformAdminRoles.includes(role));
 
-
-                localStorage.setItem("firstLogin","true");
-            }else{
-
-                const validRoles = [
-                    "level0",
-                    "level1",
-                    "level2",
-                    "level3",
-                    "level4",
-                    "level5",
-                    "Pilot",
-                    "Full Scale"
-                ];
-
-                // Platform admin roles used by subscription module
-                const platformAdminRoles = [
-                    "platform_super_admin",
-                    "platform_subscription_admin",
-                    "platform_support_admin",
-                    "platform_billing_admin",
-                    "platform_access_admin",
-                    "platform_admin"
-                ];
-
-                const roles = keycloak.tokenParsed?.realm_access?.roles || [];
-
-                const userLevel = roles.find(role => validRoles.includes(role));
-                const platformAdminRole = roles.find(role => platformAdminRoles.includes(role));
-
-                if (userLevel) {
-                    localStorage.setItem("user_role", userLevel);
-                    console.log("Saved user level:", userLevel);
-                } else if (platformAdminRole) {
-                    localStorage.setItem("user_role", platformAdminRole);
-                    console.log("Saved platform admin role:", platformAdminRole);
-                } else {
-                    console.warn("No matching user level found in roles.");
-                }
-
-                // Store all KC roles for subscription role checks
-                localStorage.setItem("user_roles", JSON.stringify(roles));
-
-                localStorage.setItem("firstLogin","false");
-
-                if(response.data.company){
-
-                    localStorage.setItem("companyID",response.data.company._id)
-                    localStorage.setItem("companyName",response.data.company.company_name)
-                }
-            }
-
-            console.log(response);
-
-
-            const app = createApp(App);
-            app.use(router);
-            app.use(ToastPlugin);
-            app.provide("$keycloak", keycloak); // ✅ Provide Keycloak instance globally
-
-            app.config.globalProperties.$keycloak = keycloak;
-            app.mount('#app');
-
-
-
-
-
+        if (userLevel) {
+            localStorage.setItem("user_role", userLevel);
+            console.log("Saved user level:", userLevel);
+        } else if (platformAdminRole) {
+            localStorage.setItem("user_role", platformAdminRole);
+            console.log("Saved platform admin role:", platformAdminRole);
         } else {
-            console.warn("User is not authenticated");
+            console.warn("No matching user level found in roles.");
         }
-    })
-    .catch((error:any) => console.error("Keycloak initialization failed", error));
+
+        localStorage.setItem("user_roles", JSON.stringify(roles));
+        localStorage.setItem("firstLogin","false");
+
+        if(response.data.company){
+            localStorage.setItem("companyID",response.data.company._id)
+            localStorage.setItem("companyName",response.data.company.company_name)
+        }
+    }
+
+    console.log(response);
+    mountApp();
+}
+
+if (isLoggedOutPage) {
+    // Drop stale OIDC callback params left on /logged-out after a broken logout/login cycle.
+    if (window.location.search) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    keycloak
+        .init({
+            onLoad: 'check-sso',
+            checkLoginIframe: false,
+            responseMode: 'query',
+        })
+        .then(() => mountApp())
+        .catch((error:any) => console.error("Keycloak initialization failed", error));
+} else {
+    keycloak
+        .init({
+            onLoad: "login-required",
+            checkLoginIframe: false,
+            responseMode: "query",
+        })
+        .then(async(authenticated:boolean) => {
+            if (authenticated) {
+                await verifyUserAndMountApp();
+            } else {
+                console.warn("User is not authenticated");
+            }
+        })
+        .catch((error:any) => console.error("Keycloak initialization failed", error));
+}
