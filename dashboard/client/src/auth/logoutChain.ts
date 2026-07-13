@@ -16,6 +16,7 @@ export const OAUTH2_PROXY_ORIGINS = [
 export const CLIENT_HOME_URL = 'https://client.tiemac.com/';
 export const LOGGED_OUT_URL = 'https://client.tiemac.com/logged-out';
 export const OAUTH2_CLEANUP_FLAG = 'pendingOAuth2LogoutCleanup';
+export const LOGOUT_RETRY_FLAG = 'loggedOutRetry';
 
 const KEYCLOAK_LOGOUT_URL =
     'https://keycloak.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/logout';
@@ -40,21 +41,27 @@ function buildKeycloakLogoutUrl(postLogoutRedirect: string, idToken?: string): s
     return url.toString();
 }
 
+function redirectToKeycloakLogout(keycloak: Keycloak): void {
+    const hint = keycloak.idToken || keycloak.token;
+    window.location.replace(buildKeycloakLogoutUrl(LOGGED_OUT_URL, hint));
+}
+
 /**
  * Phase 1: Keycloak SSO logout → /logged-out.
  * Phase 2 runs from main.ts (oauth2-proxy chain across all domains).
  *
- * Two phases avoid a single URL nesting Keycloak + 9 oauth2 sign_out hops (breaks in browsers/nginx).
+ * Do NOT call keycloak.clearToken() here — with an active SSO cookie the SPA would
+ * silently re-authenticate and the user stays on the current page (e.g. /visualizations).
  */
 export function startGlobalLogout(keycloak: Keycloak): void {
-    localStorage.clear();
-    sessionStorage.clear();
     sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
 
-    const idToken = keycloak.idToken;
-    keycloak.clearToken();
-
-    window.location.href = buildKeycloakLogoutUrl(LOGGED_OUT_URL, idToken);
+    const promise = keycloak.logout({ redirectUri: LOGGED_OUT_URL });
+    if (promise && typeof promise.then === 'function') {
+        promise.catch(() => redirectToKeycloakLogout(keycloak));
+    } else {
+        redirectToKeycloakLogout(keycloak);
+    }
 }
 
 export function shouldRunOAuth2LogoutCleanup(): boolean {
@@ -63,7 +70,26 @@ export function shouldRunOAuth2LogoutCleanup(): boolean {
 
 export function runOAuth2LogoutCleanup(): void {
     sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
+    localStorage.clear();
     window.location.replace(buildOAuth2ProxySignOutChain(LOGGED_OUT_URL));
+}
+
+/** If /logged-out still has an SSO session, finish Keycloak logout once. */
+export function retryKeycloakLogoutIfNeeded(keycloak: Keycloak, authenticated: boolean): boolean {
+    if (!authenticated) {
+        sessionStorage.removeItem(LOGOUT_RETRY_FLAG);
+        localStorage.clear();
+        return false;
+    }
+    if (sessionStorage.getItem(LOGOUT_RETRY_FLAG) === '1') {
+        sessionStorage.removeItem(LOGOUT_RETRY_FLAG);
+        localStorage.clear();
+        return false;
+    }
+    sessionStorage.setItem(LOGOUT_RETRY_FLAG, '1');
+    sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
+    startGlobalLogout(keycloak);
+    return true;
 }
 
 /** Clean login entry point after logout (no stale query params in redirect_uri). */

@@ -280,6 +280,7 @@
                 </MenuItem>
                 <MenuItem>
                   <button
+                      type="button"
                       @click="handleLogout"
                       :disabled="isLoggingOut"
                       class="btn-secondary-hover inline-block px-4 py-2 text-sm w-full text-left disabled:opacity-50"
@@ -341,7 +342,7 @@ import {
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import { isPlatformAdmin as checkPlatformAdmin } from '../../config/subscriptionFeature'
-import { startGlobalLogout } from '../../auth/logoutChain'
+import { startGlobalLogout, LOGOUT_RETRY_FLAG } from '../../auth/logoutChain'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
@@ -362,6 +363,7 @@ const isLoggingOut = ref(false)
 const handleLogout = () => {
   if (isLoggingOut.value) return
   isLoggingOut.value = true
+  sessionStorage.removeItem(LOGOUT_RETRY_FLAG)
   startGlobalLogout(keycloak)
 }
 

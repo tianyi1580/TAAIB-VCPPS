@@ -5,7 +5,7 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';
-import { runOAuth2LogoutCleanup, shouldRunOAuth2LogoutCleanup } from './auth/logoutChain.ts';
+import { runOAuth2LogoutCleanup, retryKeycloakLogoutIfNeeded, shouldRunOAuth2LogoutCleanup } from './auth/logoutChain.ts';
 import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
@@ -142,7 +142,12 @@ if (isLoggedOutPage) {
                 checkLoginIframe: false,
                 responseMode: 'query',
             })
-            .then(() => mountApp())
+            .then((authenticated) => {
+                if (retryKeycloakLogoutIfNeeded(keycloak, !!authenticated)) {
+                    return;
+                }
+                mountApp();
+            })
             .catch((error:any) => console.error("Keycloak initialization failed", error));
     }
 } else {
