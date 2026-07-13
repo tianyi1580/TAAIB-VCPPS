@@ -50,13 +50,17 @@
 
 .kc-auth-page #kc-header-wrapper {
   margin: 0;
-  font-size: 29px;
-  font-weight: 300;
-  letter-spacing: 3px;
-  line-height: 1.2;
-  text-transform: uppercase;
-  white-space: normal;
-  color: #fff;
+  display: flex;
+  justify-content: center;
+}
+
+.kc-auth-page .kc-logo-text {
+  display: block;
+  width: 300px;
+  max-width: min(300px, 80vw);
+  height: 63px;
+  margin: 0 auto;
+  object-fit: contain;
 }
 
 .kc-auth-page .pf-v5-c-login__main {

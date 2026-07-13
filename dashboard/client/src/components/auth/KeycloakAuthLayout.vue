@@ -1,12 +1,12 @@
 <script setup lang="ts">
+import keycloakLogo from '../../assets/keycloak-logo-text.svg';
+
 withDefaults(
   defineProps<{
     title: string;
-    realm?: string;
     centered?: boolean;
   }>(),
   {
-    realm: 'TAAIBREALM',
     centered: false,
   },
 );
@@ -17,7 +17,9 @@ withDefaults(
     <div class="pf-v5-c-login">
       <div class="pf-v5-c-login__container">
         <header class="pf-v5-c-login__header">
-          <div id="kc-header-wrapper">{{ realm }}</div>
+          <div id="kc-header-wrapper">
+            <img :src="keycloakLogo" alt="Keycloak" class="kc-logo-text" />
+          </div>
         </header>
 
         <main class="pf-v5-c-login__main">
