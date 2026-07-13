@@ -276,6 +276,78 @@
       </div>
     </div>
 
+    <!-- Legacy simulations (vCPPS-only records — no SimulationHistory row) -->
+    <div v-if="legacySimulations.length > 0" class="card cards tableCards w-full">
+      <h2 class="text-xl font-semibold text-white mb-2">Legacy Simulations</h2>
+      <p class="text-sm text-gray-400 mb-4">
+        Older runtime-only records (from vCPPS before SimulationHistory migration). Delete removes all matching vCPPS instances and BaSyx resources.
+      </p>
+      <div class="table-container">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col" class="font-bold">Name</th>
+              <th scope="col" class="font-bold">Status</th>
+              <th scope="col" class="font-bold">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y table-container">
+            <tr v-for="simulation in legacySimulations" :key="'legacy-row-' + simulation.simulationSMID">
+              <td>{{ simulation.name }}</td>
+              <td>
+                <span class="px-2 py-1 text-xs font-medium rounded-full bg-gray-800 text-gray-300">
+                  {{ simulation.status }}
+                </span>
+              </td>
+              <td>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <div class="relative inline-block" v-if="simulation.aasLinks">
+                    <button
+                      @click="toggleAasMenu('legacy-' + simulation.id)"
+                      class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
+                      title="Open related AAS shells in BaSyx"
+                    >
+                      AAS ▾
+                    </button>
+                    <div
+                      v-if="openAasMenu === 'legacy-' + simulation.id"
+                      class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
+                    >
+                      <a
+                        v-for="link in simulation.aasLinks"
+                        :key="link.label"
+                        :href="link.url"
+                        target="_blank"
+                        rel="noopener"
+                        class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
+                      >
+                        {{ link.label }}
+                      </a>
+                    </div>
+                  </div>
+                  <button
+                    @click="openVcppsPortal(simulation.simulationSMID, simulation.companyID)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-blue-700 hover:bg-blue-600 text-white"
+                    title="Open in vCPPS (Node-RED)"
+                  >
+                    vCPPS
+                  </button>
+                  <button
+                    @click="openDeleteConfirm(simulation)"
+                    class="px-2 py-1 text-xs font-medium rounded bg-red-800 text-white hover:bg-red-700 disabled:opacity-50"
+                    :disabled="deletingSimulationSMID === simulation.simulationSMID"
+                    title="Delete legacy simulation and all vCPPS instances"
+                  >
+                    {{ deletingSimulationSMID === simulation.simulationSMID ? 'Deleting…' : 'Delete' }}
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card cards tableCards w-full">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 class="text-xl font-semibold text-white">Draft Simulations</h2>
@@ -674,7 +746,16 @@ const goToDraft = (draftId: string) => {
 const recentSimulations:any = ref([]);
 const drafts = ref<DraftListItem[]>([]);
 const currentSimulations = computed(() => recentSimulations.value.filter((s:any) => !s.isLegacy));
-const legacySimulations = computed(() => recentSimulations.value.filter((s:any) => s.isLegacy));
+const legacySimulations = computed(() => {
+  const seen = new Set<string>();
+  return recentSimulations.value.filter((s: any) => {
+    if (!s.isLegacy) return false;
+    const key = s.simulationSMID || s.name;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+});
 
 // Pagination state (server-side)
 const isRecentLoading = ref(false);
@@ -752,7 +833,7 @@ const fetchSimulationHistory = async () => {
         // raw fields needed for AAS link computation
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
-        companyID: s.companyID || '',
+        companyID: s.companyID || s.companyId || '',
         machinarySMID: s.machinarySMID || '',
         isLegacy: s._isLegacy === true || isLegacySmid(s.simulationSMID || ''),
         // SKU list used by BOM upload modal — simulationData stores the full skuTypes array
@@ -779,7 +860,7 @@ const fetchSimulationHistory = async () => {
         smid: s.simulationSMID || '',
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
-        companyID: s.companyID || '',
+        companyID: s.companyID || s.companyId || '',
         machinarySMID: s.machinarySMID || '',
         isLegacy: true,
         skuList: Array.isArray(s.simulationData)
@@ -833,13 +914,17 @@ const deleteDraft = async (draftId: string) => {
   }
 };
 
-const deleteConfirmSim = ref<{ name: string; simulationSMID: string } | null>(null);
+const deleteConfirmSim = ref<{ name: string; simulationSMID: string; companyID?: string } | null>(null);
 const deleteError = ref('');
 const deletingSimulationSMID = ref('');
 
-function openDeleteConfirm(sim: { name: string; simulationSMID: string }) {
+function openDeleteConfirm(sim: { name: string; simulationSMID: string; companyID?: string }) {
   deleteError.value = '';
-  deleteConfirmSim.value = { name: sim.name, simulationSMID: sim.simulationSMID };
+  deleteConfirmSim.value = {
+    name: sim.name,
+    simulationSMID: sim.simulationSMID,
+    companyID: sim.companyID,
+  };
 }
 
 function closeDeleteConfirm() {
@@ -851,7 +936,7 @@ function closeDeleteConfirm() {
 async function confirmDeleteSimulation() {
   if (!deleteConfirmSim.value) return;
   const userID = keycloak.tokenParsed?.sub;
-  const companyID = localStorage.getItem('companyID');
+  const companyID = deleteConfirmSim.value.companyID || localStorage.getItem('companyID');
   const simulationSMID = deleteConfirmSim.value.simulationSMID;
   if (!simulationSMID || !companyID) {
     deleteError.value = 'Missing simulation or company context.';
