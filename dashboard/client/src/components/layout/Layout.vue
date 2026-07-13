@@ -342,7 +342,7 @@ import {
 import {computed, inject, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import { isPlatformAdmin as checkPlatformAdmin } from '../../config/subscriptionFeature'
-import { startGlobalLogout, LOGOUT_RETRY_FLAG } from '../../auth/logoutChain'
+import { startGlobalLogout } from '../../auth/logoutChain'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
@@ -363,7 +363,6 @@ const isLoggingOut = ref(false)
 const handleLogout = () => {
   if (isLoggingOut.value) return
   isLoggingOut.value = true
-  sessionStorage.removeItem(LOGOUT_RETRY_FLAG)
   startGlobalLogout(keycloak)
 }
 

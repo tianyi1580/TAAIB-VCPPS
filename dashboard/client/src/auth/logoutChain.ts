@@ -13,40 +13,21 @@ export const OAUTH2_PROXY_ORIGINS = [
     'https://spark-master.tiemac.com',
 ] as const;
 
-/** Priority order for phase-2 cleanup (mongo + nodered first). */
-export const OAUTH2_PROXY_VISIT_ORDER = [
-    'https://mongo.tiemac.com',
-    'https://nodered.tiemac.com',
-    'https://influxdb.tiemac.com',
-    'https://streamsheets.tiemac.com',
-    'https://aas.tiemac.com',
-    'https://intelligence.tiemac.com',
-    'https://api.tiemac.com',
-    'https://llm-ui.tiemac.com',
-    'https://spark-master.tiemac.com',
-] as const;
+export const OAUTH2_PROXY_VISIT_ORDER = [...OAUTH2_PROXY_ORIGINS];
 
 export const CLIENT_HOME_URL = 'https://client.tiemac.com/';
 export const LOGGED_OUT_URL = 'https://client.tiemac.com/logged-out';
 export const OAUTH2_CLEANUP_FLAG = 'pendingOAuth2LogoutCleanup';
-export const LOGOUT_RETRY_FLAG = 'loggedOutRetry';
 
 const KEYCLOAK_LOGOUT_URL =
     'https://keycloak.tiemac.com/realms/TAAIBRealm/protocol/openid-connect/logout';
 
-const SIGN_OUT_TIMEOUT_MS = 4500;
+const SIGN_OUT_TIMEOUT_MS = 3500;
 
 export type SignOutAttemptResult = 'ok' | 'timeout' | 'error';
+export type LogoutProgressCallback = (origin: string, result: SignOutAttemptResult) => void;
 
-/** Legacy nested redirect chain (fragile on 502 mid-chain). Kept for manual fallback URLs. */
-export function buildOAuth2ProxySignOutChain(finalRedirect: string): string {
-    let next = finalRedirect;
-    for (let i = OAUTH2_PROXY_ORIGINS.length - 1; i >= 0; i--) {
-        const origin = OAUTH2_PROXY_ORIGINS[i];
-        next = `${origin}/oauth2/sign_out?rd=${encodeURIComponent(next)}`;
-    }
-    return next;
-}
+let dotsTimer: ReturnType<typeof setInterval> | null = null;
 
 export function buildSingleOAuth2SignOut(origin: string, nextRedirect: string): string {
     return `${origin}/oauth2/sign_out?rd=${encodeURIComponent(nextRedirect)}`;
@@ -67,10 +48,56 @@ function redirectToKeycloakLogout(keycloak: Keycloak): void {
     window.location.replace(buildKeycloakLogoutUrl(LOGGED_OUT_URL, hint));
 }
 
-/**
- * Hit /oauth2/sign_out in a hidden iframe. Timeout → treat as failure and continue.
- * rd stays on the same origin so we do not frame client.tiemac.com (X-Frame-Options).
- */
+export function initLogoutCleanupUI(): void {
+    document.body.innerHTML = `
+<div id="logout-cleanup-root" style="min-height:100vh;background:#111;color:#eee;font-family:system-ui,sans-serif;padding:32px 24px;box-sizing:border-box">
+  <div style="max-width:420px;margin:0 auto">
+    <p id="logout-cleanup-title" style="font-size:1.1rem;margin:0 0 20px">
+      Signing out of all services<span id="logout-dots">.</span>
+    </p>
+    <ul id="logout-cleanup-log" style="list-style:none;padding:0;margin:0;font-size:0.9rem;line-height:1.8;color:#bbb"></ul>
+  </div>
+</div>`;
+
+    const dotsEl = document.getElementById('logout-dots');
+    let n = 0;
+    if (dotsTimer) clearInterval(dotsTimer);
+    dotsTimer = setInterval(() => {
+        if (!dotsEl) return;
+        n = (n % 3) + 1;
+        dotsEl.textContent = '.'.repeat(n);
+    }, 400);
+}
+
+export function stopLogoutCleanupUI(): void {
+    if (dotsTimer) {
+        clearInterval(dotsTimer);
+        dotsTimer = null;
+    }
+}
+
+export function setLogoutCleanupTitle(text: string): void {
+    const title = document.getElementById('logout-cleanup-title');
+    if (!title) return;
+    title.innerHTML = `${text}<span id="logout-dots"></span>`;
+}
+
+export function appendLogoutCleanupLog(origin: string, result: SignOutAttemptResult): void {
+    const ul = document.getElementById('logout-cleanup-log');
+    if (!ul) return;
+
+    const label = origin.replace('https://', '');
+    const li = document.createElement('li');
+    if (result === 'ok') {
+        li.textContent = `✓ ${label} — signed out`;
+        li.style.color = '#8fdf8f';
+    } else {
+        li.textContent = `— ${label} — skipped (${result})`;
+        li.style.color = '#c9a227';
+    }
+    ul.appendChild(li);
+}
+
 export function signOutOriginViaIframe(
     origin: string,
     timeoutMs: number = SIGN_OUT_TIMEOUT_MS,
@@ -100,36 +127,29 @@ export function signOutOriginViaIframe(
     });
 }
 
-/**
- * Phase 2: best-effort sign_out on every domain. Failures are logged and skipped.
- */
-export async function runOAuth2LogoutCleanupResilient(): Promise<void> {
+/** Phase 2: best-effort sign_out per domain; failures are skipped. */
+export async function runOAuth2LogoutCleanupResilient(
+    onProgress?: LogoutProgressCallback,
+): Promise<void> {
     sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
-    localStorage.clear();
 
     for (const origin of OAUTH2_PROXY_VISIT_ORDER) {
+        let result: SignOutAttemptResult = 'error';
         try {
-            const result = await signOutOriginViaIframe(origin);
+            result = await signOutOriginViaIframe(origin);
             if (result !== 'ok') {
                 console.warn(`[logout] oauth2 sign_out ${result}:`, origin);
             }
         } catch (err) {
             console.warn('[logout] oauth2 sign_out exception:', origin, err);
         }
+        onProgress?.(origin, result);
     }
+
+    localStorage.clear();
 }
 
-export function showLogoutCleanupStatus(message: string): void {
-    document.body.innerHTML =
-        `<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;` +
-        `font-family:system-ui,sans-serif;background:#111;color:#eee;text-align:center;padding:24px">` +
-        `<p>${message}</p></div>`;
-}
-
-/**
- * Phase 1: Keycloak SSO logout → /logged-out.
- * Phase 2 runs from main.ts (resilient iframe cleanup).
- */
+/** Phase 1: Keycloak SSO logout → /logged-out (phase 2 runs there). */
 export function startGlobalLogout(keycloak: Keycloak): void {
     sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
 
@@ -145,32 +165,39 @@ export function shouldRunOAuth2LogoutCleanup(): boolean {
     return sessionStorage.getItem(OAUTH2_CLEANUP_FLAG) === '1';
 }
 
-/** @deprecated Use runOAuth2LogoutCleanupResilient — redirect chain breaks on 502. */
-export function runOAuth2LogoutCleanup(): void {
+/** End logout: go to Keycloak login (no retry loop back to /logged-out). */
+export function finishLogoutToLogin(keycloak: Keycloak): void {
+    stopLogoutCleanupUI();
     sessionStorage.removeItem(OAUTH2_CLEANUP_FLAG);
     localStorage.clear();
-    window.location.replace(buildOAuth2ProxySignOutChain(LOGGED_OUT_URL));
+
+    if (window.location.search) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    const openLogin = () => {
+        keycloak.login({ redirectUri: CLIENT_HOME_URL, prompt: 'login' });
+    };
+
+    keycloak
+        .init({
+            onLoad: 'check-sso',
+            checkLoginIframe: false,
+            responseMode: 'query',
+        })
+        .then(openLogin)
+        .catch((err) => {
+            console.error('[logout] keycloak init before login failed', err);
+            window.location.replace(CLIENT_HOME_URL);
+        });
+
+    window.setTimeout(() => {
+        if (window.location.pathname === '/logged-out') {
+            window.location.replace(CLIENT_HOME_URL);
+        }
+    }, 4000);
 }
 
-/** If /logged-out still has an SSO session, finish Keycloak logout once. */
-export function retryKeycloakLogoutIfNeeded(keycloak: Keycloak, authenticated: boolean): boolean {
-    if (!authenticated) {
-        sessionStorage.removeItem(LOGOUT_RETRY_FLAG);
-        localStorage.clear();
-        return false;
-    }
-    if (sessionStorage.getItem(LOGOUT_RETRY_FLAG) === '1') {
-        sessionStorage.removeItem(LOGOUT_RETRY_FLAG);
-        localStorage.clear();
-        return false;
-    }
-    sessionStorage.setItem(LOGOUT_RETRY_FLAG, '1');
-    sessionStorage.setItem(OAUTH2_CLEANUP_FLAG, '1');
-    startGlobalLogout(keycloak);
-    return true;
-}
-
-/** Clean login entry point after logout (no stale query params in redirect_uri). */
 export function startLogin(keycloak: Keycloak, redirectUri: string = CLIENT_HOME_URL): void {
     if (window.location.search) {
         window.history.replaceState({}, document.title, window.location.pathname);
@@ -178,7 +205,6 @@ export function startLogin(keycloak: Keycloak, redirectUri: string = CLIENT_HOME
     keycloak.login({ redirectUri });
 }
 
-/** Manual fallback — open from logged-out page if Node-RED session survived. */
 export function noderedSignOutUrl(): string {
     return buildSingleOAuth2SignOut('https://nodered.tiemac.com', LOGGED_OUT_URL);
 }
