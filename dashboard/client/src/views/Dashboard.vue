@@ -443,6 +443,7 @@ import moment from 'moment-timezone';
 import { useRouter } from 'vue-router';
 import UploadDocumentModal from '@/components/UploadDocumentModal.vue';
 import DocumentViewerModal from '@/components/DocumentViewerModal.vue';
+import { buildPreprocessingPortalUrl } from '@/utils/preprocessingPortal';
 
 const router = useRouter();
 
@@ -591,7 +592,7 @@ function b64urlEncode(str: string): string {
   return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function openVcppsPortal(simulationSMID?: string, companyID?: string) {
+async function openVcppsPortal(simulationSMID?: string, companyID?: string) {
   const userId = keycloak?.tokenParsed?.sub;
   if (!userId) return;
 
@@ -599,7 +600,18 @@ function openVcppsPortal(simulationSMID?: string, companyID?: string) {
   const preferredCompanyID = companyID || recentSimulations.value?.[0]?.companyID || localStorage.getItem('companyID') || '';
   if (!preferredSimulationSMID || !preferredCompanyID) return;
 
-  const url = `https://nodered.tiemac.com/preprocessing/?userid=${encodeURIComponent(userId)}&simulationsmid=${encodeURIComponent(preferredSimulationSMID)}&companyid=${encodeURIComponent(preferredCompanyID)}`;
+  try {
+    await keycloak.updateToken(30);
+  } catch (e) {
+    console.warn('[Dashboard] token refresh before vCPPS portal failed', e);
+  }
+
+  const url = buildPreprocessingPortalUrl({
+    userId,
+    simulationSMID: preferredSimulationSMID,
+    companyID: preferredCompanyID,
+    accessToken: keycloak?.token,
+  });
   window.open(url, '_blank');
 }
 
@@ -849,11 +861,11 @@ async function confirmDeleteSimulation() {
   deletingSimulationSMID.value = simulationSMID;
   deleteError.value = '';
   try {
-    const res = await axios.post('https://client.tiemac.com/api/deletesimulation', {
-      simulationSMID,
-      userID,
-      companyID,
-    });
+    const res = await axios.post(
+      'https://client.tiemac.com/api/deletesimulation',
+      { simulationSMID, userID, companyID },
+      { headers: { Authorization: `Bearer ${keycloak.token}` } },
+    );
     if (!res.data?.deleted) {
       deleteError.value = res.data?.message || 'Simulation was not deleted.';
       return;

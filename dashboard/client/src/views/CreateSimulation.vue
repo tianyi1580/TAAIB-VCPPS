@@ -1592,6 +1592,7 @@ import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
+import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
 import { buildGatewayTestDefaults } from "@/fixtures/gatewayTestDefaults";
 
 const keycloak = inject("$keycloak") as any;
@@ -4861,8 +4862,18 @@ const handleSubmit = async (event) => {
     });
 
     draftId.value = '';
+    try {
+      await keycloak.updateToken(30);
+    } catch (e) {
+      console.warn('[CreateSimulation] token refresh before preprocessing failed', e);
+    }
     window.open(
-      `https://nodered.tiemac.com/preprocessing/?userid=${userId}&simulationsmid=${content.simulationSMID}&companyid=${content.companyID}`,
+      buildPreprocessingPortalUrl({
+        userId: userId || '',
+        simulationSMID: content.simulationSMID,
+        companyID: content.companyID,
+        accessToken: keycloak.token,
+      }),
       '_blank',
     );
     router.push('/dashboard');

@@ -14,11 +14,8 @@ async function simulationDeleteAuth(req, res, next) {
     if (!ENFORCE_TENANT_ADMIN_DELETE) {
         return next();
     }
-    // return requireTenantAdmin(req, res, next);
-    return res.status(501).json({
-        status: false,
-        message: 'Tenant administrator enforcement is enabled but not wired yet.',
-    });
+    const { requireTenantAdmin } = require('../subscription/middleware/subscriptionAuth');
+    return requireTenantAdmin(req, res, next);
 }
 
 module.exports = { simulationDeleteAuth, ENFORCE_TENANT_ADMIN_DELETE };

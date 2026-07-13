@@ -13,6 +13,7 @@ const { deleteSimulation } = require('../services/simulationDeleteService');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
 const {decode} = require("jsonwebtoken");
+const { getAuthContext } = require('../subscription/middleware/subscriptionAuth');
 const KEYCLOAK_URL = 'https://keycloak.tiemac.com';
 const REALM = 'TAAIBRealm';
 const ADMIN_USERNAME = 'admin';
@@ -520,7 +521,19 @@ const deletesimulation = async (req, res) => {
             });
         }
 
-        const result = await deleteSimulation({ simulationSMID, userID, companyID });
+        const auth = getAuthContext(req);
+        if (auth?.userId && userID && auth.userId !== userID) {
+            return res.status(403).json({
+                status: false,
+                message: 'userID does not match JWT subject',
+            });
+        }
+
+        const result = await deleteSimulation({
+            simulationSMID,
+            userID: auth?.userId || userID,
+            companyID,
+        });
         return res.status(200).json({ status: true, ...result });
     } catch (error) {
         if (error.code === 'NOT_FOUND') {
