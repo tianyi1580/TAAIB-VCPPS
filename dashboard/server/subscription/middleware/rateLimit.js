@@ -1,5 +1,6 @@
 const registrationAttempts = new Map();
-const WINDOW_MS = 15 * 60 * 1000;
+// Short window for testing; restore to 15 * 60 * 1000 for production.
+const WINDOW_MS = 10 * 1000;
 const MAX_ATTEMPTS = 5;
 
 function getIp(req) {
@@ -19,7 +20,7 @@ function registrationRateLimit(req, res, next) {
   if (record.count >= MAX_ATTEMPTS) {
     return res.status(429).json({
       status: false,
-      message: 'Too many registration attempts. Please try again in 15 minutes.',
+      message: 'Too many registration attempts. Please try again in 10 seconds.',
     });
   }
 
