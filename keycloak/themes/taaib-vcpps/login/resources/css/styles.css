@@ -138,7 +138,26 @@ hr {
     }
 }
 
-/* Vertical spacing between each label + input block */
+/* Realm title floats on the background — no opaque header bar */
+.pf-v5-c-login__header,
+#kc-header,
+#kc-header-wrapper,
+.pf-v5-c-brand {
+    background: transparent !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
+.pf-v5-c-login__header {
+    margin-bottom: var(--pf-v5-global--spacer--2xl);
+}
+
+/* Vertical spacing between each label + input block (and before Sign In) */
+#kc-form-login {
+    display: grid;
+    gap: var(--pf-v5-global--spacer--xl);
+}
+
 #kc-form-login.pf-v5-c-form {
     --pf-v5-c-form--GridGap: var(--pf-v5-global--spacer--xl);
 }

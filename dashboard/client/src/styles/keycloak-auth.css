@@ -71,7 +71,13 @@ body#keycloak-bg #app > div {
   }
 }
 
-/* Vertical spacing between each label + input block */
+/* Vertical spacing between each label + input block (and before submit) */
+#kc-form-signup,
+#kc-form-login {
+  display: grid;
+  gap: var(--pf-v5-global--spacer--xl);
+}
+
 #kc-form-signup.pf-v5-c-form,
 #kc-form-login.pf-v5-c-form {
   --pf-v5-c-form--GridGap: var(--pf-v5-global--spacer--xl);
