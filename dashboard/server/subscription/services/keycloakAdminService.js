@@ -65,6 +65,39 @@ async function findExistingKeycloakUser({ username, email }, adminToken) {
   return null;
 }
 
+async function deleteKeycloakUserById(userId, adminToken) {
+  if (!adminToken || !userId) return { deleted: false, reason: 'missing_token_or_id' };
+  try {
+    await axios.delete(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${userId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    return { deleted: true, userId };
+  } catch (err) {
+    const status = err.response?.status;
+    if (status === 404) return { deleted: false, reason: 'not_found', userId };
+    console.warn('[keycloakAdminService] delete user failed:', err.message);
+    return { deleted: false, reason: err.message, userId };
+  }
+}
+
+/**
+ * Resolve and delete a Keycloak user by id, or by username/email lookup.
+ * Used so deleting an account/tenant request also removes the login from TAAIBRealm.
+ */
+async function deleteKeycloakUser({ userId, username, email }, adminToken) {
+  if (!adminToken) return { deleted: false, reason: 'no_admin_token' };
+
+  let resolvedId = userId || null;
+  if (!resolvedId) {
+    const match = await findExistingKeycloakUser({ username, email }, adminToken);
+    resolvedId = match?.id || null;
+  }
+  if (!resolvedId) return { deleted: false, reason: 'user_not_in_keycloak' };
+
+  return deleteKeycloakUserById(resolvedId, adminToken);
+}
+
 async function createUserWithPassword({ username, email, firstName, lastName, password, emailVerified = true }, adminToken) {
   if (!adminToken) throw new Error('Keycloak admin credentials not configured on server');
 
@@ -111,6 +144,8 @@ async function createUserWithPassword({ username, email, firstName, lastName, pa
 module.exports = {
   getKeycloakAdminToken,
   findExistingKeycloakUser,
+  deleteKeycloakUserById,
+  deleteKeycloakUser,
   createUserWithPassword,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,

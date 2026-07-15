@@ -14,11 +14,15 @@ router.post('/account-signup', registrationRateLimit, async (req, res) => {
   try {
     const accountSignupService = require('../services/accountSignupService');
     const request = await accountSignupService.createSignupRequest(req.body);
+    const reopened = !!request._reopened;
     res.json({
       status: true,
       requestId: request._id,
       lifecycleStatus: request.status,
-      message: 'Sign-up request submitted. You will receive an email when an administrator reviews your request.',
+      reopened,
+      message: reopened
+        ? 'Your previous sign-up request was reopened. You will receive an email when an administrator reviews it again.'
+        : 'Sign-up request submitted. You will receive an email when an administrator reviews your request.',
     });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });

@@ -131,10 +131,10 @@ async function rejectAccountRequest(id: string) {
 }
 
 async function deleteAccountRequest(id: string) {
-  if (!confirm('Delete this account request?')) return;
+  if (!confirm('Delete this account request? This also removes the Keycloak login and related user data so lists stay consistent.')) return;
   try {
     await adminApi.deleteAccountRequest(id);
-    showFlash('Account request deleted');
+    showFlash('Account request and related user data deleted');
     await loadAccountRequests();
   } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
 }
@@ -220,7 +220,7 @@ async function startCheckout(tenantId: string) {
 async function deleteTenant() {
   if (!selectedTenant.value) return;
   const name = selectedTenant.value.displayName || selectedTenant.value.legalName || selectedTenant.value._id;
-  if (!confirm(`HARD DELETE: This will permanently delete tenant "${name}" and all their data (users, subscriptions, billing, invitations, usage records).\n\nThis cannot be undone. Are you sure?`)) return;
+  if (!confirm(`HARD DELETE: This will permanently delete tenant "${name}" and all their data (Keycloak logins, users, subscriptions, billing, invitations, usage records).\n\nThis cannot be undone. Are you sure?`)) return;
   try {
     await adminApi.deleteTenant(selectedTenant.value._id);
     showFlash(`Tenant "${name}" permanently deleted`);
@@ -522,7 +522,7 @@ async function handleTabChange(tab: Tab) {
 
     <!-- Account Requests Tab -->
     <section v-show="activeTab === 'account_requests'">
-      <p class="text-sm text-gray-400 mb-3">Public sign-up requests. Approve to create a Keycloak login, then the user completes organization registration after first sign-in.</p>
+      <p class="text-sm text-gray-400 mb-3">Public sign-up requests. Approve to create a Keycloak login (visible in TAAIBRealm Users). Delete removes the request, Keycloak login, and related user data. You can also add a user directly in Keycloak when a client emails you.</p>
       <div class="flex gap-2 mb-3">
         <select v-model="accountRequestFilter" class="input-sm" @change="loadAccountRequests">
           <option value="">All</option>
@@ -686,7 +686,7 @@ async function handleTabChange(tab: Tab) {
           <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
           <button class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
         </div>
-        <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant and all associated data. This cannot be undone.</p>
+        <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant, Keycloak logins, and all associated data. This cannot be undone.</p>
       </div>
     </section>
 

@@ -365,6 +365,49 @@ async function deleteTenant(tenantId, actorEmail) {
   if (!tenant) throw new Error('Tenant not found');
 
   const displayName = tenant.displayName || tenant.legalName;
+  const tenantUsers = await SubscriptionTenantUser.find({ tenantId });
+
+  // Remove Keycloak logins so TAAIBRealm Users list stays consistent with app data
+  const { getKeycloakAdminToken, deleteKeycloakUser } = require('./keycloakAdminService');
+  const Users = require('../../models/Users');
+  const adminToken = await getKeycloakAdminToken();
+  const keycloakCleanup = [];
+
+  const identities = [
+    {
+      userId: tenant.keycloakUserId,
+      email: tenant.primaryContactEmail,
+      username: undefined,
+    },
+    ...tenantUsers.map((u) => ({
+      userId: u.keycloakUserId,
+      email: u.userEmail,
+      username: undefined,
+    })),
+  ];
+
+  const seen = new Set();
+  for (const identity of identities) {
+    const key = identity.userId || String(identity.email || '').toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    keycloakCleanup.push(await deleteKeycloakUser(identity, adminToken));
+  }
+
+  const emails = [
+    tenant.primaryContactEmail,
+    ...tenantUsers.map((u) => u.userEmail),
+  ].filter(Boolean).map((e) => String(e).toLowerCase());
+
+  if (emails.length) {
+    await Users.deleteMany({ user_email: { $in: emails } });
+  }
+
+  // Also clear any leftover account-signup rows for this contact
+  const AccountSignupRequest = require('../models/AccountSignupRequest');
+  await AccountSignupRequest.deleteMany({
+    email: { $in: emails },
+  });
 
   // Remove all related records
   await Promise.all([
@@ -384,10 +427,11 @@ async function deleteTenant(tenantId, actorEmail) {
     actionType: 'tenant.deleted',
     targetEntityType: 'subscription_tenant',
     targetEntityId: String(tenantId),
-    summary: `Hard deleted tenant: ${displayName} (${tenantId})`,
+    summary: `Hard deleted tenant: ${displayName} (${tenantId}) including Keycloak users`,
+    details: { keycloakCleanup, emailsCleared: emails },
   });
 
-  return { deleted: true, tenantId, displayName };
+  return { deleted: true, tenantId, displayName, keycloakCleanup };
 }
 
 module.exports = {
