@@ -145,7 +145,7 @@ if (isPublicNoAuthRoute) {
         initLoggedOutPage();
     }
 } else {
-    if (checkPublicNoAuthPath()) {
+    if (checkPublicNoAuthPath(window.location.pathname)) {
         initPublicApp();
     } else {
     keycloak
