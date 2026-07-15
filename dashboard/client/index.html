@@ -8,6 +8,33 @@
        <!-- Add this in the <head> section of your index.html -->
    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
     <title>Smart Manufacturing</title>
+    <style>
+      /* Prevent dashboard shell flash on public auth pages before Vue mounts */
+      html[data-public-auth="1"] #app {
+        visibility: hidden;
+      }
+      html[data-public-auth="1"].vue-ready #app {
+        visibility: visible;
+      }
+    </style>
+    <script>
+      (function () {
+        var paths = [
+          '/subscription/register',
+          '/subscription/signup',
+          '/subscription/verify-email',
+          '/subscription/accept-invitation',
+          '/logged-out',
+        ];
+        var path = window.location.pathname.replace(/\/+$/, '') || '/';
+        var isPublic = paths.some(function (p) {
+          return path === p || path.indexOf(p + '/') === 0;
+        });
+        if (isPublic) {
+          document.documentElement.setAttribute('data-public-auth', '1');
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

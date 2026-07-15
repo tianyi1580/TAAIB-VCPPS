@@ -1,37 +1,35 @@
 <template>
   <div class="min-h-screen" :class="{ 'bg-black': showLayout }">
-    <Layout v-if="showLayout">
+    <Layout v-if="showLayout && routerReady">
       <router-view />
     </Layout>
-    <router-view v-else />
+    <router-view v-else-if="routerReady" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import Layout from './components/layout/Layout.vue'
+import { isPublicNoLayoutPath } from './config/publicPaths'
 
 const router = useRouter()
 const route = useRoute()
+const routerReady = ref(false)
 
-// Routes that are designed as standalone full-page views — no sidebar needed.
-const NO_LAYOUT_PATHS = [
-  '/subscription/register',
-  '/subscription/signup',
-  '/subscription/verify-email',
-  '/subscription/accept-invitation',
-  '/logged-out',
-]
+// Use URL path synchronously so the dashboard shell never flashes on public pages.
+const showLayout = computed(() => {
+  const path = route.path || window.location.pathname
+  return !isPublicNoLayoutPath(path)
+})
 
-const showLayout = computed(() =>
-  !NO_LAYOUT_PATHS.some((p) => route.path === p || route.path.startsWith(`${p}/`))
-)
+onMounted(async () => {
+  await router.isReady()
+  routerReady.value = true
+  document.documentElement.classList.add('vue-ready')
 
-onMounted(() => {
   // If this is a first-time Keycloak user (not yet in MongoDB Users collection),
   // direct them to subscription registration instead of the legacy form.
-  // Skip if already on a subscription path (registration, verify, etc.)
   const flag = localStorage.getItem('firstLogin')
   const currentPath = window.location.pathname
   const alreadyOnSubscriptionPath = currentPath.startsWith('/subscription/')

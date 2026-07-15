@@ -1,3 +1,4 @@
+import { isPublicNoLayoutPath } from '../config/publicPaths';
 import type { RouteLocationNormalized } from 'vue-router';
 import { SUBSCRIPTION_ENABLED, isPlatformAdmin } from '../config/subscriptionFeature';
 import { tenantApi } from '../api/subscriptionApi';
@@ -39,7 +40,7 @@ async function resolveStatus(companyId: string) {
 
 export async function subscriptionGuard(to: RouteLocationNormalized) {
   if (!SUBSCRIPTION_ENABLED) return true;
-  if (isOpenPath(to.path)) return true;
+  if (isOpenPath(to.path) || isPublicNoLayoutPath(to.path)) return true;
 
   // Platform admins can always access admin routes; redirect away from tenant-only routes
   if (isPlatformAdmin()) {

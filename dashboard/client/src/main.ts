@@ -16,18 +16,14 @@ import {
     setLogoutCleanupTitle,
     shouldRunOAuth2LogoutCleanup,
 } from './auth/logoutChain.ts';
+import { isPublicNoAuthPath as checkPublicNoAuthPath } from './config/publicPaths';
 import axios from "axios";
 
 const urlParams = new URLSearchParams(window.location.search);
 const subscriptionId:any = urlParams.get("subscriptionId");
 const isLoggedOutPage = window.location.pathname === '/logged-out';
-function isPublicPath(pathname: string = window.location.pathname) {
-    return ['/subscription/signup', '/subscription/verify-email'].some(
-        (p) => pathname === p || pathname.startsWith(`${p}/`)
-    );
-}
 
-const isPublicNoAuthPath = isPublicPath();
+const isPublicNoAuthRoute = checkPublicNoAuthPath(window.location.pathname);
 
 if (window.location.pathname.startsWith('/subscription/verify-email')) {
     const verifyToken = urlParams.get('token');
@@ -124,7 +120,7 @@ function initPublicApp() {
     mountApp();
 }
 
-if (isPublicNoAuthPath) {
+if (isPublicNoAuthRoute) {
     initPublicApp();
 } else if (isLoggedOutPage) {
     // OIDC callback on /logged-out → infinite loop if we init Keycloak here
@@ -149,7 +145,7 @@ if (isPublicNoAuthPath) {
         initLoggedOutPage();
     }
 } else {
-    if (isPublicPath()) {
+    if (checkPublicNoAuthPath()) {
         initPublicApp();
     } else {
     keycloak
