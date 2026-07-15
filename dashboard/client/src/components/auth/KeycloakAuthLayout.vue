@@ -4,11 +4,13 @@ import { onMounted, onUnmounted } from 'vue';
 withDefaults(
   defineProps<{
     title: string;
-    realm?: string;
+    welcomeLabel?: string;
+    platformTitle?: string;
     centered?: boolean;
   }>(),
   {
-    realm: 'TAAIBRealm',
+    welcomeLabel: 'Welcome to:',
+    platformTitle: 'TAAIB – vCPPS Platform',
     centered: false,
   },
 );
@@ -30,7 +32,10 @@ onUnmounted(() => {
   <div class="pf-v5-c-login">
     <div class="pf-v5-c-login__container">
       <header id="kc-header" class="pf-v5-c-login__header">
-        <div id="kc-header-wrapper" class="pf-v5-c-brand">{{ realm }}</div>
+        <div id="kc-header-wrapper" class="pf-v5-c-brand kc-header-brand">
+          <span class="kc-welcome">{{ welcomeLabel }}</span>
+          <span class="kc-platform-title">{{ platformTitle }}</span>
+        </div>
       </header>
 
       <main class="pf-v5-c-login__main">

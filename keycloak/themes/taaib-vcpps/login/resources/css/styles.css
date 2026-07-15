@@ -100,13 +100,36 @@ div.kc-logo-text span {
 }
 
 #kc-header-wrapper {
-    font-size: 29px;
-    text-transform: uppercase;
-    letter-spacing: 3px;
-    line-height: 1.2em;
+    font-size: 0;
+    line-height: 0;
+    letter-spacing: 0;
+    text-transform: none;
     white-space: normal;
-    color: var(--pf-v5-global--Color--light-100) !important;
+    color: transparent !important;
     text-align: center;
+}
+
+#kc-header-wrapper::before {
+    content: "Welcome to:";
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 1.125rem;
+    font-weight: 400;
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    color: var(--pf-v5-global--Color--light-100);
+}
+
+#kc-header-wrapper::after {
+    content: "TAAIB \2013 vCPPS Platform";
+    display: block;
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.01em;
+    text-transform: none;
+    color: #ECBE41;
 }
 
 #kc-code pre code {
