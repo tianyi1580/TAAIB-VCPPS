@@ -14,6 +14,13 @@
 
 .pf-v5-c-login__main-header {
     border-top: 4px solid var(--keycloak-card-top-color);
+    /* Tighten space between page title and the form fields */
+    --pf-v5-c-login__main-header--PaddingTop: var(--pf-v5-global--spacer--lg);
+    --pf-v5-c-login__main-header--PaddingBottom: var(--pf-v5-global--spacer--sm);
+}
+
+.pf-v5-c-login__main-body {
+    padding-block-start: 0;
 }
 
 /* Info section - top margin + bottom padding */
