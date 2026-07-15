@@ -97,7 +97,7 @@ body#keycloak-bg #app > div {
 }
 
 .pf-v5-c-login__header {
-  margin-bottom: var(--pf-v5-global--spacer--2xl);
+  margin-bottom: var(--pf-v5-global--spacer--md);
 }
 
 @media (min-width: 768px) {

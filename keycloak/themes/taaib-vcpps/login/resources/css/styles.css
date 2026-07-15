@@ -179,7 +179,7 @@ hr {
 }
 
 .pf-v5-c-login__header {
-    margin-bottom: var(--pf-v5-global--spacer--2xl);
+    margin-bottom: var(--pf-v5-global--spacer--md);
 }
 
 /* Vertical spacing between each label + input block (and before Sign In) */
