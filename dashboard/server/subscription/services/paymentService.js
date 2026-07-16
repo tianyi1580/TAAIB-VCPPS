@@ -24,11 +24,28 @@ async function validateStripeConfig(credentials, adminEmail) {
   return result;
 }
 
-async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl }) {
+async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl, actorEmail }) {
   const tenant = await SubscriptionTenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
 
-  const mapping = await PaymentPlanMapping.findOne({ planId, isActiveMapping: true });
+  // Manual approval must gate payment: checkout only after approve-for-payment.
+  const checkoutAllowed = [
+    TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT,
+    TENANT_LIFECYCLE.PAYMENT_PENDING,
+  ];
+  if (!checkoutAllowed.includes(tenant.lifecycleStatus)) {
+    throw new Error(
+      `Checkout is only available after approval. Current status: ${tenant.lifecycleStatus}`
+    );
+  }
+
+  const effectivePlanId = planId || tenant.approvedPlanId;
+  if (!effectivePlanId) throw new Error('No approved plan assigned for checkout');
+  if (tenant.approvedPlanId && String(effectivePlanId) !== String(tenant.approvedPlanId)) {
+    throw new Error('Checkout plan must match the approved subscription plan');
+  }
+
+  const mapping = await PaymentPlanMapping.findOne({ planId: effectivePlanId, isActiveMapping: true });
   if (!mapping || !mapping.stripePriceId) throw new Error('No Stripe plan mapping configured for this plan');
 
   const credentials = await getStripeCredentials();
@@ -41,17 +58,32 @@ async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl }
     priceId: mapping.stripePriceId,
     successUrl,
     cancelUrl,
-    metadata: { tenantId: String(tenantId), planId: String(planId) },
+    metadata: { tenantId: String(tenantId), planId: String(effectivePlanId) },
   });
 
   await TenantSubscription.findOneAndUpdate(
     { tenantId },
-    { checkoutSessionId: session.sessionId, paymentStatus: 'pending', paymentProviderType: 'stripe', planId },
+    {
+      checkoutSessionId: session.sessionId,
+      paymentStatus: 'pending',
+      paymentProviderType: 'stripe',
+      planId: effectivePlanId,
+    },
     { upsert: true }
   );
 
   tenant.lifecycleStatus = TENANT_LIFECYCLE.PAYMENT_PENDING;
   await tenant.save();
+
+  await writeAudit({
+    tenantId,
+    actorEmail: actorEmail || tenant.primaryContactEmail,
+    actionType: 'tenant.checkout_started',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenantId),
+    summary: `Stripe checkout started for plan ${effectivePlanId}`,
+    details: { planId: String(effectivePlanId), sessionId: session.sessionId },
+  });
 
   return session;
 }

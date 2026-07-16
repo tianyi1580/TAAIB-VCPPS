@@ -4,8 +4,6 @@ const {
   WRITE_ADMIN_ROLES,
   BILLING_ADMIN_ROLES,
   ACCESS_ADMIN_ROLES,
-  PLATFORM_ROLES,
-  TENANT_ROLES,
 } = require('../config');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 
@@ -90,22 +88,53 @@ async function requireTenantAdmin(req, res, next) {
   if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
   req.auth = ctx;
 
-  // Platform admins always pass
+  // Platform admins always pass (cross-tenant by design)
   if (ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) return next();
 
-  // KC realm role check (legacy — if tenant_admin was explicitly assigned in KC)
-  if (ctx.roles.includes(TENANT_ROLES.TENANT_ADMIN)) return next();
+  const requestedCompanyId = req.body?.companyId || req.query?.companyId || null;
 
-  // MongoDB role check — user is tenant_admin or primary contact in subscription_tenant_users
   try {
+    const SubscriptionTenant = require('../models/SubscriptionTenant');
     const dbUser = await SubscriptionTenantUser.findOne({
       userEmail: ctx.email,
       role: { $in: ['tenant_admin', 'tenant_billing_contact'] },
+      status: 'Active',
     });
-    if (dbUser) return next();
-  } catch { /* fall through to 403 */ }
+    if (!dbUser) {
+      return res.status(403).json({
+        status: false,
+        message: 'Tenant administrator access required (active membership)',
+      });
+    }
 
-  return res.status(403).json({ status: false, message: 'Tenant administrator access required' });
+    const tenant = await SubscriptionTenant.findById(dbUser.tenantId);
+    if (!tenant || tenant.lifecycleStatus !== 'Active') {
+      return res.status(403).json({
+        status: false,
+        message: 'Tenant is not active — administrator access is unavailable',
+      });
+    }
+
+    // Enforce tenant isolation when a companyId is supplied
+    if (requestedCompanyId) {
+      const matchesCompany =
+        String(tenant.companyId) === String(requestedCompanyId)
+        || String(dbUser.companyId) === String(requestedCompanyId);
+      if (!matchesCompany) {
+        return res.status(403).json({
+          status: false,
+          message: 'Access denied for this tenant',
+        });
+      }
+    }
+
+    // Legacy KC realm role alone is not enough without Active membership above
+    req.auth.tenantId = String(dbUser.tenantId);
+    req.auth.companyId = String(tenant.companyId);
+    return next();
+  } catch (err) {
+    return res.status(403).json({ status: false, message: 'Tenant administrator access required' });
+  }
 }
 
 module.exports = {

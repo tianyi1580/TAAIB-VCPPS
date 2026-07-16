@@ -104,6 +104,7 @@ router.post('/tenants/:tenantId/checkout', async (req, res) => {
       planId: data.tenant.approvedPlanId,
       successUrl: req.body.successUrl,
       cancelUrl: req.body.cancelUrl,
+      actorEmail: req.auth.email,
     });
     res.json({ status: true, session });
   } catch (err) {
@@ -199,6 +200,14 @@ router.put('/plans/:planId/entitlements/:featureKey', requireWriteAdmin, async (
       { $set: req.body },
       { upsert: true, new: true }
     );
+    await writeAudit({
+      actorEmail: req.auth.email,
+      actorRole: req.auth.roles[0],
+      actionType: 'plan_entitlement.update',
+      targetEntityType: 'plan_entitlement',
+      targetEntityId: `${req.params.planId}:${req.params.featureKey}`,
+      summary: `Updated entitlement ${req.params.featureKey} for plan ${req.params.planId}`,
+    });
     res.json({ status: true, entitlement: ent });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });

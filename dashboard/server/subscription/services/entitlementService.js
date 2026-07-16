@@ -4,7 +4,7 @@ const PlanEntitlement = require('../models/PlanEntitlement');
 const UsageCounter = require('../models/UsageCounter');
 const { TENANT_LIFECYCLE } = require('../config');
 
-const ACTIVE_STATUSES = [TENANT_LIFECYCLE.ACTIVE, TENANT_LIFECYCLE.PROVISIONING, TENANT_LIFECYCLE.PAYMENT_CONFIRMED];
+const ACTIVE_STATUSES = [TENANT_LIFECYCLE.ACTIVE];
 
 function currentPeriodKey(date = new Date()) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
@@ -14,9 +14,20 @@ async function resolveTenantByCompanyId(companyId) {
   return SubscriptionTenant.findOne({ companyId });
 }
 
+/**
+ * Feature access check.
+ * Companies with a subscription tenant must be Active with plan entitlements.
+ * Companies with no subscription row keep legacy allow (pre-subscription platform users).
+ * Set SUBSCRIPTION_LEGACY_BYPASS=false to deny when no subscription record exists.
+ */
 async function canAccess({ companyId, featureKey, scope }) {
   const tenant = await resolveTenantByCompanyId(companyId);
-  if (!tenant) return { allowed: true, reason: 'no_subscription_record_legacy' };
+  if (!tenant) {
+    if (process.env.SUBSCRIPTION_LEGACY_BYPASS === 'false') {
+      return { allowed: false, reason: 'no_subscription_record' };
+    }
+    return { allowed: true, reason: 'no_subscription_record_legacy' };
+  }
 
   if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
     return { allowed: false, reason: 'tenant_not_active', status: tenant.lifecycleStatus };
@@ -39,7 +50,12 @@ async function canAccess({ companyId, featureKey, scope }) {
 
 async function checkSimulationQuota(companyId) {
   const tenant = await resolveTenantByCompanyId(companyId);
-  if (!tenant) return { allowed: true, reason: 'no_subscription_record_legacy' };
+  if (!tenant) {
+    if (process.env.SUBSCRIPTION_LEGACY_BYPASS === 'false') {
+      return { allowed: false, reason: 'no_subscription_record' };
+    }
+    return { allowed: true, reason: 'no_subscription_record_legacy' };
+  }
 
   if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
     return { allowed: false, reason: 'tenant_not_active' };

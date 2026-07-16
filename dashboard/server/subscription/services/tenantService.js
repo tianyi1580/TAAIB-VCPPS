@@ -111,7 +111,7 @@ async function registerTenant(fields) {
       phoneCountryCode: primaryContactPhoneCountryCode,
       country: primaryContactCountry,
       timezone: primaryContactTimezone,
-      role: TENANT_ROLES.TENANT_ADMIN,
+      role: TENANT_ROLES.SIMULATION_USER, // tenant_admin granted only after approve + provision
       status: keycloakUserId ? 'Invited' : 'PendingRegistration',
       isPrimaryContact: true,
       mfaRequired: true,
@@ -265,6 +265,21 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
     details: { previousStatus, newStatus, planId, notes },
   });
 
+  // Keep BaSyx governance submodel aligned with review outcomes
+  if ([
+    TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT,
+    TENANT_LIFECYCLE.REJECTED,
+    TENANT_LIFECYCLE.MORE_INFO_REQUIRED,
+    TENANT_LIFECYCLE.PROVISIONING,
+  ].includes(newStatus)) {
+    try {
+      const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
+      await syncSubscriptionGovernanceSubmodel(tenantId);
+    } catch (err) {
+      console.warn('[tenantService] BaSyx sync after review failed (non-blocking):', err.message);
+    }
+  }
+
   if (newStatus === TENANT_LIFECYCLE.PROVISIONING) {
     const { provisionTenant } = require('./provisioningService');
     await provisionTenant(tenantId, performedBy);
@@ -348,6 +363,12 @@ async function suspendTenant(tenantId, reason, performedBy) {
   const sub = await TenantSubscription.findOne({ tenantId });
   if (sub) { sub.suspendedAt = new Date(); sub.subscriptionStatus = 'suspended'; await sub.save(); }
   await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.suspend', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: reason, details: { previousStatus, reason } });
+  try {
+    const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
+    await syncSubscriptionGovernanceSubmodel(tenantId);
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after suspend failed (non-blocking):', err.message);
+  }
   return tenant;
 }
 
@@ -357,6 +378,12 @@ async function reactivateTenant(tenantId, performedBy) {
   tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
   await tenant.save();
   await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.reactivate', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: 'Tenant reactivated' });
+  try {
+    const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
+    await syncSubscriptionGovernanceSubmodel(tenantId);
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after reactivate failed (non-blocking):', err.message);
+  }
   return tenant;
 }
 

@@ -141,12 +141,34 @@ async function createUserWithPassword({ username, email, firstName, lastName, pa
   return { userId };
 }
 
+async function assignRealmRole(keycloakUserId, roleName, adminToken) {
+  if (!adminToken || !keycloakUserId || !roleName) return { skipped: true, reason: 'missing_args' };
+  try {
+    const rolesResp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/roles`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    const role = (rolesResp.data || []).find((r) => r.name === roleName);
+    if (!role) return { skipped: true, reason: 'role_not_found', roleName };
+    await axios.post(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}/role-mappings/realm`,
+      [{ id: role.id, name: role.name }],
+      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    return { assigned: true, roleName };
+  } catch (err) {
+    console.warn('[keycloakAdminService] assign realm role failed:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
 module.exports = {
   getKeycloakAdminToken,
   findExistingKeycloakUser,
   deleteKeycloakUserById,
   deleteKeycloakUser,
   createUserWithPassword,
+  assignRealmRole,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,
 };

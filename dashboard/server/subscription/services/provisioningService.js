@@ -6,28 +6,14 @@ const SubscriptionPlan = require('../models/SubscriptionPlan');
 const UsageCounter = require('../models/UsageCounter');
 const Users = require('../../models/Users');
 const { writeAudit } = require('./auditService');
-const { TENANT_LIFECYCLE, USER_LIFECYCLE } = require('../config');
+const { TENANT_LIFECYCLE, USER_LIFECYCLE, TENANT_ROLES } = require('../config');
 const { currentPeriodKey } = require('./entitlementService');
+const { getKeycloakAdminToken, assignRealmRole } = require('./keycloakAdminService');
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'TAAIBRealm';
 const KEYCLOAK_ADMIN_CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID || 'admin-cli';
 const KEYCLOAK_ADMIN_CLIENT_SECRET = process.env.KEYCLOAK_ADMIN_CLIENT_SECRET;
-
-async function getKeycloakAdminToken() {
-  if (!KEYCLOAK_ADMIN_CLIENT_SECRET) return null;
-  try {
-    const resp = await axios.post(
-      `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
-      new URLSearchParams({ grant_type: 'client_credentials', client_id: KEYCLOAK_ADMIN_CLIENT_ID, client_secret: KEYCLOAK_ADMIN_CLIENT_SECRET }),
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
-    );
-    return resp.data.access_token;
-  } catch (err) {
-    console.warn('[provisioningService] KC admin token failed:', err.message);
-    return null;
-  }
-}
 
 async function ensureKeycloakUser(primaryUser, tenant, adminToken) {
   if (primaryUser?.keycloakUserId) {
@@ -90,32 +76,26 @@ async function ensureKeycloakUser(primaryUser, tenant, adminToken) {
   return { userId, created: true };
 }
 
-async function assignKeycloakRole(keycloakUserId, roleName, adminToken) {
-  if (!adminToken || !keycloakUserId) return { skipped: true };
-  try {
-    const rolesResp = await axios.get(
-      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/roles`,
-      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
-    );
-    const role = rolesResp.data.find((r) => r.name === roleName);
-    if (!role) { console.warn(`[provisioningService] KC role not found: ${roleName}`); return { skipped: true, reason: 'role_not_found' }; }
-    await axios.post(
-      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}/role-mappings/realm`,
-      [{ id: role.id, name: role.name }],
-      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
-    );
-    return { assigned: true, roleName };
-  } catch (err) {
-    console.warn('[provisioningService] KC role assign error:', err.message);
-    return { skipped: true, error: err.message };
-  }
-}
-
 async function provisionTenant(tenantId, actorEmail) {
   const tenant = await SubscriptionTenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
 
   const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+  const existingSub = await TenantSubscription.findOne({ tenantId });
+
+  // Idempotent: already fully provisioned — do not re-run side effects
+  if (
+    tenant.lifecycleStatus === TENANT_LIFECYCLE.ACTIVE
+    && existingSub?.provisioningStatus === 'complete'
+  ) {
+    return {
+      tenant,
+      plan,
+      kcResult: { skipped: true, reason: 'already_provisioned' },
+      alreadyProvisioned: true,
+    };
+  }
+
   const period = currentPeriodKey();
   const now = new Date();
   const periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -153,7 +133,7 @@ async function provisionTenant(tenantId, actorEmail) {
   }
 
   if (plan && primaryUser?.keycloakUserId) {
-    kcResult = await assignKeycloakRole(primaryUser.keycloakUserId, plan.keycloakRoleName, adminToken);
+    kcResult = await assignRealmRole(primaryUser.keycloakUserId, plan.keycloakRoleName, adminToken);
     if (kcResult.assigned) {
       tenant.syncStatus = tenant.syncStatus || {};
       tenant.syncStatus.keycloak = { lastSyncedAt: now, status: 'ok', provisionedAt: now };
@@ -161,7 +141,6 @@ async function provisionTenant(tenantId, actorEmail) {
   }
 
   // Ensure Users record exists so the legacy verifyusernew lookup succeeds.
-  // This is the bridge between the subscription module and the existing platform.
   if (primaryUser && tenant.companyId) {
     const Companies = require('../../models/Companies');
     let company = await Companies.findById(tenant.companyId);
@@ -193,9 +172,14 @@ async function provisionTenant(tenantId, actorEmail) {
     );
   }
 
+  // Grant Tenant Administrator only after prerequisites (approve + provision)
   await SubscriptionTenantUser.updateMany(
     { tenantId, isPrimaryContact: true },
-    { status: USER_LIFECYCLE.ACTIVE, activatedAt: now }
+    {
+      status: USER_LIFECYCLE.ACTIVE,
+      role: TENANT_ROLES.TENANT_ADMIN,
+      activatedAt: now,
+    }
   );
 
   tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
@@ -241,4 +225,4 @@ async function provisionTenant(tenantId, actorEmail) {
   return { tenant, plan, kcResult };
 }
 
-module.exports = { provisionTenant };
+module.exports = { provisionTenant, assignKeycloakRole: assignRealmRole };

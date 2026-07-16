@@ -10,6 +10,18 @@ const TenantInvitation = require('../models/TenantInvitation');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const { sendInvitationEmail } = require('../services/emailService');
 const { canAccess, checkSimulationQuota } = require('../services/entitlementService');
+const { TENANT_ROLES } = require('../config');
+
+const INVITABLE_ROLES = [
+  TENANT_ROLES.SIMULATION_ADMIN,
+  TENANT_ROLES.SIMULATION_USER,
+  TENANT_ROLES.SMART_MANUFACTURING_USER,
+  TENANT_ROLES.INTELLIGENCE_LAYER_USER,
+  TENANT_ROLES.DATA_UPLOAD_USER,
+  TENANT_ROLES.DASHBOARD_VIEWER,
+  TENANT_ROLES.READ_ONLY_USER,
+  TENANT_ROLES.TENANT_BILLING_CONTACT,
+];
 
 const router = express.Router();
 
@@ -35,6 +47,7 @@ router.post('/checkout', requireAuth, async (req, res) => {
       planId: ctx.tenant.approvedPlanId,
       successUrl: req.body.successUrl,
       cancelUrl: req.body.cancelUrl,
+      actorEmail: req.auth.email,
     });
     res.json({ status: true, session });
   } catch (err) {
@@ -63,11 +76,26 @@ router.post('/invite', requireTenantAdmin, async (req, res) => {
     const block = await enforceUserInvite(ctx.tenant._id);
     if (block) return res.status(block.statusCode).json(block.body);
 
+    if (ctx.tenant.lifecycleStatus !== 'Active') {
+      return res.status(403).json({
+        status: false,
+        message: 'Users can only be invited after the tenant subscription is active',
+      });
+    }
+
+    const invitedRole = req.body.role || TENANT_ROLES.SIMULATION_USER;
+    if (!INVITABLE_ROLES.includes(invitedRole)) {
+      return res.status(400).json({
+        status: false,
+        message: `Invalid invite role. Allowed: ${INVITABLE_ROLES.join(', ')}`,
+      });
+    }
+
     const token = crypto.randomBytes(24).toString('hex');
     const invitation = await TenantInvitation.create({
       tenantId: ctx.tenant._id,
       invitedEmail: req.body.email,
-      invitedRole: req.body.role || 'simulation_user',
+      invitedRole,
       invitedBy: req.auth.email,
       token,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
@@ -81,7 +109,7 @@ router.post('/invite', requireTenantAdmin, async (req, res) => {
       to: req.body.email,
       invitedBy: req.auth.email,
       tenantName: ctx.tenant.displayName,
-      role: req.body.role,
+      role: invitedRole,
       token,
     });
 
@@ -92,7 +120,7 @@ router.post('/invite', requireTenantAdmin, async (req, res) => {
       actionType: 'tenant_user.invite',
       targetEntityType: 'tenant_invitation',
       targetEntityId: String(invitation._id),
-      summary: `Invited ${req.body.email} as ${req.body.role}`,
+      summary: `Invited ${req.body.email} as ${invitedRole}`,
     });
 
     res.json({ status: true, invitation: { email: invitation.invitedEmail, expiresAt: invitation.expiresAt, emailSent: emailResult.sent } });

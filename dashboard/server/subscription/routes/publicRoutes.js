@@ -101,9 +101,24 @@ router.post('/accept-invitation', requireAuth, async (req, res) => {
       return res.status(400).json({ status: false, message: 'Invitation has expired' });
     }
 
+    const callerEmail = String(req.auth.email || '').toLowerCase();
+    if (!callerEmail || callerEmail !== String(inv.invitedEmail).toLowerCase()) {
+      return res.status(403).json({
+        status: false,
+        message: 'Signed-in email must match the invitation email',
+      });
+    }
+
     const SubscriptionTenant = require('../models/SubscriptionTenant');
+    const SubscriptionPlan = require('../models/SubscriptionPlan');
     const tenant = await SubscriptionTenant.findById(inv.tenantId);
     if (!tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    if (tenant.lifecycleStatus !== 'Active') {
+      return res.status(400).json({
+        status: false,
+        message: 'Cannot accept invitation until the tenant subscription is active',
+      });
+    }
 
     inv.status = 'Accepted';
     inv.acceptedAt = new Date();
@@ -126,6 +141,20 @@ router.post('/accept-invitation', requireAuth, async (req, res) => {
       },
       { upsert: true, new: true }
     );
+
+    // Assign plan Keycloak realm role so invitee gets the same entitlement level
+    if (req.auth.userId && tenant.approvedPlanId) {
+      try {
+        const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+        if (plan?.keycloakRoleName) {
+          const { getKeycloakAdminToken, assignRealmRole } = require('../services/keycloakAdminService');
+          const adminToken = await getKeycloakAdminToken();
+          await assignRealmRole(req.auth.userId, plan.keycloakRoleName, adminToken);
+        }
+      } catch (err) {
+        console.warn('[accept-invitation] KC role assign failed (non-blocking):', err.message);
+      }
+    }
 
     const { writeAudit } = require('../services/auditService');
     await writeAudit({
