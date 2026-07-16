@@ -119,7 +119,7 @@ router.post('/bulk/stripe', requireBillingAdmin, async (req, res) => {
   }
 });
 
-// DELETE Stripe config — clears all Stripe keys
+// DELETE Stripe config — clears all Stripe keys AND plan product/price mappings
 router.delete('/bulk/stripe', requireBillingAdmin, async (req, res) => {
   try {
     const stripeKeys = [
@@ -129,8 +129,26 @@ router.delete('/bulk/stripe', requireBillingAdmin, async (req, res) => {
       CONFIG_KEYS.STRIPE_FAILED_PAYMENT_POLICY, 'stripe_connection_status',
     ];
     await Promise.all(stripeKeys.map((k) => configService.deleteConfig(k, req.auth.email)));
-    await writeAudit({ actorEmail: req.auth.email, actorRole: 'platform_admin', actionType: 'stripe_config.delete', targetEntityType: 'platform_configuration', summary: 'Cleared all Stripe configuration' });
-    res.json({ status: true, message: 'Stripe configuration cleared' });
+
+    const paymentService = require('../services/paymentService');
+    const mappingResult = await paymentService.clearAllPlanMappings({
+      adminEmail: req.auth.email,
+      providerType: 'stripe',
+    });
+
+    await writeAudit({
+      actorEmail: req.auth.email,
+      actorRole: 'platform_admin',
+      actionType: 'stripe_config.delete',
+      targetEntityType: 'platform_configuration',
+      summary: `Cleared all Stripe configuration and ${mappingResult.deletedCount} plan mapping(s)`,
+      details: { mappingsDeleted: mappingResult.deletedCount },
+    });
+    res.json({
+      status: true,
+      message: 'Stripe configuration and plan mappings cleared',
+      mappingsDeleted: mappingResult.deletedCount,
+    });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
   }

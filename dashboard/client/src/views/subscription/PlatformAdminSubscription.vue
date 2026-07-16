@@ -387,12 +387,27 @@ async function saveStripe() {
 }
 
 async function clearStripe() {
-  if (!confirm('Clear all Stripe configuration? This cannot be undone.')) return;
-  await configApi.clearStripe();
-  stripeIsConfigured.value = false;
-  stripeConnection.value = null;
-  showFlash('Stripe configuration cleared');
-  await loadConfigs();
+  if (!confirm(
+    'Clear Stripe configuration?\n\n'
+    + 'This will also permanently remove all Stripe plan mappings (product IDs and price IDs).\n'
+    + 'After switching to a different Stripe account you must create new mappings.\n\n'
+    + 'This cannot be undone. Continue?'
+  )) return;
+  try {
+    const r = await configApi.clearStripe();
+    stripeIsConfigured.value = false;
+    stripeConnection.value = null;
+    planMappings.value = [];
+    showFlash(
+      r.mappingsDeleted
+        ? `Stripe configuration cleared (${r.mappingsDeleted} plan mapping(s) removed)`
+        : 'Stripe configuration and plan mappings cleared'
+    );
+    await loadConfigs();
+    await loadPlanMappings();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to clear Stripe configuration', 'err');
+  }
 }
 
 async function saveSmtp() {
@@ -885,7 +900,7 @@ async function handleTabChange(tab: Tab) {
               <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="stripeSaving" @click="saveStripe">
                 {{ stripeSaving ? 'Saving & testing…' : 'Save Stripe Config' }}
               </button>
-              <button v-if="stripeIsConfigured" class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearStripe">
+              <button v-if="stripeIsConfigured" class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearStripe" title="Removes Stripe keys and all product/price plan mappings">
                 Clear / Switch account
               </button>
             </div>

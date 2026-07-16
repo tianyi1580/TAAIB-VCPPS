@@ -138,6 +138,22 @@ async function getPlanMappings() {
   return PaymentPlanMapping.find({}).populate('planId').sort({ 'planId.level': 1 });
 }
 
+/** Remove all Stripe product/price mappings (used when Stripe account config is cleared). */
+async function clearAllPlanMappings({ adminEmail, providerType = 'stripe' } = {}) {
+  const result = await PaymentPlanMapping.deleteMany(
+    providerType ? { providerType } : {}
+  );
+  const deletedCount = result.deletedCount || 0;
+  await writeAudit({
+    actorEmail: adminEmail,
+    actionType: 'stripe_plan_mapping.clear_all',
+    targetEntityType: 'payment_plan_mapping',
+    summary: `Cleared ${deletedCount} Stripe plan mapping(s) with Stripe configuration`,
+    details: { deletedCount, providerType },
+  });
+  return { deletedCount };
+}
+
 module.exports = {
   getStripeCredentials,
   validateStripeConfig,
@@ -145,5 +161,6 @@ module.exports = {
   handleWebhook,
   upsertPlanMapping,
   getPlanMappings,
+  clearAllPlanMappings,
   listProviderTypes,
 };
