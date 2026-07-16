@@ -5,10 +5,13 @@
 const assert = require('assert');
 
 process.env.MASTER_ENCRYPTION_KEY = 'test-master-key-for-unit-tests-32c';
+process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
 
 const { encrypt, decrypt, maskSecret } = require('../crypto/encryption');
 const { assessRisk, isFreeEmailDomain } = require('../services/riskService');
 const { TENANT_LIFECYCLE, PLAN_CODES, KEYCLOAK_RESOURCES, CONFIG_KEYS } = require('../config');
+const { isLegacyBypassEnabled } = require('../services/entitlementService');
+const { isJwtVerifyEnabled } = require('../services/jwtVerifyService');
 
 let passed = 0;
 let failed = 0;
@@ -97,6 +100,23 @@ test('short legal name flagged', () => {
   const { fraudFlag, riskNotes } = assessRisk({ primaryContactEmail: 'cto@corp.com', legalName: 'AB', authorizedRepresentativeConfirmed: true });
   assert.ok(fraudFlag !== 'none');
   assert.ok(riskNotes.some((n) => n.includes('legal name')));
+});
+
+console.log('\nTechnical acceptance defaults:');
+test('legacy bypass is opt-in (default denied)', () => {
+  delete process.env.SUBSCRIPTION_LEGACY_BYPASS;
+  assert.strictEqual(isLegacyBypassEnabled(), false);
+  process.env.SUBSCRIPTION_LEGACY_BYPASS = 'true';
+  assert.strictEqual(isLegacyBypassEnabled(), true);
+  process.env.SUBSCRIPTION_LEGACY_BYPASS = 'false';
+});
+
+test('JWT verify is enabled by default', () => {
+  delete process.env.SUBSCRIPTION_JWT_VERIFY;
+  assert.strictEqual(isJwtVerifyEnabled(), true);
+  process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
+  assert.strictEqual(isJwtVerifyEnabled(), false);
+  process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

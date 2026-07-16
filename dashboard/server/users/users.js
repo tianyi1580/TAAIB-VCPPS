@@ -521,7 +521,7 @@ const deletesimulation = async (req, res) => {
             });
         }
 
-        const auth = getAuthContext(req);
+        const auth = await getAuthContext(req);
         if (auth?.userId && userID && auth.userId !== userID) {
             return res.status(403).json({
                 status: false,

@@ -4,20 +4,41 @@ const KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'TAAIBRealm';
 const KEYCLOAK_ADMIN_CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID || 'admin-cli';
 const KEYCLOAK_ADMIN_CLIENT_SECRET = process.env.KEYCLOAK_ADMIN_CLIENT_SECRET;
+const KEYCLOAK_ADMIN_USERNAME = process.env.KEYCLOAK_ADMIN_USERNAME || 'admin';
+const KEYCLOAK_ADMIN_PASSWORD = process.env.KEYCLOAK_ADMIN_PASSWORD;
 
 async function getKeycloakAdminToken() {
-  if (!KEYCLOAK_ADMIN_CLIENT_SECRET) return null;
   try {
-    const resp = await axios.post(
-      `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
-      new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: KEYCLOAK_ADMIN_CLIENT_ID,
-        client_secret: KEYCLOAK_ADMIN_CLIENT_SECRET,
-      }),
-      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
-    );
-    return resp.data.access_token;
+    // Prefer client_credentials when a confidential client secret is configured.
+    if (KEYCLOAK_ADMIN_CLIENT_SECRET) {
+      const resp = await axios.post(
+        `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
+        new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: KEYCLOAK_ADMIN_CLIENT_ID,
+          client_secret: KEYCLOAK_ADMIN_CLIENT_SECRET,
+        }),
+        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+      );
+      return resp.data.access_token;
+    }
+
+    // Fallback: password grant (admin-cli + realm master admin user).
+    if (KEYCLOAK_ADMIN_PASSWORD) {
+      const resp = await axios.post(
+        `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
+        new URLSearchParams({
+          grant_type: 'password',
+          client_id: KEYCLOAK_ADMIN_CLIENT_ID,
+          username: KEYCLOAK_ADMIN_USERNAME,
+          password: KEYCLOAK_ADMIN_PASSWORD,
+        }),
+        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+      );
+      return resp.data.access_token;
+    }
+
+    return null;
   } catch (err) {
     console.warn('[keycloakAdminService] admin token failed:', err.message);
     return null;

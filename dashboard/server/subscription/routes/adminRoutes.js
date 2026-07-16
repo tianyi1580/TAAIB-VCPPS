@@ -224,13 +224,32 @@ router.put('/access-mappings/:featureKey', requireAccessAdmin, async (req, res) 
   try {
     const mapping = await KeycloakResourceMapping.findOneAndUpdate(
       { featureKey: req.params.featureKey },
-      { $set: req.body },
+      { $set: { ...req.body, syncStatus: 'pending' } },
       { upsert: true, new: true }
     );
     await writeAudit({ actorEmail: req.auth.email, actorRole: req.auth.roles[0], actionType: 'access_mapping.update', targetEntityType: 'keycloak_resource_mapping', targetEntityId: req.params.featureKey, summary: `Updated KC mapping: ${req.params.featureKey}` });
     res.json({ status: true, mapping });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// POST /admin/access-mappings/sync — push Mongo mappings into Keycloak AuthZ
+router.post('/access-mappings/sync', requireAccessAdmin, async (req, res) => {
+  try {
+    const { syncAllKeycloakAuthzMappings } = require('../services/keycloakAuthzSyncService');
+    const result = await syncAllKeycloakAuthzMappings({ actorEmail: req.auth.email });
+    await writeAudit({
+      actorEmail: req.auth.email,
+      actorRole: req.auth.roles[0],
+      actionType: 'access_mapping.sync_keycloak',
+      targetEntityType: 'keycloak_resource_mapping',
+      summary: `Synced AuthZ mappings to Keycloak (${result.synced || 0} ok, ${result.failed || 0} failed)`,
+      details: { clientId: result.clientId, synced: result.synced, failed: result.failed, skipped: result.skipped },
+    });
+    res.status(result.ok || result.skipped ? 200 : 207).json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
   }
 });
 
@@ -289,7 +308,14 @@ router.post('/seed', async (req, res) => {
     const { seedKeycloakMappings } = require('../seed/seedKeycloakMappings');
     await seedSubscriptionPlans();
     await seedKeycloakMappings();
-    res.json({ status: true, message: 'Plans and mappings seeded' });
+    let authzSync = null;
+    try {
+      const { syncAllKeycloakAuthzMappings } = require('../services/keycloakAuthzSyncService');
+      authzSync = await syncAllKeycloakAuthzMappings({ actorEmail: req.auth.email });
+    } catch (err) {
+      authzSync = { ok: false, error: err.message };
+    }
+    res.json({ status: true, message: 'Plans and mappings seeded', authzSync });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
   }

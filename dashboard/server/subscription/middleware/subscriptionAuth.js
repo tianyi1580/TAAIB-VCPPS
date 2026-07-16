@@ -1,4 +1,3 @@
-const jwt = require('jsonwebtoken');
 const {
   ALL_PLATFORM_ADMIN_ROLES,
   WRITE_ADMIN_ROLES,
@@ -6,20 +5,15 @@ const {
   ACCESS_ADMIN_ROLES,
 } = require('../config');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const { verifyAccessToken } = require('../services/jwtVerifyService');
 
-function decodeKeycloakToken(req) {
+function extractBearerToken(req) {
   const auth = req.headers.authorization || '';
   if (!auth.startsWith('Bearer ')) return null;
-  const token = auth.slice(7);
-  try {
-    return jwt.decode(token);
-  } catch {
-    return null;
-  }
+  return auth.slice(7);
 }
 
-function getAuthContext(req) {
-  const decoded = decodeKeycloakToken(req);
+function buildAuthContext(decoded) {
   if (!decoded) return null;
   const roles = decoded.realm_access?.roles || [];
   const email = decoded.email || decoded.preferred_username || '';
@@ -27,73 +21,107 @@ function getAuthContext(req) {
   return { roles, email, userId, decoded };
 }
 
-function requireAuth(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx || !ctx.email) {
-    return res.status(401).json({ status: false, message: 'Authentication required' });
+/**
+ * Verify Keycloak JWT (JWKS) and return auth context.
+ * Falls back to decode-only when SUBSCRIPTION_JWT_VERIFY=false.
+ */
+async function getAuthContext(req) {
+  if (req.auth?.decoded) return req.auth;
+  const token = extractBearerToken(req);
+  if (!token) return null;
+  try {
+    const decoded = await verifyAccessToken(token);
+    return buildAuthContext(decoded);
+  } catch (err) {
+    console.warn('[subscriptionAuth] JWT verification failed:', err.message);
+    return null;
   }
+}
+
+function attachAuth(req, ctx) {
   req.auth = ctx;
-  next();
+  return ctx;
+}
+
+function requireAuth(req, res, next) {
+  getAuthContext(req)
+    .then((ctx) => {
+      if (!ctx || !ctx.email) {
+        return res.status(401).json({ status: false, message: 'Authentication required' });
+      }
+      attachAuth(req, ctx);
+      next();
+    })
+    .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
 /** Any of the 5 platform admin roles can access */
 function requirePlatformAdmin(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-  req.auth = ctx;
-  if (!ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) {
-    return res.status(403).json({ status: false, message: 'Platform administrator access required' });
-  }
-  next();
+  getAuthContext(req)
+    .then((ctx) => {
+      if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
+      attachAuth(req, ctx);
+      if (!ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) {
+        return res.status(403).json({ status: false, message: 'Platform administrator access required' });
+      }
+      next();
+    })
+    .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
 /** Write operations: only Super Admin, Subscription Admin, or legacy platform_admin */
 function requireWriteAdmin(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-  req.auth = ctx;
-  if (!ctx.roles.some((r) => WRITE_ADMIN_ROLES.includes(r))) {
-    return res.status(403).json({ status: false, message: 'Subscription or Super Administrator access required' });
-  }
-  next();
+  getAuthContext(req)
+    .then((ctx) => {
+      if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
+      attachAuth(req, ctx);
+      if (!ctx.roles.some((r) => WRITE_ADMIN_ROLES.includes(r))) {
+        return res.status(403).json({ status: false, message: 'Subscription or Super Administrator access required' });
+      }
+      next();
+    })
+    .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
 /** Stripe/billing configuration: Billing Admin or Super Admin */
 function requireBillingAdmin(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-  req.auth = ctx;
-  if (!ctx.roles.some((r) => BILLING_ADMIN_ROLES.includes(r))) {
-    return res.status(403).json({ status: false, message: 'Billing Administrator access required' });
-  }
-  next();
+  getAuthContext(req)
+    .then((ctx) => {
+      if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
+      attachAuth(req, ctx);
+      if (!ctx.roles.some((r) => BILLING_ADMIN_ROLES.includes(r))) {
+        return res.status(403).json({ status: false, message: 'Billing Administrator access required' });
+      }
+      next();
+    })
+    .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
 /** Keycloak access mappings: Access Admin or Super Admin */
 function requireAccessAdmin(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-  req.auth = ctx;
-  if (!ctx.roles.some((r) => ACCESS_ADMIN_ROLES.includes(r))) {
-    return res.status(403).json({ status: false, message: 'Access Administrator access required' });
-  }
-  next();
+  getAuthContext(req)
+    .then((ctx) => {
+      if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
+      attachAuth(req, ctx);
+      if (!ctx.roles.some((r) => ACCESS_ADMIN_ROLES.includes(r))) {
+        return res.status(403).json({ status: false, message: 'Access Administrator access required' });
+      }
+      next();
+    })
+    .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
-/** Tenant Admin or any platform admin.
- * Checks: (1) KC platform admin roles, (2) KC tenant_admin realm role (legacy),
- * (3) MongoDB subscription_tenant_users — primary contact or tenant_admin role in DB. */
+/** Tenant Admin or any platform admin — always isolates when companyId is supplied. */
 async function requireTenantAdmin(req, res, next) {
-  const ctx = getAuthContext(req);
-  if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-  req.auth = ctx;
-
-  // Platform admins always pass (cross-tenant by design)
-  if (ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) return next();
-
-  const requestedCompanyId = req.body?.companyId || req.query?.companyId || null;
-
   try {
+    const ctx = await getAuthContext(req);
+    if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
+    attachAuth(req, ctx);
+
+    if (ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) return next();
+
+    const requestedCompanyId = req.body?.companyId || req.query?.companyId || req.body?.companyID || null;
+
     const SubscriptionTenant = require('../models/SubscriptionTenant');
     const dbUser = await SubscriptionTenantUser.findOne({
       userEmail: ctx.email,
@@ -115,7 +143,6 @@ async function requireTenantAdmin(req, res, next) {
       });
     }
 
-    // Enforce tenant isolation when a companyId is supplied
     if (requestedCompanyId) {
       const matchesCompany =
         String(tenant.companyId) === String(requestedCompanyId)
@@ -128,7 +155,6 @@ async function requireTenantAdmin(req, res, next) {
       }
     }
 
-    // Legacy KC realm role alone is not enough without Active membership above
     req.auth.tenantId = String(dbUser.tenantId);
     req.auth.companyId = String(tenant.companyId);
     return next();

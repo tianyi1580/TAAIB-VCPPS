@@ -42,6 +42,8 @@ export const adminApi = {
   getAccessMappings: () => axios.get(`${BASE}/admin/access-mappings`, auth()).then((r) => r.data),
   updateAccessMapping: (featureKey: string, body: Record<string, unknown>) =>
     axios.put(`${BASE}/admin/access-mappings/${featureKey}`, body, auth()).then((r) => r.data),
+  syncAccessMappingsToKeycloak: () =>
+    axios.post(`${BASE}/admin/access-mappings/sync`, {}, auth()).then((r) => r.data),
   getPlanMappings: () => axios.get(`${BASE}/admin/payment/plan-mappings`, auth()).then((r) => r.data),
   upsertPlanMapping: (body: Record<string, unknown>) =>
     axios.put(`${BASE}/admin/payment/plan-mappings`, body, auth()).then((r) => r.data),

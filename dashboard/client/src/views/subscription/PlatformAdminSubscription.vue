@@ -297,10 +297,32 @@ async function savePlanMapping() {
 const accessMappings = ref<AccessMapping[]>([]);
 const editingMapping = ref<AccessMapping | null>(null);
 const mappingEditScopes = ref('');
+const syncingMappings = ref(false);
+const lastSyncResult = ref('');
 
 async function loadAccessMappings() {
   const r = await adminApi.getAccessMappings();
   accessMappings.value = r.mappings || [];
+}
+
+async function syncAccessMappings() {
+  syncingMappings.value = true;
+  lastSyncResult.value = '';
+  try {
+    const r = await adminApi.syncAccessMappingsToKeycloak();
+    if (r.skipped) {
+      lastSyncResult.value = r.message || 'Sync skipped — Keycloak admin credentials not configured';
+    } else {
+      lastSyncResult.value = `Synced ${r.synced || 0} mapping(s) to Keycloak` + (r.failed ? ` (${r.failed} failed)` : '');
+    }
+    await loadAccessMappings();
+    showFlash(lastSyncResult.value);
+  } catch (e: unknown) {
+    lastSyncResult.value = e instanceof Error ? e.message : 'Sync failed';
+    showFlash(lastSyncResult.value);
+  } finally {
+    syncingMappings.value = false;
+  }
 }
 
 function editMapping(m: AccessMapping) {
@@ -820,10 +842,20 @@ async function handleTabChange(tab: Tab) {
       <!-- Critical: friendly names first; raw KC identifiers in advanced view (slide 37) -->
       <h2 class="font-semibold mb-1">Access mapping — Features to Keycloak</h2>
       <p class="text-xs text-gray-400 mb-3">Friendly feature names are shown first. Keycloak resource identifiers are in the advanced/edit view.</p>
+      <div class="flex items-center gap-3 mb-3">
+        <button
+          class="px-3 py-1.5 bg-[#ECBE41] text-black rounded text-sm disabled:opacity-50"
+          :disabled="syncingMappings"
+          @click="syncAccessMappings"
+        >
+          {{ syncingMappings ? 'Syncing…' : 'Sync to Keycloak AuthZ' }}
+        </button>
+        <span v-if="lastSyncResult" class="text-xs text-gray-400">{{ lastSyncResult }}</span>
+      </div>
       <div class="overflow-x-auto rounded border border-gray-700 mb-4">
         <table class="w-full text-sm">
           <thead class="bg-gray-800 text-gray-400">
-            <tr><th class="p-2 text-left">Feature (friendly)</th><th class="p-2 text-left">Allowed scopes</th><th class="p-2 text-left">Status</th><th class="p-2"></th></tr>
+            <tr><th class="p-2 text-left">Feature (friendly)</th><th class="p-2 text-left">Allowed scopes</th><th class="p-2 text-left">KC sync</th><th class="p-2 text-left">Status</th><th class="p-2"></th></tr>
           </thead>
           <tbody>
             <tr v-for="m in accessMappings" :key="m.featureKey" class="border-t border-gray-700">
@@ -833,6 +865,15 @@ async function handleTabChange(tab: Tab) {
                 <p class="text-xs text-gray-600 font-mono">{{ m.keycloakResourceName }}</p>
               </td>
               <td class="p-2 text-xs text-gray-300">{{ (m.scopes || []).join(', ') }}</td>
+              <td class="p-2">
+                <span class="text-xs px-1.5 py-0.5 rounded"
+                  :class="{
+                    'bg-green-900/50 text-green-300': m.syncStatus === 'synced',
+                    'bg-red-900/50 text-red-300': m.syncStatus === 'failed',
+                    'bg-amber-900/40 text-amber-300': !m.syncStatus || m.syncStatus === 'pending',
+                  }"
+                >{{ m.syncStatus || 'pending' }}</span>
+              </td>
               <td class="p-2">
                 <span class="text-xs px-1.5 py-0.5 rounded" :class="m.isActive ? 'bg-green-900/50 text-green-300' : 'bg-gray-700 text-gray-500'">{{ m.isActive ? 'Active' : 'Inactive' }}</span>
               </td>

@@ -27,13 +27,32 @@ const {
 } = require('./users/gatewayProxy');
 
 const { subscriptionRouter, initSubscriptionModule } = require('./subscription');
-const { enforceSimulationCreate, enforceSimulationRetrieval, recordSimulationCreated } = require('./subscription/enforcement/simulationLimits');
+const {
+  enforceSimulationCreate,
+  enforceSimulationRetrieval,
+  enforceSimulationDelete,
+  recordSimulationCreated,
+} = require('./subscription/enforcement/simulationLimits');
+const { requireFeatureAccess } = require('./subscription/enforcement/featureAccess');
 const webhookRoutes = require('./subscription/routes/webhookRoutes');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+const requireSimulationView = requireFeatureAccess({ featureKey: 'simulation_module', scope: 'view' });
+const requireSimulationCreate = requireFeatureAccess({ featureKey: 'simulation_module', scope: 'create' });
+const requireHistoricalUpload = requireFeatureAccess({
+  featureKey: 'historical_data_upload',
+  scope: 'create',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId,
+});
+const requireBasyxVisual = requireFeatureAccess({
+  featureKey: 'basyx_visual_access',
+  scope: 'view',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
+});
 
 // Stripe webhooks require raw body — mount BEFORE express.json()
 // Mount at both paths: direct local dev uses /api/subscription; production nginx strips /api prefix.
@@ -79,11 +98,11 @@ app.post('/savesimulation', async (req, res) => {
     }
 });
 
-app.post('/getsimulations', async (req, res) => {
+app.post('/getsimulations', requireSimulationView, async (req, res) => {
     await getsimulations(req, res);
 });
 
-app.post('/getsimulations-paged', async (req, res) => {
+app.post('/getsimulations-paged', requireSimulationView, async (req, res) => {
     await getsimulationsPaged(req, res);
 });
 
@@ -97,7 +116,13 @@ app.post('/getsimulation', async (req, res) => {
             if (simulation) {
                 const block = await enforceSimulationRetrieval(companyID, simulation);
                 if (block?.blocked) return res.status(block.statusCode).json(block.body);
+            } else {
+                const block = await enforceSimulationRetrieval(companyID, { createdAt: new Date() });
+                if (block?.blocked) return res.status(block.statusCode).json(block.body);
             }
+        } else {
+            const block = await enforceSimulationRetrieval(companyID, { createdAt: new Date() });
+            if (block?.blocked) return res.status(block.statusCode).json(block.body);
         }
         await getsimulation(req, res);
     } catch (err) {
@@ -105,41 +130,47 @@ app.post('/getsimulation', async (req, res) => {
     }
 });
 
-app.post('/getsimulationsbycompany', async (req, res) => {
+app.post('/getsimulationsbycompany', requireSimulationView, async (req, res) => {
     await getsimulationsbycompany(req, res);
 });
 
-app.post('/savesimulationdraft', async (req, res) => {
+app.post('/savesimulationdraft', requireSimulationCreate, async (req, res) => {
     await savesimulationdraft(req, res);
 });
 
-app.post('/getsimulationdrafts', async (req, res) => {
+app.post('/getsimulationdrafts', requireSimulationView, async (req, res) => {
     await getsimulationdrafts(req, res);
 });
 
-app.post('/getsimulationdrafts-paged', async (req, res) => {
+app.post('/getsimulationdrafts-paged', requireSimulationView, async (req, res) => {
     await getsimulationdraftsPaged(req, res);
 });
 
-app.post('/getsimulationdraft', async (req, res) => {
+app.post('/getsimulationdraft', requireSimulationView, async (req, res) => {
     await getsimulationdraft(req, res);
 });
 
-app.post('/deletesimulationdraft', async (req, res) => {
+app.post('/deletesimulationdraft', requireSimulationCreate, async (req, res) => {
     await deletesimulationdraft(req, res);
 });
 
 app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
-    await deletesimulation(req, res);
+    try {
+        const block = await enforceSimulationDelete(req.body?.companyID || req.body?.companyId);
+        if (block?.blocked) return res.status(block.statusCode).json(block.body);
+        await deletesimulation(req, res);
+    } catch (err) {
+        res.status(500).json({ status: false, message: err.message });
+    }
 });
 
-app.post('/uploaddocument', upload.single('file'), async (req, res) => {
+app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, async (req, res) => {
     await uploaddocument(req, res);
 });
 
 // AAS Projection Gateway proxy (browser → dashboard server → internal gateway + API key)
 app.get('/aas-gateway/health', proxyGatewayHealth);
-app.post('/aas-gateway/simulation/project', proxySimulationProject);
+app.post('/aas-gateway/simulation/project', requireBasyxVisual, proxySimulationProject);
 app.get('/aas-gateway/jobs/:jobId', proxyGatewayJobStatus);
 
 app.get('/', (req, res) => {

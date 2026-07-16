@@ -64,6 +64,9 @@ export interface AccessMapping {
   appliesToPlanCodes: string[];
   isActive: boolean;
   description?: string;
+  syncStatus?: 'pending' | 'synced' | 'failed';
+  lastSyncedToKeycloakAt?: string;
+  syncFailureReason?: string;
 }
 
 export interface PlanMapping {

@@ -10,6 +10,7 @@ const TenantInvitation = require('../models/TenantInvitation');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const { sendInvitationEmail } = require('../services/emailService');
 const { canAccess, checkSimulationQuota } = require('../services/entitlementService');
+const { assertCompanyAccess } = require('../services/tenantIsolation');
 const { TENANT_ROLES } = require('../config');
 
 const INVITABLE_ROLES = [
@@ -30,6 +31,16 @@ router.get('/context', requireAuth, async (req, res) => {
   try {
     const companyId = req.query.companyId;
     if (!companyId) return res.status(400).json({ status: false, message: 'companyId required' });
+
+    const isolation = await assertCompanyAccess(req.auth, companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+
     const ctx = await tenantService.getTenantContext(companyId, req.auth.email);
     res.json({ status: true, context: ctx });
   } catch (err) {
@@ -40,6 +51,15 @@ router.get('/context', requireAuth, async (req, res) => {
 // POST /api/subscription/tenant/checkout
 router.post('/checkout', requireAuth, async (req, res) => {
   try {
+    const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+
     const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
     if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'No subscription found' });
     const session = await paymentService.createCheckoutSession({
@@ -164,19 +184,44 @@ router.post('/upgrade-request', requireTenantAdmin, async (req, res) => {
   }
 });
 
-// GET /api/subscription/enforcement/can-access
+// POST /api/subscription/tenant/enforcement/can-access
 router.post('/enforcement/can-access', requireAuth, async (req, res) => {
   try {
-    const result = await canAccess({ companyId: req.body.companyId, featureKey: req.body.featureKey, scope: req.body.scope });
-    res.json({ status: true, ...result });
+    const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const result = await canAccess({
+      companyId: req.body.companyId,
+      featureKey: req.body.featureKey,
+      scope: req.body.scope,
+    });
+    res.json({
+      status: true,
+      allowed: result.allowed,
+      reason: result.reason,
+      tenantStatus: result.status,
+    });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
   }
 });
 
-// GET /api/subscription/enforcement/simulation-quota
+// POST /api/subscription/tenant/enforcement/simulation-quota
 router.post('/enforcement/simulation-quota', requireAuth, async (req, res) => {
   try {
+    const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
     const result = await checkSimulationQuota(req.body.companyId);
     res.json({ status: true, ...result });
   } catch (err) {

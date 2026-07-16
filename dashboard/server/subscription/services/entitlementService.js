@@ -15,18 +15,25 @@ async function resolveTenantByCompanyId(companyId) {
 }
 
 /**
+ * Legacy companies without a SubscriptionTenant row are denied by default.
+ * Opt-in only: SUBSCRIPTION_LEGACY_BYPASS=true (migration/cutover).
+ */
+function isLegacyBypassEnabled() {
+  return String(process.env.SUBSCRIPTION_LEGACY_BYPASS || 'false').toLowerCase() === 'true';
+}
+
+/**
  * Feature access check.
  * Companies with a subscription tenant must be Active with plan entitlements.
- * Companies with no subscription row keep legacy allow (pre-subscription platform users).
- * Set SUBSCRIPTION_LEGACY_BYPASS=false to deny when no subscription record exists.
+ * Companies with no subscription row are denied unless SUBSCRIPTION_LEGACY_BYPASS=true.
  */
 async function canAccess({ companyId, featureKey, scope }) {
   const tenant = await resolveTenantByCompanyId(companyId);
   if (!tenant) {
-    if (process.env.SUBSCRIPTION_LEGACY_BYPASS === 'false') {
-      return { allowed: false, reason: 'no_subscription_record' };
+    if (isLegacyBypassEnabled()) {
+      return { allowed: true, reason: 'no_subscription_record_legacy' };
     }
-    return { allowed: true, reason: 'no_subscription_record_legacy' };
+    return { allowed: false, reason: 'no_subscription_record' };
   }
 
   if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
@@ -51,10 +58,10 @@ async function canAccess({ companyId, featureKey, scope }) {
 async function checkSimulationQuota(companyId) {
   const tenant = await resolveTenantByCompanyId(companyId);
   if (!tenant) {
-    if (process.env.SUBSCRIPTION_LEGACY_BYPASS === 'false') {
-      return { allowed: false, reason: 'no_subscription_record' };
+    if (isLegacyBypassEnabled()) {
+      return { allowed: true, reason: 'no_subscription_record_legacy' };
     }
-    return { allowed: true, reason: 'no_subscription_record_legacy' };
+    return { allowed: false, reason: 'no_subscription_record' };
   }
 
   if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
@@ -117,5 +124,6 @@ module.exports = {
   incrementSimulationUsage,
   currentPeriodKey,
   resolveTenantByCompanyId,
+  isLegacyBypassEnabled,
   ACTIVE_STATUSES,
 };

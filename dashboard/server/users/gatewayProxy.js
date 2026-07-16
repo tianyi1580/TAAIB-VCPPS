@@ -20,13 +20,25 @@ function gatewayClient() {
     });
 }
 
-function requireBearerPresent(req, res) {
+async function requireVerifiedBearer(req, res) {
     const auth = req.headers.authorization || '';
     if (!auth.startsWith('Bearer ')) {
         res.status(401).json({ status: false, message: 'Authorization Bearer token required' });
         return false;
     }
-    return true;
+    try {
+        const { getAuthContext } = require('../subscription/middleware/subscriptionAuth');
+        const ctx = await getAuthContext(req);
+        if (!ctx?.userId) {
+            res.status(401).json({ status: false, message: 'Invalid or expired access token' });
+            return false;
+        }
+        req.auth = ctx;
+        return true;
+    } catch (err) {
+        res.status(401).json({ status: false, message: err.message || 'Invalid access token' });
+        return false;
+    }
 }
 
 function forwardUserId(req) {
@@ -34,7 +46,7 @@ function forwardUserId(req) {
 }
 
 const proxyGatewayHealth = async (req, res) => {
-    if (!requireBearerPresent(req, res)) return;
+    if (!(await requireVerifiedBearer(req, res))) return;
     try {
         const client = gatewayClient();
         const upstream = await client.get('/api/aas-gateway/health');
@@ -46,7 +58,7 @@ const proxyGatewayHealth = async (req, res) => {
 };
 
 const proxySimulationProject = async (req, res) => {
-    if (!requireBearerPresent(req, res)) return;
+    if (!(await requireVerifiedBearer(req, res))) return;
     try {
         const client = gatewayClient();
         const userId = forwardUserId(req);
@@ -61,7 +73,7 @@ const proxySimulationProject = async (req, res) => {
 };
 
 const proxyGatewayJobStatus = async (req, res) => {
-    if (!requireBearerPresent(req, res)) return;
+    if (!(await requireVerifiedBearer(req, res))) return;
     try {
         const client = gatewayClient();
         const upstream = await client.get(`/api/aas-gateway/jobs/${encodeURIComponent(req.params.jobId)}`);

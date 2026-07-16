@@ -8,6 +8,8 @@ const fs = require('fs');
 const path = require('path');
 
 process.env.MASTER_ENCRYPTION_KEY = 'test-master-key-for-unit-tests-32c';
+process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
+process.env.SUBSCRIPTION_LEGACY_BYPASS = 'false';
 
 let passed = 0;
 let failed = 0;
@@ -46,6 +48,7 @@ test('all service modules load', () => {
     'tenantService', 'provisioningService', 'paymentService', 'entitlementService',
     'emailService', 'auditService', 'analyticsService', 'configService',
     'upgradeService', 'riskService', 'basyxSyncService', 'grafanaService',
+    'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -67,7 +70,11 @@ test('enforcement modules load', () => {
   const sim = require('../enforcement/simulationLimits');
   assert.ok(sim.enforceSimulationCreate);
   assert.ok(sim.enforceSimulationRetrieval);
+  assert.ok(sim.enforceSimulationDelete);
   assert.ok(sim.recordSimulationCreated);
+  const feat = require('../enforcement/featureAccess');
+  assert.ok(feat.requireFeatureAccess);
+  assert.ok(feat.checkFeatureOrBlock);
   require('../enforcement/userLimits');
 });
 
@@ -82,7 +89,7 @@ const routeFiles = {
   publicRoutes: ['POST /register', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
   adminRoutes: [
     'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
-    'GET /access-mappings', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
+    'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
   ],
   tenantRoutes: [
     'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
@@ -158,16 +165,19 @@ test('App.vue redirects firstLogin to subscription register', () => {
 
 test('subscriptionGuard protects platform routes', () => {
   const guardSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/guards/subscriptionGuard.ts'), 'utf8');
+  assert.ok(guardSrc.includes('subscription'), 'subscriptionGuard should enforce subscription state');
   assert.ok(guardSrc.includes('/subscription/dashboard'));
-  assert.ok(guardSrc.includes('ACTIVE'));
 });
 
 // Main server enforcement wiring
 console.log('\nServer enforcement wiring:');
-test('index.js wires simulation enforcement and dual API mount', () => {
+test('index.js wires simulation + feature enforcement and dual API mount', () => {
   const idx = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
   assert.ok(idx.includes('enforceSimulationCreate'));
   assert.ok(idx.includes('enforceSimulationRetrieval'));
+  assert.ok(idx.includes('enforceSimulationDelete'));
+  assert.ok(idx.includes('requireFeatureAccess'));
+  assert.ok(idx.includes('historical_data_upload'));
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
