@@ -5,6 +5,7 @@ export type TenantLifecycle =
 
 export interface SubscriptionTenant {
   _id: string;
+  companyId?: string;
   legalName: string;
   displayName: string;
   tenantType: string;

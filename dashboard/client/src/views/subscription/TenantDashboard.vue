@@ -6,18 +6,30 @@ import { clearSubscriptionCache } from '../../guards/subscriptionGuard';
 import type { TenantContext } from '../../types/subscription';
 
 const route = useRoute();
-const companyId = localStorage.getItem('companyID') || '';
 const ctx = ref<TenantContext | null>(null);
 const loading = ref(false);
 const error = ref('');
 const banner = ref('');
 
+function syncCompanyId(resolvedId?: string) {
+  const cid = resolvedId || ctx.value?.tenant?.companyId;
+  if (cid) {
+    localStorage.setItem('companyID', String(cid));
+    const name = ctx.value?.tenant?.displayName;
+    if (name) localStorage.setItem('companyName', name);
+  }
+}
+
 async function load() {
-  if (!companyId) { error.value = 'No company context found.'; return; }
+  const storedCompanyId = localStorage.getItem('companyID') || '';
+  if (!storedCompanyId) { error.value = 'No company context found.'; return; }
   loading.value = true;
+  error.value = '';
   try {
-    const r = await tenantApi.getContext(companyId);
+    const r = await tenantApi.getContext(storedCompanyId);
     ctx.value = r.context;
+    if (r.resolvedCompanyId) syncCompanyId(r.resolvedCompanyId);
+    else if (ctx.value?.tenant?.companyId) syncCompanyId(String(ctx.value.tenant.companyId));
     clearSubscriptionCache();
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load dashboard';
@@ -27,8 +39,9 @@ async function load() {
 }
 
 async function payNow() {
+  const cid = localStorage.getItem('companyID') || '';
   const base = window.location.origin;
-  const r = await tenantApi.startCheckout(companyId, `${base}/subscription/tenant?payment=success`, `${base}/subscription/tenant?payment=cancel`);
+  const r = await tenantApi.startCheckout(cid, `${base}/subscription/tenant?payment=success`, `${base}/subscription/tenant?payment=cancel`);
   if (r.session?.url) window.location.href = r.session.url;
 }
 

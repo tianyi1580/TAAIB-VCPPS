@@ -3,7 +3,10 @@ import { ref, computed, onMounted } from 'vue';
 import { tenantApi, publicApi } from '../../api/subscriptionApi';
 import type { TenantContext, SubscriptionPlan } from '../../types/subscription';
 
-const companyId = localStorage.getItem('companyID') || '';
+function getCompanyId() {
+  return localStorage.getItem('companyID') || '';
+}
+
 const ctx = ref<TenantContext | null>(null);
 const loading = ref(false);
 const error = ref('');
@@ -13,11 +16,18 @@ const upgradeSubmitted = ref(false);
 const availablePlans = ref<SubscriptionPlan[]>([]);
 
 async function load() {
-  if (!companyId) return;
+  const storedCompanyId = getCompanyId();
+  if (!storedCompanyId) return;
   loading.value = true;
+  error.value = '';
   try {
-    const r = await tenantApi.getContext(companyId);
+    const r = await tenantApi.getContext(storedCompanyId);
     ctx.value = r.context;
+    if (r.resolvedCompanyId) {
+      localStorage.setItem('companyID', String(r.resolvedCompanyId));
+    } else if (ctx.value?.tenant?.companyId) {
+      localStorage.setItem('companyID', String(ctx.value.tenant.companyId));
+    }
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load subscription details';
   } finally {
@@ -27,14 +37,14 @@ async function load() {
 
 async function payNow() {
   const base = window.location.origin;
-  const r = await tenantApi.startCheckout(companyId, `${base}/subscription/plan?payment=success`, `${base}/subscription/plan?payment=cancel`);
+  const r = await tenantApi.startCheckout(getCompanyId(), `${base}/subscription/plan?payment=success`, `${base}/subscription/plan?payment=cancel`);
   if (r.session?.url) window.location.href = r.session.url;
 }
 
 async function requestUpgrade() {
   if (!upgradeReason.value.trim()) return;
   await tenantApi.requestUpgrade({
-    companyId,
+    companyId: getCompanyId(),
     requestReason: upgradeReason.value,
     requestedPlanId: upgradeRequestedPlanId.value || undefined,
   });

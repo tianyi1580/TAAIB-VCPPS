@@ -41,8 +41,15 @@ router.get('/context', requireAuth, async (req, res) => {
       });
     }
 
-    const ctx = await tenantService.getTenantContext(companyId, req.auth.email);
-    res.json({ status: true, context: ctx });
+    const effectiveCompanyId = isolation.resolvedViaEmail
+      ? isolation.companyId
+      : companyId;
+    const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+    res.json({
+      status: true,
+      context: ctx,
+      resolvedCompanyId: isolation.resolvedViaEmail ? isolation.companyId : undefined,
+    });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
   }

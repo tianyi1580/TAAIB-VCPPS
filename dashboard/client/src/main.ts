@@ -67,6 +67,8 @@ async function verifyUserAndMountApp() {
     });
 
     if(!response.data.status){
+        localStorage.removeItem('companyID');
+        localStorage.removeItem('companyName');
         localStorage.setItem("firstLogin","true");
     } else {
         const validRoles = ["level0","level1","level2","level3","level4","level5","Pilot","Full Scale"];

@@ -106,30 +106,9 @@ const verifyusernew = async (req, res) => {
 
     try {
         const emailLc = String(email).toLowerCase().trim();
-        const user = await Users.findOne({
-            $or: [
-                { user_email: email },
-                { user_email: emailLc },
-            ],
-        });
 
-        console.log(user);
-        if (user) {
-            const company = await Companies.findOne({_id: user.company_id});
-
-
-            console.log(company);
-
-            return res.status(200).json({
-                status: true,
-                company: company,
-                user: user,
-                planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011"
-            });
-        }
-
-        // Subscription tenants exist before legacy Users row (Users is created at provision/Active).
-        // Without this, ApprovedPendingPayment users are treated as firstLogin forever.
+        // Subscription tenant is authoritative — legacy Users rows (email-domain company)
+        // must not override org registration companyId on first login after approval.
         try {
             const SubscriptionTenantUser = require('../subscription/models/SubscriptionTenantUser');
             const SubscriptionTenant = require('../subscription/models/SubscriptionTenant');
@@ -153,6 +132,18 @@ const verifyusernew = async (req, res) => {
             if (tenant?.companyId) {
                 const company = await Companies.findById(tenant.companyId);
                 if (company) {
+                    // Repair stale legacy Users row pointing at email-domain company
+                    await Users.updateMany(
+                        {
+                            $or: [
+                                { user_email: email },
+                                { user_email: emailLc },
+                            ],
+                            company_id: { $ne: String(company._id) },
+                        },
+                        { $set: { company_id: String(company._id) } }
+                    );
+
                     return res.status(200).json({
                         status: true,
                         company,
@@ -173,7 +164,24 @@ const verifyusernew = async (req, res) => {
             console.warn('[verifyusernew] subscription lookup failed:', subErr.message);
         }
 
-        return res.status(200).json({status: false});
+        const user = await Users.findOne({
+            $or: [
+                { user_email: email },
+                { user_email: emailLc },
+            ],
+        });
+
+        if (user) {
+            const company = await Companies.findOne({ _id: user.company_id });
+            return res.status(200).json({
+                status: true,
+                company,
+                user,
+                planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011",
+            });
+        }
+
+        return res.status(200).json({ status: false });
 
     } catch (err) {
         res.status(500).json({status: false, message: err.message});

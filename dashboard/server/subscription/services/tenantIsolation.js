@@ -27,13 +27,38 @@ async function assertCompanyAccess(auth, companyId) {
     return { ok: true, platformAdmin: true, companyId: String(companyId) };
   }
 
-  const tenant = await SubscriptionTenant.findOne({ companyId: String(companyId) });
+  const blockedStatuses = ['Suspended', 'Deactivated', 'Locked'];
+  const emailLc = String(auth.email).toLowerCase();
+
+  let tenant = await SubscriptionTenant.findOne({ companyId: String(companyId) });
+  let resolvedViaEmail = false;
+
+  // Stale/wrong companyId in localStorage — resolve tenant by membership or primary contact
+  if (!tenant) {
+    const membership = await SubscriptionTenantUser.findOne({
+      $or: [{ userEmail: emailLc }, { userEmail: auth.email }],
+      status: { $nin: blockedStatuses },
+    }).sort({ updatedAt: -1 });
+
+    if (membership) {
+      tenant = await SubscriptionTenant.findById(membership.tenantId);
+      resolvedViaEmail = Boolean(tenant);
+    }
+
+    if (!tenant) {
+      tenant = await SubscriptionTenant.findOne({
+        $or: [
+          { primaryContactEmail: emailLc },
+          { primaryContactEmail: auth.email },
+        ],
+      });
+      resolvedViaEmail = Boolean(tenant);
+    }
+  }
+
   if (!tenant) {
     return { ok: false, statusCode: 404, reason: 'tenant_not_found', message: 'Tenant not found' };
   }
-
-  const emailLc = String(auth.email).toLowerCase();
-  const blockedStatuses = ['Suspended', 'Deactivated', 'Locked'];
 
   let membership = await SubscriptionTenantUser.findOne({
     tenantId: tenant._id,
@@ -68,6 +93,7 @@ async function assertCompanyAccess(auth, companyId) {
     tenantId: String(tenant._id),
     tenant,
     membership: membership || null,
+    resolvedViaEmail,
   };
 }
 
