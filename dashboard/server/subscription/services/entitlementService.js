@@ -15,6 +15,61 @@ function currentPeriodKey(date = new Date()) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+function periodBounds(date = new Date()) {
+  const periodStart = new Date(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  const periodEnd = new Date(date.getUTCFullYear(), date.getUTCMonth() + 1, 0, 23, 59, 59, 999);
+  return { periodStart, periodEnd };
+}
+
+async function countSimulationsThisPeriod(companyId, date = new Date()) {
+  const SimulationHistory = require('../../models/SimulationHistory');
+  const { periodStart, periodEnd } = periodBounds(date);
+  return SimulationHistory.countDocuments({
+    companyID: String(companyId),
+    isDraft: { $ne: true },
+    createdAt: { $gte: periodStart, $lte: periodEnd },
+  });
+}
+
+/**
+ * Reconcile usage_counters with live tenant membership + simulation history.
+ */
+async function refreshTenantUsageSnapshot(tenant, plan) {
+  if (!tenant?._id) return null;
+
+  const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+  const periodKey = currentPeriodKey();
+  const activeUserCount = await SubscriptionTenantUser.countDocuments({ tenantId: tenant._id, status: 'Active' });
+  const maxAllowedUsers = plan?.unlimitedUsers ? 999999 : (plan?.maxUsers || 1);
+  const simulationsCreatedThisPeriod = await countSimulationsThisPeriod(tenant.companyId);
+  const maxSimulationsAllowedThisPeriod = plan?.unlimitedSimulations ? 999999 : (plan?.maxSimulationsPerMonth || 1);
+
+  let usageLimitStatus = 'normal';
+  const userExceeded = maxAllowedUsers < 999999 && activeUserCount >= maxAllowedUsers;
+  const simExceeded = maxSimulationsAllowedThisPeriod < 999999
+    && simulationsCreatedThisPeriod >= maxSimulationsAllowedThisPeriod;
+  const userNear = maxAllowedUsers < 999999 && activeUserCount >= Math.max(0, maxAllowedUsers - 1);
+  const simNear = maxSimulationsAllowedThisPeriod < 999999
+    && simulationsCreatedThisPeriod >= Math.max(0, maxSimulationsAllowedThisPeriod - 1);
+
+  if (userExceeded || simExceeded) usageLimitStatus = 'exceeded';
+  else if (userNear || simNear) usageLimitStatus = 'near_limit';
+
+  return UsageCounter.findOneAndUpdate(
+    { tenantId: tenant._id, periodKey },
+    {
+      $set: {
+        activeUserCount,
+        maxAllowedUsers,
+        simulationsCreatedThisPeriod,
+        maxSimulationsAllowedThisPeriod,
+        usageLimitStatus,
+      },
+    },
+    { upsert: true, new: true }
+  );
+}
+
 async function resolveEffectivePlanId(tenant) {
   if (
     tenant.pendingUpgradeFromPlanId
@@ -102,10 +157,10 @@ async function checkSimulationQuota(companyId) {
 
   if (plan.unlimitedSimulations) return { allowed: true, unlimited: true };
 
-  const periodKey = currentPeriodKey();
-  const counter = await UsageCounter.findOne({ tenantId: tenant._id, periodKey });
-  const used = counter?.simulationsCreatedThisPeriod || 0;
+  const used = await countSimulationsThisPeriod(companyId);
   const limit = plan.maxSimulationsPerMonth;
+
+  await refreshTenantUsageSnapshot(tenant, plan);
 
   if (used >= limit) return { allowed: false, reason: 'quota_exceeded', used, limit, remaining: 0 };
   return { allowed: true, used, limit, remaining: limit - used };
@@ -137,12 +192,9 @@ async function checkUserQuota(tenantId) {
 async function incrementSimulationUsage(companyId) {
   const tenant = await resolveTenantByCompanyId(companyId);
   if (!tenant) return;
-  const periodKey = currentPeriodKey();
-  await UsageCounter.findOneAndUpdate(
-    { tenantId: tenant._id, periodKey },
-    { $inc: { simulationsCreatedThisPeriod: 1 } },
-    { upsert: true, new: true }
-  );
+  const effectivePlanId = await resolveEffectivePlanId(tenant);
+  const plan = effectivePlanId ? await SubscriptionPlan.findById(effectivePlanId) : null;
+  await refreshTenantUsageSnapshot(tenant, plan);
 }
 
 module.exports = {
@@ -151,6 +203,8 @@ module.exports = {
   checkLevel0Access,
   checkUserQuota,
   incrementSimulationUsage,
+  countSimulationsThisPeriod,
+  refreshTenantUsageSnapshot,
   currentPeriodKey,
   resolveTenantByCompanyId,
   isLegacyBypassEnabled,

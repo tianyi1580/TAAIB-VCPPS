@@ -380,20 +380,25 @@ const savesimulation = async (req, res) => {
 
         let savedSimulation;
         let previousFileId = null;
+        let isNewSimulation = false;
         if (draftId) {
             const existing = await SimulationHistory
                 .findOne({ _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID })
-                .select('payloadFileId');
+                .select('isDraft payloadFileId');
             previousFileId = existing?.payloadFileId || null;
 
-            savedSimulation = await SimulationHistory.findOneAndUpdate(
-                { _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID },
-                { $set: finalPayload },
-                { new: true }
-            );
+            if (existing) {
+                isNewSimulation = Boolean(existing.isDraft);
+                savedSimulation = await SimulationHistory.findOneAndUpdate(
+                    { _id: draftId, userID: finalPayload.userID, companyID: finalPayload.companyID },
+                    { $set: finalPayload },
+                    { new: true }
+                );
+            }
         }
 
         if (!savedSimulation) {
+            isNewSimulation = true;
             const simulation = new SimulationHistory(finalPayload);
             savedSimulation = await simulation.save();
         }
@@ -404,6 +409,7 @@ const savesimulation = async (req, res) => {
         }
 
         res.status(200).json({ status: true, simulation: savedSimulation });
+        return { ok: true, newSimulation: isNewSimulation };
     } catch (error) {
         // Surface the real cause server-side. A monolithic plant pushes the whole
         // metadata: aasPackage into one SimulationHistory document, which can exceed
@@ -414,6 +420,7 @@ const savesimulation = async (req, res) => {
             message: error?.message,
         });
         res.status(500).json({ status: false, message: error.message });
+        return { ok: false };
     }
 
 }

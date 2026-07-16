@@ -65,6 +65,12 @@ const userLimitReached = computed(() => {
   if (!Number.isFinite(usage.maxAllowedUsers) || usage.maxAllowedUsers >= 999999) return false;
   return usage.activeUserCount >= usage.maxAllowedUsers;
 });
+const simLimitReached = computed(() => {
+  const usage = ctx.value?.usage;
+  if (!usage) return false;
+  if (!Number.isFinite(usage.maxSimulationsAllowedThisPeriod) || usage.maxSimulationsAllowedThisPeriod >= 999999) return false;
+  return usage.simulationsCreatedThisPeriod >= usage.maxSimulationsAllowedThisPeriod;
+});
 
 const statusColors: Record<string, string> = {
   Active: 'text-green-400',
@@ -98,6 +104,9 @@ onMounted(() => {
       <!-- Status + plan cards -->
       <div v-if="userLimitReached" class="mb-4 p-3 bg-amber-900/30 border border-amber-600 rounded text-sm">
         User limit reached: {{ usersCount }} / {{ userLimit }} active users. Upgrade your plan to add more users.
+      </div>
+      <div v-if="simLimitReached" class="mb-4 p-3 bg-amber-900/30 border border-amber-600 rounded text-sm">
+        Simulation limit reached: {{ simsUsed }} / {{ simsLimit }} simulations this month. Upgrade your plan to create more.
       </div>
       <div class="grid grid-cols-2 gap-4 mb-6 sm:grid-cols-4">
         <div class="bg-gray-800 rounded p-4">

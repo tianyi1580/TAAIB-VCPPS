@@ -91,8 +91,10 @@ app.post('/savesimulation', async (req, res) => {
         const { companyID } = req.body;
         const block = await enforceSimulationCreate(companyID);
         if (block?.blocked) return res.status(block.statusCode).json(block.body);
-        await savesimulation(req, res);
-        await recordSimulationCreated(companyID);
+        const result = await savesimulation(req, res);
+        if (result?.ok && result.newSimulation) {
+            await recordSimulationCreated(companyID);
+        }
     } catch (err) {
         res.status(500).json({ status: false, message: err.message });
     }

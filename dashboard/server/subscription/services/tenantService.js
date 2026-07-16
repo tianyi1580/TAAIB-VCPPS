@@ -359,25 +359,9 @@ async function getTenantContext(companyId, userEmail) {
     : tenant.approvedPlanId;
   const PlanEntitlement = require('../models/PlanEntitlement');
   const entitlements = entitlementPlanId ? await PlanEntitlement.find({ planId: entitlementPlanId }) : [];
-  const UsageCounter = require('../models/UsageCounter');
-  // Keep the dashboard counters in sync with real tenant membership.
-  // (We use ACTIVE users for quota calculations to match entitlementService.checkUserQuota.)
-  const periodKey = currentPeriodKey();
-  const activeUserCount = await SubscriptionTenantUser.countDocuments({ tenantId: tenant._id, status: 'Active' });
-  const quotaPlan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
-  const maxAllowedUsers = quotaPlan?.unlimitedUsers ? 999999 : (quotaPlan?.maxUsers || 1);
-
-  let usageLimitStatus = 'normal';
-  if (maxAllowedUsers !== 999999) {
-    if (activeUserCount >= maxAllowedUsers) usageLimitStatus = 'exceeded';
-    else if (activeUserCount >= Math.max(0, maxAllowedUsers - 1)) usageLimitStatus = 'near_limit';
-  }
-
-  const usage = await UsageCounter.findOneAndUpdate(
-    { tenantId: tenant._id, periodKey },
-    { $set: { activeUserCount, maxAllowedUsers, usageLimitStatus } },
-    { upsert: true, new: true }
-  );
+  const { refreshTenantUsageSnapshot } = require('./entitlementService');
+  const limitPlan = upgradePaymentPending && currentPlan ? currentPlan : approvedPlan;
+  const usage = await refreshTenantUsageSnapshot(tenant, limitPlan);
   return {
     tenant,
     tenantUser,

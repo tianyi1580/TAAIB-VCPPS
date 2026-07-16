@@ -1594,6 +1594,7 @@ import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
 import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
 import { buildGatewayTestDefaults, isGatewayTestSimulationName } from "@/fixtures/gatewayTestDefaults";
+import { tenantApi } from "@/api/subscriptionApi";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -4869,6 +4870,12 @@ const handleSubmit = async (event) => {
 
     await axios.post('https://client.tiemac.com/api/savesimulation', content, {
       headers: { Authorization: `Bearer ${keycloak.token}` },
+    }).catch((err: any) => {
+      const msg = err?.response?.data?.message;
+      if (err?.response?.status === 403) {
+        throw new Error(msg || 'Simulation creation not allowed for your subscription plan.');
+      }
+      throw err;
     });
 
     draftId.value = '';
@@ -5041,6 +5048,20 @@ const handleSubmit = async (event) => {
   // then save simulation history). The legacy "direct PUT to BaSyx from the browser"
   // path was removed — it could not handle large plants (16 MB BSON limit).
   try {
+    if (!loadedFromExisting.value) {
+      const companyID = localStorage.getItem('companyID');
+      if (companyID) {
+        const quota = await tenantApi.checkQuota(companyID);
+        if (!quota.allowed) {
+          $toast.error(
+            `Monthly simulation limit reached (${quota.used ?? 0}/${quota.limit ?? '—'}). Upgrade your plan to create more simulations.`,
+            { duration: 8000, dismissible: true },
+          );
+          return;
+        }
+      }
+    }
+
     const userId = keycloak.tokenParsed?.sub;
     const content = {
       draftId: draftId.value || undefined,
