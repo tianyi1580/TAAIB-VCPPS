@@ -85,6 +85,11 @@ async function verifyUserAndMountApp() {
             localStorage.setItem("companyID",response.data.company._id);
             localStorage.setItem("companyName",response.data.company.company_name);
         }
+        // Pending payment / review: land on subscription dashboard, not org register
+        const lifecycle = response.data.subscription?.lifecycleStatus;
+        if (lifecycle && lifecycle !== 'Active' && !window.location.pathname.startsWith('/subscription/')) {
+            sessionStorage.setItem('postLoginRedirect', '/subscription/dashboard');
+        }
     }
     mountApp();
 }

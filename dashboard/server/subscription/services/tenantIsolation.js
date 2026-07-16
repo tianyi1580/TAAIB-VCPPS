@@ -11,7 +11,9 @@ function isPlatformAdmin(auth) {
 
 /**
  * Assert the caller may access the given companyId.
- * Platform admins always pass. Everyone else needs Active membership on that tenant.
+ * Platform admins always pass.
+ * Tenant members pass for any non-terminated membership (includes Invited /
+ * PendingRegistration during onboarding before Active provisioning).
  */
 async function assertCompanyAccess(auth, companyId) {
   if (!auth?.email) {
@@ -30,20 +32,27 @@ async function assertCompanyAccess(auth, companyId) {
     return { ok: false, statusCode: 404, reason: 'tenant_not_found', message: 'Tenant not found' };
   }
 
-  const membership = await SubscriptionTenantUser.findOne({
-    tenantId: tenant._id,
-    userEmail: String(auth.email).toLowerCase(),
-    status: 'Active',
-  });
+  const emailLc = String(auth.email).toLowerCase();
+  const blockedStatuses = ['Suspended', 'Deactivated', 'Locked'];
 
-  // Emails in DB may be mixed case — also try exact email from token
-  const membershipExact = membership || await SubscriptionTenantUser.findOne({
+  let membership = await SubscriptionTenantUser.findOne({
     tenantId: tenant._id,
-    userEmail: auth.email,
-    status: 'Active',
+    userEmail: emailLc,
+    status: { $nin: blockedStatuses },
   });
+  if (!membership) {
+    membership = await SubscriptionTenantUser.findOne({
+      tenantId: tenant._id,
+      userEmail: auth.email,
+      status: { $nin: blockedStatuses },
+    });
+  }
 
-  if (!membershipExact) {
+  // Primary contact may predate a membership status of Active
+  const isPrimary =
+    String(tenant.primaryContactEmail || '').toLowerCase() === emailLc;
+
+  if (!membership && !isPrimary) {
     return {
       ok: false,
       statusCode: 403,
@@ -58,7 +67,7 @@ async function assertCompanyAccess(auth, companyId) {
     companyId: String(tenant.companyId),
     tenantId: String(tenant._id),
     tenant,
-    membership: membershipExact,
+    membership: membership || null,
   };
 }
 

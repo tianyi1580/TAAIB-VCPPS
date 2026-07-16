@@ -105,8 +105,13 @@ const verifyusernew = async (req, res) => {
     if (!email) return res.status(500).json({status: false, message: 'Email is required'});
 
     try {
-
-        const user = await Users.findOne({user_email: email});
+        const emailLc = String(email).toLowerCase().trim();
+        const user = await Users.findOne({
+            $or: [
+                { user_email: email },
+                { user_email: emailLc },
+            ],
+        });
 
         console.log(user);
         if (user) {
@@ -121,10 +126,54 @@ const verifyusernew = async (req, res) => {
                 user: user,
                 planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011"
             });
-        } else {
-
-            return res.status(200).json({status: false});
         }
+
+        // Subscription tenants exist before legacy Users row (Users is created at provision/Active).
+        // Without this, ApprovedPendingPayment users are treated as firstLogin forever.
+        try {
+            const SubscriptionTenantUser = require('../subscription/models/SubscriptionTenantUser');
+            const SubscriptionTenant = require('../subscription/models/SubscriptionTenant');
+            const tenantUser = await SubscriptionTenantUser.findOne({
+                $or: [
+                    { userEmail: emailLc },
+                    { userEmail: email },
+                ],
+                status: { $nin: ['Suspended', 'Deactivated', 'Locked'] },
+            }).sort({ updatedAt: -1 });
+
+            let tenant = tenantUser
+                ? await SubscriptionTenant.findById(tenantUser.tenantId)
+                : await SubscriptionTenant.findOne({
+                    $or: [
+                        { primaryContactEmail: emailLc },
+                        { primaryContactEmail: email },
+                    ],
+                });
+
+            if (tenant?.companyId) {
+                const company = await Companies.findById(tenant.companyId);
+                if (company) {
+                    return res.status(200).json({
+                        status: true,
+                        company,
+                        user: {
+                            user_email: emailLc,
+                            company_id: company._id,
+                            subscriptionLifecycle: tenant.lifecycleStatus,
+                        },
+                        subscription: {
+                            tenantId: String(tenant._id),
+                            lifecycleStatus: tenant.lifecycleStatus,
+                        },
+                        planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011",
+                    });
+                }
+            }
+        } catch (subErr) {
+            console.warn('[verifyusernew] subscription lookup failed:', subErr.message);
+        }
+
+        return res.status(200).json({status: false});
 
     } catch (err) {
         res.status(500).json({status: false, message: err.message});

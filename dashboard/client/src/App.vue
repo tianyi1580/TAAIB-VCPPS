@@ -28,13 +28,23 @@ onMounted(async () => {
   routerReady.value = true
   document.documentElement.classList.add('vue-ready')
 
-  // If this is a first-time Keycloak user (not yet in MongoDB Users collection),
-  // direct them to subscription registration instead of the legacy form.
-  const flag = localStorage.getItem('firstLogin')
   const currentPath = window.location.pathname
   const alreadyOnSubscriptionPath = currentPath.startsWith('/subscription/')
+
+  // Pending subscription lifecycle (e.g. ApprovedPendingPayment) → tenant dashboard
+  const postLogin = sessionStorage.getItem('postLoginRedirect')
+  if (postLogin && !alreadyOnSubscriptionPath) {
+    sessionStorage.removeItem('postLoginRedirect')
+    router.push(postLogin)
+    return
+  }
+
+  // First-time Keycloak users (no Mongo / subscription record) go to org registration.
+  // Users who already have a companyID must not be forced through register again.
+  const flag = localStorage.getItem('firstLogin')
   if (flag === 'true' && !alreadyOnSubscriptionPath) {
-    router.push('/subscription/register')
+    const companyId = localStorage.getItem('companyID')
+    router.push(companyId ? '/subscription/dashboard' : '/subscription/register')
   }
 })
 </script>
