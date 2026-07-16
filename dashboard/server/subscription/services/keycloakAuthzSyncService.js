@@ -233,13 +233,17 @@ async function planCodeToRoleName(planCode) {
  * Sync all active KeycloakResourceMapping rows into KC AuthZ.
  */
 async function syncAllKeycloakAuthzMappings({ actorEmail } = {}) {
+  const { describeAdminAuthConfig } = require('./keycloakAdminService');
+  const authCfg = describeAdminAuthConfig();
   const token = await getKeycloakAdminToken();
   if (!token) {
     return {
       ok: false,
       skipped: true,
       reason: 'no_admin_token',
-      message: 'KEYCLOAK_ADMIN_CLIENT_SECRET not configured — AuthZ sync skipped',
+      message: authCfg.ready
+        ? `Keycloak admin token request failed (mode: ${authCfg.mode}). Check KEYCLOAK_ADMIN_PASSWORD / Direct Access Grants on admin-cli.`
+        : authCfg.message,
     };
   }
 

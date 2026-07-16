@@ -1,37 +1,42 @@
 const axios = require('axios');
 
-const KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com';
+const KEYCLOAK_URL = (process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com').replace(/\/$/, '');
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'TAAIBRealm';
 const KEYCLOAK_ADMIN_CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID || 'admin-cli';
-const KEYCLOAK_ADMIN_CLIENT_SECRET = process.env.KEYCLOAK_ADMIN_CLIENT_SECRET;
-const KEYCLOAK_ADMIN_USERNAME = process.env.KEYCLOAK_ADMIN_USERNAME || 'admin';
-const KEYCLOAK_ADMIN_PASSWORD = process.env.KEYCLOAK_ADMIN_PASSWORD;
 
+/**
+ * Obtain a Keycloak master-realm admin token.
+ * 1) client_credentials when KEYCLOAK_ADMIN_CLIENT_SECRET is set
+ * 2) password grant with KEYCLOAK_ADMIN_USERNAME / KEYCLOAK_ADMIN_PASSWORD (admin-cli)
+ */
 async function getKeycloakAdminToken() {
+  const secret = (process.env.KEYCLOAK_ADMIN_CLIENT_SECRET || '').trim();
+  const username = process.env.KEYCLOAK_ADMIN_USERNAME || 'admin';
+  const password = (process.env.KEYCLOAK_ADMIN_PASSWORD || '').trim();
+  const tokenUrl = `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`;
+
   try {
-    // Prefer client_credentials when a confidential client secret is configured.
-    if (KEYCLOAK_ADMIN_CLIENT_SECRET) {
+    if (secret) {
       const resp = await axios.post(
-        `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
+        tokenUrl,
         new URLSearchParams({
           grant_type: 'client_credentials',
           client_id: KEYCLOAK_ADMIN_CLIENT_ID,
-          client_secret: KEYCLOAK_ADMIN_CLIENT_SECRET,
+          client_secret: secret,
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
       );
       return resp.data.access_token;
     }
 
-    // Fallback: password grant (admin-cli + realm master admin user).
-    if (KEYCLOAK_ADMIN_PASSWORD) {
+    if (password) {
       const resp = await axios.post(
-        `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`,
+        tokenUrl,
         new URLSearchParams({
           grant_type: 'password',
           client_id: KEYCLOAK_ADMIN_CLIENT_ID,
-          username: KEYCLOAK_ADMIN_USERNAME,
-          password: KEYCLOAK_ADMIN_PASSWORD,
+          username,
+          password,
         }),
         { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
       );
@@ -40,9 +45,23 @@ async function getKeycloakAdminToken() {
 
     return null;
   } catch (err) {
-    console.warn('[keycloakAdminService] admin token failed:', err.message);
+    const detail = err.response?.data?.error_description || err.response?.data?.error || err.message;
+    console.warn('[keycloakAdminService] admin token failed:', detail);
     return null;
   }
+}
+
+function describeAdminAuthConfig() {
+  const hasSecret = Boolean((process.env.KEYCLOAK_ADMIN_CLIENT_SECRET || '').trim());
+  const hasPassword = Boolean((process.env.KEYCLOAK_ADMIN_PASSWORD || '').trim());
+  if (hasSecret) return { mode: 'client_credentials', ready: true };
+  if (hasPassword) return { mode: 'password', ready: true, username: process.env.KEYCLOAK_ADMIN_USERNAME || 'admin' };
+  return {
+    mode: 'none',
+    ready: false,
+    message:
+      'Keycloak admin auth not configured. Set KEYCLOAK_ADMIN_PASSWORD (or KEYCLOAK_ADMIN_CLIENT_SECRET) in .env, then recreate the server container.',
+  };
 }
 
 async function searchKeycloakUsers(params, adminToken) {
@@ -185,6 +204,7 @@ async function assignRealmRole(keycloakUserId, roleName, adminToken) {
 
 module.exports = {
   getKeycloakAdminToken,
+  describeAdminAuthConfig,
   findExistingKeycloakUser,
   deleteKeycloakUserById,
   deleteKeycloakUser,
