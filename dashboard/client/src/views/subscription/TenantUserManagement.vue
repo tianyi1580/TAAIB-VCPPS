@@ -27,7 +27,7 @@ const inviteForm = ref({
 const inviting = ref(false);
 
 const ALL_ROLES = [
-  { value: 'tenant_admin', label: 'Tenant Administrator' },
+  // tenant_admin is granted only via provisioning for the primary contact — not invitable
   { value: 'tenant_billing_contact', label: 'Tenant Billing Contact' },
   { value: 'simulation_admin', label: 'Simulation Administrator' },
   { value: 'simulation_user', label: 'Simulation User' },
