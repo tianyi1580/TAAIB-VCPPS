@@ -346,12 +346,31 @@ async function getTenantContext(companyId, userEmail) {
 
   const tenantUser = await SubscriptionTenantUser.findOne({ tenantId: tenant._id, userEmail });
   const subscription = await TenantSubscription.findOne({ tenantId: tenant._id });
-  const plan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
+  const approvedPlan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
+  const currentPlan = tenant.pendingUpgradeFromPlanId
+    ? await SubscriptionPlan.findById(tenant.pendingUpgradeFromPlanId)
+    : null;
+  const upgradePaymentPending = Boolean(
+    tenant.pendingUpgradeFromPlanId
+    && ['ApprovedPendingPayment', 'PaymentPending'].includes(tenant.lifecycleStatus)
+  );
+  const entitlementPlanId = upgradePaymentPending && tenant.pendingUpgradeFromPlanId
+    ? tenant.pendingUpgradeFromPlanId
+    : tenant.approvedPlanId;
   const PlanEntitlement = require('../models/PlanEntitlement');
-  const entitlements = plan ? await PlanEntitlement.find({ planId: plan._id }) : [];
+  const entitlements = entitlementPlanId ? await PlanEntitlement.find({ planId: entitlementPlanId }) : [];
   const UsageCounter = require('../models/UsageCounter');
   const usage = await UsageCounter.findOne({ tenantId: tenant._id, periodKey: currentPeriodKey() });
-  return { tenant, tenantUser, subscription, plan, entitlements, usage };
+  return {
+    tenant,
+    tenantUser,
+    subscription,
+    plan: approvedPlan,
+    currentPlan,
+    upgradePaymentPending,
+    entitlements,
+    usage,
+  };
 }
 
 async function suspendTenant(tenantId, reason, performedBy) {

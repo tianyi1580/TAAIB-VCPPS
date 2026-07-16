@@ -16,7 +16,7 @@ router.get('/', async (req, res) => {
 
 router.post('/:requestId/approve', async (req, res) => {
   try {
-    const result = await upgradeService.approveUpgradeRequest(req.params.requestId, req.auth.email, req.body.requiresNewCheckout);
+    const result = await upgradeService.approveUpgradeRequest(req.params.requestId, req.auth.email);
     res.json({ status: true, ...result });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });

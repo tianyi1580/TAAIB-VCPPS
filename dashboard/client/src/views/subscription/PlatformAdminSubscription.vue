@@ -69,9 +69,13 @@ async function loadUpgradeRequests() {
 }
 
 async function approveUpgrade(id: string) {
-  await adminApi.approveUpgradeRequest(id);
+  const r = await adminApi.approveUpgradeRequest(id);
   await loadUpgradeRequests();
-  showFlash('Upgrade approved');
+  if (r.requiresCheckout || r.requiresPayment) {
+    showFlash('Upgrade approved — tenant status set to ApprovedPendingPayment. Client will see Stripe checkout.');
+  } else {
+    showFlash('Upgrade approved and provisioned');
+  }
 }
 
 async function rejectUpgrade(id: string) {

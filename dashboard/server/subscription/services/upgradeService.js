@@ -1,36 +1,57 @@
 const SubscriptionTenant = require('../models/SubscriptionTenant');
-const TenantSubscription = require('../models/TenantSubscription');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
+const TenantSubscription = require('../models/TenantSubscription');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const { TENANT_LIFECYCLE } = require('../config');
 const { writeAudit } = require('./auditService');
 const { provisionTenant } = require('./provisioningService');
 const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
-const { getSmtpTransport, getFromAddress, getAppBaseUrl } = require('./emailService');
+const { getSmtpTransport, getFromAddress, getAppBaseUrl, sendTenantApprovalEmail } = require('./emailService');
 
-async function sendUpgradeDecisionEmail({ to, legalName, decision, planName, notes, dashboardUrl }) {
+const PAYMENT_PENDING_STATUSES = [
+  TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT,
+  TENANT_LIFECYCLE.PAYMENT_PENDING,
+];
+
+function planRequiresCheckout(plan) {
+  if (!plan) return false;
+  if (plan.paymentCollectionEnabled === false) return false;
+  return Boolean(plan.requiresPayment);
+}
+
+async function sendUpgradeDecisionEmail({ to, legalName, decision, planName, notes, dashboardUrl, requiresPayment }) {
   const isApproved = decision === 'approved';
   const subject = isApproved
-    ? `Your upgrade request has been approved — ${planName} plan activated`
+    ? requiresPayment
+      ? `Your plan upgrade has been approved — complete payment for ${planName}`
+      : `Your upgrade request has been approved — ${planName} plan activated`
     : `Update on your upgrade request — TAAIB vCPPS`;
 
   const html = `
     <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
-      <h1 style="color:#ECBE41;margin-bottom:4px">${isApproved ? 'Upgrade Approved ✓' : 'Upgrade Request Update'}</h1>
+      <h1 style="color:#ECBE41;margin-bottom:4px">${isApproved ? (requiresPayment ? 'Upgrade Approved — Payment Required' : 'Upgrade Approved ✓') : 'Upgrade Request Update'}</h1>
       <p style="color:#9ca3af;margin-top:0">TAAIB vCPPS Platform</p>
 
       <p>Dear <strong>${legalName}</strong>,</p>
 
-      ${isApproved ? `
+      ${isApproved ? (requiresPayment ? `
+        <p>Your plan upgrade request has been <strong style="color:#4ade80">approved</strong> by the TAAIB Platform Administrator.</p>
+        <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
+          <p style="margin:0;color:#9ca3af">New Plan</p>
+          <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#ECBE41">${planName}</p>
+          <p style="margin:8px 0 0;color:#9ca3af;font-size:13px">Complete payment in your subscription dashboard to activate the upgraded plan. Your current plan remains active until payment is confirmed.</p>
+        </div>
+        <a href="${dashboardUrl}/dashboard" style="display:inline-block;padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold;margin-top:8px">Complete Payment</a>
+      ` : `
         <p>Your plan upgrade request has been <strong style="color:#4ade80">approved</strong> by the TAAIB Platform Administrator.</p>
         <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
           <p style="margin:0;color:#9ca3af">New Plan</p>
           <p style="margin:4px 0 0;font-size:18px;font-weight:bold;color:#ECBE41">${planName}</p>
           <p style="margin:8px 0 0;color:#9ca3af;font-size:13px">Your account has been updated and you now have access to all features included in your new plan.</p>
         </div>
-        <a href="${dashboardUrl}" style="display:inline-block;padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold;margin-top:8px">Go to Dashboard</a>
-      ` : `
+        <a href="${dashboardUrl}/dashboard" style="display:inline-block;padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:bold;margin-top:8px">Go to Dashboard</a>
+      `) : `
         <p>Your plan upgrade request has been <strong style="color:#f87171">reviewed</strong> by the TAAIB Platform Administrator.</p>
         <div style="background:#1f2937;border:1px solid #374151;border-radius:8px;padding:16px;margin:20px 0">
           <p style="margin:0;color:#9ca3af">Decision</p>
@@ -82,19 +103,34 @@ async function preCheckDowngrade(tenantId, targetPlan) {
   return issues;
 }
 
-async function approveUpgradeRequest(requestId, adminEmail, newStripeCheckoutRequired = false) {
+/**
+ * Approve a tenant upgrade request — mirrors initial tenant review flow:
+ * paid plans → ApprovedPendingPayment + Stripe checkout; free plans → provision immediately.
+ */
+async function approveUpgradeRequest(requestId, adminEmail) {
   const request = await TenantUpgradeRequest.findById(requestId);
   if (!request) throw new Error('Upgrade request not found');
+  if (request.requestStatus !== 'submitted' && request.requestStatus !== 'under_review') {
+    throw new Error(`Upgrade request cannot be approved from status: ${request.requestStatus}`);
+  }
+
   const tenant = await SubscriptionTenant.findById(request.tenantId);
   if (!tenant) throw new Error('Tenant not found');
   const newPlan = await SubscriptionPlan.findById(request.requestedPlanId);
   if (!newPlan) throw new Error('Target plan not found');
 
-  const isDowngrade = newPlan.level < (await SubscriptionPlan.findById(tenant.approvedPlanId))?.level;
+  const currentPlan = tenant.approvedPlanId
+    ? await SubscriptionPlan.findById(tenant.approvedPlanId)
+    : null;
+  const isDowngrade = currentPlan && newPlan.level < currentPlan.level;
   if (isDowngrade) {
     const issues = await preCheckDowngrade(request.tenantId, newPlan);
     if (issues.length) throw new Error(`Downgrade blocked: ${issues.join('; ')}`);
   }
+
+  const previousPlanId = tenant.approvedPlanId;
+  const requiresCheckout = planRequiresCheckout(newPlan);
+  const wasActive = tenant.lifecycleStatus === TENANT_LIFECYCLE.ACTIVE;
 
   request.requestStatus = 'approved';
   request.reviewedBy = adminEmail;
@@ -102,28 +138,76 @@ async function approveUpgradeRequest(requestId, adminEmail, newStripeCheckoutReq
   await request.save();
 
   tenant.approvedPlanId = newPlan._id;
-  if (newPlan.requiresPayment && newStripeCheckoutRequired) {
+  tenant.approvedAt = new Date();
+  tenant.approvedBy = adminEmail;
+
+  let provisionResult = null;
+
+  if (requiresCheckout) {
+    tenant.pendingUpgradeFromPlanId = previousPlanId || null;
     tenant.lifecycleStatus = TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT;
     await tenant.save();
+
+    await TenantSubscription.findOneAndUpdate(
+      { tenantId: request.tenantId },
+      {
+        paymentStatus: 'pending',
+        subscriptionStatus: wasActive ? 'active' : 'pending',
+      },
+      { upsert: true }
+    );
   } else {
+    tenant.pendingUpgradeFromPlanId = null;
     await tenant.save();
-    await provisionTenant(request.tenantId, adminEmail);
+    provisionResult = await provisionTenant(request.tenantId, adminEmail);
   }
 
-  await writeAudit({ tenantId: request.tenantId, actorEmail: adminEmail, actionType: 'tenant.upgrade_approved', targetEntityType: 'tenant_upgrade_request', targetEntityId: String(requestId), summary: `Upgrade to ${newPlan.planCode} approved` });
+  await writeAudit({
+    tenantId: request.tenantId,
+    actorEmail: adminEmail,
+    actionType: 'tenant.upgrade_approved',
+    targetEntityType: 'tenant_upgrade_request',
+    targetEntityId: String(requestId),
+    summary: requiresCheckout
+      ? `Upgrade to ${newPlan.planCode} approved — awaiting payment`
+      : `Upgrade to ${newPlan.planCode} approved and provisioned`,
+    details: { planCode: newPlan.planCode, requiresCheckout, previousPlanId },
+  });
   await syncSubscriptionGovernanceSubmodel(request.tenantId);
 
-  // Email notification (non-blocking)
-  const baseUrl = await getAppBaseUrl();
+  const baseUrl = (await getAppBaseUrl()).replace(/\/$/, '');
+
+  if (requiresCheckout) {
+    try {
+      await sendTenantApprovalEmail({
+        to: tenant.primaryContactEmail,
+        legalName: tenant.legalName,
+        displayName: tenant.displayName,
+        planName: newPlan.planDisplayName || newPlan.planCode,
+        requiresPayment: true,
+      });
+    } catch (err) {
+      console.warn('[upgradeService] approval email failed (non-blocking):', err.message);
+    }
+  }
+
   sendUpgradeDecisionEmail({
     to: tenant.primaryContactEmail,
     legalName: tenant.legalName || tenant.displayName,
     decision: 'approved',
     planName: newPlan.planDisplayName || newPlan.planCode,
-    dashboardUrl: baseUrl.replace(/\/$/, ''),
+    dashboardUrl: baseUrl,
+    requiresPayment: requiresCheckout,
   }).catch(() => {});
 
-  return { tenant, request, newPlan };
+  return {
+    tenant,
+    request,
+    newPlan,
+    requiresPayment: requiresCheckout,
+    requiresCheckout,
+    provisionResult,
+  };
 }
 
 async function rejectUpgradeRequest(requestId, adminEmail, notes) {
@@ -136,7 +220,6 @@ async function rejectUpgradeRequest(requestId, adminEmail, notes) {
   await request.save();
   await writeAudit({ tenantId: request.tenantId, actorEmail: adminEmail, actionType: 'tenant.upgrade_rejected', targetEntityType: 'tenant_upgrade_request', targetEntityId: String(requestId), summary: `Upgrade request rejected: ${notes}` });
 
-  // Email notification (non-blocking)
   const tenant = await SubscriptionTenant.findById(request.tenantId);
   if (tenant) {
     const baseUrl = await getAppBaseUrl();
@@ -147,6 +230,7 @@ async function rejectUpgradeRequest(requestId, adminEmail, notes) {
       planName: '',
       notes,
       dashboardUrl: baseUrl.replace(/\/$/, ''),
+      requiresPayment: false,
     }).catch(() => {});
   }
 
@@ -166,4 +250,12 @@ async function checkBillingGracePeriod(tenantId, gracePeriodDays = 7) {
   return { suspend: daysSinceFailure >= gracePeriodDays, daysSinceFailure: Math.round(daysSinceFailure), gracePeriodDays };
 }
 
-module.exports = { approveUpgradeRequest, rejectUpgradeRequest, listUpgradeRequests, preCheckDowngrade, checkBillingGracePeriod };
+module.exports = {
+  approveUpgradeRequest,
+  rejectUpgradeRequest,
+  listUpgradeRequests,
+  preCheckDowngrade,
+  checkBillingGracePeriod,
+  planRequiresCheckout,
+  PAYMENT_PENDING_STATUSES,
+};

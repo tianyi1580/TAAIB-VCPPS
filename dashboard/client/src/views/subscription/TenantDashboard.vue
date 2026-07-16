@@ -33,12 +33,19 @@ async function payNow() {
 }
 
 const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '—');
-const planName = computed(() => ctx.value?.plan?.planDisplayName || ctx.value?.plan?.planName || '—');
+const effectivePlan = computed(() => (isUpgradePayment.value ? ctx.value?.currentPlan : ctx.value?.plan) || ctx.value?.plan);
+const planName = computed(() => {
+  if (isUpgradePayment.value && ctx.value?.plan) {
+    return `${effectivePlan.value?.planDisplayName || '—'} → ${ctx.value.plan.planDisplayName || ctx.value.plan.planName}`;
+  }
+  return ctx.value?.plan?.planDisplayName || ctx.value?.plan?.planName || '—';
+});
 const simsUsed = computed(() => ctx.value?.usage?.simulationsCreatedThisPeriod ?? 0);
-const simsLimit = computed(() => ctx.value?.plan?.unlimitedSimulations ? '∞' : (ctx.value?.usage?.maxSimulationsAllowedThisPeriod ?? ctx.value?.plan?.maxSimulationsPerMonth ?? '—'));
+const simsLimit = computed(() => effectivePlan.value?.unlimitedSimulations ? '∞' : (ctx.value?.usage?.maxSimulationsAllowedThisPeriod ?? effectivePlan.value?.maxSimulationsPerMonth ?? '—'));
 const usersCount = computed(() => ctx.value?.usage?.activeUserCount ?? 0);
-const userLimit = computed(() => ctx.value?.plan?.unlimitedUsers ? '∞' : (ctx.value?.usage?.maxAllowedUsers ?? ctx.value?.plan?.maxUsers ?? '—'));
+const userLimit = computed(() => effectivePlan.value?.unlimitedUsers ? '∞' : (ctx.value?.usage?.maxAllowedUsers ?? effectivePlan.value?.maxUsers ?? '—'));
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(lifecycleStatus.value));
+const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
 
 const statusColors: Record<string, string> = {
   Active: 'text-green-400',
@@ -91,7 +98,11 @@ onMounted(() => {
 
       <!-- Payment CTA -->
       <div v-if="canPay" class="mb-6 p-4 bg-[#ECBE41]/10 border border-[#ECBE41]/40 rounded">
-        <p class="mb-2 text-sm font-medium">Your subscription has been approved. Complete payment to activate full access.</p>
+        <p v-if="isUpgradePayment" class="mb-2 text-sm font-medium">
+          Your plan upgrade to <strong>{{ planName }}</strong> has been approved.
+          Complete payment to activate the new plan. Your current plan remains active until payment is confirmed.
+        </p>
+        <p v-else class="mb-2 text-sm font-medium">Your subscription has been approved. Complete payment to activate full access.</p>
         <button class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
       </div>
 

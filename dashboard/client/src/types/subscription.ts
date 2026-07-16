@@ -119,6 +119,8 @@ export interface TenantContext {
   tenantUser: TenantUser | null;
   subscription: { subscriptionStatus: string; paymentStatus: string; provisioningStatus: string; activatedAt?: string; renewalDate?: string } | null;
   plan: SubscriptionPlan | null;
+  currentPlan?: SubscriptionPlan | null;
+  upgradePaymentPending?: boolean;
   entitlements: Array<{ featureKey: string; featureLabel: string; enabled: boolean; scopes: string[] }>;
   usage: UsageCounter | null;
 }

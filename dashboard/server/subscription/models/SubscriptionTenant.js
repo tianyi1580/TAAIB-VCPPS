@@ -93,6 +93,8 @@ const subscriptionTenantSchema = new mongoose.Schema(
     emailVerificationExpiresAt: { type: Date },
     approvedAt: { type: Date },
     approvedPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubscriptionPlan' },
+    /** Previous plan while an upgrade awaits Stripe checkout (keeps entitlements on old plan). */
+    pendingUpgradeFromPlanId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubscriptionPlan' },
     rejectedAt: { type: Date },
     rejectionReason: { type: String },
     moreInfoRequestedAt: { type: Date },

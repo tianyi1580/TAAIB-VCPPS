@@ -6,8 +6,35 @@ const { TENANT_LIFECYCLE } = require('../config');
 
 const ACTIVE_STATUSES = [TENANT_LIFECYCLE.ACTIVE];
 
+const PAYMENT_PENDING_STATUSES = [
+  TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT,
+  TENANT_LIFECYCLE.PAYMENT_PENDING,
+];
+
 function currentPeriodKey(date = new Date()) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+async function resolveEffectivePlanId(tenant) {
+  if (
+    tenant.pendingUpgradeFromPlanId
+    && PAYMENT_PENDING_STATUSES.includes(tenant.lifecycleStatus)
+  ) {
+    return tenant.pendingUpgradeFromPlanId;
+  }
+  return tenant.approvedPlanId;
+}
+
+function isEntitlementActiveLifecycle(tenant) {
+  if (ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) return true;
+  // Upgrade awaiting payment: keep current plan access until checkout completes
+  if (
+    tenant.pendingUpgradeFromPlanId
+    && PAYMENT_PENDING_STATUSES.includes(tenant.lifecycleStatus)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 async function resolveTenantByCompanyId(companyId) {
@@ -36,13 +63,14 @@ async function canAccess({ companyId, featureKey, scope }) {
     return { allowed: false, reason: 'no_subscription_record' };
   }
 
-  if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
+  if (!isEntitlementActiveLifecycle(tenant)) {
     return { allowed: false, reason: 'tenant_not_active', status: tenant.lifecycleStatus };
   }
 
-  if (!tenant.approvedPlanId) return { allowed: false, reason: 'no_plan_assigned' };
+  const effectivePlanId = await resolveEffectivePlanId(tenant);
+  if (!effectivePlanId) return { allowed: false, reason: 'no_plan_assigned' };
 
-  const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+  const plan = await SubscriptionPlan.findById(effectivePlanId);
   if (!plan) return { allowed: false, reason: 'plan_not_found' };
 
   const entitlement = await PlanEntitlement.findOne({ planId: plan._id, featureKey });
@@ -64,11 +92,12 @@ async function checkSimulationQuota(companyId) {
     return { allowed: false, reason: 'no_subscription_record' };
   }
 
-  if (!ACTIVE_STATUSES.includes(tenant.lifecycleStatus)) {
+  if (!isEntitlementActiveLifecycle(tenant)) {
     return { allowed: false, reason: 'tenant_not_active' };
   }
 
-  const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+  const effectivePlanId = await resolveEffectivePlanId(tenant);
+  const plan = await SubscriptionPlan.findById(effectivePlanId);
   if (!plan) return { allowed: false, reason: 'no_plan' };
 
   if (plan.unlimitedSimulations) return { allowed: true, unlimited: true };

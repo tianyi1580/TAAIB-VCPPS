@@ -44,7 +44,9 @@ async function requestUpgrade() {
 }
 
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(ctx.value?.tenant?.lifecycleStatus || ''));
-const plan = computed(() => ctx.value?.plan);
+const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
+const plan = computed(() => (isUpgradePayment.value ? ctx.value?.currentPlan : ctx.value?.plan) || ctx.value?.plan);
+const pendingPlan = computed(() => (isUpgradePayment.value ? ctx.value?.plan : null));
 const sub = computed(() => ctx.value?.subscription);
 const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '—');
 
@@ -57,7 +59,7 @@ onMounted(async () => {
   try {
     const r = await publicApi.getPlans();
     availablePlans.value = (r.plans || []).filter((p: SubscriptionPlan) =>
-      p.planCode !== ctx.value?.plan?.planCode
+      p.planCode !== (ctx.value?.upgradePaymentPending ? ctx.value?.currentPlan?.planCode : ctx.value?.plan?.planCode)
     );
   } catch { /* non-blocking */ }
 });
@@ -76,8 +78,11 @@ onMounted(async () => {
       <div class="bg-gray-800 rounded p-5 mb-6">
         <div class="flex justify-between items-start mb-3">
           <div>
-            <p class="text-xs text-gray-400 mb-0.5">Current Plan</p>
+            <p class="text-xs text-gray-400 mb-0.5">{{ isUpgradePayment ? 'Active Plan (until payment)' : 'Current Plan' }}</p>
             <h2 class="text-xl font-bold text-[#ECBE41]">{{ plan?.planDisplayName || '—' }}</h2>
+            <p v-if="isUpgradePayment && pendingPlan" class="text-xs text-amber-300 mt-1">
+              Upgrade pending: {{ pendingPlan.planDisplayName }} — payment required
+            </p>
           </div>
           <span class="text-xs px-2 py-1 rounded-full"
             :class="lifecycleStatus === 'Active' ? 'bg-green-900/50 text-green-300 border border-green-700' : 'bg-gray-700 text-gray-400'">
@@ -114,7 +119,11 @@ onMounted(async () => {
 
       <!-- Complete payment CTA -->
       <div v-if="canPay" class="mb-6 p-4 bg-[#ECBE41]/10 border border-[#ECBE41]/40 rounded">
-        <p class="mb-2 text-sm">Complete payment to activate your subscription.</p>
+        <p v-if="isUpgradePayment" class="mb-2 text-sm">
+          Your upgrade to <strong>{{ pendingPlan?.planDisplayName }}</strong> has been approved.
+          Complete payment to activate the new plan. Your current plan (<strong>{{ plan?.planDisplayName }}</strong>) remains active until payment is confirmed.
+        </p>
+        <p v-else class="mb-2 text-sm">Complete payment to activate your subscription.</p>
         <button class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
       </div>
 

@@ -83,10 +83,11 @@ async function provisionTenant(tenantId, actorEmail) {
   const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
   const existingSub = await TenantSubscription.findOne({ tenantId });
 
-  // Idempotent: already fully provisioned — do not re-run side effects
+  // Idempotent: already fully provisioned on the same plan — skip side effects
   if (
     tenant.lifecycleStatus === TENANT_LIFECYCLE.ACTIVE
     && existingSub?.provisioningStatus === 'complete'
+    && String(existingSub.planId || '') === String(tenant.approvedPlanId || '')
   ) {
     return {
       tenant,
@@ -183,6 +184,7 @@ async function provisionTenant(tenantId, actorEmail) {
   );
 
   tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
+  tenant.pendingUpgradeFromPlanId = null;
   await tenant.save();
 
   await TenantSubscription.findOneAndUpdate(

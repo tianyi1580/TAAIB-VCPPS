@@ -53,8 +53,8 @@ export const adminApi = {
   getAnalytics: () => axios.get(`${BASE}/admin/analytics`, auth()).then((r) => r.data),
   listUpgradeRequests: (status?: string) =>
     axios.get(`${BASE}/upgrade-requests`, { params: { status }, ...auth() }).then((r) => r.data),
-  approveUpgradeRequest: (id: string, requiresNewCheckout = false) =>
-    axios.post(`${BASE}/upgrade-requests/${id}/approve`, { requiresNewCheckout }, auth()).then((r) => r.data),
+  approveUpgradeRequest: (id: string) =>
+    axios.post(`${BASE}/upgrade-requests/${id}/approve`, {}, auth()).then((r) => r.data),
   rejectUpgradeRequest: (id: string, notes: string) =>
     axios.post(`${BASE}/upgrade-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
   deleteUpgradeRequest: (id: string) =>

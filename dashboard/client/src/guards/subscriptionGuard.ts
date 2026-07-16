@@ -8,7 +8,13 @@ const ACTIVE: TenantLifecycle[] = ['Active', 'Provisioning', 'PaymentConfirmed']
 const OPEN_PATHS = ['/subscription', '/logged-out', '/subscription/signup'];
 const TENANT_SUBSCRIPTION_PATHS = ['/subscription/tenant', '/subscription/dashboard', '/subscription/plan', '/subscription/users', '/subscription/access'];
 
-let _cache: { companyId: string; lifecycleStatus: TenantLifecycle | null; hasTenant: boolean; ts: number } | null = null;
+let _cache: {
+  companyId: string;
+  lifecycleStatus: TenantLifecycle | null;
+  hasTenant: boolean;
+  upgradePaymentPending: boolean;
+  ts: number;
+} | null = null;
 const CACHE_TTL = 60_000;
 
 function isOpenPath(path: string) {
@@ -25,16 +31,21 @@ export function clearSubscriptionCache() {
 
 async function resolveStatus(companyId: string) {
   if (_cache && _cache.companyId === companyId && Date.now() - _cache.ts < CACHE_TTL) {
-    return { hasTenant: _cache.hasTenant, lifecycleStatus: _cache.lifecycleStatus };
+    return {
+      hasTenant: _cache.hasTenant,
+      lifecycleStatus: _cache.lifecycleStatus,
+      upgradePaymentPending: _cache.upgradePaymentPending,
+    };
   }
   try {
     const { context } = await tenantApi.getContext(companyId);
     const hasTenant = Boolean(context?.tenant);
     const lifecycleStatus = (context?.tenant?.lifecycleStatus as TenantLifecycle) ?? null;
-    _cache = { companyId, hasTenant, lifecycleStatus, ts: Date.now() };
-    return { hasTenant, lifecycleStatus };
+    const upgradePaymentPending = Boolean(context?.upgradePaymentPending);
+    _cache = { companyId, hasTenant, lifecycleStatus, upgradePaymentPending, ts: Date.now() };
+    return { hasTenant, lifecycleStatus, upgradePaymentPending };
   } catch {
-    return { hasTenant: false, lifecycleStatus: null };
+    return { hasTenant: false, lifecycleStatus: null, upgradePaymentPending: false };
   }
 }
 
@@ -53,9 +64,11 @@ export async function subscriptionGuard(to: RouteLocationNormalized) {
   const companyId = localStorage.getItem('companyID');
   if (!companyId) return true;
 
-  const { hasTenant, lifecycleStatus } = await resolveStatus(companyId);
+  const { hasTenant, lifecycleStatus, upgradePaymentPending } = await resolveStatus(companyId);
   if (!hasTenant) return true;
   if (lifecycleStatus && ACTIVE.includes(lifecycleStatus)) return true;
+  // Upgrade approved awaiting payment: keep platform access on current plan until checkout
+  if (upgradePaymentPending) return true;
 
   // Allow navigation to home and subscription-specific pages even when not active
   if (to.path === '/' || isTenantSubscriptionPath(to.path)) return true;
