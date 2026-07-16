@@ -59,6 +59,12 @@ const usersCount = computed(() => ctx.value?.usage?.activeUserCount ?? 0);
 const userLimit = computed(() => effectivePlan.value?.unlimitedUsers ? '∞' : (ctx.value?.usage?.maxAllowedUsers ?? effectivePlan.value?.maxUsers ?? '—'));
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(lifecycleStatus.value));
 const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
+const userLimitReached = computed(() => {
+  const usage = ctx.value?.usage;
+  if (!usage) return false;
+  if (!Number.isFinite(usage.maxAllowedUsers) || usage.maxAllowedUsers >= 999999) return false;
+  return usage.activeUserCount >= usage.maxAllowedUsers;
+});
 
 const statusColors: Record<string, string> = {
   Active: 'text-green-400',
@@ -90,6 +96,9 @@ onMounted(() => {
 
     <div v-if="ctx?.tenant">
       <!-- Status + plan cards -->
+      <div v-if="userLimitReached" class="mb-4 p-3 bg-amber-900/30 border border-amber-600 rounded text-sm">
+        User limit reached: {{ usersCount }} / {{ userLimit }} active users. Upgrade your plan to add more users.
+      </div>
       <div class="grid grid-cols-2 gap-4 mb-6 sm:grid-cols-4">
         <div class="bg-gray-800 rounded p-4">
           <p class="text-xs text-gray-400 mb-1">Status</p>

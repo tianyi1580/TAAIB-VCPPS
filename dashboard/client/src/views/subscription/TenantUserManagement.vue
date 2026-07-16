@@ -54,7 +54,8 @@ async function load() {
       planName.value = ctx?.plan?.planDisplayName || '';
       planLimit.value = ctx?.plan?.unlimitedUsers ? 999 : (ctx?.plan?.maxUsers || 0);
     }
-    planUsed.value = users.value.length;
+    // Quota enforcement is based on ACTIVE users only.
+    planUsed.value = users.value.filter((u) => u.status === 'Active').length;
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load users';
     errorType.value = 'general';
