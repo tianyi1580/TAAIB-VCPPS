@@ -9,15 +9,15 @@ const { provisionTenant } = require('./provisioningService');
 const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
 const { getSmtpTransport, getFromAddress, getAppBaseUrl, sendTenantApprovalEmail } = require('./emailService');
 
+const { planRequiresCheckout: resolvePlanRequiresCheckout } = require('./billingPolicyService');
+
 const PAYMENT_PENDING_STATUSES = [
   TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT,
   TENANT_LIFECYCLE.PAYMENT_PENDING,
 ];
 
-function planRequiresCheckout(plan) {
-  if (!plan) return false;
-  if (plan.paymentCollectionEnabled === false) return false;
-  return Boolean(plan.requiresPayment);
+async function planRequiresCheckout(plan) {
+  return resolvePlanRequiresCheckout(plan);
 }
 
 async function sendUpgradeDecisionEmail({ to, legalName, decision, planName, notes, dashboardUrl, requiresPayment }) {
@@ -129,7 +129,7 @@ async function approveUpgradeRequest(requestId, adminEmail) {
   }
 
   const previousPlanId = tenant.approvedPlanId;
-  const requiresCheckout = planRequiresCheckout(newPlan);
+  const requiresCheckout = await planRequiresCheckout(newPlan);
   const wasActive = tenant.lifecycleStatus === TENANT_LIFECYCLE.ACTIVE;
 
   request.requestStatus = 'approved';

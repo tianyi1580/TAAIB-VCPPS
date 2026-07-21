@@ -364,10 +364,11 @@ interface StripeConfig {
   currency: string;
   paymentActivationPolicy: string;
   failedPaymentPolicy: string;
+  defaultBillingInterval: string;
 }
 interface ConnectionStatus { ok: boolean; error?: string; testedAt?: string }
 
-const stripeConfig = ref<StripeConfig>({ secretKey: '', publishableKey: '', webhookSecret: '', mode: 'test', currency: 'USD', paymentActivationPolicy: 'manual_approval_required', failedPaymentPolicy: 'grace_7_days' });
+const stripeConfig = ref<StripeConfig>({ secretKey: '', publishableKey: '', webhookSecret: '', mode: 'test', currency: 'USD', paymentActivationPolicy: 'manual_approval_required', failedPaymentPolicy: 'grace_7_days', defaultBillingInterval: 'month' });
 const stripeWebhookAt = ref('');
 const stripeWebhookStatus = ref('');
 const stripeIsConfigured = ref(false);
@@ -395,6 +396,7 @@ async function loadConfigs() {
     stripeConfig.value.currency = find(configs, 'stripe_default_currency') || 'USD';
     stripeConfig.value.paymentActivationPolicy = find(configs, 'stripe_payment_activation_policy') || 'manual_approval_required';
     stripeConfig.value.failedPaymentPolicy = find(configs, 'stripe_failed_payment_policy') || 'grace_7_days';
+    stripeConfig.value.defaultBillingInterval = find(configs, 'stripe_default_billing_interval') || 'month';
     stripeWebhookAt.value = find(configs, 'stripe_last_webhook_at');
     stripeWebhookStatus.value = find(configs, 'stripe_last_webhook_status');
     stripeIsConfigured.value = isSet(configs, 'stripe_secret_key');
@@ -415,7 +417,7 @@ async function saveStripe() {
   stripeSaving.value = true;
   try {
     const cfg = stripeConfig.value;
-    const r = await configApi.setStripe({ secretKey: cfg.secretKey || undefined, publishableKey: cfg.publishableKey || undefined, webhookSecret: cfg.webhookSecret || undefined, mode: cfg.mode, currency: cfg.currency, paymentActivationPolicy: cfg.paymentActivationPolicy, failedPaymentPolicy: cfg.failedPaymentPolicy });
+    const r = await configApi.setStripe({ secretKey: cfg.secretKey || undefined, publishableKey: cfg.publishableKey || undefined, webhookSecret: cfg.webhookSecret || undefined, mode: cfg.mode, currency: cfg.currency, paymentActivationPolicy: cfg.paymentActivationPolicy, failedPaymentPolicy: cfg.failedPaymentPolicy, defaultBillingInterval: cfg.defaultBillingInterval });
     stripeConfig.value.secretKey = '';
     stripeConfig.value.publishableKey = '';
     stripeConfig.value.webhookSecret = '';
@@ -849,12 +851,13 @@ async function handleTabChange(tab: Tab) {
       </div>
       <p v-else class="text-xs text-gray-500 mb-4">Stripe plan mappings are read-only for your role. Billing Administrators can edit mappings.</p>
       <div class="overflow-x-auto rounded border border-gray-700">
-        <table class="w-full text-sm"><thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Product ID</th><th class="p-2 text-left">Price ID</th><th class="p-2 text-left">Type</th></tr></thead>
+        <table class="w-full text-sm"><thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Product ID</th><th class="p-2 text-left">Price ID</th><th class="p-2 text-left">Interval</th><th class="p-2 text-left">Type</th></tr></thead>
           <tbody>
             <tr v-for="m in planMappings" :key="String(m.planId)" class="border-t border-gray-700">
               <td class="p-2">{{ m.planName }}</td>
               <td class="p-2 font-mono text-xs">{{ m.stripeProductId || '—' }}</td>
               <td class="p-2 font-mono text-xs">{{ m.stripePriceId || '—' }}</td>
+              <td class="p-2 text-xs">{{ m.billingType === 'monthly' ? 'month' : m.billingType === 'annual' ? 'year' : m.billingType || '—' }}</td>
               <td class="p-2 text-xs">{{ m.billingType }}</td>
             </tr>
           </tbody>
@@ -958,13 +961,22 @@ async function handleTabChange(tab: Tab) {
             <input v-model="stripeConfig.webhookSecret" type="password" placeholder="Webhook signing secret (whsec_…)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
             <input v-model="stripeConfig.currency" placeholder="Default currency (USD)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
             <select v-model="stripeConfig.paymentActivationPolicy" class="input-sm w-full" :disabled="!perms?.canManageBilling">
-              <option value="manual_approval_required">Payment activation: manual approval required (recommended)</option>
-              <option value="auto_on_approval">Payment activation: automatic on approval</option>
+              <option value="manual_approval_required">Manual approval — tenant completes checkout (default)</option>
+              <option value="auto_on_approval">Auto-start Stripe checkout when admin approves</option>
+              <option value="payment_bypass">Payment bypass — provision without Stripe</option>
+              <option value="trial_then_billing">Trial then billing — Level 0 style (plan override)</option>
+              <option value="manual_payment">Manual payment / quote — Pilot &amp; FSD (plan override)</option>
             </select>
             <select v-model="stripeConfig.failedPaymentPolicy" class="input-sm w-full" :disabled="!perms?.canManageBilling">
               <option value="grace_7_days">Failed payment policy: 7-day grace period then suspend</option>
               <option value="grace_14_days">Failed payment policy: 14-day grace period then suspend</option>
               <option value="immediate_suspend">Failed payment policy: suspend immediately</option>
+            </select>
+            <select v-model="stripeConfig.defaultBillingInterval" class="input-sm w-full" :disabled="!perms?.canManageBilling">
+              <option value="month">Default billing interval: Monthly</option>
+              <option value="year">Default billing interval: Annual</option>
+              <option value="pilot">Default billing interval: Pilot fixed term</option>
+              <option value="custom">Default billing interval: Enterprise custom</option>
             </select>
             <div v-if="perms?.canManageBilling" class="flex gap-2 pt-1">
               <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="stripeSaving" @click="saveStripe">

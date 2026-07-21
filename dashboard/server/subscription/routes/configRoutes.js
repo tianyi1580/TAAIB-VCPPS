@@ -93,7 +93,7 @@ router.put('/:configKey', requireConfigWrite, async (req, res) => {
 // Bulk set Stripe config — billing admin only
 router.post('/bulk/stripe', requireBillingAdmin, async (req, res) => {
   try {
-    const { secretKey, publishableKey, webhookSecret, mode, currency, paymentActivationPolicy, failedPaymentPolicy } = req.body;
+    const { secretKey, publishableKey, webhookSecret, mode, currency, paymentActivationPolicy, failedPaymentPolicy, defaultBillingInterval } = req.body;
     const tasks = [];
     if (secretKey) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_SECRET_KEY, secretKey, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE }));
     if (publishableKey) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_PUBLISHABLE_KEY, publishableKey, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE, isSensitive: false }));
@@ -102,6 +102,7 @@ router.post('/bulk/stripe', requireBillingAdmin, async (req, res) => {
     if (currency) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_DEFAULT_CURRENCY, currency, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE, isSensitive: false }));
     if (paymentActivationPolicy) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_PAYMENT_ACTIVATION_POLICY, paymentActivationPolicy, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE, isSensitive: false }));
     if (failedPaymentPolicy) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_FAILED_PAYMENT_POLICY, failedPaymentPolicy, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE, isSensitive: false }));
+    if (defaultBillingInterval) tasks.push(configService.setConfig(CONFIG_KEYS.STRIPE_DEFAULT_BILLING_INTERVAL, defaultBillingInterval, { adminEmail: req.auth.email, configType: CONFIG_TYPES.STRIPE, isSensitive: false }));
     await Promise.all(tasks);
 
     // Test Stripe connection after saving keys
@@ -136,7 +137,7 @@ router.delete('/bulk/stripe', requireBillingAdmin, async (req, res) => {
       CONFIG_KEYS.STRIPE_SECRET_KEY, CONFIG_KEYS.STRIPE_PUBLISHABLE_KEY,
       CONFIG_KEYS.STRIPE_WEBHOOK_SECRET, CONFIG_KEYS.STRIPE_MODE,
       CONFIG_KEYS.STRIPE_DEFAULT_CURRENCY, CONFIG_KEYS.STRIPE_PAYMENT_ACTIVATION_POLICY,
-      CONFIG_KEYS.STRIPE_FAILED_PAYMENT_POLICY, 'stripe_connection_status',
+      CONFIG_KEYS.STRIPE_FAILED_PAYMENT_POLICY, CONFIG_KEYS.STRIPE_DEFAULT_BILLING_INTERVAL, 'stripe_connection_status',
     ];
     await Promise.all(stripeKeys.map((k) => configService.deleteConfig(k, req.auth.email)));
 

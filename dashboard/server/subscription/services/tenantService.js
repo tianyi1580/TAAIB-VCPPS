@@ -7,6 +7,8 @@ const SubscriptionPlan = require('../models/SubscriptionPlan');
 const ApprovalReview = require('../models/ApprovalReview');
 const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS } = require('../config');
 const { writeAudit } = require('./auditService');
+const { resolvePostApprovalOutcome, applyTrialSubscription } = require('./billingPolicyService');
+const { getAppBaseUrl } = require('./emailService');
 const { sendVerificationEmail, sendSignupUnderReviewEmail, sendTenantApprovalEmail, sendTenantRejectionEmail } = require('./emailService');
 
 function currentPeriodKey(date = new Date()) {
@@ -197,6 +199,7 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   const previousStatus = tenant.lifecycleStatus;
   let newStatus = previousStatus;
   let approvedPlan = null;
+  let approvalOutcome = null;
 
   switch (action) {
     case REVIEW_ACTIONS.APPROVE:
@@ -208,9 +211,16 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
       }
       tenant.approvedAt = new Date();
       tenant.approvedBy = performedBy;
-      newStatus = approvedPlan?.requiresPayment
-        ? TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT
-        : TENANT_LIFECYCLE.PROVISIONING;
+      approvalOutcome = await resolvePostApprovalOutcome(approvedPlan);
+      if (approvalOutcome.provisionImmediately) {
+        newStatus = TENANT_LIFECYCLE.PROVISIONING;
+      } else if (approvalOutcome.autoStartCheckout) {
+        newStatus = TENANT_LIFECYCLE.PAYMENT_PENDING;
+      } else if (approvalOutcome.requiresCheckout) {
+        newStatus = TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT;
+      } else {
+        newStatus = TENANT_LIFECYCLE.PROVISIONING;
+      }
       break;
 
     case REVIEW_ACTIONS.REJECT:
@@ -283,6 +293,14 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   if (newStatus === TENANT_LIFECYCLE.PROVISIONING) {
     const { provisionTenant } = require('./provisioningService');
     await provisionTenant(tenantId, performedBy);
+    if (approvalOutcome?.trialEndsAt) {
+      await applyTrialSubscription({
+        tenantId,
+        planId: tenant.approvedPlanId,
+        trialEndsAt: approvalOutcome.trialEndsAt,
+        billingInterval: approvalOutcome.billingInterval,
+      });
+    }
     try {
       const refreshed = await SubscriptionTenant.findById(tenantId).populate('approvedPlanId');
       await sendTenantApprovalEmail({
@@ -294,6 +312,31 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
       });
     } catch (err) {
       console.error('[tenantService] approval email error:', err.message);
+    }
+  } else if (action === REVIEW_ACTIONS.APPROVE && approvalOutcome?.autoStartCheckout) {
+    try {
+      const paymentService = require('./paymentService');
+      const baseUrl = (await getAppBaseUrl()).replace(/\/$/, '');
+      await paymentService.createCheckoutSession({
+        tenantId,
+        planId: tenant.approvedPlanId,
+        successUrl: `${baseUrl}/subscription/dashboard?payment=success`,
+        cancelUrl: `${baseUrl}/subscription/dashboard?payment=cancel`,
+        actorEmail: performedBy,
+        billingInterval: approvalOutcome.billingInterval,
+      });
+      const plan = approvedPlan || await SubscriptionPlan.findById(tenant.approvedPlanId);
+      await sendTenantApprovalEmail({
+        to: tenant.primaryContactEmail,
+        legalName: tenant.legalName,
+        displayName: tenant.displayName,
+        planName: plan?.planDisplayName || tenant.requestedPlanCode || 'Your plan',
+        requiresPayment: true,
+      });
+    } catch (err) {
+      console.error('[tenantService] auto-checkout error:', err.message);
+      tenant.lifecycleStatus = TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT;
+      await tenant.save();
     }
   } else if (action === REVIEW_ACTIONS.APPROVE && newStatus === TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT) {
     try {

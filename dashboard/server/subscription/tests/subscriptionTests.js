@@ -12,6 +12,13 @@ const { assessRisk, isFreeEmailDomain } = require('../services/riskService');
 const { TENANT_LIFECYCLE, PLAN_CODES, KEYCLOAK_RESOURCES, CONFIG_KEYS } = require('../config');
 const { getPlatformAdminPermissions, resolvePrimaryPlatformRole } = require('../services/platformAdminPermissions');
 const { getTenantPermissions } = require('../services/tenantPermissions');
+const {
+  resolvePlanActivationPolicy,
+  resolvePostApprovalOutcome,
+  failedPaymentGraceDays,
+  mapBillingTypeToInterval,
+} = require('../services/billingPolicyService');
+const { PAYMENT_ACTIVATION_POLICIES, FAILED_PAYMENT_POLICIES } = require('../config');
 const { isLegacyBypassEnabled } = require('../services/entitlementService');
 const { isJwtVerifyEnabled } = require('../services/jwtVerifyService');
 
@@ -206,6 +213,60 @@ test('data_upload_user can upload only', () => {
   const p = getTenantPermissions('data_upload_user');
   assert.strictEqual(p.canUploadData, true);
   assert.strictEqual(p.canCreateSimulation, false);
+});
+
+console.log('\nBilling policies (slide 19):');
+test('level0 resolves to trial_then_billing', () => {
+  const policy = resolvePlanActivationPolicy(
+    { planCode: 'level0', trialDurationDays: 3, requiresPayment: false },
+    PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED,
+  );
+  assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.TRIAL_THEN_BILLING);
+});
+
+test('pilot resolves to manual_payment', () => {
+  const policy = resolvePlanActivationPolicy(
+    { planCode: 'pilot', requiresManualQuote: true, billingType: 'pilot_fixed_term', requiresPayment: false },
+    PAYMENT_ACTIVATION_POLICIES.AUTO_ON_APPROVAL,
+  );
+  assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.MANUAL_PAYMENT);
+});
+
+test('platform payment_bypass provisions paid plans without checkout', async () => {
+  const outcome = await resolvePostApprovalOutcome(
+    { planCode: 'level2', requiresPayment: true, billingType: 'monthly' },
+    PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS,
+  );
+  assert.strictEqual(outcome.provisionImmediately, true);
+  assert.strictEqual(outcome.requiresCheckout, false);
+});
+
+test('paid plan with manual approval requires checkout', async () => {
+  const outcome = await resolvePostApprovalOutcome(
+    { planCode: 'level2', requiresPayment: true, billingType: 'monthly' },
+    PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED,
+  );
+  assert.strictEqual(outcome.requiresCheckout, true);
+  assert.strictEqual(outcome.provisionImmediately, false);
+});
+
+test('auto_on_approval starts checkout automatically', async () => {
+  const outcome = await resolvePostApprovalOutcome(
+    { planCode: 'level3', requiresPayment: true, billingType: 'monthly' },
+    PAYMENT_ACTIVATION_POLICIES.AUTO_ON_APPROVAL,
+  );
+  assert.strictEqual(outcome.autoStartCheckout, true);
+});
+
+test('mapBillingTypeToInterval maps monthly to month', () => {
+  assert.strictEqual(mapBillingTypeToInterval('monthly'), 'month');
+  assert.strictEqual(mapBillingTypeToInterval('annual'), 'year');
+});
+
+test('failed payment grace days', () => {
+  assert.strictEqual(failedPaymentGraceDays(FAILED_PAYMENT_POLICIES.IMMEDIATE_SUSPEND), 0);
+  assert.strictEqual(failedPaymentGraceDays(FAILED_PAYMENT_POLICIES.GRACE_14_DAYS), 14);
+  assert.strictEqual(failedPaymentGraceDays(FAILED_PAYMENT_POLICIES.GRACE_7_DAYS), 7);
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

@@ -63,7 +63,14 @@ class StripePaymentProvider extends PaymentProvider {
             await tenant.save();
             await TenantSubscription.findOneAndUpdate(
               { tenantId },
-              { paymentStatus: 'paid', externalCustomerId: obj.customer, externalSubscriptionId: obj.subscription, checkoutSessionId: obj.id },
+              {
+                paymentStatus: 'paid',
+                subscriptionStatus: 'active',
+                externalCustomerId: obj.customer,
+                externalSubscriptionId: obj.subscription,
+                checkoutSessionId: obj.id,
+                activatedAt: new Date(),
+              },
             );
             const { plan } = await provisionTenant(tenantId, 'stripe_webhook');
 
@@ -143,10 +150,8 @@ class StripePaymentProvider extends PaymentProvider {
 
       case 'invoice.payment_failed':
         if (tenantId) {
-          const SubscriptionTenant = require('../../models/SubscriptionTenant');
-          await SubscriptionTenant.findByIdAndUpdate(tenantId, {
-            'syncStatus.basyx.status': 'payment_failed',
-          });
+          const { applyFailedPaymentPolicy } = require('../../services/billingPolicyService');
+          await applyFailedPaymentPolicy(tenantId);
         }
         break;
 

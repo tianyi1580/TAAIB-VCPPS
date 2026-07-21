@@ -6,6 +6,7 @@ const SubscriptionTenant = require('../models/SubscriptionTenant');
 const TenantSubscription = require('../models/TenantSubscription');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const { writeAudit } = require('./auditService');
+const { mapBillingTypeToInterval } = require('./billingPolicyService');
 const { CONFIG_KEYS, TENANT_LIFECYCLE } = require('../config');
 
 async function getStripeCredentials() {
@@ -24,7 +25,7 @@ async function validateStripeConfig(credentials, adminEmail) {
   return result;
 }
 
-async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl, actorEmail }) {
+async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl, actorEmail, billingInterval }) {
   const tenant = await SubscriptionTenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
 
@@ -52,6 +53,7 @@ async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl, 
   if (!credentials.secretKey) throw new Error('Stripe is not configured. Please set Stripe keys in Platform Admin.');
 
   const provider = getProvider('stripe');
+  const resolvedInterval = billingInterval || mapping.billingType;
   const session = await provider.createCheckoutSession({
     secretKey: credentials.secretKey,
     customerEmail: tenant.primaryContactEmail,
@@ -68,6 +70,7 @@ async function createCheckoutSession({ tenantId, planId, successUrl, cancelUrl, 
       paymentStatus: 'pending',
       paymentProviderType: 'stripe',
       planId: effectivePlanId,
+      billingInterval: mapBillingTypeToInterval(resolvedInterval),
     },
     { upsert: true }
   );

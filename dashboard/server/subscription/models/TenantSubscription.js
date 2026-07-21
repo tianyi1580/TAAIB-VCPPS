@@ -18,6 +18,7 @@ const tenantSubscriptionSchema = new mongoose.Schema(
     effectiveEndDate: { type: Date },
     renewalDate: { type: Date },
     activatedAt: { type: Date },
+    paymentFailedAt: { type: Date },
     suspendedAt: { type: Date },
     cancelledAt: { type: Date },
     lastProvisionedAt: { type: Date },

@@ -118,6 +118,17 @@ async function canAccess({ companyId, featureKey, scope }) {
     return { allowed: false, reason: 'no_subscription_record' };
   }
 
+  const { checkTrialBillingStatus, checkFailedPaymentAccess } = require('./billingPolicyService');
+  const trialStatus = await checkTrialBillingStatus(tenant);
+  if (!trialStatus.active) {
+    return { allowed: false, reason: trialStatus.reason || 'trial_expired', status: tenant.lifecycleStatus };
+  }
+
+  const paymentStatus = await checkFailedPaymentAccess(tenant);
+  if (!paymentStatus.allowed) {
+    return { allowed: false, reason: paymentStatus.reason || 'payment_failed', status: tenant.lifecycleStatus };
+  }
+
   if (!isEntitlementActiveLifecycle(tenant)) {
     return { allowed: false, reason: 'tenant_not_active', status: tenant.lifecycleStatus };
   }
@@ -145,6 +156,16 @@ async function checkSimulationQuota(companyId) {
       return { allowed: true, reason: 'no_subscription_record_legacy' };
     }
     return { allowed: false, reason: 'no_subscription_record' };
+  }
+
+  const { checkTrialBillingStatus, checkFailedPaymentAccess } = require('./billingPolicyService');
+  const trialStatus = await checkTrialBillingStatus(tenant);
+  if (!trialStatus.active) {
+    return { allowed: false, reason: trialStatus.reason || 'trial_expired' };
+  }
+  const paymentStatus = await checkFailedPaymentAccess(tenant);
+  if (!paymentStatus.allowed) {
+    return { allowed: false, reason: paymentStatus.reason || 'payment_failed' };
   }
 
   if (!isEntitlementActiveLifecycle(tenant)) {

@@ -116,6 +116,28 @@ const REVIEW_ACTIONS = {
   ASSIGN_PLAN: 'assign_plan',
 };
 
+/** Slide 19 — platform Stripe billing policies (stored in platform_configuration). */
+const PAYMENT_ACTIVATION_POLICIES = {
+  MANUAL_APPROVAL_REQUIRED: 'manual_approval_required',
+  AUTO_ON_APPROVAL: 'auto_on_approval',
+  PAYMENT_BYPASS: 'payment_bypass',
+  TRIAL_THEN_BILLING: 'trial_then_billing',
+  MANUAL_PAYMENT: 'manual_payment',
+};
+
+const FAILED_PAYMENT_POLICIES = {
+  GRACE_7_DAYS: 'grace_7_days',
+  GRACE_14_DAYS: 'grace_14_days',
+  IMMEDIATE_SUSPEND: 'immediate_suspend',
+};
+
+const BILLING_INTERVALS = {
+  MONTH: 'month',
+  YEAR: 'year',
+  PILOT: 'pilot',
+  CUSTOM: 'custom',
+};
+
 const CONFIG_TYPES = {
   STRIPE: 'stripe',
   SMTP: 'smtp',
@@ -133,6 +155,7 @@ const CONFIG_KEYS = {
   STRIPE_FAILED_PAYMENT_POLICY: 'stripe_failed_payment_policy',
   STRIPE_LAST_WEBHOOK_AT: 'stripe_last_webhook_at',
   STRIPE_LAST_WEBHOOK_STATUS: 'stripe_last_webhook_status',
+  STRIPE_DEFAULT_BILLING_INTERVAL: 'stripe_default_billing_interval',
   SMTP_HOST: 'smtp_host',
   SMTP_PORT: 'smtp_port',
   SMTP_USER: 'smtp_user',
@@ -171,6 +194,9 @@ module.exports = {
   TENANT_ROLE_LABELS,
   PLAN_CODES,
   REVIEW_ACTIONS,
+  PAYMENT_ACTIVATION_POLICIES,
+  FAILED_PAYMENT_POLICIES,
+  BILLING_INTERVALS,
   CONFIG_TYPES,
   CONFIG_KEYS,
   KEYCLOAK_RESOURCES,
