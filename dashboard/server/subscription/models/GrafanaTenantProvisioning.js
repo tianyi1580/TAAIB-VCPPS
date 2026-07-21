@@ -1,0 +1,25 @@
+const mongoose = require('mongoose');
+
+/**
+ * Per-tenant Grafana provisioning state machine (deck Phase 1 skeleton).
+ */
+const grafanaTenantProvisioningSchema = new mongoose.Schema(
+  {
+    tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubscriptionTenant', required: true, unique: true, index: true },
+    companyId: { type: String, required: true, index: true },
+    status: {
+      type: String,
+      enum: ['NOT_PROVISIONED', 'QUEUED', 'PROVISIONING', 'READY', 'FAILED_RETRYABLE', 'SUSPENDED', 'DEPROVISIONED'],
+      default: 'NOT_PROVISIONED',
+      index: true,
+    },
+    firstVcppsId: { type: String },
+    lastEventId: { type: String },
+    grafanaOrgId: { type: String },
+    grafanaOrgName: { type: String },
+    lastError: { type: String },
+  },
+  { timestamps: true, collection: 'grafana_tenant_provisioning' }
+);
+
+module.exports = mongoose.model('GrafanaTenantProvisioning', grafanaTenantProvisioningSchema);
