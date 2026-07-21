@@ -16,7 +16,24 @@ export const publicApi = {
 };
 
 // ─── Admin ─────────────────────────────────────────────────────────────────
+export interface PlatformAdminPermissions {
+  canViewAdmin: boolean;
+  canManageTenants: boolean;
+  canManagePlans: boolean;
+  canManageUpgrades: boolean;
+  canManageAccountRequests: boolean;
+  canManageBilling: boolean;
+  canManageAccess: boolean;
+  canAssistOnboarding: boolean;
+  canStartCheckout: boolean;
+  canDeleteTenants: boolean;
+  canRunSeed: boolean;
+  canManageSmtp: boolean;
+  supportOnly: boolean;
+}
+
 export const adminApi = {
+  getMe: () => axios.get(`${BASE}/admin/me`, auth()).then((r) => r.data),
   getTenants: (status?: string, page = 1, limit = 20) =>
     axios.get(`${BASE}/admin/tenants`, { params: { status, page, limit }, ...auth() }).then((r) => r.data),
   getTenant: (id: string) => axios.get(`${BASE}/admin/tenants/${id}`, auth()).then((r) => r.data),

@@ -2,7 +2,7 @@ const express = require('express');
 const configService = require('../services/configService');
 const { writeAudit } = require('../services/auditService');
 const { CONFIG_TYPES, CONFIG_KEYS } = require('../config');
-const { requireBillingAdmin } = require('../middleware/subscriptionAuth');
+const { requireBillingAdmin, requireWriteAdmin } = require('../middleware/subscriptionAuth');
 
 async function testStripeConnection(secretKey) {
   try {
@@ -31,6 +31,16 @@ async function testSmtpConnection({ host, port, user, pass, secure }) {
 
 const router = express.Router();
 
+function requireConfigWrite(req, res, next) {
+  const key = String(req.params.configKey || '');
+  const configType = req.body?.configType || '';
+  const isStripe = key.startsWith('stripe_') || configType === CONFIG_TYPES.STRIPE;
+  const isSmtp = key.startsWith('smtp_') || configType === CONFIG_TYPES.SMTP;
+  if (isStripe) return requireBillingAdmin(req, res, next);
+  if (isSmtp) return requireWriteAdmin(req, res, next);
+  return requireWriteAdmin(req, res, next);
+}
+
 // GET masked value for a specific config key
 router.get('/:configKey', async (req, res) => {
   try {
@@ -53,7 +63,7 @@ router.get('/', async (req, res) => {
 });
 
 // PUT set a config value (encrypted in DB)
-router.put('/:configKey', async (req, res) => {
+router.put('/:configKey', requireConfigWrite, async (req, res) => {
   try {
     const { value, configType, description, isSensitive } = req.body;
     if (value === undefined || value === '') {
@@ -154,8 +164,8 @@ router.delete('/bulk/stripe', requireBillingAdmin, async (req, res) => {
   }
 });
 
-// Bulk set SMTP config
-router.post('/bulk/smtp', async (req, res) => {
+// Bulk set SMTP config — subscription / super admin only
+router.post('/bulk/smtp', requireWriteAdmin, async (req, res) => {
   try {
     const { host, port, user, pass, from, secure } = req.body;
     const tasks = [];
@@ -200,7 +210,7 @@ router.post('/bulk/smtp', async (req, res) => {
 });
 
 // DELETE SMTP config — clears all SMTP keys
-router.delete('/bulk/smtp', async (req, res) => {
+router.delete('/bulk/smtp', requireWriteAdmin, async (req, res) => {
   try {
     const smtpKeys = [
       CONFIG_KEYS.SMTP_HOST, CONFIG_KEYS.SMTP_PORT, CONFIG_KEYS.SMTP_USER,

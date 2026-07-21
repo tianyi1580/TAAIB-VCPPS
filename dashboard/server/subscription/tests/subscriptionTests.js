@@ -10,6 +10,7 @@ process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
 const { encrypt, decrypt, maskSecret } = require('../crypto/encryption');
 const { assessRisk, isFreeEmailDomain } = require('../services/riskService');
 const { TENANT_LIFECYCLE, PLAN_CODES, KEYCLOAK_RESOURCES, CONFIG_KEYS } = require('../config');
+const { getPlatformAdminPermissions, resolvePrimaryPlatformRole } = require('../services/platformAdminPermissions');
 const { isLegacyBypassEnabled } = require('../services/entitlementService');
 const { isJwtVerifyEnabled } = require('../services/jwtVerifyService');
 
@@ -117,6 +118,55 @@ test('JWT verify is enabled by default', () => {
   process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
   assert.strictEqual(isJwtVerifyEnabled(), false);
   process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
+});
+
+console.log('\nPlatform admin permissions (slide 13):');
+test('legacy platform_admin retains full write access', () => {
+  const p = getPlatformAdminPermissions(['platform_admin']);
+  assert.strictEqual(p.canManageTenants, true);
+  assert.strictEqual(p.canManageBilling, true);
+  assert.strictEqual(p.canManageAccess, true);
+  assert.strictEqual(p.canRunSeed, true);
+});
+
+test('support admin is read-only except onboarding assist', () => {
+  const p = getPlatformAdminPermissions(['platform_support_admin']);
+  assert.strictEqual(p.supportOnly, true);
+  assert.strictEqual(p.canManageTenants, false);
+  assert.strictEqual(p.canManageBilling, false);
+  assert.strictEqual(p.canManageAccess, false);
+  assert.strictEqual(p.canAssistOnboarding, true);
+  assert.strictEqual(p.canViewAdmin, true);
+});
+
+test('billing admin can manage stripe but not tenants', () => {
+  const p = getPlatformAdminPermissions(['platform_billing_admin']);
+  assert.strictEqual(p.canManageBilling, true);
+  assert.strictEqual(p.canStartCheckout, true);
+  assert.strictEqual(p.canManageTenants, false);
+  assert.strictEqual(p.canManagePlans, false);
+});
+
+test('access admin can manage KC mappings only', () => {
+  const p = getPlatformAdminPermissions(['platform_access_admin']);
+  assert.strictEqual(p.canManageAccess, true);
+  assert.strictEqual(p.canManageTenants, false);
+  assert.strictEqual(p.canManageBilling, false);
+});
+
+test('subscription admin manages tenants and plans not billing/access', () => {
+  const p = getPlatformAdminPermissions(['platform_subscription_admin']);
+  assert.strictEqual(p.canManageTenants, true);
+  assert.strictEqual(p.canManagePlans, true);
+  assert.strictEqual(p.canManageBilling, false);
+  assert.strictEqual(p.canManageAccess, false);
+});
+
+test('resolvePrimaryPlatformRole prefers super over support', () => {
+  assert.strictEqual(
+    resolvePrimaryPlatformRole(['platform_support_admin', 'platform_super_admin']),
+    'platform_super_admin',
+  );
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

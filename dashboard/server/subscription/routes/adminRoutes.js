@@ -4,7 +4,9 @@ const {
   requireWriteAdmin,
   requireBillingAdmin,
   requireAccessAdmin,
+  requirePlatformPermission,
 } = require('../middleware/subscriptionAuth');
+const { resolvePrimaryPlatformRole } = require('../services/platformAdminPermissions');
 const tenantService = require('../services/tenantService');
 const paymentService = require('../services/paymentService');
 const { writeAudit } = require('../services/auditService');
@@ -20,6 +22,33 @@ const router = express.Router();
 // All admin routes require at minimum a platform admin role; individual routes
 // apply more specific guards (billing, access, write) as appropriate.
 router.use(requirePlatformAdmin);
+
+// Current admin identity + slide-13 permission flags for UI gating
+router.get('/me', (req, res) => {
+  const perms = req.auth.platformPermissions;
+  res.json({
+    status: true,
+    email: req.auth.email,
+    roles: perms.roles,
+    primaryRole: perms.primaryRole,
+    roleLabel: perms.roleLabel,
+    permissions: {
+      canViewAdmin: perms.canViewAdmin,
+      canManageTenants: perms.canManageTenants,
+      canManagePlans: perms.canManagePlans,
+      canManageUpgrades: perms.canManageUpgrades,
+      canManageAccountRequests: perms.canManageAccountRequests,
+      canManageBilling: perms.canManageBilling,
+      canManageAccess: perms.canManageAccess,
+      canAssistOnboarding: perms.canAssistOnboarding,
+      canStartCheckout: perms.canStartCheckout,
+      canDeleteTenants: perms.canDeleteTenants,
+      canRunSeed: perms.canRunSeed,
+      canManageSmtp: perms.canManageSmtp,
+      supportOnly: perms.supportOnly,
+    },
+  });
+});
 
 // --- Tenants ---
 router.get('/tenants', async (req, res) => {
@@ -41,13 +70,13 @@ router.get('/tenants/:tenantId', async (req, res) => {
   }
 });
 
-router.post('/tenants/:tenantId/review', async (req, res) => {
+router.post('/tenants/:tenantId/review', requireWriteAdmin, async (req, res) => {
   try {
     const tenant = await tenantService.reviewTenant({
       tenantId: req.params.tenantId,
       action: req.body.action,
       performedBy: req.auth.email,
-      performedByRole: 'platform_admin',
+      performedByRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
       notes: req.body.notes,
       planId: req.body.planId,
       riskFlag: req.body.riskFlag,
@@ -58,7 +87,7 @@ router.post('/tenants/:tenantId/review', async (req, res) => {
   }
 });
 
-router.post('/tenants/:tenantId/resend-verification', async (req, res) => {
+router.post('/tenants/:tenantId/resend-verification', requirePlatformPermission('canAssistOnboarding', 'Support or Subscription Administrator access required'), async (req, res) => {
   try {
     const result = await tenantService.resendVerificationEmail(req.params.tenantId);
     res.json({ status: true, emailSent: result.sent, verifyUrl: result.verifyUrl });
@@ -67,7 +96,7 @@ router.post('/tenants/:tenantId/resend-verification', async (req, res) => {
   }
 });
 
-router.post('/tenants/:tenantId/suspend', async (req, res) => {
+router.post('/tenants/:tenantId/suspend', requireWriteAdmin, async (req, res) => {
   try {
     const tenant = await tenantService.suspendTenant(req.params.tenantId, req.body.reason, req.auth.email);
     res.json({ status: true, tenant });
@@ -76,7 +105,7 @@ router.post('/tenants/:tenantId/suspend', async (req, res) => {
   }
 });
 
-router.post('/tenants/:tenantId/reactivate', async (req, res) => {
+router.post('/tenants/:tenantId/reactivate', requireWriteAdmin, async (req, res) => {
   try {
     const tenant = await tenantService.reactivateTenant(req.params.tenantId, req.auth.email);
     res.json({ status: true, tenant });
@@ -95,7 +124,7 @@ router.delete('/tenants/:tenantId', requireWriteAdmin, async (req, res) => {
   }
 });
 
-router.post('/tenants/:tenantId/checkout', async (req, res) => {
+router.post('/tenants/:tenantId/checkout', requirePlatformPermission('canStartCheckout', 'Subscription or Billing Administrator access required'), async (req, res) => {
   try {
     const { tenantId } = req.params;
     const data = await tenantService.getTenantById(tenantId);
@@ -127,7 +156,7 @@ router.get('/account-requests', async (req, res) => {
   }
 });
 
-router.post('/account-requests/:requestId/approve', async (req, res) => {
+router.post('/account-requests/:requestId/approve', requireWriteAdmin, async (req, res) => {
   try {
     const request = await accountSignupService.approveSignupRequest(req.params.requestId, {
       performedBy: req.auth.email,
@@ -139,7 +168,7 @@ router.post('/account-requests/:requestId/approve', async (req, res) => {
   }
 });
 
-router.post('/account-requests/:requestId/reject', async (req, res) => {
+router.post('/account-requests/:requestId/reject', requireWriteAdmin, async (req, res) => {
   try {
     const request = await accountSignupService.rejectSignupRequest(req.params.requestId, {
       performedBy: req.auth.email,
@@ -302,7 +331,7 @@ router.get('/stats', async (req, res) => {
 });
 
 // --- Seed ---
-router.post('/seed', async (req, res) => {
+router.post('/seed', requireWriteAdmin, async (req, res) => {
   try {
     const { seedSubscriptionPlans } = require('../seed/seedPlans');
     const { seedKeycloakMappings } = require('../seed/seedKeycloakMappings');

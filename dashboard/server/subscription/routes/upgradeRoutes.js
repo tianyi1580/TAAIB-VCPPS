@@ -1,5 +1,5 @@
 const express = require('express');
-const { requirePlatformAdmin } = require('../middleware/subscriptionAuth');
+const { requirePlatformAdmin, requireWriteAdmin } = require('../middleware/subscriptionAuth');
 const upgradeService = require('../services/upgradeService');
 
 const router = express.Router();
@@ -14,7 +14,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/:requestId/approve', async (req, res) => {
+router.post('/:requestId/approve', requireWriteAdmin, async (req, res) => {
   try {
     const result = await upgradeService.approveUpgradeRequest(req.params.requestId, req.auth.email);
     res.json({ status: true, ...result });
@@ -23,7 +23,7 @@ router.post('/:requestId/approve', async (req, res) => {
   }
 });
 
-router.post('/:requestId/reject', async (req, res) => {
+router.post('/:requestId/reject', requireWriteAdmin, async (req, res) => {
   try {
     const request = await upgradeService.rejectUpgradeRequest(req.params.requestId, req.auth.email, req.body.notes);
     res.json({ status: true, request });
@@ -32,7 +32,7 @@ router.post('/:requestId/reject', async (req, res) => {
   }
 });
 
-router.delete('/:requestId', async (req, res) => {
+router.delete('/:requestId', requireWriteAdmin, async (req, res) => {
   try {
     const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
     const request = await TenantUpgradeRequest.findByIdAndDelete(req.params.requestId);

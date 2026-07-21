@@ -6,6 +6,7 @@ const {
 } = require('../config');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const { verifyAccessToken } = require('../services/jwtVerifyService');
+const { getPlatformAdminPermissions } = require('../services/platformAdminPermissions');
 
 function extractBearerToken(req) {
   const auth = req.headers.authorization || '';
@@ -55,18 +56,37 @@ function requireAuth(req, res, next) {
     .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
 }
 
+function attachPlatformPermissions(ctx) {
+  ctx.platformPermissions = getPlatformAdminPermissions(ctx.roles);
+  return ctx;
+}
+
 /** Any of the 5 platform admin roles can access */
 function requirePlatformAdmin(req, res, next) {
   getAuthContext(req)
     .then((ctx) => {
       if (!ctx) return res.status(401).json({ status: false, message: 'Authentication required' });
-      attachAuth(req, ctx);
-      if (!ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) {
+      attachAuth(req, attachPlatformPermissions(ctx));
+      if (!ctx.platformPermissions.canViewAdmin) {
         return res.status(403).json({ status: false, message: 'Platform administrator access required' });
       }
       next();
     })
     .catch((err) => res.status(401).json({ status: false, message: err.message || 'Authentication required' }));
+}
+
+/** Check a named permission from the slide-13 matrix (req.auth must be set). */
+function requirePlatformPermission(permissionKey, message) {
+  return (req, res, next) => {
+    const perms = req.auth?.platformPermissions || getPlatformAdminPermissions(req.auth?.roles || []);
+    if (!perms[permissionKey]) {
+      return res.status(403).json({
+        status: false,
+        message: message || `Insufficient platform administrator permissions (${permissionKey})`,
+      });
+    }
+    return next();
+  };
 }
 
 /** Write operations: only Super Admin, Subscription Admin, or legacy platform_admin */
@@ -169,6 +189,7 @@ module.exports = {
   requireWriteAdmin,
   requireBillingAdmin,
   requireAccessAdmin,
+  requirePlatformPermission,
   requireTenantAdmin,
   getAuthContext,
 };

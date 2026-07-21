@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import { adminApi, configApi } from '../../api/subscriptionApi';
+import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping } from '../../types/subscription';
 
 type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
-const tabs: { id: Tab; label: string }[] = [
+const allTabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'account_requests', label: 'Account Requests' },
   { id: 'tenants', label: 'Tenants' },
@@ -17,6 +17,19 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'payment', label: 'Payment Config' },
   { id: 'audit', label: 'Audit Log' },
 ];
+
+const adminProfile = ref<{ roleLabel?: string; primaryRole?: string; permissions?: PlatformAdminPermissions } | null>(null);
+const perms = computed(() => adminProfile.value?.permissions ?? null);
+const tabs = computed(() => allTabs);
+
+async function loadAdminProfile() {
+  try {
+    const r = await adminApi.getMe();
+    adminProfile.value = r;
+  } catch {
+    adminProfile.value = null;
+  }
+}
 
 const loading = ref(false);
 const flash = ref('');
@@ -467,7 +480,7 @@ async function loadAuditLogs() {
 
 // ─── Init ────────────────────────────────────────────────────────────────────
 async function loadAll() {
-  await Promise.all([loadTenants(), loadPlans(), loadAnalytics()]);
+  await Promise.all([loadAdminProfile(), loadTenants(), loadPlans(), loadAnalytics()]);
 }
 
 onMounted(loadAll);
@@ -487,8 +500,14 @@ async function handleTabChange(tab: Tab) {
 <template>
   <div class="p-6 max-w-7xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <div class="flex justify-between items-center mb-6">
-      <h1 class="text-2xl font-bold text-[#ECBE41]">Platform Admin — Subscription</h1>
-      <button class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600" @click="seed">Seed plans</button>
+      <div>
+        <h1 class="text-2xl font-bold text-[#ECBE41]">Platform Admin — Subscription</h1>
+        <p v-if="adminProfile?.roleLabel" class="text-xs text-gray-400 mt-1">
+          Signed in as <span class="text-gray-200">{{ adminProfile.roleLabel }}</span>
+          <span v-if="perms?.supportOnly" class="ml-2 px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 border border-amber-700">Read-only</span>
+        </p>
+      </div>
+      <button v-if="perms?.canRunSeed" class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600" @click="seed">Seed plans</button>
     </div>
 
     <!-- Flash -->
@@ -597,11 +616,11 @@ async function handleTabChange(tab: Tab) {
               <td class="p-2 text-xs text-gray-500">{{ formatDate(r.submittedAt || r.createdAt) }}</td>
               <td class="p-2">
                 <div class="flex gap-2">
-                  <template v-if="r.status === 'PendingApproval'">
+                  <template v-if="r.status === 'PendingApproval' && perms?.canManageAccountRequests">
                     <button class="text-green-400 text-xs hover:underline" @click="approveAccountRequest(r._id)">Approve</button>
                     <button class="text-red-400 text-xs hover:underline" @click="rejectAccountRequest(r._id)">Reject</button>
                   </template>
-                  <button class="text-gray-500 text-xs hover:underline" @click="deleteAccountRequest(r._id)">Delete</button>
+                  <button v-if="perms?.canManageAccountRequests" class="text-gray-500 text-xs hover:underline" @click="deleteAccountRequest(r._id)">Delete</button>
                 </div>
               </td>
             </tr>
@@ -706,27 +725,28 @@ async function handleTabChange(tab: Tab) {
             </div>
           </details>
         </div>
-        <select v-model="reviewPlanId" class="input-sm w-full mb-2">
+        <select v-model="reviewPlanId" class="input-sm w-full mb-2" :disabled="!perms?.canManageTenants">
           <option value="">Select plan to assign</option>
           <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid)' : '' }}</option>
         </select>
-        <textarea v-model="reviewNotes" class="input-sm w-full mb-2 resize-none" rows="2" placeholder="Notes (required for rejection / request-info)" />
-        <select v-model="reviewRiskFlag" class="input-sm w-full mb-3">
+        <textarea v-model="reviewNotes" class="input-sm w-full mb-2 resize-none" rows="2" placeholder="Notes (required for rejection / request-info)" :disabled="!perms?.canManageTenants" />
+        <select v-model="reviewRiskFlag" class="input-sm w-full mb-3" :disabled="!perms?.canManageTenants">
           <option value="none">Risk: None</option>
           <option value="low">Risk: Low</option>
           <option value="medium">Risk: Medium</option>
           <option value="high">Risk: High</option>
           <option value="manual_review">Risk: Manual Review Required</option>
         </select>
-        <div class="flex flex-wrap gap-2">
-          <button class="px-3 py-1 bg-green-700 text-white rounded text-sm hover:bg-green-600" @click="reviewTenant('approve')">Approve</button>
-          <button class="px-3 py-1 bg-amber-700 text-white rounded text-sm hover:bg-amber-600" @click="reviewTenant('request_info')">Request Info</button>
-          <button class="px-3 py-1 bg-red-800 text-white rounded text-sm hover:bg-red-700" @click="reviewTenant('reject')">Reject</button>
-          <button v-if="selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending'" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
-          <button v-if="selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="suspendSelectedTenant">Suspend</button>
-          <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
-          <button class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
+        <div v-if="perms?.canManageTenants || perms?.canAssistOnboarding || perms?.canStartCheckout || perms?.canDeleteTenants" class="flex flex-wrap gap-2">
+          <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-green-700 text-white rounded text-sm hover:bg-green-600" @click="reviewTenant('approve')">Approve</button>
+          <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-amber-700 text-white rounded text-sm hover:bg-amber-600" @click="reviewTenant('request_info')">Request Info</button>
+          <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-red-800 text-white rounded text-sm hover:bg-red-700" @click="reviewTenant('reject')">Reject</button>
+          <button v-if="perms?.canStartCheckout && (selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending')" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
+          <button v-if="perms?.canManageTenants && selectedTenant.lifecycleStatus !== 'Suspended'" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="suspendSelectedTenant">Suspend</button>
+          <button v-if="perms?.canAssistOnboarding" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
+          <button v-if="perms?.canDeleteTenants" class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
         </div>
+        <p v-else class="text-xs text-gray-500">View-only access — contact a Subscription Administrator to approve or modify tenants.</p>
         <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant, Keycloak logins, and all associated data. This cannot be undone.</p>
       </div>
     </section>
@@ -747,11 +767,11 @@ async function handleTabChange(tab: Tab) {
               <td class="p-2"><span class="text-xs px-2 py-0.5 rounded-full" :class="r.requestStatus === 'approved' ? 'bg-green-900 text-green-300' : r.requestStatus === 'rejected' ? 'bg-red-900 text-red-300' : 'bg-gray-700 text-gray-300'">{{ r.requestStatus }}</span></td>
               <td class="p-2">
                 <div class="flex gap-2 items-center">
-                  <template v-if="r.requestStatus === 'submitted'">
+                  <template v-if="r.requestStatus === 'submitted' && perms?.canManageUpgrades">
                     <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
                     <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
                   </template>
-                  <button class="px-2 py-0.5 text-xs rounded border border-gray-600 text-gray-400 hover:border-red-600 hover:text-red-400 hover:bg-red-900/20 transition-colors" @click="deleteUpgradeRequest(r._id)" title="Delete request">Delete</button>
+                  <button v-if="perms?.canManageUpgrades" class="px-2 py-0.5 text-xs rounded border border-gray-600 text-gray-400 hover:border-red-600 hover:text-red-400 hover:bg-red-900/20 transition-colors" @click="deleteUpgradeRequest(r._id)" title="Delete request">Delete</button>
                 </div>
               </td>
             </tr>
@@ -773,12 +793,12 @@ async function handleTabChange(tab: Tab) {
               <td class="p-2">{{ p.unlimitedSimulations ? '∞' : p.maxSimulationsPerMonth }}</td>
               <td class="p-2 text-xs">{{ p.requiresPayment ? 'Yes' : 'Free' }}</td>
               <td class="p-2 text-xs">{{ p.isActivePlan ? 'Yes' : 'Hidden' }}</td>
-              <td class="p-2"><button class="text-[#ECBE41] text-xs" @click="startEditPlan(p)">Edit</button></td>
+              <td class="p-2"><button v-if="perms?.canManagePlans" class="text-[#ECBE41] text-xs" @click="startEditPlan(p)">Edit</button><span v-else class="text-xs text-gray-600">View only</span></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="editingPlan" class="mt-4 p-4 bg-gray-800 rounded max-w-lg">
+      <div v-if="editingPlan && perms?.canManagePlans" class="mt-4 p-4 bg-gray-800 rounded max-w-lg">
         <h3 class="font-medium mb-3">Edit: {{ editingPlan.planDisplayName }}</h3>
         <div class="grid grid-cols-2 gap-3 mb-3">
           <div><label class="text-xs text-gray-400">Max Users</label><input v-model.number="planEditForm.maxUsers" type="number" class="input-sm w-full mt-1" /></div>
@@ -811,7 +831,7 @@ async function handleTabChange(tab: Tab) {
     <!-- Stripe Mappings Tab -->
     <section v-show="activeTab === 'stripe_mappings'">
       <h2 class="font-semibold mb-3">Map plans to Stripe products/prices</h2>
-      <div class="grid grid-cols-1 gap-3 max-w-lg mb-4 p-4 bg-gray-800 rounded">
+      <div v-if="perms?.canManageBilling" class="grid grid-cols-1 gap-3 max-w-lg mb-4 p-4 bg-gray-800 rounded">
         <select v-model="mappingForm.planId" class="input-sm">
           <option value="">Select plan</option>
           <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }}</option>
@@ -827,6 +847,7 @@ async function handleTabChange(tab: Tab) {
         <label class="flex items-center gap-2 text-sm"><input v-model="mappingForm.requiresManualQuote" type="checkbox" /> Requires manual quote</label>
         <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm w-fit" @click="savePlanMapping">Save mapping</button>
       </div>
+      <p v-else class="text-xs text-gray-500 mb-4">Stripe plan mappings are read-only for your role. Billing Administrators can edit mappings.</p>
       <div class="overflow-x-auto rounded border border-gray-700">
         <table class="w-full text-sm"><thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Product ID</th><th class="p-2 text-left">Price ID</th><th class="p-2 text-left">Type</th></tr></thead>
           <tbody>
@@ -848,12 +869,14 @@ async function handleTabChange(tab: Tab) {
       <p class="text-xs text-gray-400 mb-3">Friendly feature names are shown first. Keycloak resource identifiers are in the advanced/edit view.</p>
       <div class="flex items-center gap-3 mb-3">
         <button
+          v-if="perms?.canManageAccess"
           class="px-3 py-1.5 bg-[#ECBE41] text-black rounded text-sm disabled:opacity-50"
           :disabled="syncingMappings"
           @click="syncAccessMappings"
         >
           {{ syncingMappings ? 'Syncing…' : 'Sync to Keycloak AuthZ' }}
         </button>
+        <span v-else class="text-xs text-gray-500">Access mapping sync requires Access Administrator role.</span>
         <span v-if="lastSyncResult" class="text-xs text-gray-400">{{ lastSyncResult }}</span>
       </div>
       <div class="overflow-x-auto rounded border border-gray-700 mb-4">
@@ -881,12 +904,12 @@ async function handleTabChange(tab: Tab) {
               <td class="p-2">
                 <span class="text-xs px-1.5 py-0.5 rounded" :class="m.isActive ? 'bg-green-900/50 text-green-300' : 'bg-gray-700 text-gray-500'">{{ m.isActive ? 'Active' : 'Inactive' }}</span>
               </td>
-              <td class="p-2"><button class="text-[#ECBE41] text-xs" @click="editMapping(m)">Edit</button></td>
+              <td class="p-2"><button v-if="perms?.canManageAccess" class="text-[#ECBE41] text-xs" @click="editMapping(m)">Edit</button><span v-else class="text-xs text-gray-600">View only</span></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="editingMapping" class="p-4 bg-gray-800 rounded max-w-lg">
+      <div v-if="editingMapping && perms?.canManageAccess" class="p-4 bg-gray-800 rounded max-w-lg">
         <h3 class="font-medium mb-1">Edit: {{ editingMapping.featureLabel }}</h3>
         <p class="text-xs text-gray-500 mb-3">Advanced / technical identifiers</p>
         <label class="text-xs text-gray-400 block mb-1">Keycloak Resource Name (advanced)</label>
@@ -926,22 +949,24 @@ async function handleTabChange(tab: Tab) {
             <p v-if="stripeConnection?.testedAt" class="text-gray-500">Tested: {{ new Date(stripeConnection.testedAt).toLocaleString() }}</p>
           </div>
 
+          <p v-if="!perms?.canManageBilling" class="text-xs text-amber-400/80 mb-3">View-only — Billing Administrators can change Stripe settings.</p>
+
           <div class="space-y-2">
-            <select v-model="stripeConfig.mode" class="input-sm w-full"><option value="test">Test mode</option><option value="live">Live mode</option></select>
-            <input v-model="stripeConfig.publishableKey" placeholder="Publishable key (pk_test_… or pk_live_…)" class="input-sm w-full" />
-            <input v-model="stripeConfig.secretKey" type="password" placeholder="Secret key (sk_test_… or sk_live_…)" class="input-sm w-full" />
-            <input v-model="stripeConfig.webhookSecret" type="password" placeholder="Webhook signing secret (whsec_…)" class="input-sm w-full" />
-            <input v-model="stripeConfig.currency" placeholder="Default currency (USD)" class="input-sm w-full" />
-            <select v-model="stripeConfig.paymentActivationPolicy" class="input-sm w-full">
+            <select v-model="stripeConfig.mode" class="input-sm w-full" :disabled="!perms?.canManageBilling"><option value="test">Test mode</option><option value="live">Live mode</option></select>
+            <input v-model="stripeConfig.publishableKey" placeholder="Publishable key (pk_test_… or pk_live_…)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
+            <input v-model="stripeConfig.secretKey" type="password" placeholder="Secret key (sk_test_… or sk_live_…)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
+            <input v-model="stripeConfig.webhookSecret" type="password" placeholder="Webhook signing secret (whsec_…)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
+            <input v-model="stripeConfig.currency" placeholder="Default currency (USD)" class="input-sm w-full" :disabled="!perms?.canManageBilling" />
+            <select v-model="stripeConfig.paymentActivationPolicy" class="input-sm w-full" :disabled="!perms?.canManageBilling">
               <option value="manual_approval_required">Payment activation: manual approval required (recommended)</option>
               <option value="auto_on_approval">Payment activation: automatic on approval</option>
             </select>
-            <select v-model="stripeConfig.failedPaymentPolicy" class="input-sm w-full">
+            <select v-model="stripeConfig.failedPaymentPolicy" class="input-sm w-full" :disabled="!perms?.canManageBilling">
               <option value="grace_7_days">Failed payment policy: 7-day grace period then suspend</option>
               <option value="grace_14_days">Failed payment policy: 14-day grace period then suspend</option>
               <option value="immediate_suspend">Failed payment policy: suspend immediately</option>
             </select>
-            <div class="flex gap-2 pt-1">
+            <div v-if="perms?.canManageBilling" class="flex gap-2 pt-1">
               <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="stripeSaving" @click="saveStripe">
                 {{ stripeSaving ? 'Saving & testing…' : 'Save Stripe Config' }}
               </button>
@@ -976,16 +1001,18 @@ async function handleTabChange(tab: Tab) {
             Last error: {{ smtpConnection.error }}
           </div>
 
+          <p v-if="!perms?.canManageSmtp" class="text-xs text-amber-400/80 mb-3">View-only — Subscription Administrators can change SMTP settings.</p>
+
           <div class="space-y-2">
-            <input v-model="smtpConfig.host" placeholder="SMTP Host (smtp.example.com)" class="input-sm w-full" />
+            <input v-model="smtpConfig.host" placeholder="SMTP Host (smtp.example.com)" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
             <div class="grid grid-cols-3 gap-2">
-              <input v-model="smtpConfig.port" placeholder="Port (587)" class="input-sm" />
-              <select v-model="smtpConfig.secure" class="input-sm col-span-2"><option value="false">STARTTLS (587)</option><option value="true">TLS (465)</option></select>
+              <input v-model="smtpConfig.port" placeholder="Port (587)" class="input-sm" :disabled="!perms?.canManageSmtp" />
+              <select v-model="smtpConfig.secure" class="input-sm col-span-2" :disabled="!perms?.canManageSmtp"><option value="false">STARTTLS (587)</option><option value="true">TLS (465)</option></select>
             </div>
-            <input v-model="smtpConfig.user" placeholder="SMTP username" class="input-sm w-full" />
-            <input v-model="smtpConfig.pass" type="password" placeholder="SMTP password" class="input-sm w-full" />
-            <input v-model="smtpConfig.from" placeholder="From address (noreply@example.com)" class="input-sm w-full" />
-            <div class="flex gap-2 pt-1">
+            <input v-model="smtpConfig.user" placeholder="SMTP username" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            <input v-model="smtpConfig.pass" type="password" placeholder="SMTP password" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            <input v-model="smtpConfig.from" placeholder="From address (noreply@example.com)" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            <div v-if="perms?.canManageSmtp" class="flex gap-2 pt-1">
               <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="smtpSaving" @click="saveSmtp">
                 {{ smtpSaving ? 'Saving & testing…' : 'Save SMTP Config' }}
               </button>
