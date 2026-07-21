@@ -19,6 +19,9 @@ tmp/
 # spark-api local secrets (copy from spark-api/.env.example)
 spark-api/.env
 
+# Root compose secrets — copy from .env.example, never commit real values
+.env
+
 # BaSyx AAS Web UI — cloned source, built into a custom Docker image.
 # Ignore build artifacts and deps only; source is tracked.
 /basyx-aas-web-ui/aas-web-ui/node_modules/

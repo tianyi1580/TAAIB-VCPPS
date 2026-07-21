@@ -8,6 +8,9 @@ REALM="TAAIBRealm"
 CLIENT_ID="taaib-vcpps"
 CLIENT_ID_PUBLIC="taaib-vcpps-public"
 CLIENT_SECRET="28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ"
+CLIENT_ID_GRAFANA="grafana"
+GRAFANA_CLIENT_SECRET="Jd6BHrrRFTSYLoKPL2k2ilaV4Fm8TPlU"
+GRAFANA_ROOT_URL="https://grafana.tiemac.com"
 
 echo "===== Keycloak Configuration Script ====="
 
@@ -93,6 +96,44 @@ else
         -s 'attributes.post.logout.redirect.uris=https://client.tiemac.com/logged-out'
 fi
 
+# Grafana OIDC client (Grafana Generic OAuth — NOT oauth2-proxy)
+echo ""
+echo "Checking Grafana client $CLIENT_ID_GRAFANA (for Grafana Generic OAuth)..."
+CLIENT_GRAFANA_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID_GRAFANA\"" | grep "\"id\"" | cut -d'"' -f4)
+
+if [ -z "$CLIENT_GRAFANA_UUID" ]; then
+    echo "Creating Grafana client $CLIENT_ID_GRAFANA..."
+    /opt/keycloak/bin/kcadm.sh create clients -r $REALM \
+        -s clientId=$CLIENT_ID_GRAFANA \
+        -s enabled=true \
+        -s clientAuthenticatorType=client-secret \
+        -s secret=$GRAFANA_CLIENT_SECRET \
+        -s publicClient=false \
+        -s standardFlowEnabled=true \
+        -s directAccessGrantsEnabled=false \
+        -s 'redirectUris=["'"$GRAFANA_ROOT_URL"'/login/generic_oauth","'"$GRAFANA_ROOT_URL"'/*"]' \
+        -s 'webOrigins=["'"$GRAFANA_ROOT_URL"'"]' \
+        -s 'attributes.post.logout.redirect.uris='"$GRAFANA_ROOT_URL"'/*'
+
+    echo "Grafana client created successfully!"
+else
+    echo "Grafana client already exists with UUID: $CLIENT_GRAFANA_UUID"
+    echo "Updating Grafana client configuration..."
+
+    /opt/keycloak/bin/kcadm.sh update clients/$CLIENT_GRAFANA_UUID -r $REALM \
+        -s enabled=true \
+        -s clientAuthenticatorType=client-secret \
+        -s secret=$GRAFANA_CLIENT_SECRET \
+        -s publicClient=false \
+        -s standardFlowEnabled=true \
+        -s directAccessGrantsEnabled=false \
+        -s 'redirectUris=["'"$GRAFANA_ROOT_URL"'/login/generic_oauth","'"$GRAFANA_ROOT_URL"'/*"]' \
+        -s 'webOrigins=["'"$GRAFANA_ROOT_URL"'"]' \
+        -s 'attributes.post.logout.redirect.uris='"$GRAFANA_ROOT_URL"'/*'
+
+    echo "Grafana client updated successfully!"
+fi
+
 # Create user 'developer'
 echo ""
 echo "===== Creating User ====="
@@ -132,6 +173,10 @@ echo "Public client $CLIENT_ID_PUBLIC (for dashboard JavaScript):"
 /opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields clientId,publicClient,attributes
 
 echo ""
+echo "Grafana client $CLIENT_ID_GRAFANA (for Grafana Generic OAuth):"
+/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_GRAFANA_UUID -r $REALM --fields clientId,publicClient,secret,redirectUris
+
+echo ""
 echo "Post-logout redirect (taaib-vcpps-public):"
 /opt/keycloak/bin/kcadm.sh get clients/$CLIENT_PUBLIC_UUID -r $REALM --fields attributes | grep -i logout || true
 
@@ -145,4 +190,5 @@ echo "Summary:"
 echo "  - Realm: $REALM"
 echo "  - Confidential Client: $CLIENT_ID (with secret for oauth2-proxy)"
 echo "  - Public Client: $CLIENT_ID_PUBLIC (for dashboard)"
+echo "  - Grafana Client: $CLIENT_ID_GRAFANA (Generic OAuth; set GRAFANA_OAUTH_CLIENT_SECRET in .env)"
 echo "  - User: developer / K9@baddf3\$pW8jN"
