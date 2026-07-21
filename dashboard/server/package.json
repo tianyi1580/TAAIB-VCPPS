@@ -4,7 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js"
+    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js && node subscription/tests/subscriptionFlowTests.js"
   },
   "dependencies": {
     "axios": "^1.8.4",

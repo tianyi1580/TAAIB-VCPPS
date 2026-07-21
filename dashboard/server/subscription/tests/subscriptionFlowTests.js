@@ -1,0 +1,218 @@
+/**
+ * Subscription Module — end-to-end flow tests (no DB required).
+ * Validates cross-module decision paths for approval, billing, and access control.
+ * Run: node subscription/tests/subscriptionFlowTests.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+process.env.MASTER_ENCRYPTION_KEY = 'test-master-key-for-unit-tests-32c';
+process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
+process.env.SUBSCRIPTION_LEGACY_BYPASS = 'false';
+
+const { PLANS } = require('../seed/seedPlans');
+const { PAYMENT_ACTIVATION_POLICIES } = require('../config');
+const { getPlatformAdminPermissions } = require('../services/platformAdminPermissions');
+const { getTenantPermissions } = require('../services/tenantPermissions');
+const {
+  resolvePostApprovalOutcome,
+  resolvePlanActivationPolicy,
+} = require('../services/billingPolicyService');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  return (async () => {
+    try {
+      await fn();
+      passed++;
+      console.log(`  ✓ ${name}`);
+    } catch (err) {
+      failed++;
+      console.error(`  ✗ ${name}: ${err.message}`);
+    }
+  })();
+}
+
+async function run() {
+  console.log('\n=== Subscription Flow Tests ===\n');
+
+  console.log('Flow 1 — Tenant approval outcomes by plan (manual approval policy):');
+  await test('Level 0 approves to immediate provision (trial)', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level0');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.provisionImmediately, true);
+    assert.strictEqual(outcome.requiresCheckout, false);
+    assert.ok(outcome.trialEndsAt);
+  });
+
+  await test('Level 1 free plan approves to immediate provision', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level1');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.provisionImmediately, true);
+    assert.strictEqual(outcome.requiresCheckout, false);
+  });
+
+  await test('Level 2 paid plan requires checkout', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level2');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.requiresCheckout, true);
+    assert.strictEqual(outcome.provisionImmediately, false);
+    assert.strictEqual(outcome.autoStartCheckout, false);
+  });
+
+  await test('Pilot plan uses manual payment path', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'pilot');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.AUTO_ON_APPROVAL);
+    assert.strictEqual(outcome.policy, PAYMENT_ACTIVATION_POLICIES.MANUAL_PAYMENT);
+    assert.strictEqual(outcome.manualPayment, true);
+  });
+
+  await test('Full Scale paid enterprise uses manual payment path', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'full_scale');
+    const policy = resolvePlanActivationPolicy(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.MANUAL_PAYMENT);
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.requiresCheckout, true);
+  });
+
+  console.log('\nFlow 2 — Platform payment activation policy overrides:');
+  await test('payment_bypass provisions Level 5 without checkout', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level5');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS);
+    assert.strictEqual(outcome.provisionImmediately, true);
+    assert.strictEqual(outcome.requiresCheckout, false);
+  });
+
+  await test('auto_on_approval flags checkout for Level 3', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level3');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.AUTO_ON_APPROVAL);
+    assert.strictEqual(outcome.autoStartCheckout, true);
+    assert.strictEqual(outcome.requiresCheckout, true);
+  });
+
+  console.log('\nFlow 3 — Upgrade checkout decisions:');
+  await test('upgrade to Level 2 requires checkout', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level2');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.requiresCheckout, true);
+  });
+
+  await test('upgrade to Level 0 does not require checkout', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level0');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.requiresCheckout, false);
+  });
+
+  await test('upgrade to Pilot does not require Stripe checkout', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'pilot');
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED);
+    assert.strictEqual(outcome.requiresCheckout, false);
+    assert.strictEqual(outcome.manualPayment, true);
+  });
+
+  console.log('\nFlow 4 — Role separation (slides 13 + 14):');
+  await test('support admin cannot manage tenants but can assist onboarding', () => {
+    const p = getPlatformAdminPermissions(['platform_support_admin']);
+    assert.strictEqual(p.canManageTenants, false);
+    assert.strictEqual(p.canAssistOnboarding, true);
+    assert.strictEqual(p.canManageBilling, false);
+  });
+
+  await test('billing admin can manage Stripe but tenant billing contact cannot manage users', () => {
+    const platform = getPlatformAdminPermissions(['platform_billing_admin']);
+    const tenant = getTenantPermissions('tenant_billing_contact');
+    assert.strictEqual(platform.canManageBilling, true);
+    assert.strictEqual(platform.canManageTenants, false);
+    assert.strictEqual(tenant.canStartCheckout, true);
+    assert.strictEqual(tenant.canManageUsers, false);
+  });
+
+  await test('tenant_admin has full tenant ops; read_only cannot mutate', () => {
+    const admin = getTenantPermissions('tenant_admin');
+    const readOnly = getTenantPermissions('read_only_user');
+    assert.strictEqual(admin.canManageUsers, true);
+    assert.strictEqual(admin.canDeleteSimulation, true);
+    assert.strictEqual(readOnly.canCreateSimulation, false);
+    assert.strictEqual(readOnly.canViewSimulation, true);
+  });
+
+  await test('simulation_admin can delete; simulation_user cannot', () => {
+    const simAdmin = getTenantPermissions('simulation_admin');
+    const simUser = getTenantPermissions('simulation_user');
+    assert.strictEqual(simAdmin.canDeleteSimulation, true);
+    assert.strictEqual(simUser.canDeleteSimulation, false);
+    assert.strictEqual(simUser.canCreateSimulation, true);
+  });
+
+  console.log('\nFlow 5 — Route guard wiring (static verification):');
+  await test('adminRoutes protect tenant review with write admin', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../routes/adminRoutes.js'), 'utf8');
+    assert.ok(src.includes("router.post('/tenants/:tenantId/review', requireWriteAdmin"));
+    assert.ok(src.includes("router.get('/me'"));
+  });
+
+  await test('tenantRoutes protect checkout with billing role', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../routes/tenantRoutes.js'), 'utf8');
+    assert.ok(src.includes('requireTenantBilling'));
+    assert.ok(src.includes("router.get('/users', requireTenantAdmin"));
+    assert.ok(src.includes("router.get('/me'"));
+  });
+
+  await test('upgrade routes require write admin for mutations', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../routes/upgradeRoutes.js'), 'utf8');
+    assert.ok(src.includes("router.post('/:requestId/approve', requireWriteAdmin"));
+    assert.ok(src.includes("router.delete('/:requestId', requireWriteAdmin"));
+  });
+
+  await test('server index wires tenant role checks on simulation routes', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
+    assert.ok(src.includes('requireSimulationCreateRole'));
+    assert.ok(src.includes('requireUploadRole'));
+    assert.ok(src.includes('simulationDeleteAuth'));
+  });
+
+  await test('simulation delete auth uses simulation delete role not tenant admin only', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../middleware/simulationDeleteAuth.js'), 'utf8');
+    assert.ok(src.includes('requireSimulationDeleteRole'));
+  });
+
+  await test('Stripe webhook applies failed payment policy service', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../payments/stripe/StripePaymentProvider.js'), 'utf8');
+    assert.ok(src.includes('applyFailedPaymentPolicy'));
+  });
+
+  console.log('\nFlow 6 — Lifecycle constants used in checkout gate:');
+  await test('paymentService restricts checkout to pending-payment statuses', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../services/paymentService.js'), 'utf8');
+    assert.ok(src.includes('TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT'));
+    assert.ok(src.includes('TENANT_LIFECYCLE.PAYMENT_PENDING'));
+    assert.ok(src.includes('billingInterval'));
+  });
+
+  console.log('\nFlow 7 — Client routing and guard wiring:');
+  await test('router guards create-simulation and user management by tenant permission', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/router/index.ts'), 'utf8');
+    assert.ok(src.includes("tenantPermission: 'canCreateSimulation'"));
+    assert.ok(src.includes("tenantPermission: 'canManageUsers'"));
+  });
+
+  await test('subscriptionGuard enforces tenantPermission meta', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/guards/subscriptionGuard.ts'), 'utf8');
+    assert.ok(src.includes('tenantPermission'));
+    assert.ok(src.includes('setTenantPermissions'));
+  });
+
+  await test('PlatformAdminSubscription loads admin permissions from /admin/me', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
+    assert.ok(src.includes('adminApi.getMe'));
+    assert.ok(src.includes('perms?.canManageTenants'));
+  });
+
+  console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
+  if (failed > 0) process.exitCode = 1;
+}
+
+run();
