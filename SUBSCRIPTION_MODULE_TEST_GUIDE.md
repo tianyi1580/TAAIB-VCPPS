@@ -1146,6 +1146,49 @@ Expected: Each document has `encryptedValue.ciphertext`, `encryptedValue.iv`, `e
 
 ---
 
+## Leadership Demo — Slides 13, 14, 19 (CTO evidence)
+
+Use these after deploying the latest subscription module build. All three slides should be demonstrable in under 15 minutes.
+
+### Slide 13 — Tiemac Platform Admin Roles
+
+| Test | Steps | Pass criteria |
+|------|-------|---------------|
+| **T-D13-01** Role badge | Log in as each KC platform role; open `/subscription/admin` | Header shows role label (e.g. "Support Administrator"); Support shows **Read-only** badge |
+| **T-D13-02** Support read-only | As `platform_support_admin`: view tenants, audit, payment config | Can view all tabs; Approve/Reject/Seed/Stripe save buttons hidden or disabled |
+| **T-D13-03** Billing scoped | As `platform_billing_admin` | Can edit Payment Config + Stripe mappings; cannot approve tenants or edit plans |
+| **T-D13-04** API enforcement | As Support, `POST /admin/tenants/:id/review` | `403 Subscription or Super Administrator access required` |
+| **T-D13-05** Legacy compat | As legacy `platform_admin` | Full access unchanged |
+
+API: `GET /api/subscription/admin/me` returns `{ roleLabel, permissions }`.
+
+### Slide 14 — Tenant Admin Roles
+
+| Test | Steps | Pass criteria |
+|------|-------|---------------|
+| **T-D14-01** Tenant admin | Log in as primary contact (`tenant_admin`) | Manage Users, invite form, upgrade request visible |
+| **T-D14-02** Billing contact | Log in as invited `tenant_billing_contact` | Can complete Stripe checkout; **Manage Users** hidden; `GET /tenant/users` → 403 |
+| **T-D14-03** Simulation user | Log in as `simulation_user` | Can create/view simulations; cannot delete simulations or manage users |
+| **T-D14-04** Read-only | Log in as `read_only_user` | View dashboard/simulations; create/upload/invite blocked (403) |
+| **T-D14-05** Route guard | As read-only, navigate to `/subscription/users` | Redirected to tenant dashboard |
+
+API: `GET /api/subscription/tenant/me?companyId=` and `GET /tenant/context` include `permissions`.
+
+### Slide 19 — Stripe / Billing Policies
+
+| Test | Steps | Pass criteria |
+|------|-------|---------------|
+| **T-D19-01** Policy config | Admin → Payment Config | Five activation policies + failed-payment policy + default billing interval saved |
+| **T-D19-02** Level 0 trial | Approve tenant on **Level 0** plan | Provisions immediately; `tenant_subscriptions.subscriptionStatus` = `trial`; no checkout required |
+| **T-D19-03** Paid manual | Approve **Level 2** with policy `manual_approval_required` | Status `ApprovedPendingPayment`; tenant completes checkout |
+| **T-D19-04** Auto checkout | Set policy `auto_on_approval`; approve paid tenant | Status `PaymentPending`; Stripe session created |
+| **T-D19-05** Payment bypass | Set policy `payment_bypass`; approve paid tenant | Provisions without Stripe (policy-driven, not env workaround) |
+| **T-D19-06** Pilot manual | Approve **Pilot** plan | `manual_payment` path — awaiting manual quote/payment even if Stripe configured |
+| **T-D19-07** Failed payment | Trigger `invoice.payment_failed` webhook | Grace period recorded; immediate suspend if policy = `immediate_suspend` |
+| **T-D19-08** Billing interval | Map plan to Stripe with billing type **Monthly** | `tenant_subscriptions.billingInterval` = `month` after checkout |
+
+---
+
 ## API Reference for Manual cURL Testing
 
 ### Public endpoints (no auth)
@@ -1302,6 +1345,7 @@ For lifecycle status transitions, see **[FLOW 1 state diagram](#flow-1--tenant-l
 | Grafana auto-provisioning requires Grafana admin credentials in DB config | Phase 2 |
 | Contract upload for Pilot/Full Scale not implemented | Phase 2 |
 | Grace period auto-suspension (cron job) not implemented | Phase 2 |
+| Failed payment grace enforced on API access (no background cron) | Implemented — access blocked after grace expires on next request |
 | Webhook retry/dead-letter queue not implemented | Phase 3 |
 | Private cloud deployment workflow is placeholder only | Phase 2 |
 

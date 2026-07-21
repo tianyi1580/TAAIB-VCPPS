@@ -49,6 +49,7 @@ test('all service modules load', () => {
     'emailService', 'auditService', 'analyticsService', 'configService',
     'upgradeService', 'riskService', 'basyxSyncService', 'grafanaService',
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
+    'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -88,11 +89,11 @@ console.log('\nRoute coverage:');
 const routeFiles = {
   publicRoutes: ['POST /register', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
   adminRoutes: [
-    'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
+    'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
   ],
   tenantRoutes: [
-    'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
+    'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
@@ -119,8 +120,8 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
   const src = fs.readFileSync(clientApiPath, 'utf8');
   const required = [
     '/public/plans', '/public/register', '/public/verify-email',
-    '/admin/tenants', '/admin/plans', '/admin/seed', '/admin/analytics',
-    '/config/bulk/stripe', '/tenant/context', '/tenant/invite', '/tenant/checkout',
+    '/admin/me', '/admin/tenants', '/admin/plans', '/admin/seed', '/admin/analytics',
+    '/config/bulk/stripe', '/tenant/me', '/tenant/context', '/tenant/invite', '/tenant/checkout',
     '/upgrade-requests',
   ];
   for (const ep of required) {
