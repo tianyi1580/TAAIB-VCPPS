@@ -360,8 +360,10 @@ async function getTenantContext(companyId, userEmail) {
   const PlanEntitlement = require('../models/PlanEntitlement');
   const entitlements = entitlementPlanId ? await PlanEntitlement.find({ planId: entitlementPlanId }) : [];
   const { refreshTenantUsageSnapshot } = require('./entitlementService');
+  const { getTenantPermissions } = require('./tenantPermissions');
   const limitPlan = upgradePaymentPending && currentPlan ? currentPlan : approvedPlan;
   const usage = await refreshTenantUsageSnapshot(tenant, limitPlan);
+  const permissions = tenantUser?.role ? getTenantPermissions(tenantUser.role) : null;
   return {
     tenant,
     tenantUser,
@@ -371,6 +373,7 @@ async function getTenantContext(companyId, userEmail) {
     upgradePaymentPending,
     entitlements,
     usage,
+    permissions,
   };
 }
 

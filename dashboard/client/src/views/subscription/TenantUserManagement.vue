@@ -12,6 +12,7 @@ const flash = ref('');
 const planLimit = ref(0);
 const planUsed = ref(0);
 const planName = ref('');
+const canInvite = ref(true);
 
 const inviteForm = ref({
   email: '',
@@ -55,6 +56,7 @@ async function load() {
       planLimit.value = ctx?.plan?.unlimitedUsers ? 999 : (ctx?.plan?.maxUsers || 0);
       planUsed.value = ctx?.usage?.activeUserCount
         ?? users.value.filter((u) => u.status === 'Active').length;
+      canInvite.value = ctx?.permissions?.canInviteUsers ?? true;
     } else {
       planUsed.value = users.value.filter((u) => u.status === 'Active').length;
     }
@@ -163,7 +165,7 @@ onMounted(load);
     </section>
 
     <!-- Invite form -->
-    <section class="p-5 bg-gray-800 rounded">
+    <section v-if="canInvite" class="p-5 bg-gray-800 rounded">
       <h2 class="font-semibold mb-4 text-sm">Invite a user</h2>
       <div class="grid grid-cols-2 gap-3 mb-3">
         <input v-model="inviteForm.firstName" placeholder="First name" class="input-sm" />
@@ -196,6 +198,7 @@ onMounted(load);
         {{ inviting ? 'Sending invitation…' : 'Send Invitation' }}
       </button>
     </section>
+    <p v-else class="text-xs text-gray-500 mt-4">User invitations require Tenant Administrator role.</p>
   </div>
 </template>
 

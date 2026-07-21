@@ -34,6 +34,8 @@ const {
   recordSimulationCreated,
 } = require('./subscription/enforcement/simulationLimits');
 const { requireFeatureAccess } = require('./subscription/enforcement/featureAccess');
+const { requireTenantRolePermission } = require('./subscription/enforcement/tenantRoleEnforcement');
+const { defaultCompanyId } = require('./subscription/enforcement/featureAccess');
 const webhookRoutes = require('./subscription/routes/webhookRoutes');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
@@ -43,6 +45,11 @@ const PORT = process.env.PORT || 3000;
 
 const requireSimulationView = requireFeatureAccess({ featureKey: 'simulation_module', scope: 'view' });
 const requireSimulationCreate = requireFeatureAccess({ featureKey: 'simulation_module', scope: 'create' });
+const requireSimulationCreateRole = requireTenantRolePermission('canCreateSimulation', defaultCompanyId);
+const requireSimulationViewRole = requireTenantRolePermission('canViewSimulation', defaultCompanyId);
+const requireSimulationDeleteRole = requireTenantRolePermission('canDeleteSimulation', defaultCompanyId);
+const requireUploadRole = requireTenantRolePermission('canUploadData', (req) =>
+  req.body?.companyID || req.body?.companyId || req.query?.companyId);
 const requireHistoricalUpload = requireFeatureAccess({
   featureKey: 'historical_data_upload',
   scope: 'create',
@@ -86,7 +93,7 @@ app.post('/saveuser', async (req, res) => {
     await saveuser(req, res);
 });
 
-app.post('/savesimulation', async (req, res) => {
+app.post('/savesimulation', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     try {
         const { companyID } = req.body;
         const block = await enforceSimulationCreate(companyID);
@@ -100,11 +107,11 @@ app.post('/savesimulation', async (req, res) => {
     }
 });
 
-app.post('/getsimulations', requireSimulationView, async (req, res) => {
+app.post('/getsimulations', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulations(req, res);
 });
 
-app.post('/getsimulations-paged', requireSimulationView, async (req, res) => {
+app.post('/getsimulations-paged', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationsPaged(req, res);
 });
 
@@ -132,27 +139,27 @@ app.post('/getsimulation', async (req, res) => {
     }
 });
 
-app.post('/getsimulationsbycompany', requireSimulationView, async (req, res) => {
+app.post('/getsimulationsbycompany', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationsbycompany(req, res);
 });
 
-app.post('/savesimulationdraft', requireSimulationCreate, async (req, res) => {
+app.post('/savesimulationdraft', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     await savesimulationdraft(req, res);
 });
 
-app.post('/getsimulationdrafts', requireSimulationView, async (req, res) => {
+app.post('/getsimulationdrafts', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdrafts(req, res);
 });
 
-app.post('/getsimulationdrafts-paged', requireSimulationView, async (req, res) => {
+app.post('/getsimulationdrafts-paged', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdraftsPaged(req, res);
 });
 
-app.post('/getsimulationdraft', requireSimulationView, async (req, res) => {
+app.post('/getsimulationdraft', requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdraft(req, res);
 });
 
-app.post('/deletesimulationdraft', requireSimulationCreate, async (req, res) => {
+app.post('/deletesimulationdraft', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     await deletesimulationdraft(req, res);
 });
 
@@ -166,7 +173,7 @@ app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
     }
 });
 
-app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, async (req, res) => {
+app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, requireUploadRole, async (req, res) => {
     await uploaddocument(req, res);
 });
 

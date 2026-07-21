@@ -24,7 +24,7 @@ const router = createRouter({
     { path: '/main-modules', name: 'Main Modules', component: MainModules },
     { path: '/processes', name: 'Processes - Digital Twins', component: Processes },
     { path: '/dashboard', name: 'Dashboard', component: Dashboard },
-    { path: '/create-simulation', name: 'Create Simulation', component: CreateSimulation },
+    { path: '/create-simulation', name: 'Create Simulation', component: CreateSimulation, meta: { tenantPermission: 'canCreateSimulation' } },
     { path: '/view-simulation', name: 'View Simulation', component: ViewSimulation },
     { path: '/assets-administration-shell', name: 'Assets Administration Shell', component: Profile },
     { path: '/advanced-simulations', name: 'Advanced Simulations', component: AdvancedSimulations },
@@ -69,6 +69,7 @@ const router = createRouter({
       path: '/subscription/users',
       name: 'Tenant User Management',
       component: () => import('../views/subscription/TenantUserManagement.vue'),
+      meta: { tenantPermission: 'canManageUsers' },
     },
     {
       path: '/subscription/plan',

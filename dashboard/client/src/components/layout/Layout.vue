@@ -86,6 +86,7 @@
                 Dashboard
               </router-link>
               <router-link
+                  v-if="tenantPerms?.canCreateSimulation !== false"
                   to="/create-simulation"
                   class=" sidebar-link"
                   active-class="active"
@@ -95,6 +96,7 @@
                 Create Simulation
               </router-link>
               <router-link
+                  v-if="tenantPerms?.canViewSimulation !== false"
                   to="/view-simulation"
                   class=" sidebar-link"
                   active-class="active"
@@ -196,6 +198,7 @@
               My Dashboard
             </router-link>
             <router-link
+                v-if="tenantPerms?.canManageUsers"
                 to="/subscription/users"
                 class="sidebar-link"
                 active-class="active"
@@ -205,6 +208,7 @@
               Manage Users
             </router-link>
             <router-link
+                v-if="tenantPerms?.canStartCheckout || tenantPerms?.canRequestUpgrade || !tenantPerms"
                 to="/subscription/plan"
                 class="sidebar-link"
                 active-class="active"
@@ -339,9 +343,10 @@ import {
   UserGroupIcon,
   DocumentTextIcon,
 } from '@heroicons/vue/24/outline'
-import {computed, inject, ref} from 'vue'
+import {computed, inject, ref, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import { isPlatformAdmin as checkPlatformAdmin } from '../../config/subscriptionFeature'
+import { isPlatformAdmin as checkPlatformAdmin, getTenantPermissionsCache, setTenantPermissions } from '../../config/subscriptionFeature'
+import { tenantApi } from '../../api/subscriptionApi'
 import { startGlobalLogout } from '../../auth/logoutChain'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
@@ -358,7 +363,21 @@ const isDatabaseOpen = ref(false)
 
 const isSidebarVisible = ref(true)
 const isPlatformAdmin = checkPlatformAdmin()
+const tenantPerms = ref(getTenantPermissionsCache())
 const isLoggingOut = ref(false)
+
+onMounted(async () => {
+  if (isPlatformAdmin) return
+  const companyId = localStorage.getItem('companyID')
+  if (!companyId) return
+  try {
+    const r = await tenantApi.getContext(companyId)
+    if (r.context?.permissions) {
+      setTenantPermissions(r.context.permissions)
+      tenantPerms.value = r.context.permissions
+    }
+  } catch { /* non-blocking */ }
+})
 
 const handleLogout = () => {
   if (isLoggingOut.value) return

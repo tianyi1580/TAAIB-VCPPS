@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { tenantApi } from '../../api/subscriptionApi';
 import { clearSubscriptionCache } from '../../guards/subscriptionGuard';
+import { setTenantPermissions } from '../../config/subscriptionFeature';
 import type { TenantContext } from '../../types/subscription';
 
 const route = useRoute();
@@ -28,6 +29,7 @@ async function load() {
   try {
     const r = await tenantApi.getContext(storedCompanyId);
     ctx.value = r.context;
+    if (r.context?.permissions) setTenantPermissions(r.context.permissions);
     if (r.resolvedCompanyId) syncCompanyId(r.resolvedCompanyId);
     else if (ctx.value?.tenant?.companyId) syncCompanyId(String(ctx.value.tenant.companyId));
     clearSubscriptionCache();
@@ -58,6 +60,13 @@ const simsLimit = computed(() => effectivePlan.value?.unlimitedSimulations ? '�
 const usersCount = computed(() => ctx.value?.usage?.activeUserCount ?? 0);
 const userLimit = computed(() => effectivePlan.value?.unlimitedUsers ? '∞' : (ctx.value?.usage?.maxAllowedUsers ?? effectivePlan.value?.maxUsers ?? '—'));
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(lifecycleStatus.value));
+const canPayAction = computed(() => canPay.value && (ctx.value?.permissions?.canStartCheckout ?? true));
+const canManageUsersLink = computed(() => ctx.value?.permissions?.canManageUsers ?? false);
+const canViewPlanLink = computed(() =>
+  ctx.value?.permissions?.canStartCheckout
+  || ctx.value?.permissions?.canRequestUpgrade
+  || !ctx.value?.permissions,
+);
 const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
 const userLimitReached = computed(() => {
   const usage = ctx.value?.usage;
@@ -134,7 +143,8 @@ onMounted(() => {
           Complete payment to activate the new plan. Your current plan remains active until payment is confirmed.
         </p>
         <p v-else class="mb-2 text-sm font-medium">Your subscription has been approved. Complete payment to activate full access.</p>
-        <button class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
+        <button v-if="canPayAction" class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
+        <p v-else-if="canPay" class="text-xs text-gray-400">Payment must be completed by a Tenant Administrator or Billing Contact.</p>
       </div>
 
       <!-- Enabled modules -->
@@ -154,10 +164,10 @@ onMounted(() => {
 
       <!-- Navigation links to other tenant screens -->
       <div class="grid grid-cols-2 gap-3 mt-4">
-        <router-link to="/subscription/users" class="p-3 bg-gray-800 rounded flex items-center gap-2 hover:bg-gray-700 text-sm">
+        <router-link v-if="canManageUsersLink" to="/subscription/users" class="p-3 bg-gray-800 rounded flex items-center gap-2 hover:bg-gray-700 text-sm">
           <span class="text-[#ECBE41]">&#128101;</span> Manage Users
         </router-link>
-        <router-link to="/subscription/plan" class="p-3 bg-gray-800 rounded flex items-center gap-2 hover:bg-gray-700 text-sm">
+        <router-link v-if="canViewPlanLink" to="/subscription/plan" class="p-3 bg-gray-800 rounded flex items-center gap-2 hover:bg-gray-700 text-sm">
           <span class="text-[#ECBE41]">&#128196;</span> Subscription &amp; Plan
         </router-link>
       </div>

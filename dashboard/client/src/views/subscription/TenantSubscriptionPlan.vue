@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { tenantApi, publicApi } from '../../api/subscriptionApi';
+import { setTenantPermissions } from '../../config/subscriptionFeature';
 import type { TenantContext, SubscriptionPlan } from '../../types/subscription';
 
 function getCompanyId() {
@@ -23,6 +24,7 @@ async function load() {
   try {
     const r = await tenantApi.getContext(storedCompanyId);
     ctx.value = r.context;
+    if (r.context?.permissions) setTenantPermissions(r.context.permissions);
     if (r.resolvedCompanyId) {
       localStorage.setItem('companyID', String(r.resolvedCompanyId));
     } else if (ctx.value?.tenant?.companyId) {
@@ -54,6 +56,8 @@ async function requestUpgrade() {
 }
 
 const canPay = computed(() => ['ApprovedPendingPayment', 'PaymentPending'].includes(ctx.value?.tenant?.lifecycleStatus || ''));
+const canPayAction = computed(() => canPay.value && (ctx.value?.permissions?.canStartCheckout ?? true));
+const canRequestUpgradeAction = computed(() => ctx.value?.permissions?.canRequestUpgrade ?? true);
 const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
 const plan = computed(() => (isUpgradePayment.value ? ctx.value?.currentPlan : ctx.value?.plan) || ctx.value?.plan);
 const pendingPlan = computed(() => (isUpgradePayment.value ? ctx.value?.plan : null));
@@ -134,7 +138,8 @@ onMounted(async () => {
           Complete payment to activate the new plan. Your current plan (<strong>{{ plan?.planDisplayName }}</strong>) remains active until payment is confirmed.
         </p>
         <p v-else class="mb-2 text-sm">Complete payment to activate your subscription.</p>
-        <button class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
+        <button v-if="canPayAction" class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium" @click="payNow">Complete Payment (Stripe)</button>
+        <p v-else-if="canPay" class="text-xs text-gray-400">Payment must be completed by a Tenant Administrator or Billing Contact.</p>
       </div>
 
       <!-- Included modules -->
@@ -152,7 +157,7 @@ onMounted(async () => {
       </div>
 
       <!-- Upgrade request -->
-      <div class="p-4 bg-gray-800 rounded">
+      <div v-if="canRequestUpgradeAction" class="p-4 bg-gray-800 rounded">
         <h2 class="font-semibold mb-2 text-sm">Request a plan upgrade</h2>
         <div v-if="isPilotOrFSD" class="mb-3 p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
           For Pilot and Full Scale Deployment upgrades, please contact the TAAIB Platform team directly. These plans involve custom contracts and pricing.
@@ -193,6 +198,7 @@ onMounted(async () => {
           </button>
         </div>
       </div>
+      <p v-else class="text-xs text-gray-500">Plan upgrade requests require Tenant Administrator role.</p>
     </div>
 
     <div v-else-if="!loading" class="text-gray-400 text-sm">

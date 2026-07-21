@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
-const { requireAuth, requireTenantAdmin } = require('../middleware/subscriptionAuth');
+const { requireAuth, requireTenantAdmin, requireTenantBilling } = require('../middleware/subscriptionAuth');
 const tenantService = require('../services/tenantService');
 const paymentService = require('../services/paymentService');
 const { writeAudit } = require('../services/auditService');
@@ -25,6 +25,39 @@ const INVITABLE_ROLES = [
 ];
 
 const router = express.Router();
+
+// GET /api/subscription/tenant/me — role + slide-14 permission flags
+router.get('/me', requireAuth, async (req, res) => {
+  try {
+    const companyId = req.query.companyId;
+    if (!companyId) return res.status(400).json({ status: false, message: 'companyId required' });
+
+    const isolation = await assertCompanyAccess(req.auth, companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+
+    const effectiveCompanyId = isolation.resolvedViaEmail ? isolation.companyId : companyId;
+    const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+    if (!ctx?.tenantUser) {
+      return res.status(404).json({ status: false, message: 'Tenant membership not found' });
+    }
+
+    res.json({
+      status: true,
+      email: req.auth.email,
+      role: ctx.tenantUser.role,
+      roleLabel: ctx.permissions?.roleLabel || ctx.tenantUser.role,
+      permissions: ctx.permissions,
+    });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
 
 // GET /api/subscription/tenant/context
 router.get('/context', requireAuth, async (req, res) => {
@@ -55,8 +88,8 @@ router.get('/context', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/subscription/tenant/checkout
-router.post('/checkout', requireAuth, async (req, res) => {
+// POST /api/subscription/tenant/checkout — billing contact or tenant admin
+router.post('/checkout', requireAuth, requireTenantBilling, async (req, res) => {
   try {
     const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
     if (!isolation.ok) {

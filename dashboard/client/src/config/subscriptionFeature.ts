@@ -1,3 +1,5 @@
+import type { TenantPermissions } from '../types/subscription';
+
 /** Feature flag — subscription module UI is on by default. Set VITE_SUBSCRIPTION_DISABLED=true to hide all subscription routes. */
 export const SUBSCRIPTION_ENABLED = import.meta.env.VITE_SUBSCRIPTION_DISABLED !== 'true';
 
@@ -9,6 +11,16 @@ const PLATFORM_ADMIN_ROLE_NAMES = [
   'platform_support_admin',
   'platform_admin',
 ];
+
+let cachedTenantPermissions: TenantPermissions | null = null;
+
+export function setTenantPermissions(perms: TenantPermissions | null) {
+  cachedTenantPermissions = perms;
+}
+
+export function getTenantPermissionsCache(): TenantPermissions | null {
+  return cachedTenantPermissions;
+}
 
 function getAllRoles(): string[] {
   try {
@@ -34,5 +46,21 @@ export function isAccessAdmin(): boolean {
 }
 
 export function isTenantAdmin(): boolean {
-  return getAllRoles().includes('tenant_admin') || isPlatformAdmin();
+  if (isPlatformAdmin()) return true;
+  return cachedTenantPermissions?.canManageUsers === true;
+}
+
+export function canManageTenantBilling(): boolean {
+  if (isPlatformAdmin()) return true;
+  return cachedTenantPermissions?.canStartCheckout === true;
+}
+
+export function canCreateSimulation(): boolean {
+  if (isPlatformAdmin()) return true;
+  return cachedTenantPermissions?.canCreateSimulation !== false;
+}
+
+export function canInviteTenantUsers(): boolean {
+  if (isPlatformAdmin()) return true;
+  return cachedTenantPermissions?.canInviteUsers === true;
 }

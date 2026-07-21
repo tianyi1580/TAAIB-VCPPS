@@ -11,6 +11,7 @@ const { encrypt, decrypt, maskSecret } = require('../crypto/encryption');
 const { assessRisk, isFreeEmailDomain } = require('../services/riskService');
 const { TENANT_LIFECYCLE, PLAN_CODES, KEYCLOAK_RESOURCES, CONFIG_KEYS } = require('../config');
 const { getPlatformAdminPermissions, resolvePrimaryPlatformRole } = require('../services/platformAdminPermissions');
+const { getTenantPermissions } = require('../services/tenantPermissions');
 const { isLegacyBypassEnabled } = require('../services/entitlementService');
 const { isJwtVerifyEnabled } = require('../services/jwtVerifyService');
 
@@ -167,6 +168,44 @@ test('resolvePrimaryPlatformRole prefers super over support', () => {
     resolvePrimaryPlatformRole(['platform_support_admin', 'platform_super_admin']),
     'platform_super_admin',
   );
+});
+
+console.log('\nTenant role permissions (slide 14):');
+test('tenant_admin has full tenant control', () => {
+  const p = getTenantPermissions('tenant_admin');
+  assert.strictEqual(p.canManageUsers, true);
+  assert.strictEqual(p.canInviteUsers, true);
+  assert.strictEqual(p.canStartCheckout, true);
+  assert.strictEqual(p.canDeleteSimulation, true);
+});
+
+test('tenant_billing_contact is billing-only', () => {
+  const p = getTenantPermissions('tenant_billing_contact');
+  assert.strictEqual(p.canStartCheckout, true);
+  assert.strictEqual(p.canManageUsers, false);
+  assert.strictEqual(p.canCreateSimulation, false);
+  assert.strictEqual(p.canDeleteSimulation, false);
+});
+
+test('simulation_admin can delete but not manage users', () => {
+  const p = getTenantPermissions('simulation_admin');
+  assert.strictEqual(p.canCreateSimulation, true);
+  assert.strictEqual(p.canDeleteSimulation, true);
+  assert.strictEqual(p.canManageUsers, false);
+});
+
+test('read_only_user cannot mutate', () => {
+  const p = getTenantPermissions('read_only_user');
+  assert.strictEqual(p.readOnly, true);
+  assert.strictEqual(p.canCreateSimulation, false);
+  assert.strictEqual(p.canUploadData, false);
+  assert.strictEqual(p.canViewSimulation, true);
+});
+
+test('data_upload_user can upload only', () => {
+  const p = getTenantPermissions('data_upload_user');
+  assert.strictEqual(p.canUploadData, true);
+  assert.strictEqual(p.canCreateSimulation, false);
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

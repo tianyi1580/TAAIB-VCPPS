@@ -115,6 +115,26 @@ export interface UsageCounter {
   usageLimitStatus: string;
 }
 
+export interface TenantPermissions {
+  canManageUsers: boolean;
+  canInviteUsers: boolean;
+  canRequestUpgrade: boolean;
+  canManageBilling: boolean;
+  canStartCheckout: boolean;
+  canCreateSimulation: boolean;
+  canEditSimulation: boolean;
+  canDeleteSimulation: boolean;
+  canViewSimulation: boolean;
+  canUseSmartManufacturing: boolean;
+  canUseIntelligenceLayer: boolean;
+  canUploadData: boolean;
+  canViewDashboards: boolean;
+  readOnly: boolean;
+  dashboardViewer: boolean;
+  role?: string | null;
+  roleLabel?: string;
+}
+
 export interface TenantContext {
   tenant: SubscriptionTenant | null;
   tenantUser: TenantUser | null;
@@ -124,4 +144,5 @@ export interface TenantContext {
   upgradePaymentPending?: boolean;
   entitlements: Array<{ featureKey: string; featureLabel: string; enabled: boolean; scopes: string[] }>;
   usage: UsageCounter | null;
+  permissions?: TenantPermissions | null;
 }

@@ -104,6 +104,8 @@ export const configApi = {
 
 // ─── Tenant ──────────────────────────────────────────────────────────────
 export const tenantApi = {
+  getMe: (companyId: string) =>
+    axios.get(`${BASE}/tenant/me`, { params: { companyId }, ...auth() }).then((r) => r.data),
   getContext: (companyId: string) =>
     axios.get(`${BASE}/tenant/context`, { params: { companyId }, ...auth() }).then((r) => r.data),
   startCheckout: (companyId: string, successUrl: string, cancelUrl: string) =>

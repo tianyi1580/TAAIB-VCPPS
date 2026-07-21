@@ -1,8 +1,8 @@
 import { isPublicNoLayoutPath } from '../config/publicPaths';
 import type { RouteLocationNormalized } from 'vue-router';
-import { SUBSCRIPTION_ENABLED, isPlatformAdmin } from '../config/subscriptionFeature';
+import { SUBSCRIPTION_ENABLED, isPlatformAdmin, setTenantPermissions } from '../config/subscriptionFeature';
 import { tenantApi } from '../api/subscriptionApi';
-import type { TenantLifecycle } from '../types/subscription';
+import type { TenantLifecycle, TenantPermissions } from '../types/subscription';
 
 const ACTIVE: TenantLifecycle[] = ['Active', 'Provisioning', 'PaymentConfirmed'];
 const OPEN_PATHS = ['/subscription', '/logged-out', '/subscription/signup'];
@@ -13,6 +13,7 @@ let _cache: {
   lifecycleStatus: TenantLifecycle | null;
   hasTenant: boolean;
   upgradePaymentPending: boolean;
+  permissions: TenantPermissions | null;
   ts: number;
 } | null = null;
 const CACHE_TTL = 60_000;
@@ -35,6 +36,7 @@ async function resolveStatus(companyId: string) {
       hasTenant: _cache.hasTenant,
       lifecycleStatus: _cache.lifecycleStatus,
       upgradePaymentPending: _cache.upgradePaymentPending,
+      permissions: _cache.permissions,
     };
   }
   try {
@@ -42,10 +44,12 @@ async function resolveStatus(companyId: string) {
     const hasTenant = Boolean(context?.tenant);
     const lifecycleStatus = (context?.tenant?.lifecycleStatus as TenantLifecycle) ?? null;
     const upgradePaymentPending = Boolean(context?.upgradePaymentPending);
-    _cache = { companyId, hasTenant, lifecycleStatus, upgradePaymentPending, ts: Date.now() };
-    return { hasTenant, lifecycleStatus, upgradePaymentPending };
+    const permissions = context?.permissions ?? null;
+    setTenantPermissions(permissions);
+    _cache = { companyId, hasTenant, lifecycleStatus, upgradePaymentPending, permissions, ts: Date.now() };
+    return { hasTenant, lifecycleStatus, upgradePaymentPending, permissions };
   } catch {
-    return { hasTenant: false, lifecycleStatus: null, upgradePaymentPending: false };
+    return { hasTenant: false, lifecycleStatus: null, upgradePaymentPending: false, permissions: null };
   }
 }
 
@@ -64,7 +68,13 @@ export async function subscriptionGuard(to: RouteLocationNormalized) {
   const companyId = localStorage.getItem('companyID');
   if (!companyId) return true;
 
-  const { hasTenant, lifecycleStatus, upgradePaymentPending } = await resolveStatus(companyId);
+  const { hasTenant, lifecycleStatus, upgradePaymentPending, permissions } = await resolveStatus(companyId);
+
+  const requiredPerm = to.meta.tenantPermission as keyof TenantPermissions | undefined;
+  if (requiredPerm && permissions && permissions[requiredPerm] === false) {
+    return { path: '/subscription/dashboard', query: { status: 'forbidden' } };
+  }
+
   if (!hasTenant) return true;
   if (lifecycleStatus && ACTIVE.includes(lifecycleStatus)) return true;
   // Upgrade approved awaiting payment: keep platform access on current plan until checkout
