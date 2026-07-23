@@ -77,6 +77,11 @@ app.use(express.urlencoded({ limit: '200mb', extended: true }));
 app.use('/api/subscription', subscriptionRouter);
 app.use('/subscription', subscriptionRouter);
 
+// Grafana Phase 1: first-vCPPS outbox hook (Node-RED -> dashboard server)
+const grafanaInternalRoutes = require('./subscription/routes/grafanaInternalRoutes');
+app.use('/api/internal/grafana', grafanaInternalRoutes);
+app.use('/internal/grafana', grafanaInternalRoutes);
+
 app.get('/api', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
