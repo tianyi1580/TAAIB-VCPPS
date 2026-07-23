@@ -138,7 +138,7 @@ async function deleteKeycloakUser({ userId, username, email }, adminToken) {
   return deleteKeycloakUserById(resolvedId, adminToken);
 }
 
-async function createUserWithPassword({ username, email, firstName, lastName, password, emailVerified = true }, adminToken) {
+async function createUserWithPassword({ username, email, firstName, lastName, password, emailVerified = true, temporary = false }, adminToken) {
   if (!adminToken) throw new Error('Keycloak admin credentials not configured on server');
 
   let userId = null;
@@ -174,7 +174,7 @@ async function createUserWithPassword({ username, email, firstName, lastName, pa
 
   await axios.put(
     `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${userId}/reset-password`,
-    { type: 'password', value: password, temporary: false },
+    { type: 'password', value: password, temporary: Boolean(temporary) },
     { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
   );
 

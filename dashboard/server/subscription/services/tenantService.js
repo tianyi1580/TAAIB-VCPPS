@@ -5,7 +5,7 @@ const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const TenantSubscription = require('../models/TenantSubscription');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const ApprovalReview = require('../models/ApprovalReview');
-const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS } = require('../config');
+const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS, PAYMENT_ACTIVATION_POLICIES } = require('../config');
 const { writeAudit } = require('./auditService');
 const { resolvePostApprovalOutcome, applyTrialSubscription } = require('./billingPolicyService');
 const { getAppBaseUrl } = require('./emailService');
@@ -203,6 +203,7 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
 
   switch (action) {
     case REVIEW_ACTIONS.APPROVE:
+    case REVIEW_ACTIONS.APPROVE_BYPASS:
       if (planId) {
         approvedPlan = await SubscriptionPlan.findById(planId);
         tenant.approvedPlanId = planId;
@@ -211,7 +212,12 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
       }
       tenant.approvedAt = new Date();
       tenant.approvedBy = performedBy;
-      approvalOutcome = await resolvePostApprovalOutcome(approvedPlan);
+      {
+        const policyOverride = action === REVIEW_ACTIONS.APPROVE_BYPASS
+          ? PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS
+          : undefined;
+        approvalOutcome = await resolvePostApprovalOutcome(approvedPlan, policyOverride);
+      }
       if (approvalOutcome.provisionImmediately) {
         newStatus = TENANT_LIFECYCLE.PROVISIONING;
       } else if (approvalOutcome.autoStartCheckout) {
@@ -272,7 +278,13 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
     targetEntityType: 'subscription_tenant',
     targetEntityId: tenantId,
     summary: `Tenant ${action}: ${previousStatus} → ${newStatus}`,
-    details: { previousStatus, newStatus, planId, notes },
+    details: {
+      previousStatus,
+      newStatus,
+      planId,
+      notes,
+      paymentBypass: action === REVIEW_ACTIONS.APPROVE_BYPASS,
+    },
   });
 
   // Keep BaSyx governance submodel aligned with review outcomes
@@ -289,6 +301,8 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
       console.warn('[tenantService] BaSyx sync after review failed (non-blocking):', err.message);
     }
   }
+
+  const isApproveAction = action === REVIEW_ACTIONS.APPROVE || action === REVIEW_ACTIONS.APPROVE_BYPASS;
 
   if (newStatus === TENANT_LIFECYCLE.PROVISIONING) {
     const { provisionTenant } = require('./provisioningService');
@@ -313,7 +327,7 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
     } catch (err) {
       console.error('[tenantService] approval email error:', err.message);
     }
-  } else if (action === REVIEW_ACTIONS.APPROVE && approvalOutcome?.autoStartCheckout) {
+  } else if (isApproveAction && approvalOutcome?.autoStartCheckout) {
     try {
       const paymentService = require('./paymentService');
       const baseUrl = (await getAppBaseUrl()).replace(/\/$/, '');
@@ -338,7 +352,7 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
       tenant.lifecycleStatus = TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT;
       await tenant.save();
     }
-  } else if (action === REVIEW_ACTIONS.APPROVE && newStatus === TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT) {
+  } else if (isApproveAction && newStatus === TENANT_LIFECYCLE.APPROVED_PENDING_PAYMENT) {
     try {
       const plan = approvedPlan || await SubscriptionPlan.findById(tenant.approvedPlanId);
       await sendTenantApprovalEmail({

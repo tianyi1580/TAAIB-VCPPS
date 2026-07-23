@@ -107,7 +107,7 @@ async function preCheckDowngrade(tenantId, targetPlan) {
  * Approve a tenant upgrade request — mirrors initial tenant review flow:
  * paid plans → ApprovedPendingPayment + Stripe checkout; free plans → provision immediately.
  */
-async function approveUpgradeRequest(requestId, adminEmail) {
+async function approveUpgradeRequest(requestId, adminEmail, { bypassPayment = false } = {}) {
   const request = await TenantUpgradeRequest.findById(requestId);
   if (!request) throw new Error('Upgrade request not found');
   if (request.requestStatus !== 'submitted' && request.requestStatus !== 'under_review') {
@@ -129,7 +129,7 @@ async function approveUpgradeRequest(requestId, adminEmail) {
   }
 
   const previousPlanId = tenant.approvedPlanId;
-  const requiresCheckout = await planRequiresCheckout(newPlan);
+  const requiresCheckout = bypassPayment ? false : await planRequiresCheckout(newPlan);
   const wasActive = tenant.lifecycleStatus === TENANT_LIFECYCLE.ACTIVE;
 
   request.requestStatus = 'approved';
@@ -165,13 +165,15 @@ async function approveUpgradeRequest(requestId, adminEmail) {
   await writeAudit({
     tenantId: request.tenantId,
     actorEmail: adminEmail,
-    actionType: 'tenant.upgrade_approved',
+    actionType: bypassPayment ? 'tenant.upgrade_approved_bypass' : 'tenant.upgrade_approved',
     targetEntityType: 'tenant_upgrade_request',
     targetEntityId: String(requestId),
     summary: requiresCheckout
       ? `Upgrade to ${newPlan.planCode} approved — awaiting payment`
-      : `Upgrade to ${newPlan.planCode} approved and provisioned`,
-    details: { planCode: newPlan.planCode, requiresCheckout, previousPlanId },
+      : bypassPayment
+        ? `Upgrade to ${newPlan.planCode} approved with payment bypass and provisioned`
+        : `Upgrade to ${newPlan.planCode} approved and provisioned`,
+    details: { planCode: newPlan.planCode, requiresCheckout, previousPlanId, bypassPayment },
   });
   await syncSubscriptionGovernanceSubmodel(request.tenantId);
 

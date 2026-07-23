@@ -16,7 +16,8 @@ router.get('/', async (req, res) => {
 
 router.post('/:requestId/approve', requireWriteAdmin, async (req, res) => {
   try {
-    const result = await upgradeService.approveUpgradeRequest(req.params.requestId, req.auth.email);
+    const bypassPayment = Boolean(req.body?.bypassPayment);
+    const result = await upgradeService.approveUpgradeRequest(req.params.requestId, req.auth.email, { bypassPayment });
     res.json({ status: true, ...result });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });

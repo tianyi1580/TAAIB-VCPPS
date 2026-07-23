@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping } from '../../types/subscription';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'platform_staff' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
 const allTabs: { id: Tab; label: string }[] = [
@@ -15,12 +15,16 @@ const allTabs: { id: Tab; label: string }[] = [
   { id: 'stripe_mappings', label: 'Stripe Mappings' },
   { id: 'access', label: 'Access Mapping' },
   { id: 'payment', label: 'Payment Config' },
+  { id: 'platform_staff', label: 'Platform Staff' },
   { id: 'audit', label: 'Audit Log' },
 ];
 
 const adminProfile = ref<{ roleLabel?: string; primaryRole?: string; permissions?: PlatformAdminPermissions } | null>(null);
 const perms = computed(() => adminProfile.value?.permissions ?? null);
-const tabs = computed(() => allTabs);
+const tabs = computed(() => {
+  if (perms.value?.canInvitePlatformStaff) return allTabs;
+  return allTabs.filter((t) => t.id !== 'platform_staff');
+});
 
 async function loadAdminProfile() {
   try {
@@ -81,10 +85,12 @@ async function loadUpgradeRequests() {
   } catch { /* empty */ }
 }
 
-async function approveUpgrade(id: string) {
-  const r = await adminApi.approveUpgradeRequest(id);
+async function approveUpgrade(id: string, bypassPayment = false) {
+  const r = await adminApi.approveUpgradeRequest(id, bypassPayment ? { bypassPayment: true } : {});
   await loadUpgradeRequests();
-  if (r.requiresCheckout || r.requiresPayment) {
+  if (bypassPayment) {
+    showFlash('Upgrade approved with payment bypass — provisioned without Stripe');
+  } else if (r.requiresCheckout || r.requiresPayment) {
     showFlash('Upgrade approved — tenant status set to ApprovedPendingPayment. Client will see Stripe checkout.');
   } else {
     showFlash('Upgrade approved and provisioned');
@@ -221,7 +227,11 @@ async function reviewTenant(action: string) {
   if (!selectedTenant.value) return;
   try {
     await adminApi.reviewTenant(selectedTenant.value._id, { action, planId: reviewPlanId.value || undefined, notes: reviewNotes.value, riskFlag: reviewRiskFlag.value });
-    showFlash(`Tenant ${action} completed`);
+    if (action === 'approve_bypass') {
+      showFlash('Tenant activated with payment bypass (no Stripe required)');
+    } else {
+      showFlash(`Tenant ${action} completed`);
+    }
     selectedTenant.value = null;
     selectedTenantDetail.value = null;
     await loadTenants();
@@ -480,6 +490,75 @@ async function loadAuditLogs() {
   auditLogs.value = r.logs || [];
 }
 
+// ─── Platform Staff Invite ──────────────────────────────────────────────────
+interface PlatformStaffInviteRow {
+  _id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  username?: string;
+  role: string;
+  invitedBy: string;
+  createdUser?: boolean;
+  status: string;
+  createdAt?: string;
+}
+interface InvitableRole { role: string; label: string }
+
+const platformStaffInvites = ref<PlatformStaffInviteRow[]>([]);
+const invitablePlatformRoles = ref<InvitableRole[]>([]);
+const invitingStaff = ref(false);
+const staffInviteForm = ref({
+  email: '',
+  firstName: '',
+  lastName: '',
+  username: '',
+  role: 'platform_support_admin',
+  notes: '',
+});
+const lastTempPassword = ref('');
+
+async function loadPlatformStaff() {
+  try {
+    const r = await adminApi.listPlatformStaff();
+    platformStaffInvites.value = r.invites || [];
+    invitablePlatformRoles.value = r.invitableRoles || [];
+    if (!staffInviteForm.value.role && invitablePlatformRoles.value.length) {
+      staffInviteForm.value.role = invitablePlatformRoles.value[0].role;
+    }
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to load platform staff', 'err');
+  }
+}
+
+async function invitePlatformStaff() {
+  if (!staffInviteForm.value.email || !staffInviteForm.value.role) return;
+  invitingStaff.value = true;
+  lastTempPassword.value = '';
+  try {
+    const r = await adminApi.invitePlatformStaff({ ...staffInviteForm.value });
+    const bits = [
+      r.createdUser ? 'Keycloak user created' : 'Existing Keycloak user updated',
+      r.emailSent ? 'email sent' : 'email not sent (check SMTP)',
+    ];
+    showFlash(`Invited ${staffInviteForm.value.email} — ${bits.join(', ')}`);
+    if (r.temporaryPassword) lastTempPassword.value = r.temporaryPassword;
+    staffInviteForm.value = {
+      email: '',
+      firstName: '',
+      lastName: '',
+      username: '',
+      role: staffInviteForm.value.role || 'platform_support_admin',
+      notes: '',
+    };
+    await loadPlatformStaff();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Invite failed', 'err');
+  } finally {
+    invitingStaff.value = false;
+  }
+}
+
 // ─── Init ────────────────────────────────────────────────────────────────────
 async function loadAll() {
   await Promise.all([loadAdminProfile(), loadTenants(), loadPlans(), loadAnalytics()]);
@@ -495,6 +574,7 @@ async function handleTabChange(tab: Tab) {
   if (tab === 'stripe_mappings') await loadPlanMappings();
   if (tab === 'access') await loadAccessMappings();
   if (tab === 'payment') await loadConfigs();
+  if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
 }
 </script>
@@ -741,6 +821,12 @@ async function handleTabChange(tab: Tab) {
         </select>
         <div v-if="perms?.canManageTenants || perms?.canAssistOnboarding || perms?.canStartCheckout || perms?.canDeleteTenants" class="flex flex-wrap gap-2">
           <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-green-700 text-white rounded text-sm hover:bg-green-600" @click="reviewTenant('approve')">Approve</button>
+          <button
+            v-if="perms?.canManageTenants"
+            class="px-3 py-1 bg-teal-700 text-white rounded text-sm hover:bg-teal-600"
+            title="Activate this tenant without Stripe — for demos / internal use. Real clients should use Approve."
+            @click="reviewTenant('approve_bypass')"
+          >Approve + Bypass</button>
           <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-amber-700 text-white rounded text-sm hover:bg-amber-600" @click="reviewTenant('request_info')">Request Info</button>
           <button v-if="perms?.canManageTenants" class="px-3 py-1 bg-red-800 text-white rounded text-sm hover:bg-red-700" @click="reviewTenant('reject')">Reject</button>
           <button v-if="perms?.canStartCheckout && (selectedTenant.lifecycleStatus === 'ApprovedPendingPayment' || selectedTenant.lifecycleStatus === 'PaymentPending')" class="px-3 py-1 bg-[#ECBE41] text-black rounded text-sm" @click="startCheckout(selectedTenant._id)">Start Checkout</button>
@@ -748,6 +834,7 @@ async function handleTabChange(tab: Tab) {
           <button v-if="perms?.canAssistOnboarding" class="px-3 py-1 bg-gray-600 text-white rounded text-sm" @click="adminApi.resendVerification(selectedTenant._id).then(() => showFlash('Email resent'))">Resend Email</button>
           <button v-if="perms?.canDeleteTenants" class="px-3 py-1 text-sm rounded border border-red-700 text-red-400 hover:bg-red-900/30 hover:border-red-500 transition-colors" @click="deleteTenant" title="Permanently delete tenant and all data">Delete Tenant</button>
         </div>
+        <p v-if="perms?.canManageTenants" class="text-xs text-gray-500 mt-2">Use <span class="text-teal-400">Approve + Bypass</span> for support demos (no payment). Use <span class="text-green-400">Approve</span> for real paying clients.</p>
         <p v-else class="text-xs text-gray-500">View-only access — contact a Subscription Administrator to approve or modify tenants.</p>
         <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant, Keycloak logins, and all associated data. This cannot be undone.</p>
       </div>
@@ -771,6 +858,7 @@ async function handleTabChange(tab: Tab) {
                 <div class="flex gap-2 items-center">
                   <template v-if="r.requestStatus === 'submitted' && perms?.canManageUpgrades">
                     <button class="text-green-400 text-xs hover:underline" @click="approveUpgrade(r._id)">Approve</button>
+                    <button class="text-teal-400 text-xs hover:underline" title="Provision upgrade without Stripe" @click="approveUpgrade(r._id, true)">Approve + Bypass</button>
                     <button class="text-red-400 text-xs hover:underline" @click="rejectUpgrade(r._id)">Reject</button>
                   </template>
                   <button v-if="perms?.canManageUpgrades" class="px-2 py-0.5 text-xs rounded border border-gray-600 text-gray-400 hover:border-red-600 hover:text-red-400 hover:bg-red-900/20 transition-colors" @click="deleteUpgradeRequest(r._id)" title="Delete request">Delete</button>
@@ -1036,6 +1124,63 @@ async function handleTabChange(tab: Tab) {
         </div>
 
       </div>
+    </section>
+
+    <!-- Platform Staff Tab (super admin only) -->
+    <section v-show="activeTab === 'platform_staff' && perms?.canInvitePlatformStaff">
+      <h2 class="font-semibold mb-2 text-[#ECBE41]">Invite Platform Staff</h2>
+      <p class="text-sm text-gray-400 mb-4">
+        Invite Tiemac support / billing / subscription / access admins. Creates a Keycloak login if needed and assigns the selected platform role.
+        They can then open <span class="font-mono text-gray-300">/subscription/admin</span>.
+      </p>
+
+      <div class="p-4 bg-gray-800 rounded mb-6 max-w-xl">
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <input v-model="staffInviteForm.firstName" placeholder="First name" class="input-sm" />
+          <input v-model="staffInviteForm.lastName" placeholder="Last name" class="input-sm" />
+        </div>
+        <input v-model="staffInviteForm.email" type="email" placeholder="Work email *" class="input-sm w-full mb-2" />
+        <input v-model="staffInviteForm.username" placeholder="Username (optional — defaults from email)" class="input-sm w-full mb-2" />
+        <select v-model="staffInviteForm.role" class="input-sm w-full mb-2">
+          <option v-for="r in invitablePlatformRoles" :key="r.role" :value="r.role">{{ r.label }} ({{ r.role }})</option>
+        </select>
+        <textarea v-model="staffInviteForm.notes" class="input-sm w-full mb-3 resize-none" rows="2" placeholder="Notes (optional)" />
+        <button
+          class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50"
+          :disabled="invitingStaff || !staffInviteForm.email"
+          @click="invitePlatformStaff"
+        >
+          {{ invitingStaff ? 'Inviting…' : 'Invite staff member' }}
+        </button>
+        <div v-if="lastTempPassword" class="mt-3 p-3 bg-gray-900 border border-amber-700 rounded text-xs text-amber-200">
+          Temporary password (copy now — shown once): <code class="text-[#ECBE41]">{{ lastTempPassword }}</code>
+        </div>
+      </div>
+
+      <h3 class="font-medium mb-2 text-sm text-gray-300">Recent invitations</h3>
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr>
+              <th class="p-2 text-left">Email</th>
+              <th class="p-2 text-left">Role</th>
+              <th class="p-2 text-left">Invited by</th>
+              <th class="p-2 text-left">Status</th>
+              <th class="p-2 text-left">When</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="inv in platformStaffInvites" :key="inv._id" class="border-t border-gray-700">
+              <td class="p-2">{{ inv.email }}</td>
+              <td class="p-2 text-xs font-mono">{{ inv.role }}</td>
+              <td class="p-2 text-xs text-gray-400">{{ inv.invitedBy }}</td>
+              <td class="p-2 text-xs">{{ inv.status }}{{ inv.createdUser ? ' (new user)' : '' }}</td>
+              <td class="p-2 text-xs text-gray-500">{{ inv.createdAt ? new Date(inv.createdAt).toLocaleString() : '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!platformStaffInvites.length" class="text-gray-500 text-sm mt-3">No platform staff invitations yet.</p>
     </section>
 
     <!-- Audit Tab -->

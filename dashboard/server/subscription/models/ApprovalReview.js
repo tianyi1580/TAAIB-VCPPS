@@ -5,7 +5,7 @@ const approvalReviewSchema = new mongoose.Schema(
     tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'SubscriptionTenant', required: true, index: true },
     action: {
       type: String,
-      enum: ['approve', 'reject', 'request_info', 'assign_plan', 'suspend', 'reactivate'],
+      enum: ['approve', 'approve_bypass', 'reject', 'request_info', 'assign_plan', 'suspend', 'reactivate'],
       required: true,
     },
     performedBy: { type: String, required: true },

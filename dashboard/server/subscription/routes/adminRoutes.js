@@ -372,4 +372,41 @@ router.get('/upgrade-requests', async (req, res) => {
   }
 });
 
+// --- Platform staff invite (super / legacy platform_admin only) ---
+router.get('/platform-staff', requirePlatformPermission('canInvitePlatformStaff', 'Super Administrator access required'), async (req, res) => {
+  try {
+    const platformStaffService = require('../services/platformStaffService');
+    const data = await platformStaffService.listPlatformStaffInvites();
+    res.json({ status: true, ...data });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/platform-staff/invite', requirePlatformPermission('canInvitePlatformStaff', 'Super Administrator access required'), async (req, res) => {
+  try {
+    const platformStaffService = require('../services/platformStaffService');
+    const result = await platformStaffService.invitePlatformStaff({
+      email: req.body.email,
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      username: req.body.username,
+      role: req.body.role,
+      notes: req.body.notes,
+      invitedBy: req.auth.email,
+    });
+    res.json({
+      status: true,
+      invite: result.invite,
+      createdUser: result.createdUser,
+      emailSent: result.emailSent,
+      loginUrl: result.loginUrl,
+      // Only returned when a new user was created (for copy if SMTP is off)
+      temporaryPassword: result.temporaryPassword,
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;

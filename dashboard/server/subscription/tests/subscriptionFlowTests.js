@@ -93,6 +93,17 @@ async function run() {
     assert.strictEqual(outcome.requiresCheckout, true);
   });
 
+  await test('per-tenant approve_bypass forces provision without global policy change', async () => {
+    const plan = PLANS.find((p) => p.planCode === 'level2');
+    // Global policy stays manual_approval_required, but per-decision override uses payment_bypass
+    const outcome = await resolvePostApprovalOutcome(plan, PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS);
+    assert.strictEqual(outcome.provisionImmediately, true);
+    assert.strictEqual(outcome.requiresCheckout, false);
+    const src = fs.readFileSync(path.join(__dirname, '../services/tenantService.js'), 'utf8');
+    assert.ok(src.includes('APPROVE_BYPASS'));
+    assert.ok(src.includes('PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS'));
+  });
+
   console.log('\nFlow 3 — Upgrade checkout decisions:');
   await test('upgrade to Level 2 requires checkout', async () => {
     const plan = PLANS.find((p) => p.planCode === 'level2');
@@ -164,7 +175,14 @@ async function run() {
   await test('upgrade routes require write admin for mutations', () => {
     const src = fs.readFileSync(path.join(__dirname, '../routes/upgradeRoutes.js'), 'utf8');
     assert.ok(src.includes("router.post('/:requestId/approve', requireWriteAdmin"));
+    assert.ok(src.includes('bypassPayment'));
     assert.ok(src.includes("router.delete('/:requestId', requireWriteAdmin"));
+  });
+
+  await test('admin routes expose platform staff invite for super admin', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../routes/adminRoutes.js'), 'utf8');
+    assert.ok(src.includes('/platform-staff/invite'));
+    assert.ok(src.includes("canInvitePlatformStaff"));
   });
 
   await test('server index wires tenant role checks on simulation routes', () => {
@@ -209,6 +227,9 @@ async function run() {
     const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
     assert.ok(src.includes('adminApi.getMe'));
     assert.ok(src.includes('perms?.canManageTenants'));
+    assert.ok(src.includes("approve_bypass"));
+    assert.ok(src.includes('invitePlatformStaff'));
+    assert.ok(src.includes('canInvitePlatformStaff'));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

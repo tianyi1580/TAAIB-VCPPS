@@ -319,6 +319,48 @@ async function sendAccountAccessApprovedEmail({ to, firstName, username }) {
   return { sent: true, loginUrl, mode: 'smtp' };
 }
 
+async function sendPlatformStaffInviteEmail({
+  to,
+  firstName,
+  username,
+  roleLabel,
+  temporaryPassword,
+  invitedBy,
+}) {
+  const baseUrl = await getAppBaseUrl();
+  const loginUrl = baseUrl.replace(/\/$/, '');
+
+  const passwordBlock = temporaryPassword
+    ? `<p style="color:#d1d5db">Temporary password: <code style="background:#1f2937;padding:4px 8px;border-radius:4px;color:#ECBE41">${temporaryPassword}</code></p>
+       <p style="color:#9ca3af;font-size:13px">Please change this password after your first login.</p>`
+    : `<p style="color:#d1d5db">Use your existing Keycloak password to sign in. A platform role has been added to your account.</p>`;
+
+  const subject = `You've been invited to the TAAIB vCPPS platform team (${roleLabel})`;
+  const html = `
+    <div style="font-family:sans-serif;background:#111827;color:#e5e7eb;padding:32px;border-radius:8px;max-width:600px">
+      <h2 style="color:#ECBE41;margin-top:0">Platform team invitation</h2>
+      <p>Hi ${firstName || username},</p>
+      <p><strong>${invitedBy}</strong> has invited you to the Tiemac platform team as <strong style="color:#ECBE41">${roleLabel}</strong>.</p>
+      <p>Username: <strong>${username}</strong></p>
+      ${passwordBlock}
+      <p style="margin:24px 0">
+        <a href="${loginUrl}" style="padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;font-weight:600">Open TAAIB vCPPS</a>
+      </p>
+      <p style="color:#9ca3af;font-size:13px">After login, open <strong>/subscription/admin</strong> to access the platform admin portal.</p>
+    </div>
+  `;
+
+  const transport = await getSmtpTransport();
+  if (!transport) {
+    console.log(`[emailService] SMTP not configured. Platform invite for ${to}: ${loginUrl} user=${username}`);
+    return { sent: false, loginUrl, mode: 'log' };
+  }
+
+  const from = await getFromAddress();
+  await transport.sendMail({ from, to, subject, html });
+  return { sent: true, loginUrl, mode: 'smtp' };
+}
+
 module.exports = {
   sendVerificationEmail,
   sendInvitationEmail,
@@ -331,4 +373,5 @@ module.exports = {
   sendTenantRejectionEmail,
   sendAccountSignupReceivedEmail,
   sendAccountAccessApprovedEmail,
+  sendPlatformStaffInviteEmail,
 };

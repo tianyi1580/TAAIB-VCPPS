@@ -91,6 +91,7 @@ function getPlatformAdminPermissions(roles = []) {
     canDeleteTenants: write,
     canRunSeed: write,
     canManageSmtp: write,
+    canInvitePlatformStaff: full,
     supportOnly,
     roles: roles.filter((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r)),
     primaryRole: resolvePrimaryPlatformRole(roles),

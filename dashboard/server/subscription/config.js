@@ -111,10 +111,19 @@ const PLAN_CODES = {
 
 const REVIEW_ACTIONS = {
   APPROVE: 'approve',
+  APPROVE_BYPASS: 'approve_bypass', // Per-tenant activate without Stripe (demos)
   REJECT: 'reject',
   REQUEST_INFO: 'request_info',
   ASSIGN_PLAN: 'assign_plan',
 };
+
+/** Platform staff roles that super admin can invite from the portal. */
+const INVITABLE_PLATFORM_ROLES = [
+  PLATFORM_ROLES.SUPPORT_ADMIN,
+  PLATFORM_ROLES.SUBSCRIPTION_ADMIN,
+  PLATFORM_ROLES.BILLING_ADMIN,
+  PLATFORM_ROLES.ACCESS_ADMIN,
+];
 
 /** Slide 19 — platform Stripe billing policies (stored in platform_configuration). */
 const PAYMENT_ACTIVATION_POLICIES = {
@@ -194,6 +203,7 @@ module.exports = {
   TENANT_ROLE_LABELS,
   PLAN_CODES,
   REVIEW_ACTIONS,
+  INVITABLE_PLATFORM_ROLES,
   PAYMENT_ACTIVATION_POLICIES,
   FAILED_PAYMENT_POLICIES,
   BILLING_INTERVALS,

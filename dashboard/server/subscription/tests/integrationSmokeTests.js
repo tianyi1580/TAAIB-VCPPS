@@ -49,7 +49,7 @@ test('all service modules load', () => {
     'emailService', 'auditService', 'analyticsService', 'configService',
     'upgradeService', 'riskService', 'basyxSyncService', 'grafanaService',
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
-    'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions',
+    'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -91,6 +91,7 @@ const routeFiles = {
   adminRoutes: [
     'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
+    'GET /platform-staff', 'POST /platform-staff/invite',
   ],
   tenantRoutes: [
     'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
@@ -121,6 +122,7 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
   const required = [
     '/public/plans', '/public/register', '/public/verify-email',
     '/admin/me', '/admin/tenants', '/admin/plans', '/admin/seed', '/admin/analytics',
+    '/admin/platform-staff',
     '/config/bulk/stripe', '/tenant/me', '/tenant/context', '/tenant/invite', '/tenant/checkout',
     '/upgrade-requests',
   ];

@@ -135,6 +135,7 @@ test('legacy platform_admin retains full write access', () => {
   assert.strictEqual(p.canManageBilling, true);
   assert.strictEqual(p.canManageAccess, true);
   assert.strictEqual(p.canRunSeed, true);
+  assert.strictEqual(p.canInvitePlatformStaff, true);
 });
 
 test('support admin is read-only except onboarding assist', () => {
@@ -145,6 +146,13 @@ test('support admin is read-only except onboarding assist', () => {
   assert.strictEqual(p.canManageAccess, false);
   assert.strictEqual(p.canAssistOnboarding, true);
   assert.strictEqual(p.canViewAdmin, true);
+  assert.strictEqual(p.canInvitePlatformStaff, false);
+});
+
+test('super admin can invite platform staff', () => {
+  const p = getPlatformAdminPermissions(['platform_super_admin']);
+  assert.strictEqual(p.canInvitePlatformStaff, true);
+  assert.strictEqual(p.canManageTenants, true);
 });
 
 test('billing admin can manage stripe but not tenants', () => {

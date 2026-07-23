@@ -29,6 +29,7 @@ export interface PlatformAdminPermissions {
   canDeleteTenants: boolean;
   canRunSeed: boolean;
   canManageSmtp: boolean;
+  canInvitePlatformStaff: boolean;
   supportOnly: boolean;
 }
 
@@ -70,12 +71,16 @@ export const adminApi = {
   getAnalytics: () => axios.get(`${BASE}/admin/analytics`, auth()).then((r) => r.data),
   listUpgradeRequests: (status?: string) =>
     axios.get(`${BASE}/upgrade-requests`, { params: { status }, ...auth() }).then((r) => r.data),
-  approveUpgradeRequest: (id: string) =>
-    axios.post(`${BASE}/upgrade-requests/${id}/approve`, {}, auth()).then((r) => r.data),
+  approveUpgradeRequest: (id: string, body: Record<string, unknown> = {}) =>
+    axios.post(`${BASE}/upgrade-requests/${id}/approve`, body, auth()).then((r) => r.data),
   rejectUpgradeRequest: (id: string, notes: string) =>
     axios.post(`${BASE}/upgrade-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
   deleteUpgradeRequest: (id: string) =>
     axios.delete(`${BASE}/upgrade-requests/${id}`, auth()).then((r) => r.data),
+  listPlatformStaff: () =>
+    axios.get(`${BASE}/admin/platform-staff`, auth()).then((r) => r.data),
+  invitePlatformStaff: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/platform-staff/invite`, body, auth()).then((r) => r.data),
   getAccountRequests: (status?: string, page = 1) =>
     axios.get(`${BASE}/admin/account-requests`, { params: { status, page }, ...auth() }).then((r) => r.data),
   approveAccountRequest: (id: string, notes?: string) =>
