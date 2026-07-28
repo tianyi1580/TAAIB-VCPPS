@@ -230,6 +230,24 @@ async function applyFailedPaymentPolicy(tenantId, { actorEmail = 'stripe_webhook
   return { handled: true, suspended: false, policy, graceDays };
 }
 
+async function applyChargeDisputePolicy(tenantId, { actorEmail = 'stripe_webhook', eventType = 'charge.dispute.created' } = {}) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) return { handled: false, reason: 'tenant_not_found' };
+
+  const { suspendTenant } = require('./tenantService');
+  await suspendTenant(tenantId, `Auto-suspended due to payment dispute (${eventType})`, actorEmail);
+  await TenantSubscription.findOneAndUpdate(
+    { tenantId },
+    {
+      paymentStatus: 'disputed',
+      subscriptionStatus: 'payment_disputed',
+    },
+    { upsert: true }
+  );
+
+  return { handled: true, suspended: true, eventType };
+}
+
 async function checkFailedPaymentAccess(tenant) {
   if (!tenant?._id) return { allowed: true };
   const sub = await TenantSubscription.findOne({ tenantId: tenant._id });
@@ -267,6 +285,7 @@ module.exports = {
   applyTrialSubscription,
   checkTrialBillingStatus,
   applyFailedPaymentPolicy,
+  applyChargeDisputePolicy,
   checkFailedPaymentAccess,
   failedPaymentGraceDays,
 };

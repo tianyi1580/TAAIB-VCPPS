@@ -8,9 +8,20 @@ export interface SubscriptionTenant {
   companyId?: string;
   legalName: string;
   displayName: string;
+  website?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
   tenantType: string;
   industrySector: string;
   country: string;
+  taxId?: string;
+  businessRegistrationNumber?: string;
+  primaryOperatingLocation?: string;
+  companyLogoStorageReference?: string;
+  companyLogoFileName?: string;
   primaryContactEmail: string;
   primaryContactFirstName: string;
   primaryContactLastName: string;
@@ -89,9 +100,29 @@ export interface TenantUser {
   userEmail: string;
   firstName?: string;
   lastName?: string;
+  phone?: string;
+  phoneCountryCode?: string;
+  timezone?: string;
+  preferredLanguage?: string;
+  jobTitle?: string;
+  department?: string;
+  country?: string;
+  mfaRequired?: boolean;
   role: string;
   status: string;
   isPrimaryContact: boolean;
+}
+
+export interface TenantAccessRequest {
+  _id: string;
+  requestedByEmail: string;
+  currentRole: string;
+  requestedRole: string;
+  requestReason: string;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
 }
 
 export const TENANT_ROLE_LABELS: Record<string, string> = {

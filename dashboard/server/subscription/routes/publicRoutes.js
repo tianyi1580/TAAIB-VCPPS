@@ -32,6 +32,11 @@ router.post('/account-signup', registrationRateLimit, async (req, res) => {
 // POST /api/subscription/public/register
 router.post('/register', registrationRateLimit, async (req, res) => {
   try {
+    const { verifyTurnstileToken } = require('../services/captchaService');
+    const captcha = await verifyTurnstileToken(req.body.turnstileToken, getIp(req));
+    if (!captcha.ok) {
+      return res.status(400).json({ status: false, message: 'CAPTCHA verification failed', reason: captcha.reason });
+    }
     if (req.body.exportControlConfirmed !== true) {
       return res.status(400).json({ status: false, message: 'Export control confirmation is required' });
     }
@@ -51,6 +56,20 @@ router.post('/register', registrationRateLimit, async (req, res) => {
     });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/runtime-config', async (req, res) => {
+  try {
+    const { getTurnstileSiteKey } = require('../services/captchaService');
+    const turnstileSiteKey = await getTurnstileSiteKey();
+    res.json({
+      status: true,
+      turnstileSiteKey,
+      turnstileEnabled: Boolean(turnstileSiteKey),
+    });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
   }
 });
 

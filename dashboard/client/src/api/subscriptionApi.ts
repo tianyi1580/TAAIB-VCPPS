@@ -10,6 +10,7 @@ function auth() {
 // ─── Public ────────────────────────────────────────────────────────────────
 export const publicApi = {
   getPlans: () => axios.get(`${BASE}/public/plans`).then((r) => r.data),
+  getRuntimeConfig: () => axios.get(`${BASE}/public/runtime-config`).then((r) => r.data),
   accountSignup: (body: Record<string, unknown>) => axios.post(`${BASE}/public/account-signup`, body).then((r) => r.data),
   register: (body: Record<string, unknown>) => axios.post(`${BASE}/public/register`, body).then((r) => r.data),
   saveRegistrationDraft: (body: Record<string, unknown>) =>
@@ -85,6 +86,16 @@ export const adminApi = {
     axios.post(`${BASE}/admin/platform-staff/invite`, body, auth()).then((r) => r.data),
   getTenantDocuments: (tenantId: string) =>
     axios.get(`${BASE}/admin/tenants/${tenantId}/documents`, auth()).then((r) => r.data),
+  getTenantUsers: (tenantId: string) =>
+    axios.get(`${BASE}/admin/tenants/${tenantId}/users`, auth()).then((r) => r.data),
+  updateTenantUserStatus: (tenantId: string, userId: string, body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/admin/tenants/${tenantId}/users/${userId}/status`, body, auth()).then((r) => r.data),
+  updateTenantUserRole: (tenantId: string, userId: string, body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/admin/tenants/${tenantId}/users/${userId}/role`, body, auth()).then((r) => r.data),
+  resendTenantInvitation: (tenantId: string, userId: string) =>
+    axios.post(`${BASE}/admin/tenants/${tenantId}/users/${userId}/resend-invitation`, {}, auth()).then((r) => r.data),
+  inviteTenantUser: (tenantId: string, body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/tenants/${tenantId}/users/invite`, body, auth()).then((r) => r.data),
   uploadTenantDocument: (tenantId: string, formData: FormData) =>
     axios.post(`${BASE}/admin/tenants/${tenantId}/documents`, formData, {
       headers: { Authorization: `Bearer ${keycloak.token}` },
@@ -131,10 +142,30 @@ export const tenantApi = {
     axios.post(`${BASE}/tenant/invite`, body, auth()).then((r) => r.data),
   updateUserStatus: (userId: string, body: Record<string, unknown>) =>
     axios.patch(`${BASE}/tenant/users/${userId}/status`, body, auth()).then((r) => r.data),
+  updateUserRole: (userId: string, body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/tenant/users/${userId}/role`, body, auth()).then((r) => r.data),
+  resendInvitation: (userId: string, companyId: string) =>
+    axios.post(`${BASE}/tenant/users/${userId}/resend-invitation`, { companyId }, auth()).then((r) => r.data),
   listDocuments: (companyId: string) =>
     axios.get(`${BASE}/tenant/documents`, { params: { companyId }, ...auth() }).then((r) => r.data),
   uploadDocument: (formData: FormData) =>
     axios.post(`${BASE}/tenant/documents`, formData, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    }).then((r) => r.data),
+  getProfile: (companyId: string) =>
+    axios.get(`${BASE}/tenant/profile`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  updateProfile: (body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/tenant/profile`, body, auth()).then((r) => r.data),
+  listAccessRequests: (companyId: string) =>
+    axios.get(`${BASE}/tenant/access-requests`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  requestAdditionalAccess: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/access-requests`, body, auth()).then((r) => r.data),
+  reviewAccessRequest: (requestId: string, body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/access-requests/${requestId}/review`, body, auth()).then((r) => r.data),
+  updateTenantProfile: (body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/tenant/tenant-profile`, body, auth()).then((r) => r.data),
+  uploadTenantLogo: (formData: FormData) =>
+    axios.post(`${BASE}/tenant/tenant-profile/logo`, formData, {
       headers: { Authorization: `Bearer ${keycloak.token}` },
     }).then((r) => r.data),
   requestUpgrade: (body: Record<string, unknown>) =>

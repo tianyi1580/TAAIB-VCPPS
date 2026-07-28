@@ -1,10 +1,14 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const Companies = require('../../models/Companies');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const TenantSubscription = require('../models/TenantSubscription');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const ApprovalReview = require('../models/ApprovalReview');
+const TenantInvitation = require('../models/TenantInvitation');
+const TenantAccessRequest = require('../models/TenantAccessRequest');
 const { TENANT_LIFECYCLE, TENANT_ROLES, REVIEW_ACTIONS, PAYMENT_ACTIVATION_POLICIES } = require('../config');
 const { writeAudit } = require('./auditService');
 const { resolvePostApprovalOutcome, applyTrialSubscription } = require('./billingPolicyService');
@@ -13,6 +17,36 @@ const { sendVerificationEmail, sendSignupUnderReviewEmail, sendTenantApprovalEma
 
 function currentPeriodKey(date = new Date()) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+const TENANT_ASSET_DIR = path.join(__dirname, '../../../uploads/tenant-assets');
+const EDITABLE_TENANT_USER_ROLES = [
+  TENANT_ROLES.TENANT_BILLING_CONTACT,
+  TENANT_ROLES.SIMULATION_ADMIN,
+  TENANT_ROLES.SIMULATION_USER,
+  TENANT_ROLES.SMART_MANUFACTURING_USER,
+  TENANT_ROLES.INTELLIGENCE_LAYER_USER,
+  TENANT_ROLES.DATA_UPLOAD_USER,
+  TENANT_ROLES.DASHBOARD_VIEWER,
+  TENANT_ROLES.READ_ONLY_USER,
+];
+
+function ensureTenantAssetDir() {
+  if (!fs.existsSync(TENANT_ASSET_DIR)) {
+    fs.mkdirSync(TENANT_ASSET_DIR, { recursive: true });
+  }
+}
+
+function saveBinaryAsset(file, prefix) {
+  if (!file) return null;
+  ensureTenantAssetDir();
+  const safeName = `${prefix}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}_${String(file.originalname || 'asset').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const fullPath = path.join(TENANT_ASSET_DIR, safeName);
+  fs.writeFileSync(fullPath, file.buffer);
+  return {
+    storageReference: `tenant-assets/${safeName}`,
+    fileName: file.originalname || safeName,
+  };
 }
 
 async function registerTenant(fields) {
@@ -490,6 +524,54 @@ async function reactivateTenant(tenantId, performedBy) {
   return tenant;
 }
 
+async function cancelTenant(tenantId, reason, performedBy) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  tenant.lifecycleStatus = TENANT_LIFECYCLE.CANCELLED;
+  await tenant.save();
+
+  await TenantSubscription.findOneAndUpdate(
+    { tenantId },
+    { subscriptionStatus: 'cancelled', cancelledAt: new Date() },
+    { upsert: true }
+  );
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant.cancelled',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenantId),
+    summary: reason || 'Tenant cancelled',
+  });
+
+  return tenant;
+}
+
+async function expireTenant(tenantId, reason, performedBy) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  tenant.lifecycleStatus = TENANT_LIFECYCLE.EXPIRED;
+  await tenant.save();
+
+  await TenantSubscription.findOneAndUpdate(
+    { tenantId },
+    { subscriptionStatus: 'expired' },
+    { upsert: true }
+  );
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant.expired',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenantId),
+    summary: reason || 'Tenant expired',
+  });
+
+  return tenant;
+}
+
 async function deleteTenant(tenantId, actorEmail) {
   const tenant = await SubscriptionTenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
@@ -673,10 +755,269 @@ async function updateTenantUserStatus({ tenantId, userId, status, performedBy })
   return user;
 }
 
+async function changeTenantUserRole({ tenantId, userId, role, performedBy }) {
+  if (!EDITABLE_TENANT_USER_ROLES.includes(role)) {
+    throw new Error(`Invalid tenant user role: ${role}`);
+  }
+
+  const user = await SubscriptionTenantUser.findOne({ _id: userId, tenantId });
+  if (!user) throw new Error('Tenant user not found');
+  if (user.isPrimaryContact && role !== TENANT_ROLES.TENANT_BILLING_CONTACT && role !== TENANT_ROLES.SIMULATION_USER) {
+    throw new Error('Primary contact role cannot be changed to that role');
+  }
+
+  const previousRole = user.role;
+  user.role = role;
+  await user.save();
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant_user.role_changed',
+    targetEntityType: 'subscription_tenant_user',
+    targetEntityId: String(user._id),
+    summary: `User ${user.userEmail} role ${previousRole} → ${role}`,
+  });
+
+  return user;
+}
+
+async function resendTenantInvitation({ tenantId, userId, performedBy }) {
+  const user = await SubscriptionTenantUser.findOne({ _id: userId, tenantId });
+  if (!user) throw new Error('Tenant user not found');
+
+  const invitation = await TenantInvitation.findOne({
+    tenantId,
+    invitedEmail: user.userEmail,
+    status: 'Invited',
+  }).sort({ createdAt: -1 });
+
+  if (!invitation) {
+    throw new Error('No active invitation found for this user');
+  }
+
+  invitation.token = crypto.randomBytes(24).toString('hex');
+  invitation.sentAt = new Date();
+  invitation.expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await invitation.save();
+
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  const { sendInvitationEmail } = require('./emailService');
+  const emailResult = await sendInvitationEmail({
+    to: invitation.invitedEmail,
+    invitedBy: performedBy,
+    tenantName: tenant?.displayName || tenant?.legalName || 'your tenant',
+    role: invitation.invitedRole,
+    token: invitation.token,
+  });
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant_user.invitation_resent',
+    targetEntityType: 'tenant_invitation',
+    targetEntityId: String(invitation._id),
+    summary: `Resent invitation to ${invitation.invitedEmail}`,
+  });
+
+  return { invitation, emailResult };
+}
+
+async function updateTenantUserProfile({ tenantId, userEmail, performedBy, fields }) {
+  const user = await SubscriptionTenantUser.findOne({ tenantId, userEmail });
+  if (!user) throw new Error('Tenant user not found');
+
+  const allowedFields = [
+    'firstName',
+    'lastName',
+    'phone',
+    'phoneCountryCode',
+    'timezone',
+    'preferredLanguage',
+    'country',
+    'jobTitle',
+    'department',
+    'mfaRequired',
+  ];
+
+  for (const key of allowedFields) {
+    if (fields[key] !== undefined) user[key] = fields[key];
+  }
+  await user.save();
+
+  if (user.keycloakUserId && fields.mfaRequired === true) {
+    try {
+      const { getKeycloakAdminToken, setRequiredActions } = require('./keycloakAdminService');
+      const token = await getKeycloakAdminToken();
+      await setRequiredActions(user.keycloakUserId, ['CONFIGURE_TOTP'], token);
+    } catch (err) {
+      console.warn('[tenantService] user profile MFA sync failed:', err.message);
+    }
+  }
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant_user.profile_updated',
+    targetEntityType: 'subscription_tenant_user',
+    targetEntityId: String(user._id),
+    summary: `Updated tenant user profile for ${user.userEmail}`,
+  });
+
+  return user;
+}
+
+async function listTenantAccessRequests(tenantId) {
+  return TenantAccessRequest.find({ tenantId }).sort({ createdAt: -1 });
+}
+
+async function createTenantAccessRequest({ tenantId, userEmail, requestedRole, requestReason }) {
+  if (!EDITABLE_TENANT_USER_ROLES.includes(requestedRole)) {
+    throw new Error(`Invalid requested role: ${requestedRole}`);
+  }
+
+  const user = await SubscriptionTenantUser.findOne({ tenantId, userEmail });
+  if (!user) throw new Error('Tenant user not found');
+  if (user.role === requestedRole) throw new Error('You already have this role');
+
+  const existingPending = await TenantAccessRequest.findOne({
+    tenantId,
+    requestedByUserId: user._id,
+    requestedRole,
+    status: 'pending',
+  });
+  if (existingPending) throw new Error('A pending access request already exists for this role');
+
+  const request = await TenantAccessRequest.create({
+    tenantId,
+    requestedByUserId: user._id,
+    requestedByEmail: user.userEmail,
+    currentRole: user.role,
+    requestedRole,
+    requestReason,
+  });
+
+  await writeAudit({
+    tenantId,
+    actorEmail: user.userEmail,
+    actionType: 'tenant_user.access_request_created',
+    targetEntityType: 'tenant_access_request',
+    targetEntityId: String(request._id),
+    summary: `Access request submitted for ${requestedRole}`,
+  });
+
+  return request;
+}
+
+async function reviewTenantAccessRequest({ tenantId, requestId, decision, reviewedBy, reviewNotes }) {
+  const request = await TenantAccessRequest.findOne({ _id: requestId, tenantId });
+  if (!request) throw new Error('Access request not found');
+  if (request.status !== 'pending') throw new Error('Access request is no longer pending');
+
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw new Error('Decision must be approved or rejected');
+  }
+
+  request.status = decision;
+  request.reviewedBy = reviewedBy;
+  request.reviewedAt = new Date();
+  request.reviewNotes = reviewNotes;
+  await request.save();
+
+  if (decision === 'approved') {
+    const user = await SubscriptionTenantUser.findById(request.requestedByUserId);
+    if (user) {
+      await changeTenantUserRole({
+        tenantId,
+        userId: String(user._id),
+        role: request.requestedRole,
+        performedBy: reviewedBy,
+      });
+    }
+  }
+
+  await writeAudit({
+    tenantId,
+    actorEmail: reviewedBy,
+    actionType: `tenant_user.access_request_${decision}`,
+    targetEntityType: 'tenant_access_request',
+    targetEntityId: String(request._id),
+    summary: `Access request ${decision} for ${request.requestedByEmail}`,
+  });
+
+  return request;
+}
+
+async function updateTenantProfile({ tenantId, fields, performedBy }) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+
+  const allowedFields = [
+    'legalName',
+    'displayName',
+    'website',
+    'country',
+    'addressLine1',
+    'addressLine2',
+    'city',
+    'state',
+    'postalCode',
+    'businessRegistrationNumber',
+    'taxId',
+    'primaryOperatingLocation',
+  ];
+
+  for (const key of allowedFields) {
+    if (fields[key] !== undefined) tenant[key] = fields[key];
+  }
+  await tenant.save();
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant.profile_updated',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenant._id),
+    summary: `Updated tenant profile for ${tenant.displayName}`,
+  });
+
+  return tenant;
+}
+
+async function uploadTenantLogo({ tenantId, file, performedBy }) {
+  const tenant = await SubscriptionTenant.findById(tenantId);
+  if (!tenant) throw new Error('Tenant not found');
+  if (!file) throw new Error('Logo file is required');
+
+  const saved = saveBinaryAsset(file, `tenant_logo_${tenantId}`);
+  tenant.companyLogoStorageReference = saved.storageReference;
+  tenant.companyLogoFileName = saved.fileName;
+  await tenant.save();
+
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant.logo_uploaded',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: String(tenant._id),
+    summary: `Uploaded company logo for ${tenant.displayName}`,
+  });
+
+  return tenant;
+}
+
 module.exports = {
   registerTenant,
   saveRegistrationDraft,
   updateTenantUserStatus,
+  changeTenantUserRole,
+  resendTenantInvitation,
+  updateTenantUserProfile,
+  listTenantAccessRequests,
+  createTenantAccessRequest,
+  reviewTenantAccessRequest,
+  updateTenantProfile,
+  uploadTenantLogo,
   verifyEmail,
   resendVerificationEmail,
   listTenants,
@@ -685,6 +1026,8 @@ module.exports = {
   getTenantContext,
   suspendTenant,
   reactivateTenant,
+  cancelTenant,
+  expireTenant,
   deleteTenant,
   currentPeriodKey,
 };

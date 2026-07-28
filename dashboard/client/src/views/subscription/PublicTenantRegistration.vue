@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { publicApi } from '../../api/subscriptionApi';
 import keycloak from '../../auth/keycloak';
@@ -19,6 +19,10 @@ const error = ref('');
 const successMsg = ref('');
 const verifyLink = ref('');
 const draftSaved = ref(false);
+const turnstileSiteKey = ref('');
+const turnstileEnabled = ref(false);
+const turnstileToken = ref('');
+const turnstileWidgetId = ref<string | null>(null);
 
 const form = ref({
   // Step 1 — Organization
@@ -99,8 +103,44 @@ const canSubmit = computed(() =>
   form.value.exportControlConfirmed &&
   form.value.authorizedRepresentativeConfirmed &&
   form.value.paymentResponsibilityConfirmed &&
-  form.value.manualApprovalAcknowledged
+  form.value.manualApprovalAcknowledged &&
+  (!turnstileEnabled.value || !!turnstileToken.value)
 );
+
+function setTurnstileToken(token: string) {
+  turnstileToken.value = token;
+}
+
+async function ensureTurnstile() {
+  if (!turnstileEnabled.value || !turnstileSiteKey.value || typeof window === 'undefined') return;
+  const w = window as Window & { turnstile?: { render: (...args: unknown[]) => string; reset: (id?: string) => void } };
+  if (!document.getElementById('cf-turnstile-script')) {
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement('script');
+      s.id = 'cf-turnstile-script';
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('Failed to load CAPTCHA'));
+      document.head.appendChild(s);
+    });
+  }
+  const renderAttempt = () => {
+    const el = document.getElementById('turnstile-container');
+    if (!el || !w.turnstile || turnstileWidgetId.value) return false;
+    turnstileWidgetId.value = w.turnstile.render(el, {
+      sitekey: turnstileSiteKey.value,
+      callback: (token: string) => setTurnstileToken(token),
+      'expired-callback': () => setTurnstileToken(''),
+      'error-callback': () => setTurnstileToken(''),
+    });
+    return true;
+  };
+  if (!renderAttempt()) {
+    setTimeout(renderAttempt, 0);
+  }
+}
 
 // ─── Draft persistence ───────────────────────────────────────────────────────
 async function saveDraft() {
@@ -181,6 +221,10 @@ function prev() { error.value = ''; if (step.value > 1) step.value--; }
 async function submit() {
   const err = validateStep(4);
   if (err) { error.value = err; return; }
+  if (turnstileEnabled.value && !turnstileToken.value) {
+    error.value = 'Please complete the CAPTCHA verification.';
+    return;
+  }
   loading.value = true;
   error.value = '';
   try {
@@ -193,6 +237,7 @@ async function submit() {
       acceptedTermsIp: '',
       acceptedPrivacyAt: form.value.acceptedPrivacy ? now : undefined,
       dataProcessingConsentAt: form.value.dataProcessingConsent ? now : undefined,
+      turnstileToken: turnstileToken.value,
     };
     if (isPublicSignup.value) {
       delete (payload as Record<string, unknown>).keycloakUserId;
@@ -278,8 +323,19 @@ function goToLogin() {
 
 onMounted(async () => {
   loadDraft();
+  try {
+    const runtime = await publicApi.getRuntimeConfig();
+    turnstileSiteKey.value = runtime.turnstileSiteKey || '';
+    turnstileEnabled.value = !!runtime.turnstileEnabled && !!runtime.turnstileSiteKey;
+  } catch {
+    turnstileEnabled.value = false;
+  }
   const res = await publicApi.getPlans();
   plans.value = res.plans || [];
+});
+
+watch(step, async (value) => {
+  if (value === 4) await ensureTurnstile();
 });
 </script>
 
@@ -477,6 +533,10 @@ onMounted(async () => {
           <input v-model="form.communicationConsent" type="checkbox" class="mt-1" />
           <span>I consent to receive support, billing, onboarding, and security communications from Tiemac. (Recommended)</span>
         </label>
+        <div v-if="turnstileEnabled" class="pt-2">
+          <p class="text-xs text-gray-400 mb-2">Security verification</p>
+          <div id="turnstile-container" class="min-h-[70px]" />
+        </div>
       </div>
 
       <!-- Step 5: Submitted -->
@@ -528,6 +588,17 @@ onMounted(async () => {
 
 <style scoped>
 .input {
-  @apply w-full px-3 py-2 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41];
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: rgb(17 24 39);
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: rgb(243 244 246);
+  outline: none;
+}
+
+.input:focus {
+  border-color: #ecbe41;
 }
 </style>

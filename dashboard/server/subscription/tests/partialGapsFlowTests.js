@@ -297,5 +297,103 @@ test('all new partial-gap services load without throw', () => {
   require('../index');
 });
 
+console.log('\n15 — Remaining missing workflow closure:');
+test('tenant routes expose resend invite, role change, profile, access request, and tenant profile endpoints', () => {
+  const src = read('../routes/tenantRoutes.js');
+  assert.ok(src.includes("/users/:userId/role"));
+  assert.ok(src.includes("/users/:userId/resend-invitation"));
+  assert.ok(src.includes("router.get('/profile'"));
+  assert.ok(src.includes("router.patch('/profile'"));
+  assert.ok(src.includes("router.get('/access-requests'"));
+  assert.ok(src.includes("router.post('/access-requests'"));
+  assert.ok(src.includes("router.patch('/tenant-profile'"));
+  assert.ok(src.includes("router.post('/tenant-profile/logo'"));
+});
+test('tenant service exports resend invite, role change, profile edit, access request, and logo upload', () => {
+  const svc = require('../services/tenantService');
+  assert.strictEqual(typeof svc.changeTenantUserRole, 'function');
+  assert.strictEqual(typeof svc.resendTenantInvitation, 'function');
+  assert.strictEqual(typeof svc.updateTenantUserProfile, 'function');
+  assert.strictEqual(typeof svc.createTenantAccessRequest, 'function');
+  assert.strictEqual(typeof svc.reviewTenantAccessRequest, 'function');
+  assert.strictEqual(typeof svc.updateTenantProfile, 'function');
+  assert.strictEqual(typeof svc.uploadTenantLogo, 'function');
+});
+test('tenant user UI wires role changes, resend invite, self profile, and access requests', () => {
+  const src = read('../../../client/src/views/subscription/TenantUserManagement.vue');
+  assert.ok(src.includes('saveRole('));
+  assert.ok(src.includes('resendInvitation('));
+  assert.ok(src.includes('saveProfile('));
+  assert.ok(src.includes('requestAdditionalAccess('));
+  assert.ok(src.includes('reviewAccessRequest('));
+});
+
+console.log('\n16 — Tenant profile and logo:');
+test('tenant schema stores logo metadata', () => {
+  const src = read('../models/SubscriptionTenant.js');
+  assert.ok(src.includes('companyLogoStorageReference'));
+  assert.ok(src.includes('companyLogoFileName'));
+});
+test('tenant dashboard wires tenant profile save and logo upload', () => {
+  const src = read('../../../client/src/views/subscription/TenantDashboard.vue');
+  assert.ok(src.includes('saveTenantProfile('));
+  assert.ok(src.includes('uploadCompanyLogo('));
+  assert.ok(src.includes('Tax / VAT / GST ID'));
+});
+
+console.log('\n17 — CAPTCHA on registration:');
+test('public routes expose runtime config and CAPTCHA verification', () => {
+  const src = read('../routes/publicRoutes.js');
+  assert.ok(src.includes("router.get('/runtime-config'"));
+  assert.ok(src.includes('verifyTurnstileToken'));
+  assert.ok(src.includes('turnstileToken'));
+});
+test('captcha service exports site key and verification helpers', () => {
+  const svc = require('../services/captchaService');
+  assert.strictEqual(typeof svc.getTurnstileSiteKey, 'function');
+  assert.strictEqual(typeof svc.verifyTurnstileToken, 'function');
+});
+test('registration UI wires Turnstile', () => {
+  const src = read('../../../client/src/views/subscription/PublicTenantRegistration.vue');
+  assert.ok(src.includes('turnstileSiteKey'));
+  assert.ok(src.includes('getRuntimeConfig'));
+  assert.ok(src.includes('turnstile-container'));
+});
+
+console.log('\n18 — Dispute and cancel lifecycle:');
+test('stripe provider handles disputes and cancellation lifecycle', () => {
+  const src = read('../payments/stripe/StripePaymentProvider.js');
+  assert.ok(src.includes('charge.dispute.created'));
+  assert.ok(src.includes('charge.dispute.funds_withdrawn'));
+  assert.ok(src.includes('applyChargeDisputePolicy'));
+  assert.ok(src.includes('cancelTenant'));
+});
+test('billing policy service exports dispute handling', () => {
+  const svc = require('../services/billingPolicyService');
+  assert.strictEqual(typeof svc.applyChargeDisputePolicy, 'function');
+});
+test('lifecycle cron now covers end-of-term expiry/cancel transitions', () => {
+  const src = read('../services/lifecycleCronService.js');
+  assert.ok(src.includes('termExpired'));
+  assert.ok(src.includes('cancel_scheduled'));
+  assert.ok(src.includes('Auto-expired after subscription term ended'));
+});
+
+console.log('\n19 — Platform admin tenant-user override:');
+test('admin routes expose tenant-user override endpoints', () => {
+  const src = read('../routes/adminRoutes.js');
+  assert.ok(src.includes('/tenants/:tenantId/users/:userId/status'));
+  assert.ok(src.includes('/tenants/:tenantId/users/:userId/role'));
+  assert.ok(src.includes('/tenants/:tenantId/users/:userId/resend-invitation'));
+  assert.ok(src.includes('/tenants/:tenantId/users/invite'));
+});
+test('platform admin UI exposes tenant-user override actions', () => {
+  const src = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(src.includes('adminSetTenantUserStatus('));
+  assert.ok(src.includes('adminSaveTenantUserRole('));
+  assert.ok(src.includes('adminResendTenantInvitation('));
+  assert.ok(src.includes('adminInviteTenantUser('));
+});
+
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
 process.exit(failed > 0 ? 1 : 0);

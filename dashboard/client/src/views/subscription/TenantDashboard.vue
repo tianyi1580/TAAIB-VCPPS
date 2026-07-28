@@ -16,6 +16,23 @@ const docUploading = ref(false);
 const docType = ref('pilot_agreement');
 const docName = ref('');
 const docFile = ref<File | null>(null);
+const profileSaving = ref(false);
+const logoUploading = ref(false);
+const logoFile = ref<File | null>(null);
+const tenantProfileForm = ref({
+  legalName: '',
+  displayName: '',
+  website: '',
+  country: '',
+  addressLine1: '',
+  addressLine2: '',
+  city: '',
+  state: '',
+  postalCode: '',
+  businessRegistrationNumber: '',
+  taxId: '',
+  primaryOperatingLocation: '',
+});
 
 function syncCompanyId(resolvedId?: string) {
   const cid = resolvedId || ctx.value?.tenant?.companyId;
@@ -38,6 +55,20 @@ async function load() {
     ]);
     ctx.value = r.context;
     documents.value = docsRes.documents || [];
+    Object.assign(tenantProfileForm.value, {
+      legalName: r.context?.tenant?.legalName || '',
+      displayName: r.context?.tenant?.displayName || '',
+      website: (r.context?.tenant as Record<string, unknown>)?.website || '',
+      country: r.context?.tenant?.country || '',
+      addressLine1: (r.context?.tenant as Record<string, unknown>)?.addressLine1 || '',
+      addressLine2: (r.context?.tenant as Record<string, unknown>)?.addressLine2 || '',
+      city: (r.context?.tenant as Record<string, unknown>)?.city || '',
+      state: (r.context?.tenant as Record<string, unknown>)?.state || '',
+      postalCode: (r.context?.tenant as Record<string, unknown>)?.postalCode || '',
+      businessRegistrationNumber: (r.context?.tenant as Record<string, unknown>)?.businessRegistrationNumber || '',
+      taxId: (r.context?.tenant as Record<string, unknown>)?.taxId || '',
+      primaryOperatingLocation: (r.context?.tenant as Record<string, unknown>)?.primaryOperatingLocation || '',
+    });
     if (r.context?.permissions) setTenantPermissions(r.context.permissions);
     if (r.resolvedCompanyId) syncCompanyId(r.resolvedCompanyId);
     else if (ctx.value?.tenant?.companyId) syncCompanyId(String(ctx.value.tenant.companyId));
@@ -59,6 +90,11 @@ async function payNow() {
 function onDocFile(e: Event) {
   const input = e.target as HTMLInputElement;
   docFile.value = input.files?.[0] || null;
+}
+
+function onLogoFile(e: Event) {
+  const input = e.target as HTMLInputElement;
+  logoFile.value = input.files?.[0] || null;
 }
 
 async function uploadSupportingDoc() {
@@ -84,6 +120,41 @@ async function uploadSupportingDoc() {
   }
 }
 
+async function saveTenantProfile() {
+  const cid = localStorage.getItem('companyID') || '';
+  profileSaving.value = true;
+  error.value = '';
+  try {
+    await tenantApi.updateTenantProfile({ companyId: cid, ...tenantProfileForm.value });
+    banner.value = 'Tenant profile updated.';
+    await load();
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Tenant profile update failed';
+  } finally {
+    profileSaving.value = false;
+  }
+}
+
+async function uploadCompanyLogo() {
+  const cid = localStorage.getItem('companyID') || '';
+  if (!logoFile.value) { error.value = 'Select a logo file to upload'; return; }
+  logoUploading.value = true;
+  error.value = '';
+  try {
+    const fd = new FormData();
+    fd.append('file', logoFile.value);
+    fd.append('companyId', cid);
+    await tenantApi.uploadTenantLogo(fd);
+    logoFile.value = null;
+    banner.value = 'Company logo uploaded.';
+    await load();
+  } catch (e: unknown) {
+    error.value = e instanceof Error ? e.message : 'Company logo upload failed';
+  } finally {
+    logoUploading.value = false;
+  }
+}
+
 const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '—');
 const effectivePlan = computed(() => (isUpgradePayment.value ? ctx.value?.currentPlan : ctx.value?.plan) || ctx.value?.plan);
 const planName = computed(() => {
@@ -104,6 +175,7 @@ const canViewPlanLink = computed(() =>
   || ctx.value?.permissions?.canRequestUpgrade
   || !ctx.value?.permissions,
 );
+const companyLogoFileName = computed(() => String((ctx.value?.tenant as Record<string, unknown>)?.companyLogoFileName || ''));
 const isUpgradePayment = computed(() => Boolean(ctx.value?.upgradePaymentPending));
 const userLimitReached = computed(() => {
   const usage = ctx.value?.usage;
@@ -127,6 +199,8 @@ const statusColors: Record<string, string> = {
   UnderReview: 'text-amber-400',
   EmailVerificationPending: 'text-orange-400',
   Suspended: 'text-red-400',
+  Cancelled: 'text-red-400',
+  Expired: 'text-red-400',
   Rejected: 'text-red-400',
 };
 
@@ -229,6 +303,41 @@ onMounted(() => {
           @click="uploadSupportingDoc"
         >
           {{ docUploading ? 'Uploading…' : 'Upload for review' }}
+        </button>
+      </div>
+
+      <div v-if="canManageUsersLink" class="mb-6 p-4 bg-gray-800 rounded">
+        <h2 class="font-semibold mb-2 text-sm">Tenant profile</h2>
+        <p class="text-xs text-gray-400 mb-3">Tenant administrators can keep company information and logo up to date.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+          <input v-model="tenantProfileForm.legalName" placeholder="Legal name" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.displayName" placeholder="Display name" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.website" placeholder="Website" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.country" placeholder="Country" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.addressLine1" placeholder="Address line 1" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.addressLine2" placeholder="Address line 2" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.city" placeholder="City" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.state" placeholder="State" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.postalCode" placeholder="Postal code" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.businessRegistrationNumber" placeholder="Business registration number" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.taxId" placeholder="Tax / VAT / GST ID" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+          <input v-model="tenantProfileForm.primaryOperatingLocation" placeholder="Primary operating location" class="w-full px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm" />
+        </div>
+        <div class="flex flex-wrap gap-3 items-center mb-3">
+          <button :disabled="profileSaving" class="px-3 py-1.5 bg-[#ECBE41] text-black rounded text-sm disabled:opacity-50" @click="saveTenantProfile">
+            {{ profileSaving ? 'Saving…' : 'Save tenant profile' }}
+          </button>
+          <span v-if="companyLogoFileName" class="text-xs text-gray-400">
+            Current logo: {{ companyLogoFileName }}
+          </span>
+        </div>
+        <input type="file" class="block text-xs text-gray-400 mb-2" @change="onLogoFile" />
+        <button
+          :disabled="logoUploading || !logoFile"
+          class="px-3 py-1.5 bg-gray-700 rounded text-sm hover:bg-gray-600 disabled:opacity-50"
+          @click="uploadCompanyLogo"
+        >
+          {{ logoUploading ? 'Uploading…' : 'Upload company logo' }}
         </button>
       </div>
 

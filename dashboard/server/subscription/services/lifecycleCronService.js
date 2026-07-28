@@ -15,6 +15,7 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
   const results = {
     paymentGraceSuspended: 0,
     trialExpired: 0,
+    termExpired: 0,
     errors: [],
   };
 
@@ -44,6 +45,40 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
           });
           results.paymentGraceSuspended += 1;
         }
+      }
+    } catch (err) {
+      results.errors.push({ tenantId: String(sub.tenantId), error: err.message });
+    }
+  }
+
+  const endedSubs = await TenantSubscription.find({
+    subscriptionStatus: { $in: ['active', 'cancel_scheduled', 'suspended'] },
+    effectiveEndDate: { $lt: new Date() },
+  }).limit(200);
+
+  for (const sub of endedSubs) {
+    try {
+      const tenant = await SubscriptionTenant.findById(sub.tenantId);
+      if (!tenant) continue;
+      if (![TENANT_LIFECYCLE.CANCELLED, TENANT_LIFECYCLE.EXPIRED].includes(tenant.lifecycleStatus)) {
+        tenant.lifecycleStatus = sub.subscriptionStatus === 'cancel_scheduled'
+          ? TENANT_LIFECYCLE.CANCELLED
+          : TENANT_LIFECYCLE.EXPIRED;
+        await tenant.save();
+        sub.subscriptionStatus = tenant.lifecycleStatus === TENANT_LIFECYCLE.CANCELLED ? 'cancelled' : 'expired';
+        if (tenant.lifecycleStatus === TENANT_LIFECYCLE.CANCELLED) sub.cancelledAt = new Date();
+        await sub.save();
+        await writeAudit({
+          tenantId: sub.tenantId,
+          actorEmail,
+          actionType: tenant.lifecycleStatus === TENANT_LIFECYCLE.CANCELLED ? 'tenant.auto_cancelled' : 'tenant.auto_expired_term',
+          targetEntityType: 'subscription_tenant',
+          targetEntityId: String(sub.tenantId),
+          summary: tenant.lifecycleStatus === TENANT_LIFECYCLE.CANCELLED
+            ? 'Auto-cancelled after scheduled end of term'
+            : 'Auto-expired after subscription term ended',
+        });
+        results.termExpired += 1;
       }
     } catch (err) {
       results.errors.push({ tenantId: String(sub.tenantId), error: err.message });
@@ -108,7 +143,7 @@ function startLifecycleCron({ intervalMs = 60 * 60 * 1000 } = {}) {
   const tick = async () => {
     try {
       const r = await runLifecycleMaintenance();
-      if (r.paymentGraceSuspended || r.trialExpired || r.errors.length) {
+      if (r.paymentGraceSuspended || r.trialExpired || r.termExpired || r.errors.length) {
         console.log('[lifecycleCron]', JSON.stringify(r));
       }
     } catch (err) {

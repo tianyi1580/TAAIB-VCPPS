@@ -172,6 +172,8 @@ const CONFIG_KEYS = {
   SMTP_FROM: 'smtp_from',
   SMTP_SECURE: 'smtp_secure',
   APP_PUBLIC_URL: 'app_public_url',
+  TURNSTILE_SITE_KEY: 'turnstile_site_key',
+  TURNSTILE_SECRET_KEY: 'turnstile_secret_key',
 };
 
 const KEYCLOAK_RESOURCES = {

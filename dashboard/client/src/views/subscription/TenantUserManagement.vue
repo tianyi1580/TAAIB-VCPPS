@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { tenantApi } from '../../api/subscriptionApi';
-import type { TenantUser } from '../../types/subscription';
+import type { TenantAccessRequest, TenantUser } from '../../types/subscription';
 
 const companyId = localStorage.getItem('companyID') || '';
 const users = ref<TenantUser[]>([]);
+const accessRequests = ref<TenantAccessRequest[]>([]);
 const loading = ref(false);
 const error = ref('');
 const errorType = ref<'limit' | 'general' | ''>('');
@@ -13,6 +14,11 @@ const planLimit = ref(0);
 const planUsed = ref(0);
 const planName = ref('');
 const canInvite = ref(true);
+const canManageUsers = ref(false);
+const roleDrafts = ref<Record<string, string>>({});
+const reviewingAccess = ref(false);
+const savingProfile = ref(false);
+const requestingAccess = ref(false);
 
 const inviteForm = ref({
   email: '',
@@ -28,10 +34,25 @@ const inviteForm = ref({
   mfaRequired: false,
   requiresTenantApproval: true,
 });
+const profileForm = ref({
+  firstName: '',
+  lastName: '',
+  phone: '',
+  phoneCountryCode: '+1',
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  preferredLanguage: 'en',
+  country: '',
+  jobTitle: '',
+  department: '',
+  mfaRequired: true,
+});
+const accessRequestForm = ref({
+  requestedRole: 'simulation_admin',
+  requestReason: '',
+});
 const inviting = ref(false);
 
 const ALL_ROLES = [
-  // tenant_admin is granted only via provisioning for the primary contact — not invitable
   { value: 'tenant_billing_contact', label: 'Tenant Billing Contact' },
   { value: 'simulation_admin', label: 'Simulation Administrator' },
   { value: 'simulation_user', label: 'Simulation User' },
@@ -48,20 +69,31 @@ async function load() {
   error.value = '';
   errorType.value = '';
   try {
-    const [usersRes, ctxRes] = await Promise.allSettled([
+    const [usersRes, ctxRes, profileRes, accessRes] = await Promise.allSettled([
       tenantApi.getUsers(companyId),
       tenantApi.getContext(companyId),
+      tenantApi.getProfile(companyId),
+      tenantApi.listAccessRequests(companyId),
     ]);
-    if (usersRes.status === 'fulfilled') users.value = usersRes.value.users || [];
+    if (usersRes.status === 'fulfilled') {
+      users.value = usersRes.value.users || [];
+      roleDrafts.value = Object.fromEntries(users.value.map((u) => [u._id, u.role]));
+    }
     if (ctxRes.status === 'fulfilled') {
       const ctx = ctxRes.value.context;
       planName.value = ctx?.plan?.planDisplayName || '';
       planLimit.value = ctx?.plan?.unlimitedUsers ? 999 : (ctx?.plan?.maxUsers || 0);
-      planUsed.value = ctx?.usage?.activeUserCount
-        ?? users.value.filter((u) => u.status === 'Active').length;
+      planUsed.value = ctx?.usage?.activeUserCount ?? users.value.filter((u) => u.status === 'Active').length;
       canInvite.value = ctx?.permissions?.canInviteUsers ?? true;
+      canManageUsers.value = ctx?.permissions?.canManageUsers ?? false;
     } else {
       planUsed.value = users.value.filter((u) => u.status === 'Active').length;
+    }
+    if (profileRes.status === 'fulfilled') {
+      Object.assign(profileForm.value, profileRes.value.user || {});
+    }
+    if (accessRes.status === 'fulfilled') {
+      accessRequests.value = accessRes.value.requests || [];
     }
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Failed to load users';
@@ -86,13 +118,17 @@ function extractErrorMessage(e: unknown): string {
   return e instanceof Error ? e.message : 'An error occurred.';
 }
 
+function toast(msg: string) {
+  flash.value = msg;
+  setTimeout(() => (flash.value = ''), 4000);
+}
+
 async function invite() {
   if (!inviteForm.value.email) return;
   inviting.value = true;
   try {
     await tenantApi.inviteUser({ companyId, ...inviteForm.value });
-    flash.value = `Invitation sent to ${inviteForm.value.email}`;
-    setTimeout(() => (flash.value = ''), 4000);
+    toast(`Invitation sent to ${inviteForm.value.email}`);
     inviteForm.value.email = '';
     inviteForm.value.firstName = '';
     inviteForm.value.lastName = '';
@@ -108,11 +144,74 @@ async function invite() {
 async function setUserStatus(userId: string, status: string) {
   try {
     await tenantApi.updateUserStatus(userId, { companyId, status });
-    flash.value = `User status updated to ${status}`;
-    setTimeout(() => (flash.value = ''), 3000);
+    toast(`User status updated to ${status}`);
     await load();
   } catch (e: unknown) {
     error.value = extractErrorMessage(e);
+  }
+}
+
+async function saveRole(userId: string) {
+  try {
+    await tenantApi.updateUserRole(userId, { companyId, role: roleDrafts.value[userId] });
+    toast('User role updated');
+    await load();
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  }
+}
+
+async function resendInvitation(userId: string) {
+  try {
+    await tenantApi.resendInvitation(userId, companyId);
+    toast('Invitation resent');
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  }
+}
+
+async function saveProfile() {
+  savingProfile.value = true;
+  try {
+    await tenantApi.updateProfile({ companyId, ...profileForm.value });
+    toast('Your profile was updated');
+    await load();
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  } finally {
+    savingProfile.value = false;
+  }
+}
+
+async function requestAdditionalAccess() {
+  if (!accessRequestForm.value.requestReason.trim()) return;
+  requestingAccess.value = true;
+  try {
+    await tenantApi.requestAdditionalAccess({
+      companyId,
+      requestedRole: accessRequestForm.value.requestedRole,
+      requestReason: accessRequestForm.value.requestReason,
+    });
+    accessRequestForm.value.requestReason = '';
+    toast('Access request submitted to Tenant Admin');
+    await load();
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  } finally {
+    requestingAccess.value = false;
+  }
+}
+
+async function reviewAccessRequest(requestId: string, decision: 'approved' | 'rejected') {
+  reviewingAccess.value = true;
+  try {
+    await tenantApi.reviewAccessRequest(requestId, { companyId, decision });
+    toast(`Access request ${decision}`);
+    await load();
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  } finally {
+    reviewingAccess.value = false;
   }
 }
 
@@ -170,7 +269,15 @@ onMounted(load);
                 <p class="font-medium">{{ u.firstName ? `${u.firstName} ${u.lastName}` : '—' }}</p>
                 <p class="text-xs text-gray-400">{{ u.userEmail }}</p>
               </td>
-              <td class="p-2 text-xs text-gray-300">{{ u.role?.replace(/_/g, ' ') }}</td>
+              <td class="p-2 text-xs text-gray-300">
+                <div class="flex gap-2 items-center">
+                  <select v-if="canManageUsers && !u.isPrimaryContact" v-model="roleDrafts[u._id]" class="input-sm min-w-[180px]">
+                    <option v-for="r in ALL_ROLES" :key="r.value" :value="r.value">{{ r.label }}</option>
+                  </select>
+                  <span v-else>{{ u.role?.replace(/_/g, ' ') }}</span>
+                  <button v-if="canManageUsers && !u.isPrimaryContact" class="text-[#ECBE41] hover:underline" @click="saveRole(u._id)">Save role</button>
+                </div>
+              </td>
               <td class="p-2">
                 <span class="text-xs px-1.5 py-0.5 rounded-full" :class="statusBadge(u.status)">{{ u.status }}</span>
               </td>
@@ -182,6 +289,7 @@ onMounted(load);
                   <button v-if="u.status === 'Suspended' || u.status === 'Deactivated' || u.status === 'Locked'" class="text-green-400 hover:underline" @click="setUserStatus(u._id, 'Active')">Reactivate</button>
                   <button v-if="u.status !== 'Deactivated' && u.status !== 'PendingTenantApproval'" class="text-red-400 hover:underline" @click="setUserStatus(u._id, 'Deactivated')">Deactivate</button>
                   <button v-if="u.status === 'Active'" class="text-orange-400 hover:underline" @click="setUserStatus(u._id, 'Locked')">Lock</button>
+                  <button v-if="u.status === 'Invited'" class="text-cyan-400 hover:underline" @click="resendInvitation(u._id)">Resend invite</button>
                 </div>
               </td>
             </tr>
@@ -189,6 +297,73 @@ onMounted(load);
         </table>
       </div>
       <p v-if="!users.length && !loading" class="text-gray-500 text-sm mt-3">No users found.</p>
+    </section>
+
+    <section class="mb-8 p-5 bg-gray-800 rounded">
+      <h2 class="font-semibold mb-4 text-sm">My profile and security</h2>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <input v-model="profileForm.firstName" placeholder="First name" class="input-sm" />
+        <input v-model="profileForm.lastName" placeholder="Last name" class="input-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <input v-model="profileForm.phoneCountryCode" placeholder="Phone country code" class="input-sm" />
+        <input v-model="profileForm.phone" placeholder="Phone number" class="input-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <input v-model="profileForm.timezone" placeholder="Timezone" class="input-sm" />
+        <input v-model="profileForm.preferredLanguage" placeholder="Preferred language" class="input-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <input v-model="profileForm.country" placeholder="Country" class="input-sm" />
+        <input v-model="profileForm.jobTitle" placeholder="Job title" class="input-sm" />
+      </div>
+      <input v-model="profileForm.department" placeholder="Department" class="input-sm w-full mb-3" />
+      <label class="flex items-center gap-2 text-sm mb-4">
+        <input v-model="profileForm.mfaRequired" type="checkbox" />
+        Require MFA on my Keycloak account
+      </label>
+      <div class="flex flex-wrap gap-3 items-center">
+        <button :disabled="savingProfile" class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" @click="saveProfile">
+          {{ savingProfile ? 'Saving…' : 'Save profile' }}
+        </button>
+        <a class="text-xs text-cyan-400 hover:underline" href="https://keycloak.tiemac.com/realms/TAAIBRealm/account" target="_blank" rel="noreferrer">
+          Open Keycloak security settings
+        </a>
+      </div>
+    </section>
+
+    <section class="mb-8 p-5 bg-gray-800 rounded">
+      <h2 class="font-semibold mb-4 text-sm">Request additional access</h2>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <select v-model="accessRequestForm.requestedRole" class="input-sm">
+          <option v-for="r in ALL_ROLES" :key="r.value" :value="r.value">{{ r.label }}</option>
+        </select>
+        <input v-model="accessRequestForm.requestReason" placeholder="Why do you need this access?" class="input-sm" />
+      </div>
+      <button :disabled="requestingAccess || !accessRequestForm.requestReason.trim()" class="px-4 py-2 bg-gray-700 rounded text-sm disabled:opacity-50" @click="requestAdditionalAccess">
+        {{ requestingAccess ? 'Submitting…' : 'Submit access request' }}
+      </button>
+    </section>
+
+    <section class="mb-8 p-5 bg-gray-800 rounded" v-if="accessRequests.length || canManageUsers">
+      <h2 class="font-semibold mb-4 text-sm">Access requests</h2>
+      <div v-if="!accessRequests.length" class="text-sm text-gray-500">No access requests yet.</div>
+      <div v-for="req in accessRequests" :key="req._id" class="border-t border-gray-700 py-3 text-sm">
+        <div class="flex flex-wrap justify-between gap-2">
+          <div>
+            <div class="font-medium">{{ req.requestedByEmail }}</div>
+            <div class="text-xs text-gray-400">{{ req.currentRole }} → {{ req.requestedRole }}</div>
+            <div class="text-xs text-gray-500 mt-1">{{ req.requestReason }}</div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs uppercase text-gray-400">{{ req.status }}</div>
+            <div v-if="canManageUsers && req.status === 'pending'" class="flex gap-2 mt-2">
+              <button :disabled="reviewingAccess" class="text-green-400 hover:underline" @click="reviewAccessRequest(req._id, 'approved')">Approve</button>
+              <button :disabled="reviewingAccess" class="text-red-400 hover:underline" @click="reviewAccessRequest(req._id, 'rejected')">Reject</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- Invite form -->
@@ -238,5 +413,17 @@ onMounted(load);
 </template>
 
 <style scoped>
-.input-sm { @apply px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41]; }
+.input-sm {
+  padding: 0.375rem 0.75rem;
+  background: rgb(17 24 39);
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: rgb(243 244 246);
+  outline: none;
+}
+
+.input-sm:focus {
+  border-color: #ecbe41;
+}
 </style>

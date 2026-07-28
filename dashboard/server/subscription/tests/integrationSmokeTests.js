@@ -50,7 +50,7 @@ test('all service modules load', () => {
     'upgradeService', 'riskService', 'basyxSyncService', 'grafanaService',
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
     'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
-    'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService',
+    'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService', 'captchaService',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -88,15 +88,20 @@ test('payment provider registry loads', () => {
 // Route coverage
 console.log('\nRoute coverage:');
 const routeFiles = {
-  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
+  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /runtime-config', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
   adminRoutes: [
     'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
     'GET /platform-staff', 'POST /platform-staff/invite',
+    'PATCH /tenants/:tenantId/users/:userId/status', 'PATCH /tenants/:tenantId/users/:userId/role',
+    'POST /tenants/:tenantId/users/:userId/resend-invitation', 'POST /tenants/:tenantId/users/invite',
   ],
   tenantRoutes: [
     'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
-    'PATCH /users/:userId/status', 'GET /documents', 'POST /documents',
+    'PATCH /users/:userId/status', 'PATCH /users/:userId/role', 'POST /users/:userId/resend-invitation',
+    'GET /profile', 'PATCH /profile', 'GET /access-requests', 'POST /access-requests',
+    'POST /access-requests/:requestId/review', 'PATCH /tenant-profile', 'POST /tenant-profile/logo',
+    'GET /documents', 'POST /documents',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
@@ -122,10 +127,11 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
   assert.ok(fs.existsSync(clientApiPath), 'subscriptionApi.ts not found');
   const src = fs.readFileSync(clientApiPath, 'utf8');
   const required = [
-    '/public/plans', '/public/register', '/public/verify-email',
+    '/public/plans', '/public/register', '/public/verify-email', '/public/runtime-config',
     '/admin/me', '/admin/tenants', '/admin/plans', '/admin/seed', '/admin/analytics',
     '/admin/platform-staff',
     '/config/bulk/stripe', '/tenant/me', '/tenant/context', '/tenant/invite', '/tenant/checkout',
+    '/tenant/profile', '/tenant/access-requests', '/tenant/tenant-profile/logo',
     '/upgrade-requests',
   ];
   for (const ep of required) {

@@ -200,6 +200,8 @@ async function run() {
   await test('Stripe webhook applies failed payment policy service', () => {
     const src = fs.readFileSync(path.join(__dirname, '../payments/stripe/StripePaymentProvider.js'), 'utf8');
     assert.ok(src.includes('applyFailedPaymentPolicy'));
+    assert.ok(src.includes('applyChargeDisputePolicy'));
+    assert.ok(src.includes('customer.subscription.deleted'));
   });
 
   console.log('\nFlow 6 — Lifecycle constants used in checkout gate:');
@@ -230,6 +232,14 @@ async function run() {
     assert.ok(src.includes("approve_bypass"));
     assert.ok(src.includes('invitePlatformStaff'));
     assert.ok(src.includes('canInvitePlatformStaff'));
+  });
+
+  await test('tenant user management exposes role change, resend invite, and access requests', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/TenantUserManagement.vue'), 'utf8');
+    assert.ok(src.includes('saveRole('));
+    assert.ok(src.includes('resendInvitation('));
+    assert.ok(src.includes('requestAdditionalAccess('));
+    assert.ok(src.includes('saveProfile('));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

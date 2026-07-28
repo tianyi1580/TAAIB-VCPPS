@@ -292,6 +292,179 @@ router.patch('/users/:userId/status', requireTenantAdmin, async (req, res) => {
   }
 });
 
+router.patch('/users/:userId/role', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId || req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const user = await tenantService.changeTenantUserRole({
+      tenantId: ctx.tenant._id,
+      userId: req.params.userId,
+      role: req.body.role,
+      performedBy: req.auth.email,
+    });
+    res.json({ status: true, user });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/users/:userId/resend-invitation', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId || req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const result = await tenantService.resendTenantInvitation({
+      tenantId: ctx.tenant._id,
+      userId: req.params.userId,
+      performedBy: req.auth.email,
+    });
+    res.json({
+      status: true,
+      emailSent: result.emailResult?.sent === true,
+      acceptUrl: result.emailResult?.acceptUrl,
+      invitation: result.invitation,
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/profile', requireAuth, async (req, res) => {
+  try {
+    const isolation = await assertCompanyAccess(req.auth, req.query.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenantUser) return res.status(404).json({ status: false, message: 'Tenant membership not found' });
+    res.json({ status: true, user: ctx.tenantUser, permissions: ctx.permissions, tenant: ctx.tenant });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/profile', requireAuth, async (req, res) => {
+  try {
+    const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const user = await tenantService.updateTenantUserProfile({
+      tenantId: ctx.tenant._id,
+      userEmail: req.auth.email,
+      performedBy: req.auth.email,
+      fields: req.body,
+    });
+    res.json({ status: true, user });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/access-requests', requireAuth, async (req, res) => {
+  try {
+    const isolation = await assertCompanyAccess(req.auth, req.query.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const requests = await tenantService.listTenantAccessRequests(ctx.tenant._id);
+    res.json({ status: true, requests });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/access-requests', requireAuth, async (req, res) => {
+  try {
+    const isolation = await assertCompanyAccess(req.auth, req.body.companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const request = await tenantService.createTenantAccessRequest({
+      tenantId: ctx.tenant._id,
+      userEmail: req.auth.email,
+      requestedRole: req.body.requestedRole,
+      requestReason: req.body.requestReason,
+    });
+    res.json({ status: true, request });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/access-requests/:requestId/review', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId || req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const request = await tenantService.reviewTenantAccessRequest({
+      tenantId: ctx.tenant._id,
+      requestId: req.params.requestId,
+      decision: req.body.decision,
+      reviewedBy: req.auth.email,
+      reviewNotes: req.body.reviewNotes,
+    });
+    res.json({ status: true, request });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/tenant-profile', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId || req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const tenant = await tenantService.updateTenantProfile({
+      tenantId: ctx.tenant._id,
+      fields: req.body,
+      performedBy: req.auth.email,
+    });
+    res.json({ status: true, tenant });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenant-profile/logo', requireTenantAdmin, async (req, res) => {
+  const multer = require('multer');
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }).single('file');
+  upload(req, res, async (err) => {
+    if (err) return res.status(400).json({ status: false, message: err.message });
+    try {
+      const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
+      if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+      const tenant = await tenantService.uploadTenantLogo({
+        tenantId: ctx.tenant._id,
+        file: req.file,
+        performedBy: req.auth.email,
+      });
+      res.json({ status: true, tenant });
+    } catch (e) {
+      res.status(400).json({ status: false, message: e.message });
+    }
+  });
+});
+
 // GET/POST tenant supporting documents
 router.get('/documents', requireTenantAdmin, async (req, res) => {
   try {

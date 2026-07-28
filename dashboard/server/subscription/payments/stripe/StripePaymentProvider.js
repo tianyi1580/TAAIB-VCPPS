@@ -155,11 +155,37 @@ class StripePaymentProvider extends PaymentProvider {
         }
         break;
 
+      case 'charge.dispute.created':
+      case 'charge.dispute.funds_withdrawn':
+        if (tenantId) {
+          const { applyChargeDisputePolicy } = require('../../services/billingPolicyService');
+          await applyChargeDisputePolicy(tenantId, { eventType: event.type });
+        }
+        break;
+
+      case 'customer.subscription.updated':
+        if (tenantId) {
+          const TenantSubscription = require('../../models/TenantSubscription');
+          const effectiveEndDate = obj.current_period_end ? new Date(obj.current_period_end * 1000) : undefined;
+          const effectiveStartDate = obj.current_period_start ? new Date(obj.current_period_start * 1000) : undefined;
+          await TenantSubscription.findOneAndUpdate(
+            { tenantId },
+            {
+              externalSubscriptionId: obj.id,
+              renewalDate: effectiveEndDate,
+              effectiveEndDate,
+              effectiveStartDate,
+              subscriptionStatus: obj.cancel_at_period_end ? 'cancel_scheduled' : 'active',
+            },
+            { upsert: true }
+          );
+        }
+        break;
+
       case 'customer.subscription.deleted':
         if (tenantId) {
-          const SubscriptionTenant = require('../../models/SubscriptionTenant');
-          const { TENANT_LIFECYCLE } = require('../../config');
-          await SubscriptionTenant.findByIdAndUpdate(tenantId, { lifecycleStatus: TENANT_LIFECYCLE.SUSPENDED });
+          const { cancelTenant } = require('../../services/tenantService');
+          await cancelTenant(tenantId, 'Stripe subscription deleted/cancelled', 'stripe_webhook');
         }
         break;
 

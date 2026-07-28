@@ -45,6 +45,7 @@ router.get('/me', (req, res) => {
       canDeleteTenants: perms.canDeleteTenants,
       canRunSeed: perms.canRunSeed,
       canManageSmtp: perms.canManageSmtp,
+      canInvitePlatformStaff: perms.canInvitePlatformStaff,
       supportOnly: perms.supportOnly,
     },
   });
@@ -195,6 +196,91 @@ router.get('/tenants/:tenantId/users', async (req, res) => {
     res.json({ status: true, users });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/tenants/:tenantId/users/:userId/status', requireWriteAdmin, async (req, res) => {
+  try {
+    const user = await tenantService.updateTenantUserStatus({
+      tenantId: req.params.tenantId,
+      userId: req.params.userId,
+      status: req.body.status,
+      performedBy: req.auth.email,
+    });
+    res.json({ status: true, user });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/tenants/:tenantId/users/:userId/role', requireWriteAdmin, async (req, res) => {
+  try {
+    const user = await tenantService.changeTenantUserRole({
+      tenantId: req.params.tenantId,
+      userId: req.params.userId,
+      role: req.body.role,
+      performedBy: req.auth.email,
+    });
+    res.json({ status: true, user });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/users/:userId/resend-invitation', requireWriteAdmin, async (req, res) => {
+  try {
+    const result = await tenantService.resendTenantInvitation({
+      tenantId: req.params.tenantId,
+      userId: req.params.userId,
+      performedBy: req.auth.email,
+    });
+    res.json({
+      status: true,
+      emailSent: result.emailResult?.sent === true,
+      acceptUrl: result.emailResult?.acceptUrl,
+      invitation: result.invitation,
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/users/invite', requireWriteAdmin, async (req, res) => {
+  try {
+    const crypto = require('crypto');
+    const { sendInvitationEmail } = require('../services/emailService');
+    const tenant = await require('../models/SubscriptionTenant').findById(req.params.tenantId);
+    if (!tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+
+    const token = crypto.randomBytes(24).toString('hex');
+    const invitation = await require('../models/TenantInvitation').create({
+      tenantId: tenant._id,
+      invitedEmail: req.body.email,
+      invitedRole: req.body.role,
+      invitedBy: req.auth.email,
+      token,
+      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      firstName: req.body.firstName,
+      lastName: req.body.lastName,
+      jobTitle: req.body.jobTitle,
+      department: req.body.department,
+      country: req.body.country,
+      timezone: req.body.timezone,
+      phone: req.body.phone,
+      phoneCountryCode: req.body.phoneCountryCode,
+      mfaRequired: !!req.body.mfaRequired,
+      requiresTenantApproval: req.body.requiresTenantApproval !== false,
+    });
+    const emailResult = await sendInvitationEmail({
+      to: req.body.email,
+      invitedBy: req.auth.email,
+      tenantName: tenant.displayName,
+      role: req.body.role,
+      token,
+    });
+    res.json({ status: true, invitation, emailSent: emailResult.sent === true, acceptUrl: emailResult.acceptUrl });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
   }
 });
 

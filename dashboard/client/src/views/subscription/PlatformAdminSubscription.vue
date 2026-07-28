@@ -177,6 +177,21 @@ const selectedTenantDetail = ref<{
   tenantUsers?: Array<Record<string, unknown>>;
 } | null>(null);
 const tenantDocuments = ref<Array<Record<string, unknown>>>([]);
+const tenantUserRoleDrafts = ref<Record<string, string>>({});
+const tenantUserInviteForm = ref({
+  email: '',
+  role: 'simulation_user',
+  firstName: '',
+  lastName: '',
+  jobTitle: '',
+  department: '',
+  country: '',
+  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  phone: '',
+  phoneCountryCode: '+1',
+  mfaRequired: false,
+  requiresTenantApproval: true,
+});
 const reviewPlanId = ref('');
 const reviewNotes = ref('');
 const reviewRiskFlag = ref('none');
@@ -199,12 +214,59 @@ async function selectTenant(t: SubscriptionTenant) {
   reviewRiskFlag.value = t.fraudFlag || 'none';
   const d = await adminApi.getTenant(t._id);
   selectedTenantDetail.value = d;
+  tenantUserRoleDrafts.value = Object.fromEntries(((d?.tenantUsers || []) as Array<Record<string, unknown>>).map((u) => [String(u._id), String(u.role || '')]));
   if (d?.tenant) selectedTenant.value = d.tenant as SubscriptionTenant;
   try {
     const docs = await adminApi.getTenantDocuments(t._id);
     tenantDocuments.value = docs.documents || [];
   } catch {
     tenantDocuments.value = [];
+  }
+}
+
+async function adminSetTenantUserStatus(userId: string, status: string) {
+  if (!selectedTenant.value) return;
+  try {
+    await adminApi.updateTenantUserStatus(selectedTenant.value._id, userId, { status });
+    showFlash(`Tenant user status updated to ${status}`);
+    await selectTenant(selectedTenant.value);
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to update user status', 'err');
+  }
+}
+
+async function adminSaveTenantUserRole(userId: string) {
+  if (!selectedTenant.value) return;
+  try {
+    await adminApi.updateTenantUserRole(selectedTenant.value._id, userId, { role: tenantUserRoleDrafts.value[userId] });
+    showFlash('Tenant user role updated');
+    await selectTenant(selectedTenant.value);
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to update user role', 'err');
+  }
+}
+
+async function adminResendTenantInvitation(userId: string) {
+  if (!selectedTenant.value) return;
+  try {
+    await adminApi.resendTenantInvitation(selectedTenant.value._id, userId);
+    showFlash('Invitation resent');
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to resend invitation', 'err');
+  }
+}
+
+async function adminInviteTenantUser() {
+  if (!selectedTenant.value || !tenantUserInviteForm.value.email) return;
+  try {
+    await adminApi.inviteTenantUser(selectedTenant.value._id, { ...tenantUserInviteForm.value });
+    showFlash('Tenant user invited');
+    tenantUserInviteForm.value.email = '';
+    tenantUserInviteForm.value.firstName = '';
+    tenantUserInviteForm.value.lastName = '';
+    await selectTenant(selectedTenant.value);
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to invite tenant user', 'err');
   }
 }
 
@@ -231,6 +293,18 @@ function formatDate(value: unknown) {
   if (!value) return '—';
   const d = new Date(String(value));
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+}
+
+function recordField(obj: unknown, key: string) {
+  return obj && typeof obj === 'object' ? (obj as Record<string, unknown>)[key] : undefined;
+}
+
+function analyticsTenantLabel(value: unknown) {
+  return String(recordField(value, 'displayName') || value || '—');
+}
+
+function analyticsPlanLabel(value: unknown) {
+  return String(recordField(value, 'planDisplayName') || recordField(value, 'planCode') || 'plan');
 }
 
 async function suspendSelectedTenant() {
@@ -687,7 +761,7 @@ async function handleTabChange(tab: Tab) {
           <h3 class="text-sm font-medium mb-3 text-red-300">Failed payments (recent)</h3>
           <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
             <li v-for="(e, i) in analytics.failedPaymentEvents || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
-              {{ String(e.eventType || 'invoice.payment_failed') }} — tenant {{ String((e as any).tenantId || '—') }}
+              {{ String(e.eventType || 'invoice.payment_failed') }} — tenant {{ analyticsTenantLabel(e.tenantId) }}
               <span class="block text-gray-600">{{ e.receivedAt ? new Date(String(e.receivedAt)).toLocaleString() : '' }}</span>
             </li>
             <li v-if="!analytics.failedPaymentEvents?.length" class="text-gray-600">No failed payment events</li>
@@ -697,8 +771,8 @@ async function handleTabChange(tab: Tab) {
           <h3 class="text-sm font-medium mb-3 text-purple-300">Upcoming renewals</h3>
           <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
             <li v-for="(r, i) in analytics.upcomingRenewalList || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
-              {{ String((r.tenantId as any)?.displayName || (r as any).tenantId || '—') }}
-              — {{ String((r.planId as any)?.planDisplayName || (r.planId as any)?.planCode || 'plan') }}
+              {{ analyticsTenantLabel(r.tenantId) }}
+              — {{ analyticsPlanLabel(r.planId) }}
               <span class="block text-gray-600">{{ r.renewalDate ? new Date(String(r.renewalDate)).toLocaleDateString() : '' }}</span>
             </li>
             <li v-if="!analytics.upcomingRenewalList?.length" class="text-gray-600">No renewals in next 30 days</li>
@@ -709,7 +783,7 @@ async function handleTabChange(tab: Tab) {
           <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
             <li v-for="(d, i) in analytics.pendingDocuments || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
               {{ String(d.documentName || 'Document') }} ({{ String(d.documentType || '') }})
-              <span class="block text-gray-600">{{ String((d.tenantId as any)?.displayName || '') }}</span>
+              <span class="block text-gray-600">{{ analyticsTenantLabel(d.tenantId) }}</span>
             </li>
             <li v-if="!analytics.pendingDocuments?.length" class="text-gray-600">No pending documents</li>
           </ul>
@@ -859,7 +933,59 @@ async function handleTabChange(tab: Tab) {
           <details v-if="selectedTenantDetail.tenantUsers?.length" class="rounded border border-gray-700 bg-gray-900/40 p-3">
             <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Tenant Users ({{ selectedTenantDetail.tenantUsers.length }})</summary>
             <div v-for="u in selectedTenantDetail.tenantUsers" :key="String(u._id)" class="text-xs text-gray-400 border-t border-gray-700 pt-2 mt-2">
-              {{ u.userEmail }} — {{ u.role }} — {{ u.status }}
+              <div class="flex flex-wrap items-center gap-2 justify-between">
+                <div>
+                  <span>{{ u.userEmail }} — {{ u.status }}</span>
+                  <span class="block text-gray-500">{{ u.firstName || '—' }} {{ u.lastName || '' }}</span>
+                </div>
+                <div v-if="perms?.canManageTenants" class="flex flex-wrap gap-2 items-center">
+                  <select v-if="!u.isPrimaryContact" v-model="tenantUserRoleDrafts[String(u._id)]" class="input-sm">
+                    <option value="tenant_billing_contact">Tenant Billing Contact</option>
+                    <option value="simulation_admin">Simulation Administrator</option>
+                    <option value="simulation_user">Simulation User</option>
+                    <option value="smart_manufacturing_user">Smart Manufacturing User</option>
+                    <option value="intelligence_layer_user">Intelligence Layer User</option>
+                    <option value="data_upload_user">Data Upload User</option>
+                    <option value="dashboard_viewer">Dashboard Viewer</option>
+                    <option value="read_only_user">Read-Only User</option>
+                  </select>
+                  <button v-if="!u.isPrimaryContact" class="text-[#ECBE41] hover:underline" @click="adminSaveTenantUserRole(String(u._id))">Save role</button>
+                  <button v-if="u.status === 'Active' && !u.isPrimaryContact" class="text-amber-400 hover:underline" @click="adminSetTenantUserStatus(String(u._id), 'Suspended')">Suspend</button>
+                  <button v-if="(u.status === 'Suspended' || u.status === 'Locked' || u.status === 'Deactivated' || u.status === 'PendingTenantApproval') && !u.isPrimaryContact" class="text-green-400 hover:underline" @click="adminSetTenantUserStatus(String(u._id), 'Active')">Activate</button>
+                  <button v-if="u.status === 'Active' && !u.isPrimaryContact" class="text-orange-400 hover:underline" @click="adminSetTenantUserStatus(String(u._id), 'Locked')">Lock</button>
+                  <button v-if="u.status !== 'Deactivated' && !u.isPrimaryContact" class="text-red-400 hover:underline" @click="adminSetTenantUserStatus(String(u._id), 'Deactivated')">Deactivate</button>
+                  <button v-if="u.status === 'Invited'" class="text-cyan-400 hover:underline" @click="adminResendTenantInvitation(String(u._id))">Resend invite</button>
+                </div>
+              </div>
+            </div>
+            <div v-if="perms?.canManageTenants" class="border-t border-gray-700 pt-3 mt-3">
+              <p class="text-xs text-gray-500 mb-2">Platform admin override: invite a tenant user on behalf of the tenant.</p>
+              <div class="grid grid-cols-2 gap-2 mb-2">
+                <input v-model="tenantUserInviteForm.firstName" class="input-sm" placeholder="First name" />
+                <input v-model="tenantUserInviteForm.lastName" class="input-sm" placeholder="Last name" />
+                <input v-model="tenantUserInviteForm.email" class="input-sm" placeholder="Email" />
+                <select v-model="tenantUserInviteForm.role" class="input-sm">
+                  <option value="tenant_billing_contact">Tenant Billing Contact</option>
+                  <option value="simulation_admin">Simulation Administrator</option>
+                  <option value="simulation_user">Simulation User</option>
+                  <option value="smart_manufacturing_user">Smart Manufacturing User</option>
+                  <option value="intelligence_layer_user">Intelligence Layer User</option>
+                  <option value="data_upload_user">Data Upload User</option>
+                  <option value="dashboard_viewer">Dashboard Viewer</option>
+                  <option value="read_only_user">Read-Only User</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-2 gap-2 mb-2">
+                <input v-model="tenantUserInviteForm.phoneCountryCode" class="input-sm" placeholder="Phone country code" />
+                <input v-model="tenantUserInviteForm.phone" class="input-sm" placeholder="Phone number" />
+                <input v-model="tenantUserInviteForm.timezone" class="input-sm" placeholder="Timezone" />
+                <input v-model="tenantUserInviteForm.country" class="input-sm" placeholder="Country" />
+              </div>
+              <label class="flex items-center gap-2 text-xs mb-2">
+                <input v-model="tenantUserInviteForm.mfaRequired" type="checkbox" />
+                Require MFA
+              </label>
+              <button class="px-3 py-1 bg-gray-700 rounded text-xs hover:bg-gray-600" @click="adminInviteTenantUser">Invite user</button>
             </div>
           </details>
 
@@ -1270,6 +1396,16 @@ async function handleTabChange(tab: Tab) {
 
 <style scoped>
 .input-sm {
-  @apply px-3 py-1.5 bg-gray-900 border border-gray-600 rounded text-sm text-gray-100 focus:outline-none focus:border-[#ECBE41];
+  padding: 0.375rem 0.75rem;
+  background: rgb(17 24 39);
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: rgb(243 244 246);
+  outline: none;
+}
+
+.input-sm:focus {
+  border-color: #ecbe41;
 }
 </style>

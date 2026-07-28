@@ -16,6 +16,8 @@ const subscriptionTenantSchema = new mongoose.Schema(
     industrySector: { type: String, required: true },
     manufacturingSegment: { type: String },
     website: { type: String },
+    companyLogoStorageReference: { type: String },
+    companyLogoFileName: { type: String },
     country: { type: String, required: true },
     addressLine1: { type: String, required: true },
     addressLine2: { type: String },
