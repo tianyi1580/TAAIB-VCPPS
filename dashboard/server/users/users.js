@@ -22,6 +22,16 @@ const CLIENT_ID = 'admin-cli';
 
 const TOKEN_URL = `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`;
 
+async function resolveScopedUserId(req, providedUserId) {
+    const auth = await getAuthContext(req);
+    if (auth?.userId && providedUserId && auth.userId !== providedUserId) {
+        const err = new Error('userID does not match JWT subject');
+        err.statusCode = 403;
+        throw err;
+    }
+    return auth?.userId || providedUserId || null;
+}
+
 
 const verifyuser = async (req, res) => {
 
@@ -191,10 +201,6 @@ const verifyusernew = async (req, res) => {
 const saveuser = async (req, res) => {
     try {
         const {
-            userEmail,
-            userID,
-            userName,
-            useruserName,
             companyName,
             addressLine1,
             addressLine2,
@@ -206,6 +212,17 @@ const saveuser = async (req, res) => {
             website,
             notes,
         } = req.body
+
+        const authEmail = req.auth?.email || req.auth?.decoded?.email;
+        const authUserId = req.auth?.userId || req.auth?.decoded?.sub;
+        const authUsername = req.auth?.decoded?.preferred_username || authEmail;
+        const authName = req.auth?.decoded?.name
+            || [req.auth?.decoded?.given_name, req.auth?.decoded?.family_name].filter(Boolean).join(' ')
+            || authEmail;
+
+        if (!authEmail || !authUserId) {
+            return res.status(401).json({ status: false, message: 'Authenticated user context required' });
+        }
 
         // Save the data
         let company = await Companies.findOne({company_name: companyName})
@@ -228,11 +245,11 @@ const saveuser = async (req, res) => {
 
         // 3. Now save the user with company._id
         const newUser = new Users({
-            user_email: userEmail,
+            user_email: authEmail,
             company_id: company._id,
-            user_username: useruserName,
-            user_id: userID,
-            user_name: userName,
+            user_username: authUsername,
+            user_id: authUserId,
+            user_name: authName,
             user_address1: addressLine1,
             user_address2: addressLine2,
             user_country: country,
@@ -272,18 +289,18 @@ const saveuser = async (req, res) => {
             const accessToken = tokenRes.data.access_token;
 
 
-            console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${useruserName}`);
+            console.log(`${KEYCLOAK_URL}/admin/realms/${REALM}/users?username=${authUsername}`);
             console.log(accessToken);
 
             const usersRes = await axios.get(`${KEYCLOAK_URL}/admin/realms/${REALM}/users`, {
                 headers: {Authorization: `Bearer ${accessToken}`},
-                params: {username: useruserName}
+                params: {username: authUsername}
             });
 
 
             console.log(usersRes.data);
             if (usersRes.data.length === 0) {
-                console.error(`❌ User ${useruserName} not found`);
+                console.error(`❌ User ${authUsername} not found`);
 
             }
             const userId = usersRes.data[0].id;
@@ -305,7 +322,7 @@ const saveuser = async (req, res) => {
                 }
             });
 
-            console.log(`✅ User ${useruserName} marked as verified`);
+            console.log(`✅ User ${authUsername} marked as verified`);
 
 
             // 2. Get all realm roles and find the one matching roleName
@@ -326,7 +343,7 @@ const saveuser = async (req, res) => {
 
             // 3. Assign the role to the user
             const assign = await axios.post(
-                `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${userID}/role-mappings/realm`,
+                `${KEYCLOAK_URL}/admin/realms/${REALM}/users/${authUserId}/role-mappings/realm`,
                 [role],
                 {
                     headers: {
@@ -353,8 +370,10 @@ const savesimulation = async (req, res) => {
 
     try {
         const { draftId, ...payload } = req.body;
+        const scopedUserId = await resolveScopedUserId(req, payload.userID);
         const finalPayload = {
             ...payload,
+            userID: scopedUserId,
             isDraft: false,
             draftName: "",
             draftSchemaVersion: payload.draftSchemaVersion || 1,
@@ -440,12 +459,14 @@ const savesimulationdraft = async (req, res) => {
             companyID
         } = req.body;
 
-        if (!userID || !companyID) {
+        const scopedUserId = await resolveScopedUserId(req, userID);
+
+        if (!scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "userID and companyID are required" });
         }
 
         const updatePayload = {
-            userID,
+            userID: scopedUserId,
             companyID,
             isDraft: true,
             draftName: draftName || formData?.processName || "Untitled Draft",
@@ -468,7 +489,7 @@ const savesimulationdraft = async (req, res) => {
         let draft;
         if (draftId) {
             draft = await SimulationHistory.findOneAndUpdate(
-                { _id: draftId, userID, companyID, isDraft: true },
+                { _id: draftId, userID: scopedUserId, companyID, isDraft: true },
                 { $set: updatePayload },
                 { new: true }
             );
@@ -476,7 +497,7 @@ const savesimulationdraft = async (req, res) => {
 
         if (!draft) {
             draft = await SimulationHistory.findOneAndUpdate(
-                { userID, companyID, draftName: updatePayload.draftName, isDraft: true },
+                { userID: scopedUserId, companyID, draftName: updatePayload.draftName, isDraft: true },
                 { $set: updatePayload },
                 { new: true, upsert: true, setDefaultsOnInsert: true }
             );
@@ -490,13 +511,14 @@ const savesimulationdraft = async (req, res) => {
 
 const getsimulationdrafts = async (req, res) => {
     try {
-        const { userID, companyID } = req.body;
-        if (!userID || !companyID) {
+        const scopedUserId = await resolveScopedUserId(req, req.body.userID);
+        const { companyID } = req.body;
+        if (!scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "userID and companyID are required" });
         }
 
         const drafts = await SimulationHistory
-            .find({ userID, companyID, isDraft: true })
+            .find({ userID: scopedUserId, companyID, isDraft: true })
             .sort({ updatedAt: -1 })
             .select("_id draftName simulationName currentStep steps updatedAt createdAt");
 
@@ -509,8 +531,9 @@ const getsimulationdrafts = async (req, res) => {
 // Paged drafts list for Dashboard (server-side pagination)
 const getsimulationdraftsPaged = async (req, res) => {
     try {
-        const { userID, companyID, page = 1, pageSize = 10 } = req.body || {};
-        if (!userID || !companyID) {
+        const scopedUserId = await resolveScopedUserId(req, req.body?.userID);
+        const { companyID, page = 1, pageSize = 10 } = req.body || {};
+        if (!scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "userID and companyID are required" });
         }
 
@@ -518,7 +541,7 @@ const getsimulationdraftsPaged = async (req, res) => {
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        const filter = { userID, companyID, isDraft: true };
+        const filter = { userID: scopedUserId, companyID, isDraft: true };
 
         const [total, drafts] = await Promise.all([
             SimulationHistory.countDocuments(filter),
@@ -544,12 +567,13 @@ const getsimulationdraftsPaged = async (req, res) => {
 
 const getsimulationdraft = async (req, res) => {
     try {
-        const { draftId, userID, companyID } = req.body;
-        if (!draftId || !userID || !companyID) {
+        const scopedUserId = await resolveScopedUserId(req, req.body.userID);
+        const { draftId, companyID } = req.body;
+        if (!draftId || !scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
         }
 
-        const draft = await SimulationHistory.findOne({ _id: draftId, userID, companyID, isDraft: true });
+        const draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true });
         if (!draft) {
             return res.status(404).json({ status: false, message: "Draft not found" });
         }
@@ -562,12 +586,13 @@ const getsimulationdraft = async (req, res) => {
 
 const deletesimulationdraft = async (req, res) => {
     try {
-        const { draftId, userID, companyID } = req.body;
-        if (!draftId || !userID || !companyID) {
+        const scopedUserId = await resolveScopedUserId(req, req.body.userID);
+        const { draftId, companyID } = req.body;
+        if (!draftId || !scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
         }
 
-        const result = await SimulationHistory.deleteOne({ _id: draftId, userID, companyID, isDraft: true });
+        const result = await SimulationHistory.deleteOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true });
         return res.status(200).json({ status: result.deletedCount > 0 });
     } catch (error) {
         return res.status(500).json({ status: false, message: error.message });
@@ -618,7 +643,7 @@ const deletesimulation = async (req, res) => {
 
 const getsimulations = async (req, res) => {
     try {
-        const userID = req.body.userID;
+        const userID = await resolveScopedUserId(req, req.body.userID);
 
         // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
         const current = await SimulationHistory.find({userID: userID}).sort({_id: -1});
@@ -668,7 +693,8 @@ const getsimulations = async (req, res) => {
 // Returns current simulations page plus a small legacy preview (for the AAS browser UI).
 const getsimulationsPaged = async (req, res) => {
     try {
-        const { userID, page = 1, pageSize = 10, includeLegacyPreview = true } = req.body || {};
+        const userID = await resolveScopedUserId(req, req.body?.userID);
+        const { page = 1, pageSize = 10, includeLegacyPreview = true } = req.body || {};
         if (!userID) {
             return res.status(400).json({ status: false, message: "userID is required" });
         }
@@ -765,10 +791,18 @@ async function rehydrateSimulationRecord(record) {
 const getsimulation = async (req, res) => {
     try {
         const smid = req.body.smid;
+        const companyID = req.body.companyID || req.body.companyId;
+
+        if (!companyID) {
+            return res.status(400).json({ status: false, message: 'companyID is required' });
+        }
 
         console.log(smid);
 
-        const records = await SimulationHistory.find({'simulationSMID': smid}).lean();
+        const records = await SimulationHistory.find({
+            simulationSMID: smid,
+            companyID: companyID
+        }).lean();
         const rehydrated = await Promise.all(records.map(rehydrateSimulationRecord));
 
         res.status(200).json(rehydrated);

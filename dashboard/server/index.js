@@ -35,8 +35,11 @@ const {
 } = require('./subscription/enforcement/simulationLimits');
 const { requireFeatureAccess } = require('./subscription/enforcement/featureAccess');
 const { requireTenantRolePermission } = require('./subscription/enforcement/tenantRoleEnforcement');
+const { requireAuth } = require('./subscription/middleware/subscriptionAuth');
+const { requireCompanyAccess } = require('./subscription/services/tenantIsolation');
 const { defaultCompanyId } = require('./subscription/enforcement/featureAccess');
 const webhookRoutes = require('./subscription/routes/webhookRoutes');
+const { registrationRateLimit } = require('./subscription/middleware/rateLimit');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
 
@@ -80,6 +83,9 @@ const requireRuntimeIoConnect = requireFeatureAccess({
   scope: 'connect',
   getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
 });
+const requireFeatureCompanyAccess = requireCompanyAccess((req) =>
+  req.body?.companyID || req.body?.companyId || req.query?.companyId || req.query?.companyID || req.headers['x-company-id']
+);
 
 // Stripe webhooks require raw body — mount BEFORE express.json()
 // Mount at both paths: direct local dev uses /api/subscription; production nginx strips /api prefix.
@@ -106,19 +112,19 @@ app.get('/api', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });
 
-app.post('/verifyuser', async (req, res) => {
+app.post('/verifyuser', registrationRateLimit, async (req, res) => {
     await verifyusernew(req, res);
 });
 
-app.post("/decode", async (req, res) => {
+app.post("/decode", registrationRateLimit, async (req, res) => {
     await decodetoken(req, res);
 });
 
-app.post('/saveuser', async (req, res) => {
+app.post('/saveuser', registrationRateLimit, requireAuth, async (req, res) => {
     await saveuser(req, res);
 });
 
-app.post('/savesimulation', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
+app.post('/savesimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     try {
         const { companyID } = req.body;
         const block = await enforceSimulationCreate(companyID);
@@ -132,15 +138,15 @@ app.post('/savesimulation', requireSimulationCreate, requireSimulationCreateRole
     }
 });
 
-app.post('/getsimulations', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulations', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulations(req, res);
 });
 
-app.post('/getsimulations-paged', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulations-paged', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationsPaged(req, res);
 });
 
-app.post('/getsimulation', async (req, res) => {
+app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     try {
         const { companyID, smid } = req.body;
         if (companyID && smid) {
@@ -164,31 +170,31 @@ app.post('/getsimulation', async (req, res) => {
     }
 });
 
-app.post('/getsimulationsbycompany', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulationsbycompany', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationsbycompany(req, res);
 });
 
-app.post('/savesimulationdraft', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
+app.post('/savesimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     await savesimulationdraft(req, res);
 });
 
-app.post('/getsimulationdrafts', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulationdrafts', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdrafts(req, res);
 });
 
-app.post('/getsimulationdrafts-paged', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulationdrafts-paged', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdraftsPaged(req, res);
 });
 
-app.post('/getsimulationdraft', requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
     await getsimulationdraft(req, res);
 });
 
-app.post('/deletesimulationdraft', requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
+app.post('/deletesimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     await deletesimulationdraft(req, res);
 });
 
-app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
+app.post('/deletesimulation', requireAuth, requireFeatureCompanyAccess, simulationDeleteAuth, async (req, res) => {
     try {
         const block = await enforceSimulationDelete(req.body?.companyID || req.body?.companyId);
         if (block?.blocked) return res.status(block.statusCode).json(block.body);
@@ -198,7 +204,7 @@ app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
     }
 });
 
-app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, requireUploadRole, async (req, res) => {
+app.post('/uploaddocument', requireAuth, requireFeatureCompanyAccess, upload.single('file'), requireHistoricalUpload, requireUploadRole, async (req, res) => {
     try {
         await uploaddocument(req, res);
         if (res.headersSent && res.statusCode < 400) {
@@ -214,13 +220,13 @@ app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, requ
 });
 
 // Private cloud / OIP / Runtime I/O entitlement gates (plan-level enforcement)
-app.get('/subscription-features/private-cloud/status', requirePrivateCloud, (req, res) => {
+app.get('/subscription-features/private-cloud/status', requireAuth, requireFeatureCompanyAccess, requirePrivateCloud, (req, res) => {
   res.json({ status: true, feature: 'private_cloud_tenancy', allowed: true });
 });
-app.get('/subscription-features/oip3d/status', requireOip3d, (req, res) => {
+app.get('/subscription-features/oip3d/status', requireAuth, requireFeatureCompanyAccess, requireOip3d, (req, res) => {
   res.json({ status: true, feature: 'oip_3d_visualization', allowed: true });
 });
-app.post('/subscription-features/oip3d/session', requireOip3dExecute, async (req, res) => {
+app.post('/subscription-features/oip3d/session', requireAuth, requireFeatureCompanyAccess, requireOip3dExecute, async (req, res) => {
   try {
     const { recordOip3dSession } = require('./subscription/services/runtimeIoService');
     const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
@@ -230,7 +236,7 @@ app.post('/subscription-features/oip3d/session', requireOip3dExecute, async (req
     res.status(403).json({ status: false, message: err.message });
   }
 });
-app.post('/subscription-features/runtime-io/connect', requireRuntimeIoConnect, async (req, res) => {
+app.post('/subscription-features/runtime-io/connect', requireAuth, requireFeatureCompanyAccess, requireRuntimeIoConnect, async (req, res) => {
   try {
     const { connectRuntimeMachine } = require('./subscription/services/runtimeIoService');
     const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
@@ -240,7 +246,7 @@ app.post('/subscription-features/runtime-io/connect', requireRuntimeIoConnect, a
     res.status(403).json({ status: false, message: err.message });
   }
 });
-app.post('/subscription-features/runtime-io/disconnect', requireRuntimeIoConnect, async (req, res) => {
+app.post('/subscription-features/runtime-io/disconnect', requireAuth, requireFeatureCompanyAccess, requireRuntimeIoConnect, async (req, res) => {
   try {
     const { disconnectRuntimeMachine } = require('./subscription/services/runtimeIoService');
     const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
@@ -252,9 +258,9 @@ app.post('/subscription-features/runtime-io/disconnect', requireRuntimeIoConnect
 });
 
 // AAS Projection Gateway proxy (browser → dashboard server → internal gateway + API key)
-app.get('/aas-gateway/health', proxyGatewayHealth);
-app.post('/aas-gateway/simulation/project', requireBasyxVisual, proxySimulationProject);
-app.get('/aas-gateway/jobs/:jobId', proxyGatewayJobStatus);
+app.get('/aas-gateway/health', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual, proxyGatewayHealth);
+app.post('/aas-gateway/simulation/project', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual, proxySimulationProject);
+app.get('/aas-gateway/jobs/:jobId', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual, proxyGatewayJobStatus);
 
 app.get('/', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');

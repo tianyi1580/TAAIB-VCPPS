@@ -189,6 +189,7 @@ async function run() {
     const src = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
     assert.ok(src.includes('requireSimulationCreateRole'));
     assert.ok(src.includes('requireUploadRole'));
+    assert.ok(src.includes("app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole"));
     assert.ok(src.includes('simulationDeleteAuth'));
   });
 

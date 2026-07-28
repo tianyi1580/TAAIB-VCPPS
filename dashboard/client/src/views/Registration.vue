@@ -233,7 +233,9 @@ const handleSubmit = async () => {
       useruserName
     }
 
-    const res = await axios.post('https://client.tiemac.com/api/saveuser', params)
+    const res = await axios.post('https://client.tiemac.com/api/saveuser', params, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    })
     console.log('✅ Form submitted successfully:', res.data)
 
     $toast.success("User registered successfully.", {
@@ -256,9 +258,24 @@ const handleSubmit = async () => {
 
 <style scoped>
 .input {
-  @apply w-full pl-4 py-2 rounded-md bg-gray-800 text-white focus:ring focus:ring-orange border border-gray-700;
+  width: 100%;
+  padding: 0.5rem 0 0.5rem 1rem;
+  border-radius: 0.375rem;
+  background: rgb(31 41 55);
+  color: rgb(255 255 255);
+  border: 1px solid rgb(55 65 81);
+  outline: none;
 }
+
+.input:focus {
+  box-shadow: 0 0 0 2px rgb(249 115 22 / 0.5);
+}
+
 .form-label {
-  @apply text-sm font-medium text-gray-300 block mb-1;
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgb(209 213 219);
 }
 </style>

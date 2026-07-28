@@ -188,11 +188,14 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes('enforceSimulationCreate'));
   assert.ok(idx.includes('enforceSimulationRetrieval'));
   assert.ok(idx.includes('enforceSimulationDelete'));
+  assert.ok(idx.includes('registrationRateLimit'));
   assert.ok(idx.includes('requireFeatureAccess'));
   assert.ok(idx.includes('historical_data_upload'));
   assert.ok(idx.includes('private_cloud_tenancy'));
   assert.ok(idx.includes('oip_3d_visualization'));
   assert.ok(idx.includes('runtime_io_machine'));
+  assert.ok(idx.includes('requireFeatureCompanyAccess'));
+  assert.ok(idx.includes("app.get('/aas-gateway/health', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual"));
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
   assert.ok(idx.includes('mountSubscriptionApi'));

@@ -109,6 +109,7 @@ test('server mounts runtime-io connect/disconnect with middleware', () => {
   const idx = read('../../index.js');
   assert.ok(idx.includes("'/subscription-features/runtime-io/connect'"));
   assert.ok(idx.includes('requireRuntimeIoConnect'));
+  assert.ok(idx.includes('requireFeatureCompanyAccess'));
   assert.ok(idx.includes('connectRuntimeMachine'));
 });
 test('Pilot plan has one-machine connectivity', () => {
@@ -135,12 +136,32 @@ test('historical upload increments usage and syncs governance', () => {
 console.log('\n5 — Private cloud + OIP route middleware:');
 test('private cloud and OIP status/session routes gated', () => {
   const idx = read('../../index.js');
+  assert.ok(idx.includes('requireAuth'));
+  assert.ok(idx.includes('requireFeatureCompanyAccess'));
   assert.ok(idx.includes('requirePrivateCloud'));
   assert.ok(idx.includes('requireOip3d'));
   assert.ok(idx.includes('requireOip3dExecute'));
   assert.ok(idx.includes("'/subscription-features/private-cloud/status'"));
   assert.ok(idx.includes("'/subscription-features/oip3d/status'"));
   assert.ok(idx.includes("'/subscription-features/oip3d/session'"));
+});
+test('getsimulation now uses the same view middleware chain', () => {
+  const idx = read('../../index.js');
+  const users = read('../../users/users.js');
+  assert.ok(idx.includes("app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole"));
+  assert.ok(users.includes('resolveScopedUserId'));
+  assert.ok(users.includes('companyID is required'));
+  assert.ok(users.includes('simulationSMID: smid'));
+  assert.ok(users.includes('companyID: companyID'));
+});
+test('legacy saveuser path is authenticated and registration sends bearer token', () => {
+  const idx = read('../../index.js');
+  const users = read('../../users/users.js');
+  const registration = read('../../../client/src/views/Registration.vue');
+  assert.ok(idx.includes("app.post('/saveuser', registrationRateLimit, requireAuth"));
+  assert.ok(users.includes('auth.userId !== providedUserId'));
+  assert.ok(users.includes('Authenticated user context required'));
+  assert.ok(registration.includes('Authorization: `Bearer ${keycloak.token}`'));
 });
 
 console.log('\n6 — Grafana worker / team / folder / suspend:');
