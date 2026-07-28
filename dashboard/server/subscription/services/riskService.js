@@ -9,7 +9,14 @@ function isFreeEmailDomain(email) {
 }
 
 function assessRisk(registrationFields) {
-  const { primaryContactEmail, acceptedTerms, authorizedRepresentativeConfirmed, legalName } = registrationFields;
+  const {
+    primaryContactEmail,
+    acceptedTerms,
+    authorizedRepresentativeConfirmed,
+    legalName,
+    exportControlConfirmed,
+    businessRegistrationNumber,
+  } = registrationFields;
   let flag = 'none';
   const notes = [];
 
@@ -24,11 +31,30 @@ function assessRisk(registrationFields) {
   }
 
   if (!authorizedRepresentativeConfirmed) {
-    if (flag === 'none') flag = 'medium';
+    flag = flag === 'none' || flag === 'low' ? 'medium' : flag;
     notes.push('Authorized representative not confirmed');
   }
 
-  return { fraudFlag: flag, riskNotes: notes };
+  if (exportControlConfirmed === false) {
+    flag = 'medium';
+    notes.push('Export control not confirmed');
+  }
+
+  // Escalate to high / manual_review when multiple risk signals combine
+  const riskSignals = notes.length;
+  if (
+    !businessRegistrationNumber
+    && isFreeEmailDomain(primaryContactEmail || '')
+    && !authorizedRepresentativeConfirmed
+  ) {
+    flag = 'high';
+    notes.push('Multiple high-risk signals (free email + no business registration + no authorized rep)');
+  } else if (riskSignals >= 3 && flag !== 'high') {
+    flag = 'manual_review';
+    notes.push('Multiple risk signals — manual review required');
+  }
+
+  return { fraudFlag: flag, riskNotes: notes, shouldAutoSuspend: flag === 'high' };
 }
 
 module.exports = { assessRisk, isFreeEmailDomain };

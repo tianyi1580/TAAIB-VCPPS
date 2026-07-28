@@ -17,6 +17,9 @@ const grafanaTenantProvisioningSchema = new mongoose.Schema(
     lastEventId: { type: String },
     grafanaOrgId: { type: String },
     grafanaOrgName: { type: String },
+    grafanaTeamId: { type: String },
+    grafanaFolderUid: { type: String },
+    grafanaDashboardUid: { type: String },
     lastError: { type: String },
   },
   { timestamps: true, collection: 'grafana_tenant_provisioning' }

@@ -3,7 +3,7 @@ const SubscriptionPlan = require('../models/SubscriptionPlan');
 const TenantSubscription = require('../models/TenantSubscription');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
-const { TENANT_LIFECYCLE } = require('../config');
+const { TENANT_LIFECYCLE, KEYCLOAK_RESOURCES } = require('../config');
 const { writeAudit } = require('./auditService');
 const { provisionTenant } = require('./provisioningService');
 const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
@@ -89,17 +89,73 @@ async function preCheckDowngrade(tenantId, targetPlan) {
   if (!targetPlan.unlimitedUsers && userCount > targetPlan.maxUsers) {
     issues.push(`Active users (${userCount}) exceed target plan limit (${targetPlan.maxUsers})`);
   }
-  const SimulationHistory = require('../../models/SimulationHistory');
+
   const tenant = await SubscriptionTenant.findById(tenantId);
-  if (tenant) {
-    const currentPlan = await SubscriptionPlan.findById(tenant.approvedPlanId);
-    if (currentPlan?.allowedFeatures?.includes('historical_data_upload') && !targetPlan.allowedFeatures?.includes('historical_data_upload')) {
-      issues.push('Target plan does not support historical data upload — existing uploads would be inaccessible');
-    }
-    if (currentPlan?.privateCloudTenancy && !targetPlan.privateCloudTenancy) {
-      issues.push('Target plan does not include private cloud tenancy');
+  if (!tenant) return issues;
+
+  const currentPlan = await SubscriptionPlan.findById(tenant.approvedPlanId);
+  const UsageCounter = require('../models/UsageCounter');
+  const { currentPeriodKey } = require('./entitlementService');
+  const usage = await UsageCounter.findOne({ tenantId, periodKey: currentPeriodKey() });
+
+  const hasFeature = (plan, resource) => !!plan?.allowedFeatures?.includes(resource);
+  if (
+    hasFeature(currentPlan, KEYCLOAK_RESOURCES.HISTORICAL_DATA_UPLOAD)
+    && !hasFeature(targetPlan, KEYCLOAK_RESOURCES.HISTORICAL_DATA_UPLOAD)
+  ) {
+    issues.push('Target plan does not support historical data upload — existing uploads would be inaccessible');
+  }
+  if (
+    (currentPlan?.privateCloudTenancy || hasFeature(currentPlan, KEYCLOAK_RESOURCES.PRIVATE_CLOUD_TENANCY))
+    && !(targetPlan.privateCloudTenancy || hasFeature(targetPlan, KEYCLOAK_RESOURCES.PRIVATE_CLOUD_TENANCY))
+  ) {
+    issues.push('Target plan does not include private cloud tenancy');
+  }
+  if (currentPlan?.customSetupIncluded && !targetPlan.customSetupIncluded) {
+    issues.push('Target plan does not include custom setup');
+  }
+  if (
+    hasFeature(currentPlan, KEYCLOAK_RESOURCES.OIP_3D_VISUALIZATION)
+    && !hasFeature(targetPlan, KEYCLOAK_RESOURCES.OIP_3D_VISUALIZATION)
+  ) {
+    if ((usage?.oip3dSessionsUsed || 0) > 0) {
+      issues.push('Target plan does not include OIP 3D — existing OIP sessions would be inaccessible');
+    } else {
+      issues.push('Target plan does not include OIP 3D visualization');
     }
   }
+  if (
+    hasFeature(currentPlan, KEYCLOAK_RESOURCES.RUNTIME_IO_MACHINE)
+    && !hasFeature(targetPlan, KEYCLOAK_RESOURCES.RUNTIME_IO_MACHINE)
+    && (usage?.runtimeConnectedMachineCount || 0) > 0
+  ) {
+    issues.push('Target plan does not include Runtime I/O but machines are still connected');
+  }
+
+  const currentMachineLimit = currentPlan?.physicalMachineConnectivityLimit || 'none';
+  const targetMachineLimit = targetPlan?.physicalMachineConnectivityLimit || 'none';
+  const machineRank = { none: 0, one: 1, unlimited: 2 };
+  if ((machineRank[currentMachineLimit] || 0) > (machineRank[targetMachineLimit] || 0)) {
+    const connected = usage?.runtimeConnectedMachineCount || 0;
+    if (targetMachineLimit === 'none' && connected > 0) {
+      issues.push(`Target plan has no Runtime I/O connectivity but ${connected} machine(s) are connected`);
+    } else if (targetMachineLimit === 'one' && connected > 1) {
+      issues.push(`Target plan allows 1 Runtime I/O machine but ${connected} are connected`);
+    } else {
+      issues.push('Target plan reduces Runtime I/O machine connectivity');
+    }
+  }
+
+  if (
+    !targetPlan.unlimitedSimulations
+    && usage
+    && usage.simulationsCreatedThisPeriod > (targetPlan.maxSimulationsPerMonth || 0)
+  ) {
+    issues.push(
+      `Simulations created this period (${usage.simulationsCreatedThisPeriod}) exceed target plan limit (${targetPlan.maxSimulationsPerMonth})`
+    );
+  }
+
   return issues;
 }
 

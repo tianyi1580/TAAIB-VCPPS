@@ -43,6 +43,11 @@ async function refreshTenantUsageSnapshot(tenant, plan) {
   const maxAllowedUsers = plan?.unlimitedUsers ? 999999 : (plan?.maxUsers || 1);
   const simulationsCreatedThisPeriod = await countSimulationsThisPeriod(tenant.companyId);
   const maxSimulationsAllowedThisPeriod = plan?.unlimitedSimulations ? 999999 : (plan?.maxSimulationsPerMonth || 1);
+  const runtimeMachineLimit = plan?.physicalMachineConnectivityLimit === 'unlimited'
+    ? 999999
+    : plan?.physicalMachineConnectivityLimit === 'one'
+      ? 1
+      : 0;
 
   let usageLimitStatus = 'normal';
   const userExceeded = maxAllowedUsers < 999999 && activeUserCount >= maxAllowedUsers;
@@ -63,6 +68,7 @@ async function refreshTenantUsageSnapshot(tenant, plan) {
         maxAllowedUsers,
         simulationsCreatedThisPeriod,
         maxSimulationsAllowedThisPeriod,
+        runtimeMachineLimit,
         usageLimitStatus,
       },
     },

@@ -8,7 +8,7 @@ const Users = require('../../models/Users');
 const { writeAudit } = require('./auditService');
 const { TENANT_LIFECYCLE, USER_LIFECYCLE, TENANT_ROLES } = require('../config');
 const { currentPeriodKey } = require('./entitlementService');
-const { getKeycloakAdminToken, assignRealmRole } = require('./keycloakAdminService');
+const { getKeycloakAdminToken, assignRealmRole, setRequiredActions } = require('./keycloakAdminService');
 
 const KEYCLOAK_URL = process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com';
 const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'TAAIBRealm';
@@ -138,6 +138,9 @@ async function provisionTenant(tenantId, actorEmail) {
     if (kcResult.assigned) {
       tenant.syncStatus = tenant.syncStatus || {};
       tenant.syncStatus.keycloak = { lastSyncedAt: now, status: 'ok', provisionedAt: now };
+    }
+    if (primaryUser.mfaRequired) {
+      await setRequiredActions(primaryUser.keycloakUserId, ['CONFIGURE_TOTP'], adminToken);
     }
   }
 

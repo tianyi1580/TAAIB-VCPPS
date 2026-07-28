@@ -202,6 +202,31 @@ async function assignRealmRole(keycloakUserId, roleName, adminToken) {
   }
 }
 
+/**
+ * Force Keycloak required actions (e.g. CONFIGURE_TOTP for MFA enrollment).
+ */
+async function setRequiredActions(keycloakUserId, actions = [], adminToken) {
+  if (!adminToken || !keycloakUserId) return { skipped: true, reason: 'missing_args' };
+  try {
+    const getResp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    const user = getResp.data || {};
+    const existing = Array.isArray(user.requiredActions) ? user.requiredActions : [];
+    const merged = Array.from(new Set([...existing, ...actions]));
+    await axios.put(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      { ...user, requiredActions: merged },
+      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    return { updated: true, requiredActions: merged };
+  } catch (err) {
+    console.warn('[keycloakAdminService] setRequiredActions failed:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
 module.exports = {
   getKeycloakAdminToken,
   describeAdminAuthConfig,
@@ -210,6 +235,7 @@ module.exports = {
   deleteKeycloakUser,
   createUserWithPassword,
   assignRealmRole,
+  setRequiredActions,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,
 };

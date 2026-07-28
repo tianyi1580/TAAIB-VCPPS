@@ -25,6 +25,20 @@ async function initSubscriptionModule() {
     await seedSubscriptionPlans();
     await seedKeycloakMappings();
   }
+
+  try {
+    const { startLifecycleCron } = require('./services/lifecycleCronService');
+    startLifecycleCron();
+  } catch (err) {
+    console.warn('[subscription] lifecycle cron start failed:', err.message);
+  }
+
+  try {
+    const { startGrafanaOutboxWorker } = require('./services/grafanaService');
+    startGrafanaOutboxWorker();
+  } catch (err) {
+    console.warn('[subscription] grafana worker start failed:', err.message);
+  }
 }
 
 module.exports = { subscriptionRouter, initSubscriptionModule };

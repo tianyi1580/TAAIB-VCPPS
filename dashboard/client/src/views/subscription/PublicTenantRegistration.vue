@@ -34,6 +34,7 @@ const form = ref({
   state: '',
   postalCode: '',
   businessRegistrationNumber: '',
+  taxId: '',
   website: '',
   employeeCount: '',
   annualRevenueRange: '',
@@ -95,15 +96,21 @@ const canSubmit = computed(() =>
   form.value.acceptedTerms &&
   form.value.acceptedPrivacy &&
   form.value.dataProcessingConsent &&
+  form.value.exportControlConfirmed &&
   form.value.authorizedRepresentativeConfirmed &&
   form.value.paymentResponsibilityConfirmed &&
   form.value.manualApprovalAcknowledged
 );
 
 // ─── Draft persistence ───────────────────────────────────────────────────────
-function saveDraft() {
+async function saveDraft() {
   localStorage.setItem(DRAFT_KEY.value, JSON.stringify(form.value));
   draftSaved.value = true;
+  try {
+    await publicApi.saveRegistrationDraft({ ...form.value });
+  } catch {
+    // local draft still saved; server draft optional until org/contact fields filled
+  }
   setTimeout(() => (draftSaved.value = false), 2000);
 }
 
@@ -154,6 +161,7 @@ function validateStep(s: number): string {
     if (!f.acceptedTerms)                     return 'You must accept the Terms of Use.';
     if (!f.acceptedPrivacy)                   return 'You must accept the Privacy Policy.';
     if (!f.dataProcessingConsent)             return 'Data processing consent is required.';
+    if (!f.exportControlConfirmed)            return 'Export control confirmation is required.';
     if (!f.authorizedRepresentativeConfirmed) return 'Please confirm you are an authorized representative.';
     if (!f.paymentResponsibilityConfirmed)    return 'Please confirm billing authorization.';
     if (!f.manualApprovalAcknowledged)        return 'Please acknowledge the manual approval process.';
@@ -325,6 +333,7 @@ onMounted(async () => {
           <input v-model="form.postalCode" placeholder="Postal Code" class="input" />
         </div>
         <input v-model="form.businessRegistrationNumber" placeholder="Business Registration Number" class="input" />
+        <input v-model="form.taxId" placeholder="Tax / VAT / GST ID" class="input" />
         <input v-model="form.website" placeholder="Website" class="input" />
         <div class="grid grid-cols-2 gap-2">
           <input v-model="form.employeeCount" placeholder="Employees (approx.)" class="input" />
@@ -382,7 +391,7 @@ onMounted(async () => {
         </div>
         <!-- MFA status (authenticated flow only) -->
         <div v-if="!isPublicSignup" class="p-3 rounded border text-xs" :class="mfaEnrolled ? 'bg-green-900/30 border-green-700 text-green-300' : 'bg-amber-900/30 border-amber-700 text-amber-300'">
-          MFA status: {{ mfaEnrolled ? 'Enrolled via Keycloak' : 'Not enrolled — MFA is strongly recommended for Tenant Administrators. Set it up in your Keycloak account settings.' }}
+          MFA status: {{ mfaEnrolled ? 'Enrolled via Keycloak' : 'Not enrolled yet — MFA will be required after approval (Keycloak CONFIGURE_TOTP). You can also set it up now in Keycloak account settings.' }}
         </div>
         <div v-else class="p-3 rounded border text-xs bg-blue-900/30 border-blue-700 text-blue-300">
           Your platform login account will be created after a TAAIB administrator approves this sign-up request.
@@ -450,7 +459,7 @@ onMounted(async () => {
         </label>
         <label class="flex items-start gap-3">
           <input v-model="form.exportControlConfirmed" type="checkbox" class="mt-1" />
-          <span>I confirm that our intended use complies with applicable export control regulations, including industrial simulation and machine connectivity. (Recommended)</span>
+          <span>I confirm that our intended use complies with applicable export control regulations, including industrial simulation and machine connectivity. *</span>
         </label>
         <label class="flex items-start gap-3">
           <input v-model="form.authorizedRepresentativeConfirmed" type="checkbox" class="mt-1" />

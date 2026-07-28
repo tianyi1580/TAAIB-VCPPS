@@ -50,6 +50,7 @@ test('all service modules load', () => {
     'upgradeService', 'riskService', 'basyxSyncService', 'grafanaService',
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
     'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
+    'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -87,7 +88,7 @@ test('payment provider registry loads', () => {
 // Route coverage
 console.log('\nRoute coverage:');
 const routeFiles = {
-  publicRoutes: ['POST /register', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
+  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
   adminRoutes: [
     'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
@@ -95,6 +96,7 @@ const routeFiles = {
   ],
   tenantRoutes: [
     'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
+    'PATCH /users/:userId/status', 'GET /documents', 'POST /documents',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
@@ -181,12 +183,21 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes('enforceSimulationDelete'));
   assert.ok(idx.includes('requireFeatureAccess'));
   assert.ok(idx.includes('historical_data_upload'));
+  assert.ok(idx.includes('private_cloud_tenancy'));
+  assert.ok(idx.includes('oip_3d_visualization'));
+  assert.ok(idx.includes('runtime_io_machine'));
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
   assert.ok(idx.includes('webhookRoutes'));
   assert.ok(idx.includes('/aas-gateway/health'));
   assert.ok(idx.includes('gatewayProxy'));
+});
+
+test('subscription init starts lifecycle cron and grafana worker', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
+  assert.ok(src.includes('startLifecycleCron'));
+  assert.ok(src.includes('startGrafanaOutboxWorker'));
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

@@ -52,12 +52,32 @@ const requireUploadRole = requireTenantRolePermission('canUploadData', (req) =>
   req.body?.companyID || req.body?.companyId || req.query?.companyId);
 const requireHistoricalUpload = requireFeatureAccess({
   featureKey: 'historical_data_upload',
-  scope: 'create',
+  scope: 'upload',
   getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId,
 });
 const requireBasyxVisual = requireFeatureAccess({
   featureKey: 'basyx_visual_access',
   scope: 'view',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
+});
+const requirePrivateCloud = requireFeatureAccess({
+  featureKey: 'private_cloud_tenancy',
+  scope: 'view',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
+});
+const requireOip3d = requireFeatureAccess({
+  featureKey: 'oip_3d_visualization',
+  scope: 'view',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
+});
+const requireOip3dExecute = requireFeatureAccess({
+  featureKey: 'oip_3d_visualization',
+  scope: 'execute',
+  getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
+});
+const requireRuntimeIoConnect = requireFeatureAccess({
+  featureKey: 'runtime_io_machine',
+  scope: 'connect',
   getCompanyId: (req) => req.body?.companyID || req.body?.companyId || req.query?.companyId || req.headers['x-company-id'],
 });
 
@@ -180,6 +200,44 @@ app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
 
 app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, requireUploadRole, async (req, res) => {
     await uploaddocument(req, res);
+});
+
+// Private cloud / OIP / Runtime I/O entitlement gates (plan-level enforcement)
+app.get('/subscription-features/private-cloud/status', requirePrivateCloud, (req, res) => {
+  res.json({ status: true, feature: 'private_cloud_tenancy', allowed: true });
+});
+app.get('/subscription-features/oip3d/status', requireOip3d, (req, res) => {
+  res.json({ status: true, feature: 'oip_3d_visualization', allowed: true });
+});
+app.post('/subscription-features/oip3d/session', requireOip3dExecute, async (req, res) => {
+  try {
+    const { recordOip3dSession } = require('./subscription/services/runtimeIoService');
+    const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
+    const result = await recordOip3dSession(companyId);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(403).json({ status: false, message: err.message });
+  }
+});
+app.post('/subscription-features/runtime-io/connect', requireRuntimeIoConnect, async (req, res) => {
+  try {
+    const { connectRuntimeMachine } = require('./subscription/services/runtimeIoService');
+    const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
+    const result = await connectRuntimeMachine(companyId, req.body?.machineId);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(403).json({ status: false, message: err.message });
+  }
+});
+app.post('/subscription-features/runtime-io/disconnect', requireRuntimeIoConnect, async (req, res) => {
+  try {
+    const { disconnectRuntimeMachine } = require('./subscription/services/runtimeIoService');
+    const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
+    const result = await disconnectRuntimeMachine(companyId, req.body?.machineId);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
 });
 
 // AAS Projection Gateway proxy (browser → dashboard server → internal gateway + API key)

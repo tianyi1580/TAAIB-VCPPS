@@ -23,7 +23,10 @@ const inviteForm = ref({
   department: '',
   country: '',
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  phone: '',
+  phoneCountryCode: '+1',
   mfaRequired: false,
+  requiresTenantApproval: true,
 });
 const inviting = ref(false);
 
@@ -93,6 +96,7 @@ async function invite() {
     inviteForm.value.email = '';
     inviteForm.value.firstName = '';
     inviteForm.value.lastName = '';
+    inviteForm.value.phone = '';
     await load();
   } catch (e: unknown) {
     error.value = extractErrorMessage(e);
@@ -101,9 +105,23 @@ async function invite() {
   }
 }
 
+async function setUserStatus(userId: string, status: string) {
+  try {
+    await tenantApi.updateUserStatus(userId, { companyId, status });
+    flash.value = `User status updated to ${status}`;
+    setTimeout(() => (flash.value = ''), 3000);
+    await load();
+  } catch (e: unknown) {
+    error.value = extractErrorMessage(e);
+  }
+}
+
 const statusBadge = (status: string) =>
   status === 'Active' ? 'bg-green-900/40 text-green-300 border border-green-700'
   : status === 'Invited' ? 'bg-blue-900/40 text-blue-300 border border-blue-700'
+  : status === 'PendingTenantApproval' ? 'bg-purple-900/40 text-purple-300 border border-purple-700'
+  : status === 'Suspended' || status === 'Locked' ? 'bg-amber-900/40 text-amber-300 border border-amber-700'
+  : status === 'Deactivated' ? 'bg-red-900/40 text-red-300 border border-red-700'
   : 'bg-gray-700 text-gray-400';
 
 onMounted(load);
@@ -144,7 +162,7 @@ onMounted(load);
       <div class="overflow-x-auto rounded border border-gray-700">
         <table class="w-full text-sm">
           <thead class="bg-gray-800 text-gray-400">
-            <tr><th class="p-2 text-left">Name / Email</th><th class="p-2 text-left">Role</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Primary</th></tr>
+            <tr><th class="p-2 text-left">Name / Email</th><th class="p-2 text-left">Role</th><th class="p-2 text-left">Status</th><th class="p-2 text-left">Primary</th><th class="p-2 text-left">Actions</th></tr>
           </thead>
           <tbody>
             <tr v-for="u in users" :key="u._id" class="border-t border-gray-700">
@@ -157,6 +175,15 @@ onMounted(load);
                 <span class="text-xs px-1.5 py-0.5 rounded-full" :class="statusBadge(u.status)">{{ u.status }}</span>
               </td>
               <td class="p-2 text-xs">{{ u.isPrimaryContact ? '★ Primary' : '' }}</td>
+              <td class="p-2">
+                <div v-if="canInvite && !u.isPrimaryContact" class="flex flex-wrap gap-2 text-xs">
+                  <button v-if="u.status === 'PendingTenantApproval'" class="text-green-400 hover:underline" @click="setUserStatus(u._id, 'Active')">Approve</button>
+                  <button v-if="u.status === 'Active'" class="text-amber-400 hover:underline" @click="setUserStatus(u._id, 'Suspended')">Suspend</button>
+                  <button v-if="u.status === 'Suspended' || u.status === 'Deactivated' || u.status === 'Locked'" class="text-green-400 hover:underline" @click="setUserStatus(u._id, 'Active')">Reactivate</button>
+                  <button v-if="u.status !== 'Deactivated' && u.status !== 'PendingTenantApproval'" class="text-red-400 hover:underline" @click="setUserStatus(u._id, 'Deactivated')">Deactivate</button>
+                  <button v-if="u.status === 'Active'" class="text-orange-400 hover:underline" @click="setUserStatus(u._id, 'Locked')">Lock</button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -173,6 +200,10 @@ onMounted(load);
       </div>
       <input v-model="inviteForm.email" type="email" placeholder="Business email *" class="input-sm w-full mb-3" />
       <div class="grid grid-cols-2 gap-3 mb-3">
+        <input v-model="inviteForm.phoneCountryCode" placeholder="Phone country code" class="input-sm" />
+        <input v-model="inviteForm.phone" placeholder="Phone number" class="input-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
         <input v-model="inviteForm.jobTitle" placeholder="Job title (recommended)" class="input-sm" />
         <input v-model="inviteForm.department" placeholder="Department (recommended)" class="input-sm" />
       </div>
@@ -186,9 +217,13 @@ onMounted(load);
           <option v-for="r in ALL_ROLES" :key="r.value" :value="r.value">{{ r.label }}</option>
         </select>
       </div>
-      <label class="flex items-center gap-2 text-sm mb-4">
+      <label class="flex items-center gap-2 text-sm mb-3">
         <input v-model="inviteForm.mfaRequired" type="checkbox" />
         Require MFA for this user (strongly recommended for admin roles)
+      </label>
+      <label class="flex items-center gap-2 text-sm mb-4">
+        <input v-model="inviteForm.requiresTenantApproval" type="checkbox" />
+        Require tenant admin approval after invitee accepts (PendingTenantApproval)
       </label>
       <button
         :disabled="inviting || !inviteForm.email"

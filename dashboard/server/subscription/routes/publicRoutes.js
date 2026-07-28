@@ -32,6 +32,9 @@ router.post('/account-signup', registrationRateLimit, async (req, res) => {
 // POST /api/subscription/public/register
 router.post('/register', registrationRateLimit, async (req, res) => {
   try {
+    if (req.body.exportControlConfirmed !== true) {
+      return res.status(400).json({ status: false, message: 'Export control confirmation is required' });
+    }
     const { fraudFlag, riskNotes } = assessRisk(req.body);
     req.body._fraudFlag = fraudFlag;
     req.body._riskNotes = riskNotes;
@@ -43,6 +46,23 @@ router.post('/register', registrationRateLimit, async (req, res) => {
       lifecycleStatus: result.tenant.lifecycleStatus,
       emailSent: result.emailResult?.sent === true,
       verificationLink: result.emailResult?.sent === false ? result.emailResult?.verifyUrl : undefined,
+      fraudFlag,
+      riskNotes,
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/public/registration-draft — server-side Save Draft
+router.post('/registration-draft', registrationRateLimit, async (req, res) => {
+  try {
+    const tenant = await tenantService.saveRegistrationDraft(req.body);
+    res.json({
+      status: true,
+      tenantId: tenant._id,
+      lifecycleStatus: tenant.lifecycleStatus,
+      message: 'Draft saved on server',
     });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
@@ -133,11 +153,16 @@ router.post('/accept-invitation', requireAuth, async (req, res) => {
         userEmail: inv.invitedEmail,
         keycloakUserId: req.auth.userId,
         role: inv.invitedRole,
-        status: 'Active',
+        status: inv.requiresTenantApproval === false ? 'Active' : 'PendingTenantApproval',
         firstName: req.auth.decoded?.given_name || inv.firstName,
         lastName: req.auth.decoded?.family_name || inv.lastName,
+        phone: inv.phone,
+        phoneCountryCode: inv.phoneCountryCode,
+        country: inv.country,
+        timezone: inv.timezone,
+        mfaRequired: !!inv.mfaRequired,
         invitationId: inv._id,
-        activatedAt: new Date(),
+        activatedAt: inv.requiresTenantApproval === false ? new Date() : undefined,
       },
       { upsert: true, new: true }
     );
@@ -147,12 +172,15 @@ router.post('/accept-invitation', requireAuth, async (req, res) => {
       try {
         const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
         if (plan?.keycloakRoleName) {
-          const { getKeycloakAdminToken, assignRealmRole } = require('../services/keycloakAdminService');
+          const { getKeycloakAdminToken, assignRealmRole, setRequiredActions } = require('../services/keycloakAdminService');
           const adminToken = await getKeycloakAdminToken();
           await assignRealmRole(req.auth.userId, plan.keycloakRoleName, adminToken);
+          if (inv.mfaRequired) {
+            await setRequiredActions(req.auth.userId, ['CONFIGURE_TOTP'], adminToken);
+          }
         }
       } catch (err) {
-        console.warn('[accept-invitation] KC role assign failed (non-blocking):', err.message);
+        console.warn('[accept-invitation] KC role/MFA assign failed (non-blocking):', err.message);
       }
     }
 

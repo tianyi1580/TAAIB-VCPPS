@@ -60,6 +60,9 @@ interface AnalyticsData {
   paymentFailures?: number;
   newTenantsThisMonth?: number;
   upcomingRenewals?: number;
+  failedPaymentEvents?: Array<Record<string, unknown>>;
+  upcomingRenewalList?: Array<Record<string, unknown>>;
+  pendingDocuments?: Array<Record<string, unknown>>;
 }
 const analytics = ref<AnalyticsData | null>(null);
 
@@ -173,6 +176,7 @@ const selectedTenantDetail = ref<{
   subscription?: Record<string, unknown>;
   tenantUsers?: Array<Record<string, unknown>>;
 } | null>(null);
+const tenantDocuments = ref<Array<Record<string, unknown>>>([]);
 const reviewPlanId = ref('');
 const reviewNotes = ref('');
 const reviewRiskFlag = ref('none');
@@ -196,6 +200,25 @@ async function selectTenant(t: SubscriptionTenant) {
   const d = await adminApi.getTenant(t._id);
   selectedTenantDetail.value = d;
   if (d?.tenant) selectedTenant.value = d.tenant as SubscriptionTenant;
+  try {
+    const docs = await adminApi.getTenantDocuments(t._id);
+    tenantDocuments.value = docs.documents || [];
+  } catch {
+    tenantDocuments.value = [];
+  }
+}
+
+async function reviewDocument(docId: string, reviewStatus: string) {
+  try {
+    await adminApi.reviewTenantDocument(docId, { reviewStatus });
+    showFlash(`Document ${reviewStatus}`);
+    if (selectedTenant.value) {
+      const docs = await adminApi.getTenantDocuments(selectedTenant.value._id);
+      tenantDocuments.value = docs.documents || [];
+    }
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Document review failed', 'err');
+  }
 }
 
 function detailValue(value: unknown, fallback = '—') {
@@ -659,6 +682,39 @@ async function handleTabChange(tab: Tab) {
           </div>
         </div>
       </div>
+      <div v-if="analytics" class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div class="bg-gray-800 rounded p-4">
+          <h3 class="text-sm font-medium mb-3 text-red-300">Failed payments (recent)</h3>
+          <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
+            <li v-for="(e, i) in analytics.failedPaymentEvents || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
+              {{ String(e.eventType || 'invoice.payment_failed') }} — tenant {{ String((e as any).tenantId || '—') }}
+              <span class="block text-gray-600">{{ e.receivedAt ? new Date(String(e.receivedAt)).toLocaleString() : '' }}</span>
+            </li>
+            <li v-if="!analytics.failedPaymentEvents?.length" class="text-gray-600">No failed payment events</li>
+          </ul>
+        </div>
+        <div class="bg-gray-800 rounded p-4">
+          <h3 class="text-sm font-medium mb-3 text-purple-300">Upcoming renewals</h3>
+          <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
+            <li v-for="(r, i) in analytics.upcomingRenewalList || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
+              {{ String((r.tenantId as any)?.displayName || (r as any).tenantId || '—') }}
+              — {{ String((r.planId as any)?.planDisplayName || (r.planId as any)?.planCode || 'plan') }}
+              <span class="block text-gray-600">{{ r.renewalDate ? new Date(String(r.renewalDate)).toLocaleDateString() : '' }}</span>
+            </li>
+            <li v-if="!analytics.upcomingRenewalList?.length" class="text-gray-600">No renewals in next 30 days</li>
+          </ul>
+        </div>
+        <div class="bg-gray-800 rounded p-4">
+          <h3 class="text-sm font-medium mb-3 text-amber-300">Pending supporting docs</h3>
+          <ul class="space-y-2 text-xs max-h-40 overflow-y-auto">
+            <li v-for="(d, i) in analytics.pendingDocuments || []" :key="i" class="border-t border-gray-700 pt-2 text-gray-400">
+              {{ String(d.documentName || 'Document') }} ({{ String(d.documentType || '') }})
+              <span class="block text-gray-600">{{ String((d.tenantId as any)?.displayName || '') }}</span>
+            </li>
+            <li v-if="!analytics.pendingDocuments?.length" class="text-gray-600">No pending documents</li>
+          </ul>
+        </div>
+      </div>
       <p v-if="!analytics" class="text-gray-500 text-sm">Loading analytics…</p>
     </section>
 
@@ -805,6 +861,16 @@ async function handleTabChange(tab: Tab) {
             <div v-for="u in selectedTenantDetail.tenantUsers" :key="String(u._id)" class="text-xs text-gray-400 border-t border-gray-700 pt-2 mt-2">
               {{ u.userEmail }} — {{ u.role }} — {{ u.status }}
             </div>
+          </details>
+
+          <details class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Supporting documents ({{ tenantDocuments.length }})</summary>
+            <div v-for="d in tenantDocuments" :key="String(d._id)" class="text-xs text-gray-400 border-t border-gray-700 pt-2 mt-2 flex flex-wrap gap-2 items-center">
+              <span>{{ d.documentName }} ({{ d.documentType }}) — {{ d.reviewStatus }}</span>
+              <button v-if="perms?.canManageTenants && d.reviewStatus === 'pending'" class="text-green-400 hover:underline" @click="reviewDocument(String(d._id), 'approved')">Approve</button>
+              <button v-if="perms?.canManageTenants && d.reviewStatus === 'pending'" class="text-red-400 hover:underline" @click="reviewDocument(String(d._id), 'rejected')">Reject</button>
+            </div>
+            <p v-if="!tenantDocuments.length" class="text-xs text-gray-600">No documents uploaded for this tenant.</p>
           </details>
         </div>
         <select v-model="reviewPlanId" class="input-sm w-full mb-2" :disabled="!perms?.canManageTenants">

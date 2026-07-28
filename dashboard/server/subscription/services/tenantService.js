@@ -33,6 +33,7 @@ async function registerTenant(fields) {
     billingAddressSameAsBusiness, billingAddress,
     primaryContactPreferredLanguage, primaryContactPreferredCurrency,
     exportControlConfirmed,
+    taxId,
     isPublicSignup,
   } = fields;
 
@@ -58,6 +59,7 @@ async function registerTenant(fields) {
     addressLine1, addressLine2, city, state, postalCode,
     website, manufacturingSegment, businessRegistrationNumber, employeeCount,
     annualRevenueRange, primaryOperatingLocation,
+    taxId,
     billingAddressSameAsBusiness: billingAddressSameAsBusiness !== false,
     billingAddress: billingAddress || {},
     primaryContactFirstName, primaryContactLastName, primaryContactEmail,
@@ -255,6 +257,21 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   if (notes) tenant.approvalNotes = notes;
   await tenant.save();
 
+  // Auto-suspend Active tenants when admin sets high/manual_review fraud (not during explicit approve)
+  const approveActions = [REVIEW_ACTIONS.APPROVE, REVIEW_ACTIONS.APPROVE_BYPASS];
+  if (
+    ['high', 'manual_review'].includes(tenant.fraudFlag)
+    && previousStatus === TENANT_LIFECYCLE.ACTIVE
+    && !approveActions.includes(action)
+  ) {
+    await suspendTenant(
+      tenantId,
+      `Auto-suspended due to fraud risk flag: ${tenant.fraudFlag}`,
+      performedBy
+    );
+    tenant.lifecycleStatus = TENANT_LIFECYCLE.SUSPENDED;
+  }
+
   await ApprovalReview.create({
     tenantId,
     action,
@@ -444,6 +461,12 @@ async function suspendTenant(tenantId, reason, performedBy) {
   if (sub) { sub.suspendedAt = new Date(); sub.subscriptionStatus = 'suspended'; await sub.save(); }
   await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.suspend', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: reason, details: { previousStatus, reason } });
   try {
+    const { suspendTenantGrafanaAccess } = require('./grafanaService');
+    await suspendTenantGrafanaAccess(tenant, performedBy);
+  } catch (err) {
+    console.warn('[tenantService] Grafana suspend failed (non-blocking):', err.message);
+  }
+  try {
     const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
     await syncSubscriptionGovernanceSubmodel(tenantId);
   } catch (err) {
@@ -541,8 +564,119 @@ async function deleteTenant(tenantId, actorEmail) {
   return { deleted: true, tenantId, displayName, keycloakCleanup };
 }
 
+async function saveRegistrationDraft(fields) {
+  const email = String(fields.primaryContactEmail || '').trim().toLowerCase();
+  if (!email) throw new Error('primaryContactEmail is required to save a draft');
+
+  const existing = await SubscriptionTenant.findOne({ primaryContactEmail: email });
+  if (existing && ![TENANT_LIFECYCLE.DRAFT, TENANT_LIFECYCLE.REJECTED].includes(existing.lifecycleStatus)) {
+    throw new Error('A registration for this email is already in progress — cannot overwrite as draft');
+  }
+
+  let company = null;
+  if (fields.displayName) {
+    company = await Companies.findOne({ company_name: fields.displayName });
+    if (!company) {
+      company = await Companies.create({ company_name: fields.displayName });
+    }
+  }
+
+  const draftData = {
+    legalName: fields.legalName || 'Draft Organization',
+    displayName: fields.displayName || 'Draft',
+    tenantType: fields.tenantType || 'other',
+    industrySector: fields.industrySector || 'TBD',
+    country: fields.country || 'TBD',
+    addressLine1: fields.addressLine1 || 'TBD',
+    city: fields.city || 'TBD',
+    primaryContactFirstName: fields.primaryContactFirstName || 'Draft',
+    primaryContactLastName: fields.primaryContactLastName || 'User',
+    primaryContactEmail: email,
+    primaryContactPhone: fields.primaryContactPhone,
+    primaryContactPhoneCountryCode: fields.primaryContactPhoneCountryCode,
+    primaryContactJobTitle: fields.primaryContactJobTitle,
+    primaryContactDepartment: fields.primaryContactDepartment,
+    primaryContactCountry: fields.primaryContactCountry,
+    primaryContactTimezone: fields.primaryContactTimezone,
+    primaryContactPreferredLanguage: fields.primaryContactPreferredLanguage || 'en',
+    primaryContactPreferredCurrency: fields.primaryContactPreferredCurrency || 'USD',
+    keycloakUserId: fields.keycloakUserId,
+    requestedPlanCode: fields.requestedPlanCode,
+    intendedUseCase: fields.intendedUseCase,
+    website: fields.website,
+    manufacturingSegment: fields.manufacturingSegment,
+    businessRegistrationNumber: fields.businessRegistrationNumber,
+    taxId: fields.taxId,
+    employeeCount: fields.employeeCount,
+    annualRevenueRange: fields.annualRevenueRange,
+    addressLine2: fields.addressLine2,
+    state: fields.state,
+    postalCode: fields.postalCode,
+    needsHistoricalDataUpload: !!fields.needsHistoricalDataUpload,
+    needsPhysicalMachineConnectivity: fields.needsPhysicalMachineConnectivity || 'none',
+    needsPrivateCloud: !!fields.needsPrivateCloud,
+    needsOip3d: !!fields.needsOip3d,
+    needsBasyxAccess: !!fields.needsBasyxAccess,
+    needsMongodbAccess: !!fields.needsMongodbAccess,
+    needsInfluxdbAccess: !!fields.needsInfluxdbAccess,
+    notesToAdmin: fields.notesToAdmin,
+    exportControlConfirmed: !!fields.exportControlConfirmed,
+    companyId: company?._id,
+    lifecycleStatus: TENANT_LIFECYCLE.DRAFT,
+  };
+
+  let tenant;
+  if (existing) {
+    Object.assign(existing, draftData);
+    tenant = await existing.save();
+  } else {
+    tenant = await SubscriptionTenant.create(draftData);
+  }
+  return tenant;
+}
+
+async function updateTenantUserStatus({ tenantId, userId, status, performedBy }) {
+  const { USER_LIFECYCLE } = require('../config');
+  const allowed = [
+    USER_LIFECYCLE.ACTIVE,
+    USER_LIFECYCLE.SUSPENDED,
+    USER_LIFECYCLE.DEACTIVATED,
+    USER_LIFECYCLE.LOCKED,
+    USER_LIFECYCLE.PENDING_TENANT_APPROVAL,
+  ];
+  if (!allowed.includes(status)) throw new Error(`Invalid status. Allowed: ${allowed.join(', ')}`);
+
+  const user = await SubscriptionTenantUser.findOne({ _id: userId, tenantId });
+  if (!user) throw new Error('Tenant user not found');
+  if (user.isPrimaryContact && status === USER_LIFECYCLE.DEACTIVATED) {
+    throw new Error('Cannot deactivate the primary tenant contact');
+  }
+
+  const previous = user.status;
+  user.status = status;
+  if (status === USER_LIFECYCLE.DEACTIVATED) {
+    user.deactivatedAt = new Date();
+  }
+  if (status === USER_LIFECYCLE.ACTIVE) {
+    user.activatedAt = new Date();
+    user.deactivatedAt = undefined;
+  }
+  await user.save();
+  await writeAudit({
+    tenantId,
+    actorEmail: performedBy,
+    actionType: 'tenant_user.status_changed',
+    targetEntityType: 'subscription_tenant_user',
+    targetEntityId: String(user._id),
+    summary: `User ${user.userEmail} status ${previous} → ${status}`,
+  });
+  return user;
+}
+
 module.exports = {
   registerTenant,
+  saveRegistrationDraft,
+  updateTenantUserStatus,
   verifyEmail,
   resendVerificationEmail,
   listTenants,

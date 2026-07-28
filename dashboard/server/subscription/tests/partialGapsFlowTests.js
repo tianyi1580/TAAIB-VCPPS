@@ -1,0 +1,301 @@
+/**
+ * Partial-gaps flow verification (no DB).
+ * Covers MFA invite, documents, Runtime I/O, historical upload scope,
+ * private cloud / OIP middleware, Grafana worker, lifecycle cron,
+ * export control, registration draft, downgrade feature keys,
+ * user statuses, fraud auto-suspend, and admin analytics wiring.
+ * Run: node subscription/tests/partialGapsFlowTests.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+process.env.MASTER_ENCRYPTION_KEY = 'test-master-key-for-unit-tests-32c';
+process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
+process.env.SUBSCRIPTION_LEGACY_BYPASS = 'false';
+
+const { KEYCLOAK_RESOURCES, USER_LIFECYCLE } = require('../config');
+const { assessRisk } = require('../services/riskService');
+const { PLANS } = require('../seed/seedPlans');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    fn();
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  ✗ ${name}: ${err.message}`);
+  }
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(__dirname, rel), 'utf8');
+}
+
+console.log('\n=== Partial Gaps Flow Tests ===\n');
+
+console.log('1 — MFA invite persist + Keycloak enforce:');
+test('TenantInvitation schema has mfaRequired + requiresTenantApproval', () => {
+  const src = read('../models/TenantInvitation.js');
+  assert.ok(src.includes('mfaRequired'));
+  assert.ok(src.includes('requiresTenantApproval'));
+});
+test('invite route persists mfaRequired', () => {
+  const src = read('../routes/tenantRoutes.js');
+  assert.ok(src.includes('mfaRequired: !!req.body.mfaRequired'));
+});
+test('accept-invitation sets CONFIGURE_TOTP when mfaRequired', () => {
+  const src = read('../routes/publicRoutes.js');
+  assert.ok(src.includes("setRequiredActions"));
+  assert.ok(src.includes("CONFIGURE_TOTP"));
+  assert.ok(src.includes('inv.mfaRequired'));
+});
+test('provisioning sets CONFIGURE_TOTP for primary MFA', () => {
+  const src = read('../services/provisioningService.js');
+  assert.ok(src.includes('primaryUser.mfaRequired'));
+  assert.ok(src.includes('CONFIGURE_TOTP'));
+});
+test('keycloakAdminService exports setRequiredActions', () => {
+  const { setRequiredActions } = require('../services/keycloakAdminService');
+  assert.strictEqual(typeof setRequiredActions, 'function');
+});
+
+console.log('\n2 — Tenant documents upload/review:');
+test('tenantDocumentService exports CRUD + review', () => {
+  const svc = require('../services/tenantDocumentService');
+  assert.strictEqual(typeof svc.createDocument, 'function');
+  assert.strictEqual(typeof svc.listDocuments, 'function');
+  assert.strictEqual(typeof svc.reviewDocument, 'function');
+  assert.strictEqual(typeof svc.listPendingDocuments, 'function');
+});
+test('tenant + admin document routes exist', () => {
+  const tenant = read('../routes/tenantRoutes.js');
+  const admin = read('../routes/adminRoutes.js');
+  assert.ok(tenant.includes("router.get('/documents'"));
+  assert.ok(tenant.includes("router.post('/documents'"));
+  assert.ok(admin.includes('/tenants/:tenantId/documents'));
+  assert.ok(admin.includes('/documents/:documentId/review'));
+});
+test('client API + dashboards wire document upload', () => {
+  const api = read('../../../client/src/api/subscriptionApi.ts');
+  const dash = read('../../../client/src/views/subscription/TenantDashboard.vue');
+  const admin = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(api.includes('/tenant/documents'));
+  assert.ok(api.includes('reviewTenantDocument'));
+  assert.ok(dash.includes('uploadSupportingDoc'));
+  assert.ok(admin.includes('Supporting documents'));
+  assert.ok(admin.includes('reviewDocument'));
+});
+
+console.log('\n3 — Runtime I/O machine limit enforcement:');
+test('runtimeIoService enforces connect limit from plan', () => {
+  const src = read('../services/runtimeIoService.js');
+  assert.ok(src.includes('connectRuntimeMachine'));
+  assert.ok(src.includes('runtimeConnectedMachineCount'));
+  assert.ok(src.includes('physicalMachineConnectivityLimit'));
+  assert.ok(src.includes("=== 'one'"));
+});
+test('server mounts runtime-io connect/disconnect with middleware', () => {
+  const idx = read('../../index.js');
+  assert.ok(idx.includes("'/subscription-features/runtime-io/connect'"));
+  assert.ok(idx.includes('requireRuntimeIoConnect'));
+  assert.ok(idx.includes('connectRuntimeMachine'));
+});
+test('Pilot plan has one-machine connectivity', () => {
+  const pilot = PLANS.find((p) => p.planCode === 'pilot');
+  assert.ok(pilot);
+  assert.strictEqual(pilot.physicalMachineConnectivityLimit, 'one');
+});
+
+console.log('\n4 — Historical upload scope:');
+test('uploaddocument uses scope upload not create', () => {
+  const idx = read('../../index.js');
+  assert.ok(idx.includes("featureKey: 'historical_data_upload'"));
+  assert.ok(idx.includes("scope: 'upload'"));
+  assert.ok(!idx.match(/historical_data_upload[\s\S]{0,80}scope:\s*'create'/));
+});
+
+console.log('\n5 — Private cloud + OIP route middleware:');
+test('private cloud and OIP status/session routes gated', () => {
+  const idx = read('../../index.js');
+  assert.ok(idx.includes('requirePrivateCloud'));
+  assert.ok(idx.includes('requireOip3d'));
+  assert.ok(idx.includes('requireOip3dExecute'));
+  assert.ok(idx.includes("'/subscription-features/private-cloud/status'"));
+  assert.ok(idx.includes("'/subscription-features/oip3d/status'"));
+  assert.ok(idx.includes("'/subscription-features/oip3d/session'"));
+});
+
+console.log('\n6 — Grafana worker / team / folder / suspend:');
+test('grafanaService exports worker + suspend + batch', () => {
+  const g = require('../services/grafanaService');
+  assert.strictEqual(typeof g.startGrafanaOutboxWorker, 'function');
+  assert.strictEqual(typeof g.processGrafanaOutboxBatch, 'function');
+  assert.strictEqual(typeof g.suspendTenantGrafanaAccess, 'function');
+  assert.strictEqual(typeof g.createTenantOrg, 'function');
+});
+test('grafana worker creates team + folder/dashboard mapping', () => {
+  const src = read('../services/grafanaService.js');
+  assert.ok(src.includes('ensureTenantTeam'));
+  assert.ok(src.includes('ensureTenantFolderAndDashboard'));
+  assert.ok(src.includes('grafanaFolderUid'));
+  assert.ok(src.includes('grafanaDashboardUid'));
+  assert.ok(src.includes('suspendTenantGrafanaAccess'));
+});
+test('initSubscriptionModule starts grafana worker', () => {
+  const src = read('../index.js');
+  assert.ok(src.includes('startGrafanaOutboxWorker'));
+});
+test('suspendTenant calls Grafana suspend', () => {
+  const src = read('../services/tenantService.js');
+  assert.ok(src.includes('suspendTenantGrafanaAccess'));
+});
+
+console.log('\n7 — Grace / trial / fraud lifecycle cron:');
+test('lifecycleCronService exports maintenance + start', () => {
+  const cron = require('../services/lifecycleCronService');
+  assert.strictEqual(typeof cron.runLifecycleMaintenance, 'function');
+  assert.strictEqual(typeof cron.startLifecycleCron, 'function');
+});
+test('cron covers payment grace, trial expiry, fraud suspend', () => {
+  const src = read('../services/lifecycleCronService.js');
+  assert.ok(src.includes('checkFailedPaymentAccess'));
+  assert.ok(src.includes('checkTrialBillingStatus'));
+  assert.ok(src.includes("fraudFlag: { $in: ['high', 'manual_review'] }"));
+  assert.ok(src.includes('suspendTenant'));
+});
+test('init starts lifecycle cron', () => {
+  assert.ok(read('../index.js').includes('startLifecycleCron'));
+});
+
+console.log('\n8 — Export control required:');
+test('register rejects missing exportControlConfirmed', () => {
+  const src = read('../routes/publicRoutes.js');
+  assert.ok(src.includes('exportControlConfirmed !== true'));
+});
+test('registration UI requires export control', () => {
+  const src = read('../../../client/src/views/subscription/PublicTenantRegistration.vue');
+  assert.ok(src.includes('exportControlConfirmed'));
+  assert.ok(src.includes('Export control confirmation is required'));
+});
+test('risk: exportControlConfirmed false raises medium+', () => {
+  const { fraudFlag } = assessRisk({
+    primaryContactEmail: 'cto@corp.com',
+    legalName: 'Acme Corp',
+    authorizedRepresentativeConfirmed: true,
+    exportControlConfirmed: false,
+  });
+  assert.ok(['medium', 'high', 'manual_review'].includes(fraudFlag));
+});
+
+console.log('\n9 — Registration completeness (tax, MFA, draft):');
+test('registration-draft route + saveRegistrationDraft exist', () => {
+  assert.ok(read('../routes/publicRoutes.js').includes("'/registration-draft'"));
+  assert.strictEqual(typeof require('../services/tenantService').saveRegistrationDraft, 'function');
+});
+test('registration form has taxId + MFA enrollment note + server draft', () => {
+  const src = read('../../../client/src/views/subscription/PublicTenantRegistration.vue');
+  assert.ok(src.includes('taxId'));
+  assert.ok(src.includes('mfaEnrolled'));
+  assert.ok(src.includes('saveRegistrationDraft'));
+});
+
+console.log('\n10 — Downgrade checks (sims, OIP, machines, custom setup):');
+test('preCheckDowngrade uses KEYCLOAK resource names', () => {
+  const src = read('../services/upgradeService.js');
+  assert.ok(src.includes('KEYCLOAK_RESOURCES'));
+  assert.ok(src.includes('HISTORICAL_DATA_UPLOAD'));
+  assert.ok(src.includes('OIP_3D_VISUALIZATION'));
+  assert.ok(src.includes('RUNTIME_IO_MACHINE'));
+  assert.ok(src.includes('PRIVATE_CLOUD_TENANCY'));
+  assert.ok(src.includes('customSetupIncluded'));
+  assert.ok(src.includes('simulationsCreatedThisPeriod'));
+  assert.ok(src.includes('runtimeConnectedMachineCount'));
+});
+test('KEYCLOAK OIP resource is module-suffixed (matches plan allowedFeatures)', () => {
+  assert.strictEqual(KEYCLOAK_RESOURCES.OIP_3D_VISUALIZATION, 'oip_3d_visualization_module');
+  assert.strictEqual(KEYCLOAK_RESOURCES.RUNTIME_IO_MACHINE, 'runtime_io_machine_module');
+  const fsd = PLANS.find((p) => p.planCode === 'full_scale' || p.planCode === 'fsd');
+  const pilot = PLANS.find((p) => p.planCode === 'pilot');
+  assert.ok(pilot?.allowedFeatures?.includes(KEYCLOAK_RESOURCES.HISTORICAL_DATA_UPLOAD)
+    || pilot?.allowedFeatures?.includes('historical_data_upload'));
+});
+
+console.log('\n11 — User statuses PendingTenantApproval / Locked / Deactivated:');
+test('USER_LIFECYCLE defines all required statuses', () => {
+  assert.strictEqual(USER_LIFECYCLE.PENDING_TENANT_APPROVAL, 'PendingTenantApproval');
+  assert.strictEqual(USER_LIFECYCLE.LOCKED, 'Locked');
+  assert.strictEqual(USER_LIFECYCLE.DEACTIVATED, 'Deactivated');
+});
+test('accept-invitation assigns PendingTenantApproval by default', () => {
+  const src = read('../routes/publicRoutes.js');
+  assert.ok(src.includes("'PendingTenantApproval'"));
+  assert.ok(src.includes('requiresTenantApproval'));
+});
+test('updateTenantUserStatus allows Active/Suspended/Deactivated/Locked/PendingTenantApproval', () => {
+  const src = read('../services/tenantService.js');
+  assert.ok(src.includes('updateTenantUserStatus'));
+  assert.ok(src.includes('USER_LIFECYCLE.LOCKED'));
+  assert.ok(src.includes('USER_LIFECYCLE.DEACTIVATED'));
+  assert.ok(src.includes('USER_LIFECYCLE.PENDING_TENANT_APPROVAL'));
+});
+test('User Management UI exposes Approve / Lock / Deactivate', () => {
+  const src = read('../../../client/src/views/subscription/TenantUserManagement.vue');
+  assert.ok(src.includes("setUserStatus(u._id, 'Active')"));
+  assert.ok(src.includes("setUserStatus(u._id, 'Locked')"));
+  assert.ok(src.includes("setUserStatus(u._id, 'Deactivated')"));
+  assert.ok(src.includes('PendingTenantApproval'));
+  assert.ok(src.includes('requiresTenantApproval'));
+});
+test('only Active membership loads for tenant admin APIs', () => {
+  const src = read('../middleware/subscriptionAuth.js');
+  assert.ok(src.includes("status: 'Active'"));
+});
+
+console.log('\n12 — Fraud auto-suspend:');
+test('high fraud sets shouldAutoSuspend', () => {
+  const r = assessRisk({
+    primaryContactEmail: 'a@gmail.com',
+    legalName: 'AB',
+    authorizedRepresentativeConfirmed: false,
+    exportControlConfirmed: false,
+  });
+  assert.ok(['high', 'manual_review'].includes(r.fraudFlag));
+  if (r.fraudFlag === 'high') assert.strictEqual(r.shouldAutoSuspend, true);
+});
+test('tenant review auto-suspends Active on high/manual_review fraud', () => {
+  const src = read('../services/tenantService.js');
+  assert.ok(src.includes("['high', 'manual_review'].includes(tenant.fraudFlag)"));
+  assert.ok(src.includes('suspendTenant'));
+});
+
+console.log('\n13 — Admin analytics detail lists:');
+test('analyticsService returns failed payments, renewals, pending docs', () => {
+  const src = read('../services/analyticsService.js');
+  assert.ok(src.includes('failedPaymentEvents'));
+  assert.ok(src.includes('upcomingRenewalList'));
+  assert.ok(src.includes('pendingDocuments'));
+});
+test('admin dashboard renders actionable lists', () => {
+  const src = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(src.includes('failedPaymentEvents'));
+  assert.ok(src.includes('upcomingRenewalList'));
+  assert.ok(src.includes('pendingDocuments'));
+});
+
+console.log('\n14 — Module load / export sanity:');
+test('all new partial-gap services load without throw', () => {
+  require('../services/lifecycleCronService');
+  require('../services/runtimeIoService');
+  require('../services/tenantDocumentService');
+  require('../services/grafanaService');
+  require('../services/upgradeService');
+  require('../index');
+});
+
+console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
+process.exit(failed > 0 ? 1 : 0);

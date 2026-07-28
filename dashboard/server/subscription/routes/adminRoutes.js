@@ -401,9 +401,59 @@ router.post('/platform-staff/invite', requirePlatformPermission('canInvitePlatfo
       createdUser: result.createdUser,
       emailSent: result.emailSent,
       loginUrl: result.loginUrl,
-      // Only returned when a new user was created (for copy if SMTP is off)
       temporaryPassword: result.temporaryPassword,
     });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Tenant supporting documents (Pilot/FSD review) ---
+router.get('/tenants/:tenantId/documents', async (req, res) => {
+  try {
+    const tenantDocumentService = require('../services/tenantDocumentService');
+    const documents = await tenantDocumentService.listDocuments(req.params.tenantId);
+    res.json({ status: true, documents });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/documents', requireWriteAdmin, async (req, res) => {
+  try {
+    const multer = require('multer');
+    const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } }).single('file');
+    upload(req, res, async (err) => {
+      if (err) return res.status(400).json({ status: false, message: err.message });
+      try {
+        const tenantDocumentService = require('../services/tenantDocumentService');
+        const doc = await tenantDocumentService.createDocument({
+          tenantId: req.params.tenantId,
+          documentType: req.body.documentType || 'support_document',
+          documentName: req.body.documentName,
+          uploadedBy: req.auth.email,
+          file: req.file,
+          visibility: req.body.visibility || 'platform_only',
+        });
+        res.json({ status: true, document: doc });
+      } catch (e) {
+        res.status(400).json({ status: false, message: e.message });
+      }
+    });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/documents/:documentId/review', requireWriteAdmin, async (req, res) => {
+  try {
+    const tenantDocumentService = require('../services/tenantDocumentService');
+    const document = await tenantDocumentService.reviewDocument(req.params.documentId, {
+      reviewStatus: req.body.reviewStatus,
+      reviewedBy: req.auth.email,
+      notes: req.body.notes,
+    });
+    res.json({ status: true, document });
   } catch (err) {
     res.status(400).json({ status: false, message: err.message });
   }

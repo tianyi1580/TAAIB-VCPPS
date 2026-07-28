@@ -20,6 +20,13 @@ const tenantInvitationSchema = new mongoose.Schema(
     lastName: { type: String },
     jobTitle: { type: String },
     department: { type: String },
+    country: { type: String },
+    timezone: { type: String },
+    phone: { type: String },
+    phoneCountryCode: { type: String },
+    mfaRequired: { type: Boolean, default: false },
+    /** When true, invitee lands in PendingTenantApproval until a tenant admin activates them */
+    requiresTenantApproval: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

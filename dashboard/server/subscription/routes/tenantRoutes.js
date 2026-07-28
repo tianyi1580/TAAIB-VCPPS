@@ -163,6 +163,12 @@ router.post('/invite', requireTenantAdmin, async (req, res) => {
       lastName: req.body.lastName,
       jobTitle: req.body.jobTitle,
       department: req.body.department,
+      country: req.body.country,
+      timezone: req.body.timezone,
+      phone: req.body.phone,
+      phoneCountryCode: req.body.phoneCountryCode,
+      mfaRequired: !!req.body.mfaRequired,
+      requiresTenantApproval: req.body.requiresTenantApproval !== false,
     });
 
     const emailResult = await sendInvitationEmail({
@@ -267,6 +273,60 @@ router.post('/enforcement/simulation-quota', requireAuth, async (req, res) => {
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
   }
+});
+
+// PATCH /api/subscription/tenant/users/:userId/status — deactivate / reactivate / lock
+router.patch('/users/:userId/status', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.body.companyId || req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const user = await tenantService.updateTenantUserStatus({
+      tenantId: ctx.tenant._id,
+      userId: req.params.userId,
+      status: req.body.status,
+      performedBy: req.auth.email,
+    });
+    res.json({ status: true, user });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+// GET/POST tenant supporting documents
+router.get('/documents', requireTenantAdmin, async (req, res) => {
+  try {
+    const ctx = await tenantService.getTenantContext(req.query.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const tenantDocumentService = require('../services/tenantDocumentService');
+    const documents = await tenantDocumentService.listDocuments(ctx.tenant._id, { visibility: undefined });
+    res.json({ status: true, documents });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/documents', requireTenantAdmin, async (req, res) => {
+  const multer = require('multer');
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } }).single('file');
+  upload(req, res, async (err) => {
+    if (err) return res.status(400).json({ status: false, message: err.message });
+    try {
+      const ctx = await tenantService.getTenantContext(req.body.companyId, req.auth.email);
+      if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+      const tenantDocumentService = require('../services/tenantDocumentService');
+      const document = await tenantDocumentService.createDocument({
+        tenantId: ctx.tenant._id,
+        documentType: req.body.documentType || 'pilot_agreement',
+        documentName: req.body.documentName,
+        uploadedBy: req.auth.email,
+        file: req.file,
+        visibility: req.body.visibility || 'tenant_visible',
+      });
+      res.json({ status: true, document });
+    } catch (e) {
+      res.status(400).json({ status: false, message: e.message });
+    }
+  });
 });
 
 module.exports = router;

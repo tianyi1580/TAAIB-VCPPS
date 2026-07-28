@@ -12,6 +12,8 @@ export const publicApi = {
   getPlans: () => axios.get(`${BASE}/public/plans`).then((r) => r.data),
   accountSignup: (body: Record<string, unknown>) => axios.post(`${BASE}/public/account-signup`, body).then((r) => r.data),
   register: (body: Record<string, unknown>) => axios.post(`${BASE}/public/register`, body).then((r) => r.data),
+  saveRegistrationDraft: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/public/registration-draft`, body).then((r) => r.data),
   verifyEmail: (token: string) => axios.get(`${BASE}/public/verify-email`, { params: { token } }).then((r) => r.data),
 };
 
@@ -81,6 +83,14 @@ export const adminApi = {
     axios.get(`${BASE}/admin/platform-staff`, auth()).then((r) => r.data),
   invitePlatformStaff: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/admin/platform-staff/invite`, body, auth()).then((r) => r.data),
+  getTenantDocuments: (tenantId: string) =>
+    axios.get(`${BASE}/admin/tenants/${tenantId}/documents`, auth()).then((r) => r.data),
+  uploadTenantDocument: (tenantId: string, formData: FormData) =>
+    axios.post(`${BASE}/admin/tenants/${tenantId}/documents`, formData, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    }).then((r) => r.data),
+  reviewTenantDocument: (documentId: string, body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/documents/${documentId}/review`, body, auth()).then((r) => r.data),
   getAccountRequests: (status?: string, page = 1) =>
     axios.get(`${BASE}/admin/account-requests`, { params: { status, page }, ...auth() }).then((r) => r.data),
   approveAccountRequest: (id: string, notes?: string) =>
@@ -119,6 +129,14 @@ export const tenantApi = {
     axios.get(`${BASE}/tenant/users`, { params: { companyId }, ...auth() }).then((r) => r.data),
   inviteUser: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/tenant/invite`, body, auth()).then((r) => r.data),
+  updateUserStatus: (userId: string, body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/tenant/users/${userId}/status`, body, auth()).then((r) => r.data),
+  listDocuments: (companyId: string) =>
+    axios.get(`${BASE}/tenant/documents`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  uploadDocument: (formData: FormData) =>
+    axios.post(`${BASE}/tenant/documents`, formData, {
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    }).then((r) => r.data),
   requestUpgrade: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/tenant/upgrade-request`, body, auth()).then((r) => r.data),
   canAccess: (companyId: string, featureKey: string, scope?: string) =>

@@ -44,6 +44,28 @@ async function getAdminAnalytics() {
   // Pending payment (approved but not yet paid)
   const approvedPendingPayment = await SubscriptionTenant.countDocuments({ lifecycleStatus: 'ApprovedPendingPayment' });
 
+  const failedPaymentEvents = await BillingEvent.find({ eventType: 'invoice.payment_failed' })
+    .sort({ receivedAt: -1 })
+    .limit(20)
+    .lean();
+
+  const upcomingRenewalList = await TenantSubscription.find({
+    subscriptionStatus: 'active',
+    renewalDate: { $gt: new Date(), $lte: in30Days },
+  })
+    .populate('tenantId', 'displayName legalName lifecycleStatus')
+    .populate('planId', 'planDisplayName planCode')
+    .sort({ renewalDate: 1 })
+    .limit(20)
+    .lean();
+
+  const TenantDocument = require('../models/TenantDocument');
+  const pendingDocuments = await TenantDocument.find({ reviewStatus: 'pending' })
+    .populate('tenantId', 'displayName legalName lifecycleStatus')
+    .sort({ createdAt: -1 })
+    .limit(20)
+    .lean();
+
   return {
     tenantStats: { active, pending, review, suspended, rejected, approvedPendingPayment },
     planDistribution: planDist,
@@ -51,6 +73,9 @@ async function getAdminAnalytics() {
     paymentFailures,
     newTenantsThisMonth,
     upcomingRenewals,
+    failedPaymentEvents,
+    upcomingRenewalList,
+    pendingDocuments,
   };
 }
 
