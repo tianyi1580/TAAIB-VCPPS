@@ -71,6 +71,36 @@ router.get('/tenants/:tenantId', async (req, res) => {
   }
 });
 
+router.get('/tenants/:tenantId/consultation-hours', async (req, res) => {
+  try {
+    const consultationHoursService = require('../services/consultationHoursService');
+    const consultationHours = await consultationHoursService.getSummary(req.params.tenantId);
+    res.json({ status: true, consultationHours });
+  } catch (err) {
+    res.status(404).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/tenants/:tenantId/consultation-hours/record', requireWriteAdmin, async (req, res) => {
+  try {
+    const consultationHoursService = require('../services/consultationHoursService');
+    const { resolvePrimaryPlatformRole } = require('../services/platformAdminPermissions');
+    const result = await consultationHoursService.recordUsage({
+      tenantId: req.params.tenantId,
+      hours: req.body.hours,
+      description: req.body.description,
+      sessionDate: req.body.sessionDate,
+      recordedBy: req.auth.email,
+      recordedByRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
+      entryType: req.body.entryType === 'adjustment' ? 'adjustment' : 'consumption',
+      allowOverage: !!req.body.allowOverage,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 router.post('/tenants/:tenantId/review', requireWriteAdmin, async (req, res) => {
   try {
     const tenant = await tenantService.reviewTenant({

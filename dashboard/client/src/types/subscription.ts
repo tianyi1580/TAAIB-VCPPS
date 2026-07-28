@@ -177,10 +177,28 @@ export interface TenantPermissions {
   roleLabel?: string;
 }
 
+export interface ConsultationHoursSummary {
+  included: number;
+  used: number;
+  remaining: number;
+  planCode?: string | null;
+  lowBalance?: boolean;
+  recentEntries?: Array<{
+    _id: string;
+    entryType: string;
+    hours: number;
+    description?: string;
+    sessionDate?: string;
+    recordedBy: string;
+    balanceAfter?: number;
+    createdAt?: string;
+  }>;
+}
+
 export interface TenantContext {
   tenant: SubscriptionTenant | null;
   tenantUser: TenantUser | null;
-  subscription: { subscriptionStatus: string; paymentStatus: string; provisioningStatus: string; activatedAt?: string; renewalDate?: string } | null;
+  subscription: { subscriptionStatus: string; paymentStatus: string; provisioningStatus: string; activatedAt?: string; renewalDate?: string; consultationHoursUsed?: number } | null;
   plan: SubscriptionPlan | null;
   currentPlan?: SubscriptionPlan | null;
   upgradePaymentPending?: boolean;
@@ -188,4 +206,5 @@ export interface TenantContext {
   featureProvisioning?: TenantFeatureProvisioning[];
   usage: UsageCounter | null;
   permissions?: TenantPermissions | null;
+  consultationHours?: ConsultationHoursSummary | null;
 }

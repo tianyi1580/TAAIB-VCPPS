@@ -89,6 +89,8 @@ async function buildGovernanceSubmodel(tenantId) {
       prop('EffectiveStartDate', 'xs:dateTime', sub?.effectiveStartDate?.toISOString() || ''),
       prop('RenewalDate', 'xs:dateTime', sub?.renewalDate?.toISOString() || ''),
       prop('ActivatedAt', 'xs:dateTime', sub?.activatedAt?.toISOString() || ''),
+      prop('ConsultationHoursUsed', 'xs:decimal', sub?.consultationHoursUsed ?? 0),
+      prop('ConsultationHoursRemaining', 'xs:decimal', Math.max(0, (plan?.consultationHoursIncluded ?? 0) - (sub?.consultationHoursUsed ?? 0))),
     ]),
 
     smc('BillingConfigurationReference', [
@@ -188,6 +190,7 @@ async function buildGovernanceSubmodel(tenantId) {
       prop('HistoricalUploadsCount', 'xs:int', usage?.historicalUploadsCount ?? 0),
       prop('RuntimeConnectedMachineCount', 'xs:int', usage?.runtimeConnectedMachineCount ?? 0),
       prop('Oip3dSessionsUsed', 'xs:int', usage?.oip3dSessionsUsed ?? 0),
+      prop('ConsultationHoursUsed', 'xs:decimal', sub?.consultationHoursUsed ?? 0),
       prop('UsageLimitStatus', 'xs:string', usage?.usageLimitStatus || 'normal'),
     ]),
 

@@ -65,6 +65,37 @@ const sub = computed(() => ctx.value?.subscription);
 const lifecycleStatus = computed(() => ctx.value?.tenant?.lifecycleStatus || '—');
 
 const isPilotOrFSD = computed(() => ['pilot', 'full_scale'].includes(plan.value?.planCode || ''));
+const consultationHours = computed(() => ctx.value?.consultationHours);
+const showConsultationHours = computed(() => (consultationHours.value?.included ?? 0) > 0);
+const canLogConsultation = computed(() => (ctx.value?.permissions?.canManageUsers ?? false) && showConsultationHours.value);
+
+const consultLogHours = ref('');
+const consultLogDescription = ref('');
+const consultLogError = ref('');
+const consultLogSuccess = ref(false);
+
+async function logConsultationHours() {
+  consultLogError.value = '';
+  consultLogSuccess.value = false;
+  const hours = Number(consultLogHours.value);
+  if (!Number.isFinite(hours) || hours <= 0) {
+    consultLogError.value = 'Enter a positive number of hours';
+    return;
+  }
+  try {
+    await tenantApi.recordConsultationHours({
+      companyId: getCompanyId(),
+      hours,
+      description: consultLogDescription.value,
+    });
+    consultLogHours.value = '';
+    consultLogDescription.value = '';
+    consultLogSuccess.value = true;
+    await load();
+  } catch (e: unknown) {
+    consultLogError.value = e instanceof Error ? e.message : 'Failed to record hours';
+  }
+}
 
 onMounted(async () => {
   await load();
@@ -128,6 +159,35 @@ onMounted(async () => {
             <p class="text-gray-400 text-xs">Activated</p>
             <p class="font-medium">{{ new Date(sub.activatedAt).toLocaleDateString() }}</p>
           </div>
+        </div>
+      </div>
+
+      <div v-if="showConsultationHours" class="bg-gray-800 rounded p-5 mb-6">
+        <h2 class="font-semibold mb-3 text-sm text-[#ECBE41]">Consultation hours</h2>
+        <div class="grid grid-cols-3 gap-4 text-sm mb-3">
+          <div>
+            <p class="text-gray-400 text-xs">Included</p>
+            <p class="font-medium">{{ consultationHours?.included }}</p>
+          </div>
+          <div>
+            <p class="text-gray-400 text-xs">Used</p>
+            <p class="font-medium">{{ consultationHours?.used }}</p>
+          </div>
+          <div>
+            <p class="text-gray-400 text-xs">Remaining</p>
+            <p class="font-medium" :class="consultationHours?.lowBalance ? 'text-amber-300' : ''">{{ consultationHours?.remaining }}</p>
+          </div>
+        </div>
+        <p v-if="consultationHours?.lowBalance" class="text-xs text-amber-300 mb-3">You are running low on included consultation hours. Contact the platform team to schedule additional support.</p>
+        <div v-if="canLogConsultation" class="border-t border-gray-700 pt-3 space-y-2">
+          <p class="text-xs text-gray-400">Log completed consultation time (tenant administrator).</p>
+          <div class="flex flex-wrap gap-2">
+            <input v-model="consultLogHours" type="number" min="0.25" step="0.25" class="input-sm w-24" placeholder="Hours" />
+            <input v-model="consultLogDescription" type="text" class="input-sm flex-1 min-w-[12rem]" placeholder="Session notes (optional)" />
+            <button class="px-3 py-1.5 bg-gray-700 rounded text-sm hover:bg-gray-600" @click="logConsultationHours">Record usage</button>
+          </div>
+          <p v-if="consultLogError" class="text-xs text-red-400">{{ consultLogError }}</p>
+          <p v-if="consultLogSuccess" class="text-xs text-green-400">Consultation hours recorded.</p>
         </div>
       </div>
 

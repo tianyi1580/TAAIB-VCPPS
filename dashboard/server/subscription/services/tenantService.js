@@ -226,7 +226,9 @@ async function getTenantById(tenantId) {
   const subscription = await TenantSubscription.findOne({ tenantId }).populate('planId');
   const tenantUsers = await SubscriptionTenantUser.find({ tenantId });
   const featureProvisioning = await require('../models/TenantFeatureProvisioning').find({ tenantId }).sort({ featureKey: 1 });
-  return { tenant, subscription, tenantUsers, featureProvisioning };
+  const { getSummary } = require('./consultationHoursService');
+  const consultationHours = await getSummary(tenantId);
+  return { tenant, subscription, tenantUsers, featureProvisioning, consultationHours };
 }
 
 async function reviewTenant({ tenantId, action, performedBy, performedByRole, notes, planId, riskFlag }) {
@@ -474,6 +476,8 @@ async function getTenantContext(companyId, userEmail) {
   const limitPlan = upgradePaymentPending && currentPlan ? currentPlan : approvedPlan;
   const usage = await refreshTenantUsageSnapshot(tenant, limitPlan);
   const permissions = tenantUser?.role ? getTenantPermissions(tenantUser.role) : null;
+  const { buildSummaryForTenant } = require('./consultationHoursService');
+  const consultationHours = await buildSummaryForTenant(tenant, limitPlan);
   return {
     tenant,
     tenantUser,
@@ -485,6 +489,7 @@ async function getTenantContext(companyId, userEmail) {
     featureProvisioning,
     usage,
     permissions,
+    consultationHours,
   };
 }
 

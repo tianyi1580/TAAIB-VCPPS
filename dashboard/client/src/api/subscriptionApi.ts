@@ -41,6 +41,10 @@ export const adminApi = {
   getTenants: (status?: string, page = 1, limit = 20) =>
     axios.get(`${BASE}/admin/tenants`, { params: { status, page, limit }, ...auth() }).then((r) => r.data),
   getTenant: (id: string) => axios.get(`${BASE}/admin/tenants/${id}`, auth()).then((r) => r.data),
+  getTenantConsultationHours: (tenantId: string) =>
+    axios.get(`${BASE}/admin/tenants/${tenantId}/consultation-hours`, auth()).then((r) => r.data),
+  recordTenantConsultationHours: (tenantId: string, body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/tenants/${tenantId}/consultation-hours/record`, body, auth()).then((r) => r.data),
   reviewTenant: (id: string, body: Record<string, unknown>) =>
     axios.post(`${BASE}/admin/tenants/${id}/review`, body, auth()).then((r) => r.data),
   resendVerification: (id: string) =>
@@ -174,4 +178,8 @@ export const tenantApi = {
     axios.post(`${BASE}/tenant/enforcement/can-access`, { companyId, featureKey, scope }, auth()).then((r) => r.data),
   checkQuota: (companyId: string) =>
     axios.post(`${BASE}/tenant/enforcement/simulation-quota`, { companyId }, auth()).then((r) => r.data),
+  getConsultationHours: (companyId: string) =>
+    axios.get(`${BASE}/tenant/consultation-hours`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  recordConsultationHours: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/consultation-hours/record`, body, auth()).then((r) => r.data),
 };

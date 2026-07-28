@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
-import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning } from '../../types/subscription';
+import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 
 type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'platform_staff' | 'audit';
 
@@ -176,6 +176,7 @@ const selectedTenantDetail = ref<{
   subscription?: Record<string, unknown>;
   tenantUsers?: Array<Record<string, unknown>>;
   featureProvisioning?: TenantFeatureProvisioning[];
+  consultationHours?: ConsultationHoursSummary;
 } | null>(null);
 const tenantDocuments = ref<Array<Record<string, unknown>>>([]);
 const tenantUserRoleDrafts = ref<Record<string, string>>({});
@@ -197,6 +198,33 @@ const reviewPlanId = ref('');
 const reviewNotes = ref('');
 const reviewRiskFlag = ref('none');
 const plans = ref<SubscriptionPlan[]>([]);
+const adminConsultHours = ref('');
+const adminConsultDescription = ref('');
+const adminConsultAllowOverage = ref(false);
+const adminConsultEntryType = ref<'consumption' | 'adjustment'>('consumption');
+
+async function adminRecordConsultationHours() {
+  if (!selectedTenant.value) return;
+  const hours = Number(adminConsultHours.value);
+  if (!Number.isFinite(hours) || hours <= 0) {
+    showFlash('Enter a positive number of hours', 'err');
+    return;
+  }
+  try {
+    await adminApi.recordTenantConsultationHours(selectedTenant.value._id, {
+      hours,
+      description: adminConsultDescription.value,
+      entryType: adminConsultEntryType.value,
+      allowOverage: adminConsultAllowOverage.value,
+    });
+    showFlash('Consultation hours updated');
+    adminConsultHours.value = '';
+    adminConsultDescription.value = '';
+    await selectTenant(selectedTenant.value);
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to record consultation hours', 'err');
+  }
+}
 
 async function loadTenants() {
   loading.value = true;
@@ -1019,6 +1047,42 @@ async function handleTabChange(tab: Tab) {
               </div>
             </div>
             <p v-if="!selectedTenantDetail.featureProvisioning?.length" class="text-xs text-gray-600">No feature-system provisioning records yet.</p>
+          </details>
+
+          <details
+            v-if="(selectedTenantDetail.consultationHours?.included ?? 0) > 0 || perms?.canManageTenants"
+            class="rounded border border-gray-700 bg-gray-900/40 p-3"
+          >
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Consultation hours</summary>
+            <div v-if="selectedTenantDetail.consultationHours" class="text-xs text-gray-400 grid grid-cols-3 gap-2 mb-3">
+              <span>Included: {{ selectedTenantDetail.consultationHours.included }}</span>
+              <span>Used: {{ selectedTenantDetail.consultationHours.used }}</span>
+              <span>Remaining: {{ selectedTenantDetail.consultationHours.remaining }}</span>
+            </div>
+            <div
+              v-for="entry in selectedTenantDetail.consultationHours?.recentEntries || []"
+              :key="String(entry._id)"
+              class="text-xs text-gray-500 border-t border-gray-700 pt-2 mt-2"
+            >
+              {{ entry.entryType === 'adjustment' ? 'Adjustment' : 'Used' }} {{ entry.hours }}h
+              — {{ entry.description || '—' }}
+              <span class="block text-gray-600">by {{ entry.recordedBy }} · {{ formatDate(entry.createdAt) }}</span>
+            </div>
+            <div v-if="perms?.canManageTenants" class="border-t border-gray-700 pt-3 mt-3 space-y-2">
+              <select v-model="adminConsultEntryType" class="input-sm w-full">
+                <option value="consumption">Record consumption</option>
+                <option value="adjustment">Credit hours (adjustment)</option>
+              </select>
+              <div class="flex flex-wrap gap-2">
+                <input v-model="adminConsultHours" type="number" min="0.25" step="0.25" class="input-sm w-24" placeholder="Hours" />
+                <input v-model="adminConsultDescription" type="text" class="input-sm flex-1" placeholder="Notes" />
+              </div>
+              <label v-if="adminConsultEntryType === 'consumption'" class="flex items-center gap-2 text-xs text-gray-400">
+                <input v-model="adminConsultAllowOverage" type="checkbox" />
+                Allow recording above remaining balance
+              </label>
+              <button class="px-3 py-1 bg-gray-600 text-white rounded text-sm hover:bg-gray-500" @click="adminRecordConsultationHours">Save</button>
+            </div>
           </details>
 
           <details class="rounded border border-gray-700 bg-gray-900/40 p-3">

@@ -487,5 +487,46 @@ test('platform admin UI exposes tenant-user override actions', () => {
   assert.ok(src.includes('Feature-system provisioning'));
 });
 
+console.log('\n20 — Consultation hours workflow:');
+test('consultationHoursService exports summary + recordUsage', () => {
+  const svc = require('../services/consultationHoursService');
+  assert.strictEqual(typeof svc.getSummary, 'function');
+  assert.strictEqual(typeof svc.recordUsage, 'function');
+  assert.strictEqual(typeof svc.buildSummaryForTenant, 'function');
+});
+test('consultation hour entry model + tenant subscription field exist', () => {
+  const model = read('../models/ConsultationHourEntry.js');
+  const sub = read('../models/TenantSubscription.js');
+  assert.ok(model.includes('consumption'));
+  assert.ok(model.includes('adjustment'));
+  assert.ok(sub.includes('consultationHoursUsed'));
+});
+test('admin + tenant consultation-hours routes exist', () => {
+  const admin = read('../routes/adminRoutes.js');
+  const tenant = read('../routes/tenantRoutes.js');
+  assert.ok(admin.includes('/tenants/:tenantId/consultation-hours'));
+  assert.ok(admin.includes('/consultation-hours/record'));
+  assert.ok(tenant.includes("router.get('/consultation-hours'"));
+  assert.ok(tenant.includes("router.post('/consultation-hours/record'"));
+});
+test('tenant context + BaSyx sync include consultation hours', () => {
+  const tenantSvc = read('../services/tenantService.js');
+  const basyx = read('../services/basyxSyncService.js');
+  const svc = read('../services/consultationHoursService.js');
+  assert.ok(tenantSvc.includes('consultationHours'));
+  assert.ok(basyx.includes('ConsultationHoursUsed'));
+  assert.ok(svc.includes('consultation_hours.updated'));
+  assert.ok(svc.includes('consultation_hours.consumed'));
+});
+test('client API + plan/admin UI wire consultation hours', () => {
+  const api = read('../../../client/src/api/subscriptionApi.ts');
+  const plan = read('../../../client/src/views/subscription/TenantSubscriptionPlan.vue');
+  const admin = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(api.includes('getConsultationHours'));
+  assert.ok(api.includes('recordTenantConsultationHours'));
+  assert.ok(plan.includes('Consultation hours'));
+  assert.ok(admin.includes('adminRecordConsultationHours'));
+});
+
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
 process.exit(failed > 0 ? 1 : 0);

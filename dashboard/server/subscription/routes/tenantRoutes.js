@@ -502,4 +502,56 @@ router.post('/documents', requireTenantAdmin, async (req, res) => {
   });
 });
 
+router.get('/consultation-hours', requireAuth, async (req, res) => {
+  try {
+    const companyId = req.query.companyId;
+    if (!companyId) return res.status(400).json({ status: false, message: 'companyId required' });
+    const isolation = await assertCompanyAccess(req.auth, companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const consultationHoursService = require('../services/consultationHoursService');
+    const consultationHours = await consultationHoursService.getSummary(ctx.tenant._id);
+    res.json({ status: true, consultationHours });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/consultation-hours/record', requireTenantAdmin, async (req, res) => {
+  try {
+    const companyId = req.body.companyId;
+    const isolation = await assertCompanyAccess(req.auth, companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email);
+    if (!ctx?.tenant) return res.status(404).json({ status: false, message: 'Tenant not found' });
+    const consultationHoursService = require('../services/consultationHoursService');
+    const result = await consultationHoursService.recordUsage({
+      tenantId: ctx.tenant._id,
+      hours: req.body.hours,
+      description: req.body.description,
+      sessionDate: req.body.sessionDate,
+      recordedBy: req.auth.email,
+      recordedByRole: ctx.tenantUser?.role || 'tenant_admin',
+      entryType: 'consumption',
+      allowOverage: false,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;
