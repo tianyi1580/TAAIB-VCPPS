@@ -199,7 +199,18 @@ app.post('/deletesimulation', simulationDeleteAuth, async (req, res) => {
 });
 
 app.post('/uploaddocument', upload.single('file'), requireHistoricalUpload, requireUploadRole, async (req, res) => {
-    await uploaddocument(req, res);
+    try {
+        await uploaddocument(req, res);
+        if (res.headersSent && res.statusCode < 400) {
+            const { incrementHistoricalUploadUsage } = require('./subscription/services/entitlementService');
+            const companyId = req.body?.companyID || req.body?.companyId || req.query?.companyId;
+            await incrementHistoricalUploadUsage(companyId);
+        }
+    } catch (err) {
+        if (!res.headersSent) {
+            res.status(500).json({ status: false, message: err.message });
+        }
+    }
 });
 
 // Private cloud / OIP / Runtime I/O entitlement gates (plan-level enforcement)

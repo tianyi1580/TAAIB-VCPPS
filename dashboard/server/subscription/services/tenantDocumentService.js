@@ -57,6 +57,12 @@ async function createDocument({
     targetEntityId: String(doc._id),
     summary: `Uploaded document ${doc.documentName} (${doc.documentType})`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_document.uploaded');
+  } catch (err) {
+    console.warn('[tenantDocumentService] BaSyx sync after upload failed:', err.message);
+  }
 
   return doc;
 }
@@ -81,6 +87,12 @@ async function reviewDocument(documentId, { reviewStatus, reviewedBy, notes }) {
     summary: `Document ${doc.documentName} marked ${reviewStatus}`,
     details: { notes },
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(doc.tenantId, 'tenant_document.reviewed');
+  } catch (err) {
+    console.warn('[tenantDocumentService] BaSyx sync after review failed:', err.message);
+  }
 
   return doc;
 }

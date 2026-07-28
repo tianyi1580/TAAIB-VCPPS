@@ -9,9 +9,11 @@ const BillingEvent = require('../models/BillingEvent');
 const TenantInvitation = require('../models/TenantInvitation');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const TenantDocument = require('../models/TenantDocument');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+const TenantAccessRequest = require('../models/TenantAccessRequest');
 const KeycloakResourceMapping = require('../models/KeycloakResourceMapping');
 const PaymentPlanMapping = require('../models/PaymentPlanMapping');
-const { currentPeriodKey } = require('./entitlementService');
+const { currentPeriodKey, resolveTenantByCompanyId } = require('./entitlementService');
 
 const BASYX_BASE = process.env.BASYX_API_URL || 'https://basyx.tiemac.com';
 const ID_NS = 'https://tiemaccorporation.com/ids';
@@ -39,6 +41,8 @@ async function buildGovernanceSubmodel(tenantId) {
   const approvals = await ApprovalReview.find({ tenantId }).sort({ reviewedAt: -1 }).limit(20);
   const billingEvts = await BillingEvent.find({ tenantId }).sort({ receivedAt: -1 }).limit(20);
   const invitations = await TenantInvitation.find({ tenantId }).sort({ sentAt: -1 }).limit(50);
+  const tenantUsers = await SubscriptionTenantUser.find({ tenantId }).sort({ updatedAt: -1 }).limit(50);
+  const accessRequests = await TenantAccessRequest.find({ tenantId }).sort({ createdAt: -1 }).limit(25);
   const upgrades = await TenantUpgradeRequest.find({ tenantId }).sort({ createdAt: -1 }).limit(10);
   const documents = await TenantDocument.find({ tenantId }).limit(20);
   const kcMappings = await KeycloakResourceMapping.find({ isActive: true }).limit(30);
@@ -135,6 +139,32 @@ async function buildGovernanceSubmodel(tenantId) {
       ])
     )),
 
+    smc('TenantUserState', tenantUsers.map((user, i) =>
+      smc(`User_${i + 1}`, [
+        prop('UserEmail', 'xs:string', user.userEmail),
+        prop('Role', 'xs:string', user.role),
+        prop('Status', 'xs:string', user.status),
+        prop('IsPrimaryContact', 'xs:boolean', user.isPrimaryContact),
+        prop('Phone', 'xs:string', user.phone || ''),
+        prop('PhoneCountryCode', 'xs:string', user.phoneCountryCode || ''),
+        prop('Timezone', 'xs:string', user.timezone || ''),
+        prop('PreferredLanguage', 'xs:string', user.preferredLanguage || 'en'),
+        prop('MfaRequired', 'xs:boolean', user.mfaRequired ?? false),
+        prop('MfaEnrolled', 'xs:boolean', user.mfaEnrolled ?? false),
+      ])
+    )),
+
+    smc('AccessRequestHistory', accessRequests.map((req, i) =>
+      smc(`AccessRequest_${i + 1}`, [
+        prop('RequestedByEmail', 'xs:string', req.requestedByEmail),
+        prop('CurrentRole', 'xs:string', req.currentRole),
+        prop('RequestedRole', 'xs:string', req.requestedRole),
+        prop('Status', 'xs:string', req.status),
+        prop('RequestReason', 'xs:string', req.requestReason || ''),
+        prop('ReviewedBy', 'xs:string', req.reviewedBy || ''),
+      ])
+    )),
+
     smc('UsageCounters', [
       prop('PeriodKey', 'xs:string', period),
       prop('ActiveUserCount', 'xs:int', usage?.activeUserCount ?? 0),
@@ -226,4 +256,25 @@ async function syncSubscriptionGovernanceSubmodel(tenantId) {
   }
 }
 
-module.exports = { syncSubscriptionGovernanceSubmodel, buildGovernanceSubmodel };
+async function syncGovernanceNonBlocking(tenantId, reason = 'unspecified') {
+  if (!tenantId) return { skipped: true, reason: 'missing_tenant_id' };
+  try {
+    return await syncSubscriptionGovernanceSubmodel(tenantId);
+  } catch (err) {
+    return { ok: false, reason, error: err.message };
+  }
+}
+
+async function syncGovernanceByCompanyId(companyId, reason = 'unspecified') {
+  if (!companyId) return { skipped: true, reason: 'missing_company_id' };
+  const tenant = await resolveTenantByCompanyId(companyId);
+  if (!tenant?._id) return { skipped: true, reason: 'tenant_not_found' };
+  return syncGovernanceNonBlocking(tenant._id, reason);
+}
+
+module.exports = {
+  syncSubscriptionGovernanceSubmodel,
+  syncGovernanceNonBlocking,
+  syncGovernanceByCompanyId,
+  buildGovernanceSubmodel,
+};

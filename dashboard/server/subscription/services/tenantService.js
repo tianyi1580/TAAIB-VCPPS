@@ -544,6 +544,12 @@ async function cancelTenant(tenantId, reason, performedBy) {
     targetEntityId: String(tenantId),
     summary: reason || 'Tenant cancelled',
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant.cancelled');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after cancel failed (non-blocking):', err.message);
+  }
 
   return tenant;
 }
@@ -568,6 +574,12 @@ async function expireTenant(tenantId, reason, performedBy) {
     targetEntityId: String(tenantId),
     summary: reason || 'Tenant expired',
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant.expired');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after expiry failed (non-blocking):', err.message);
+  }
 
   return tenant;
 }
@@ -752,6 +764,12 @@ async function updateTenantUserStatus({ tenantId, userId, status, performedBy })
     targetEntityId: String(user._id),
     summary: `User ${user.userEmail} status ${previous} → ${status}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_user.status_changed');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after user status change failed:', err.message);
+  }
   return user;
 }
 
@@ -778,6 +796,12 @@ async function changeTenantUserRole({ tenantId, userId, role, performedBy }) {
     targetEntityId: String(user._id),
     summary: `User ${user.userEmail} role ${previousRole} → ${role}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_user.role_changed');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after role change failed:', err.message);
+  }
 
   return user;
 }
@@ -819,6 +843,12 @@ async function resendTenantInvitation({ tenantId, userId, performedBy }) {
     targetEntityId: String(invitation._id),
     summary: `Resent invitation to ${invitation.invitedEmail}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_user.invitation_resent');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after invitation resend failed:', err.message);
+  }
 
   return { invitation, emailResult };
 }
@@ -863,6 +893,12 @@ async function updateTenantUserProfile({ tenantId, userEmail, performedBy, field
     targetEntityId: String(user._id),
     summary: `Updated tenant user profile for ${user.userEmail}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_user.profile_updated');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after user profile update failed:', err.message);
+  }
 
   return user;
 }
@@ -905,6 +941,12 @@ async function createTenantAccessRequest({ tenantId, userEmail, requestedRole, r
     targetEntityId: String(request._id),
     summary: `Access request submitted for ${requestedRole}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant_user.access_request_created');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after access request create failed:', err.message);
+  }
 
   return request;
 }
@@ -944,6 +986,12 @@ async function reviewTenantAccessRequest({ tenantId, requestId, decision, review
     targetEntityId: String(request._id),
     summary: `Access request ${decision} for ${request.requestedByEmail}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, `tenant_user.access_request_${decision}`);
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after access request review failed:', err.message);
+  }
 
   return request;
 }
@@ -980,6 +1028,12 @@ async function updateTenantProfile({ tenantId, fields, performedBy }) {
     targetEntityId: String(tenant._id),
     summary: `Updated tenant profile for ${tenant.displayName}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant.profile_updated');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after tenant profile update failed:', err.message);
+  }
 
   return tenant;
 }
@@ -1002,6 +1056,12 @@ async function uploadTenantLogo({ tenantId, file, performedBy }) {
     targetEntityId: String(tenant._id),
     summary: `Uploaded company logo for ${tenant.displayName}`,
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant.logo_uploaded');
+  } catch (err) {
+    console.warn('[tenantService] BaSyx sync after logo upload failed:', err.message);
+  }
 
   return tenant;
 }

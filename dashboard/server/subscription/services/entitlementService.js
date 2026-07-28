@@ -222,6 +222,40 @@ async function incrementSimulationUsage(companyId) {
   const effectivePlanId = await resolveEffectivePlanId(tenant);
   const plan = effectivePlanId ? await SubscriptionPlan.findById(effectivePlanId) : null;
   await refreshTenantUsageSnapshot(tenant, plan);
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenant._id, 'usage.simulation_created');
+  } catch (err) {
+    console.warn('[entitlementService] BaSyx sync after simulation usage update failed:', err.message);
+  }
+}
+
+async function incrementHistoricalUploadUsage(companyId) {
+  const tenant = await resolveTenantByCompanyId(companyId);
+  if (!tenant) return null;
+
+  const periodKey = currentPeriodKey();
+  const usage = await UsageCounter.findOneAndUpdate(
+    { tenantId: tenant._id, periodKey },
+    {
+      $setOnInsert: {
+        tenantId: tenant._id,
+        periodKey,
+        usagePeriodStart: new Date(),
+      },
+      $inc: { historicalUploadsCount: 1 },
+    },
+    { upsert: true, new: true }
+  );
+
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenant._id, 'usage.historical_upload');
+  } catch (err) {
+    console.warn('[entitlementService] BaSyx sync after historical upload update failed:', err.message);
+  }
+
+  return usage;
 }
 
 module.exports = {
@@ -230,6 +264,7 @@ module.exports = {
   checkLevel0Access,
   checkUserQuota,
   incrementSimulationUsage,
+  incrementHistoricalUploadUsage,
   countSimulationsThisPeriod,
   refreshTenantUsageSnapshot,
   currentPeriodKey,

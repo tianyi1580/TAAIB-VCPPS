@@ -47,6 +47,12 @@ async function connectRuntimeMachine(companyId, machineId) {
 
   usage.runtimeConnectedMachineCount = (usage.runtimeConnectedMachineCount || 0) + 1;
   await usage.save();
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenant._id, 'usage.runtime_machine_connected');
+  } catch (err) {
+    console.warn('[runtimeIoService] BaSyx sync after machine connect failed:', err.message);
+  }
 
   return {
     connected: true,
@@ -66,6 +72,12 @@ async function disconnectRuntimeMachine(companyId, machineId) {
   const usage = await getOrCreateUsage(tenant._id, plan);
   usage.runtimeConnectedMachineCount = Math.max(0, (usage.runtimeConnectedMachineCount || 0) - 1);
   await usage.save();
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenant._id, 'usage.runtime_machine_disconnected');
+  } catch (err) {
+    console.warn('[runtimeIoService] BaSyx sync after machine disconnect failed:', err.message);
+  }
 
   return {
     disconnected: true,
@@ -82,6 +94,12 @@ async function recordOip3dSession(companyId) {
   const usage = await getOrCreateUsage(tenant._id);
   usage.oip3dSessionsUsed = (usage.oip3dSessionsUsed || 0) + 1;
   await usage.save();
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenant._id, 'usage.oip3d_session');
+  } catch (err) {
+    console.warn('[runtimeIoService] BaSyx sync after OIP session failed:', err.message);
+  }
 
   return {
     sessionRecorded: true,

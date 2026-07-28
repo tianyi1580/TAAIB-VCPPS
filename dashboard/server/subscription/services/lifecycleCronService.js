@@ -43,6 +43,12 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
             targetEntityId: String(sub.tenantId),
             summary: 'Auto-suspended after failed-payment grace expired',
           });
+        try {
+          const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+          await syncGovernanceNonBlocking(sub.tenantId, 'tenant.auto_suspend_payment_grace');
+        } catch (err) {
+          console.warn('[lifecycleCron] BaSyx sync after payment-grace suspend failed:', err.message);
+        }
           results.paymentGraceSuspended += 1;
         }
       }
@@ -78,6 +84,12 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
             ? 'Auto-cancelled after scheduled end of term'
             : 'Auto-expired after subscription term ended',
         });
+        try {
+          const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+          await syncGovernanceNonBlocking(sub.tenantId, 'tenant.auto_term_transition');
+        } catch (err) {
+          console.warn('[lifecycleCron] BaSyx sync after term transition failed:', err.message);
+        }
         results.termExpired += 1;
       }
     } catch (err) {
@@ -109,6 +121,12 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
             targetEntityId: String(sub.tenantId),
             summary: 'Auto-expired after trial ended',
           });
+          try {
+            const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+            await syncGovernanceNonBlocking(sub.tenantId, 'tenant.auto_expire_trial');
+          } catch (err) {
+            console.warn('[lifecycleCron] BaSyx sync after trial expiry failed:', err.message);
+          }
           results.trialExpired += 1;
         }
       }

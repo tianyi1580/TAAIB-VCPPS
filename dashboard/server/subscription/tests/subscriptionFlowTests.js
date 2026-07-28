@@ -201,6 +201,7 @@ async function run() {
     const src = fs.readFileSync(path.join(__dirname, '../payments/stripe/StripePaymentProvider.js'), 'utf8');
     assert.ok(src.includes('applyFailedPaymentPolicy'));
     assert.ok(src.includes('applyChargeDisputePolicy'));
+    assert.ok(src.includes('customer.subscription.created'));
     assert.ok(src.includes('customer.subscription.deleted'));
   });
 

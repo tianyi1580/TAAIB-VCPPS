@@ -214,6 +214,12 @@ async function applyFailedPaymentPolicy(tenantId, { actorEmail = 'stripe_webhook
       summary: 'Tenant suspended immediately after failed payment',
       details: { policy },
     });
+    try {
+      const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+      await syncGovernanceNonBlocking(tenantId, 'tenant.payment_failed_suspend');
+    } catch (err) {
+      console.warn('[billingPolicyService] BaSyx sync after immediate failed-payment suspend failed:', err.message);
+    }
     return { handled: true, suspended: true, policy, graceDays };
   }
 
@@ -226,6 +232,12 @@ async function applyFailedPaymentPolicy(tenantId, { actorEmail = 'stripe_webhook
     summary: `Failed payment recorded — ${graceDays}-day grace period`,
     details: { policy, graceDays },
   });
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, 'tenant.payment_failed_grace');
+  } catch (err) {
+    console.warn('[billingPolicyService] BaSyx sync after failed-payment grace update failed:', err.message);
+  }
 
   return { handled: true, suspended: false, policy, graceDays };
 }
@@ -244,6 +256,12 @@ async function applyChargeDisputePolicy(tenantId, { actorEmail = 'stripe_webhook
     },
     { upsert: true }
   );
+  try {
+    const { syncGovernanceNonBlocking } = require('./basyxSyncService');
+    await syncGovernanceNonBlocking(tenantId, `tenant.payment_dispute.${eventType}`);
+  } catch (err) {
+    console.warn('[billingPolicyService] BaSyx sync after charge dispute failed:', err.message);
+  }
 
   return { handled: true, suspended: true, eventType };
 }

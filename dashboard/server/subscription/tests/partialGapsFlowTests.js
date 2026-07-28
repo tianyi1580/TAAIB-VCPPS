@@ -72,6 +72,12 @@ test('tenantDocumentService exports CRUD + review', () => {
   assert.strictEqual(typeof svc.reviewDocument, 'function');
   assert.strictEqual(typeof svc.listPendingDocuments, 'function');
 });
+test('tenant document workflows trigger BaSyx sync', () => {
+  const src = read('../services/tenantDocumentService.js');
+  assert.ok(src.includes('syncGovernanceNonBlocking'));
+  assert.ok(src.includes('tenant_document.uploaded'));
+  assert.ok(src.includes('tenant_document.reviewed'));
+});
 test('tenant + admin document routes exist', () => {
   const tenant = read('../routes/tenantRoutes.js');
   const admin = read('../routes/adminRoutes.js');
@@ -117,6 +123,13 @@ test('uploaddocument uses scope upload not create', () => {
   assert.ok(idx.includes("featureKey: 'historical_data_upload'"));
   assert.ok(idx.includes("scope: 'upload'"));
   assert.ok(!idx.match(/historical_data_upload[\s\S]{0,80}scope:\s*'create'/));
+});
+test('historical upload increments usage and syncs governance', () => {
+  const idx = read('../../index.js');
+  const entitlement = read('../services/entitlementService.js');
+  assert.ok(idx.includes('incrementHistoricalUploadUsage'));
+  assert.ok(entitlement.includes('historicalUploadsCount'));
+  assert.ok(entitlement.includes('usage.historical_upload'));
 });
 
 console.log('\n5 — Private cloud + OIP route middleware:');
@@ -242,6 +255,8 @@ test('updateTenantUserStatus allows Active/Suspended/Deactivated/Locked/PendingT
   assert.ok(src.includes('USER_LIFECYCLE.LOCKED'));
   assert.ok(src.includes('USER_LIFECYCLE.DEACTIVATED'));
   assert.ok(src.includes('USER_LIFECYCLE.PENDING_TENANT_APPROVAL'));
+  assert.ok(src.includes('tenant_user.status_changed'));
+  assert.ok(src.includes('syncGovernanceNonBlocking'));
 });
 test('User Management UI exposes Approve / Lock / Deactivate', () => {
   const src = read('../../../client/src/views/subscription/TenantUserManagement.vue');
@@ -319,6 +334,23 @@ test('tenant service exports resend invite, role change, profile edit, access re
   assert.strictEqual(typeof svc.updateTenantProfile, 'function');
   assert.strictEqual(typeof svc.uploadTenantLogo, 'function');
 });
+test('governance submodel includes tenant users and access requests', () => {
+  const src = read('../services/basyxSyncService.js');
+  assert.ok(src.includes('TenantUserState'));
+  assert.ok(src.includes('AccessRequestHistory'));
+  assert.ok(src.includes('SubscriptionTenantUser'));
+  assert.ok(src.includes('TenantAccessRequest'));
+});
+test('tenant service mutating workflows trigger governance sync', () => {
+  const src = read('../services/tenantService.js');
+  assert.ok(src.includes('tenant_user.role_changed'));
+  assert.ok(src.includes('tenant_user.invitation_resent'));
+  assert.ok(src.includes('tenant_user.profile_updated'));
+  assert.ok(src.includes('tenant_user.access_request_created'));
+  assert.ok(src.includes('tenant.profile_updated'));
+  assert.ok(src.includes('tenant.logo_uploaded'));
+  assert.ok(src.includes('syncGovernanceNonBlocking'));
+});
 test('tenant user UI wires role changes, resend invite, self profile, and access requests', () => {
   const src = read('../../../client/src/views/subscription/TenantUserManagement.vue');
   assert.ok(src.includes('saveRole('));
@@ -363,6 +395,7 @@ test('registration UI wires Turnstile', () => {
 console.log('\n18 — Dispute and cancel lifecycle:');
 test('stripe provider handles disputes and cancellation lifecycle', () => {
   const src = read('../payments/stripe/StripePaymentProvider.js');
+  assert.ok(src.includes('customer.subscription.created'));
   assert.ok(src.includes('charge.dispute.created'));
   assert.ok(src.includes('charge.dispute.funds_withdrawn'));
   assert.ok(src.includes('applyChargeDisputePolicy'));
@@ -377,6 +410,22 @@ test('lifecycle cron now covers end-of-term expiry/cancel transitions', () => {
   assert.ok(src.includes('termExpired'));
   assert.ok(src.includes('cancel_scheduled'));
   assert.ok(src.includes('Auto-expired after subscription term ended'));
+});
+test('usage, billing, and lifecycle paths sync governance', () => {
+  const runtime = read('../services/runtimeIoService.js');
+  const entitlement = read('../services/entitlementService.js');
+  const billing = read('../services/billingPolicyService.js');
+  const cron = read('../services/lifecycleCronService.js');
+  assert.ok(runtime.includes('usage.runtime_machine_connected'));
+  assert.ok(runtime.includes('usage.runtime_machine_disconnected'));
+  assert.ok(runtime.includes('usage.oip3d_session'));
+  assert.ok(entitlement.includes('usage.simulation_created'));
+  assert.ok(billing.includes('tenant.payment_failed_grace'));
+  assert.ok(billing.includes('tenant.payment_failed_suspend'));
+  assert.ok(billing.includes('tenant.payment_dispute.'));
+  assert.ok(cron.includes('tenant.auto_suspend_payment_grace'));
+  assert.ok(cron.includes('tenant.auto_term_transition'));
+  assert.ok(cron.includes('tenant.auto_expire_trial'));
 });
 
 console.log('\n19 — Platform admin tenant-user override:');

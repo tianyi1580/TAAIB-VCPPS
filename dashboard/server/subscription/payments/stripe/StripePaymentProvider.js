@@ -127,9 +127,19 @@ class StripePaymentProvider extends PaymentProvider {
           const { sendPaymentConfirmationEmail } = require('../../services/emailService');
           const SubscriptionTenant = require('../../models/SubscriptionTenant');
           const SubscriptionPlan = require('../../models/SubscriptionPlan');
+          const TenantSubscription = require('../../models/TenantSubscription');
           try {
             const tenant = await SubscriptionTenant.findById(tenantId).populate('approvedPlanId');
             if (tenant) {
+              await TenantSubscription.findOneAndUpdate(
+                { tenantId },
+                {
+                  paymentStatus: 'paid',
+                  subscriptionStatus: 'active',
+                  renewalDate: obj.period_end ? new Date(obj.period_end * 1000) : undefined,
+                },
+                { upsert: true }
+              );
               const plan = await SubscriptionPlan.findById(tenant.approvedPlanId);
               await sendPaymentConfirmationEmail({
                 to: tenant.primaryContactEmail,
@@ -141,6 +151,8 @@ class StripePaymentProvider extends PaymentProvider {
                 invoiceUrl: obj.hosted_invoice_url || null,
                 features: [],
               });
+              const { syncGovernanceNonBlocking } = require('../../services/basyxSyncService');
+              await syncGovernanceNonBlocking(tenantId, 'stripe.invoice.paid');
             }
           } catch (err) {
             console.warn('[StripeProvider] Renewal invoice email failed (non-blocking):', err.message);
@@ -152,6 +164,27 @@ class StripePaymentProvider extends PaymentProvider {
         if (tenantId) {
           const { applyFailedPaymentPolicy } = require('../../services/billingPolicyService');
           await applyFailedPaymentPolicy(tenantId);
+        }
+        break;
+
+      case 'customer.subscription.created':
+        if (tenantId) {
+          const TenantSubscription = require('../../models/TenantSubscription');
+          const effectiveEndDate = obj.current_period_end ? new Date(obj.current_period_end * 1000) : undefined;
+          const effectiveStartDate = obj.current_period_start ? new Date(obj.current_period_start * 1000) : undefined;
+          await TenantSubscription.findOneAndUpdate(
+            { tenantId },
+            {
+              externalSubscriptionId: obj.id,
+              renewalDate: effectiveEndDate,
+              effectiveEndDate,
+              effectiveStartDate,
+              subscriptionStatus: obj.status || 'active',
+            },
+            { upsert: true }
+          );
+          const { syncGovernanceNonBlocking } = require('../../services/basyxSyncService');
+          await syncGovernanceNonBlocking(tenantId, 'stripe.customer.subscription.created');
         }
         break;
 
@@ -179,6 +212,8 @@ class StripePaymentProvider extends PaymentProvider {
             },
             { upsert: true }
           );
+          const { syncGovernanceNonBlocking } = require('../../services/basyxSyncService');
+          await syncGovernanceNonBlocking(tenantId, 'stripe.customer.subscription.updated');
         }
         break;
 
