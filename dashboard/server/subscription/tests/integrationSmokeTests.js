@@ -51,6 +51,7 @@ test('all service modules load', () => {
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
     'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
     'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService', 'captchaService',
+    'featureProvisioningService',
   ];
   for (const s of services) {
     require(`../services/${s}`);

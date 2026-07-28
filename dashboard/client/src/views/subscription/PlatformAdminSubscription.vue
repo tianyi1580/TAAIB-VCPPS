@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
-import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping } from '../../types/subscription';
+import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning } from '../../types/subscription';
 
 type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'platform_staff' | 'audit';
 
@@ -175,6 +175,7 @@ const selectedTenantDetail = ref<{
   tenant?: SubscriptionTenant & Record<string, unknown>;
   subscription?: Record<string, unknown>;
   tenantUsers?: Array<Record<string, unknown>>;
+  featureProvisioning?: TenantFeatureProvisioning[];
 } | null>(null);
 const tenantDocuments = ref<Array<Record<string, unknown>>>([]);
 const tenantUserRoleDrafts = ref<Record<string, string>>({});
@@ -305,6 +306,14 @@ function analyticsTenantLabel(value: unknown) {
 
 function analyticsPlanLabel(value: unknown) {
   return String(recordField(value, 'planDisplayName') || recordField(value, 'planCode') || 'plan');
+}
+
+function provisioningBadgeClass(status: string) {
+  if (status === 'provisioned') return 'bg-green-900/40 text-green-300 border border-green-700';
+  if (status === 'suspended') return 'bg-amber-900/40 text-amber-300 border border-amber-700';
+  if (status === 'error') return 'bg-red-900/40 text-red-300 border border-red-700';
+  if (status === 'not_required') return 'bg-gray-800 text-gray-500 border border-gray-700';
+  return 'bg-blue-900/40 text-blue-300 border border-blue-700';
 }
 
 async function suspendSelectedTenant() {
@@ -987,6 +996,29 @@ async function handleTabChange(tab: Tab) {
               </label>
               <button class="px-3 py-1 bg-gray-700 rounded text-xs hover:bg-gray-600" @click="adminInviteTenantUser">Invite user</button>
             </div>
+          </details>
+
+          <details class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">
+              Feature-system provisioning ({{ selectedTenantDetail.featureProvisioning?.length || 0 }})
+            </summary>
+            <div
+              v-for="fp in selectedTenantDetail.featureProvisioning || []"
+              :key="fp.featureKey"
+              class="text-xs text-gray-400 border-t border-gray-700 pt-2 mt-2 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div>
+                <span class="font-medium text-gray-200">{{ fp.featureKey }}</span>
+                <span class="block text-gray-500">{{ fp.externalSystem }} | desired: {{ fp.desiredState }}</span>
+              </div>
+              <div class="text-right">
+                <span class="px-2 py-0.5 rounded-full border text-[11px]" :class="provisioningBadgeClass(fp.status)">{{ fp.status }}</span>
+                <span class="block text-gray-500 mt-1">
+                  {{ fp.provisionedAt ? `Provisioned ${formatDate(fp.provisionedAt)}` : fp.suspendedAt ? `Suspended ${formatDate(fp.suspendedAt)}` : (fp.statusReason || '—') }}
+                </span>
+              </div>
+            </div>
+            <p v-if="!selectedTenantDetail.featureProvisioning?.length" class="text-xs text-gray-600">No feature-system provisioning records yet.</p>
           </details>
 
           <details class="rounded border border-gray-700 bg-gray-900/40 p-3">

@@ -11,6 +11,7 @@ const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const TenantDocument = require('../models/TenantDocument');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const TenantAccessRequest = require('../models/TenantAccessRequest');
+const TenantFeatureProvisioning = require('../models/TenantFeatureProvisioning');
 const KeycloakResourceMapping = require('../models/KeycloakResourceMapping');
 const PaymentPlanMapping = require('../models/PaymentPlanMapping');
 const { currentPeriodKey, resolveTenantByCompanyId } = require('./entitlementService');
@@ -43,6 +44,7 @@ async function buildGovernanceSubmodel(tenantId) {
   const invitations = await TenantInvitation.find({ tenantId }).sort({ sentAt: -1 }).limit(50);
   const tenantUsers = await SubscriptionTenantUser.find({ tenantId }).sort({ updatedAt: -1 }).limit(50);
   const accessRequests = await TenantAccessRequest.find({ tenantId }).sort({ createdAt: -1 }).limit(25);
+  const featureProvisioning = await TenantFeatureProvisioning.find({ tenantId }).sort({ updatedAt: -1 }).limit(20);
   const upgrades = await TenantUpgradeRequest.find({ tenantId }).sort({ createdAt: -1 }).limit(10);
   const documents = await TenantDocument.find({ tenantId }).limit(20);
   const kcMappings = await KeycloakResourceMapping.find({ isActive: true }).limit(30);
@@ -162,6 +164,18 @@ async function buildGovernanceSubmodel(tenantId) {
         prop('Status', 'xs:string', req.status),
         prop('RequestReason', 'xs:string', req.requestReason || ''),
         prop('ReviewedBy', 'xs:string', req.reviewedBy || ''),
+      ])
+    )),
+
+    smc('FeatureProvisioningState', featureProvisioning.map((feature, i) =>
+      smc(`Feature_${i + 1}`, [
+        prop('FeatureKey', 'xs:string', feature.featureKey),
+        prop('ExternalSystem', 'xs:string', feature.externalSystem),
+        prop('DesiredState', 'xs:string', feature.desiredState),
+        prop('Status', 'xs:string', feature.status),
+        prop('StatusReason', 'xs:string', feature.statusReason || ''),
+        prop('ProvisionedAt', 'xs:dateTime', feature.provisionedAt?.toISOString() || ''),
+        prop('SuspendedAt', 'xs:dateTime', feature.suspendedAt?.toISOString() || ''),
       ])
     )),
 

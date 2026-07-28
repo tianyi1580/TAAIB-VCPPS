@@ -125,6 +125,17 @@ export interface TenantAccessRequest {
   reviewNotes?: string;
 }
 
+export interface TenantFeatureProvisioning {
+  _id?: string;
+  featureKey: string;
+  externalSystem: string;
+  desiredState: 'required' | 'not_required';
+  status: 'pending' | 'provisioned' | 'suspended' | 'not_required' | 'error';
+  statusReason?: string;
+  provisionedAt?: string;
+  suspendedAt?: string;
+}
+
 export const TENANT_ROLE_LABELS: Record<string, string> = {
   tenant_admin: 'Tenant Administrator',
   tenant_billing_contact: 'Tenant Billing Contact',
@@ -174,6 +185,7 @@ export interface TenantContext {
   currentPlan?: SubscriptionPlan | null;
   upgradePaymentPending?: boolean;
   entitlements: Array<{ featureKey: string; featureLabel: string; enabled: boolean; scopes: string[] }>;
+  featureProvisioning?: TenantFeatureProvisioning[];
   usage: UsageCounter | null;
   permissions?: TenantPermissions | null;
 }

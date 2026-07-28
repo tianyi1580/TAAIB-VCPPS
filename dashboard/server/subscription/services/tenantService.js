@@ -225,7 +225,8 @@ async function getTenantById(tenantId) {
   if (!tenant) throw new Error('Tenant not found');
   const subscription = await TenantSubscription.findOne({ tenantId }).populate('planId');
   const tenantUsers = await SubscriptionTenantUser.find({ tenantId });
-  return { tenant, subscription, tenantUsers };
+  const featureProvisioning = await require('../models/TenantFeatureProvisioning').find({ tenantId }).sort({ featureKey: 1 });
+  return { tenant, subscription, tenantUsers, featureProvisioning };
 }
 
 async function reviewTenant({ tenantId, action, performedBy, performedByRole, notes, planId, riskFlag }) {
@@ -467,6 +468,7 @@ async function getTenantContext(companyId, userEmail) {
     : tenant.approvedPlanId;
   const PlanEntitlement = require('../models/PlanEntitlement');
   const entitlements = entitlementPlanId ? await PlanEntitlement.find({ planId: entitlementPlanId }) : [];
+  const featureProvisioning = await require('../models/TenantFeatureProvisioning').find({ tenantId: tenant._id }).sort({ featureKey: 1 });
   const { refreshTenantUsageSnapshot } = require('./entitlementService');
   const { getTenantPermissions } = require('./tenantPermissions');
   const limitPlan = upgradePaymentPending && currentPlan ? currentPlan : approvedPlan;
@@ -480,6 +482,7 @@ async function getTenantContext(companyId, userEmail) {
     currentPlan,
     upgradePaymentPending,
     entitlements,
+    featureProvisioning,
     usage,
     permissions,
   };
@@ -501,6 +504,12 @@ async function suspendTenant(tenantId, reason, performedBy) {
     console.warn('[tenantService] Grafana suspend failed (non-blocking):', err.message);
   }
   try {
+    const { setTenantFeatureSystemsStatus } = require('./featureProvisioningService');
+    await setTenantFeatureSystemsStatus(tenant, 'suspended', performedBy, reason || 'tenant_suspended');
+  } catch (err) {
+    console.warn('[tenantService] Feature-system suspend failed (non-blocking):', err.message);
+  }
+  try {
     const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
     await syncSubscriptionGovernanceSubmodel(tenantId);
   } catch (err) {
@@ -514,6 +523,13 @@ async function reactivateTenant(tenantId, performedBy) {
   if (!tenant) throw new Error('Tenant not found');
   tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
   await tenant.save();
+  try {
+    const plan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
+    const { provisionTenantFeatureSystems } = require('./featureProvisioningService');
+    await provisionTenantFeatureSystems(tenant, plan, performedBy);
+  } catch (err) {
+    console.warn('[tenantService] Feature-system reactivate provisioning failed (non-blocking):', err.message);
+  }
   await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.reactivate', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: 'Tenant reactivated' });
   try {
     const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
@@ -529,6 +545,12 @@ async function cancelTenant(tenantId, reason, performedBy) {
   if (!tenant) throw new Error('Tenant not found');
   tenant.lifecycleStatus = TENANT_LIFECYCLE.CANCELLED;
   await tenant.save();
+  try {
+    const { setTenantFeatureSystemsStatus } = require('./featureProvisioningService');
+    await setTenantFeatureSystemsStatus(tenant, 'suspended', performedBy, reason || 'tenant_cancelled');
+  } catch (err) {
+    console.warn('[tenantService] Feature-system cancel suspend failed (non-blocking):', err.message);
+  }
 
   await TenantSubscription.findOneAndUpdate(
     { tenantId },
@@ -559,6 +581,12 @@ async function expireTenant(tenantId, reason, performedBy) {
   if (!tenant) throw new Error('Tenant not found');
   tenant.lifecycleStatus = TENANT_LIFECYCLE.EXPIRED;
   await tenant.save();
+  try {
+    const { setTenantFeatureSystemsStatus } = require('./featureProvisioningService');
+    await setTenantFeatureSystemsStatus(tenant, 'suspended', performedBy, reason || 'tenant_expired');
+  } catch (err) {
+    console.warn('[tenantService] Feature-system expiry suspend failed (non-blocking):', err.message);
+  }
 
   await TenantSubscription.findOneAndUpdate(
     { tenantId },

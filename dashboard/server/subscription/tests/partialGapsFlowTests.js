@@ -167,6 +167,18 @@ test('suspendTenant calls Grafana suspend', () => {
   const src = read('../services/tenantService.js');
   assert.ok(src.includes('suspendTenantGrafanaAccess'));
 });
+test('feature provisioning service covers OIP, Runtime I/O, BaSyx, and InfluxDB', () => {
+  const svc = require('../services/featureProvisioningService');
+  const src = read('../services/featureProvisioningService.js');
+  const tenantSvc = read('../services/tenantService.js');
+  assert.strictEqual(typeof svc.provisionTenantFeatureSystems, 'function');
+  assert.strictEqual(typeof svc.setTenantFeatureSystemsStatus, 'function');
+  assert.ok(src.includes('oip_3d_visualization'));
+  assert.ok(src.includes('runtime_io_machine'));
+  assert.ok(src.includes('basyx_visual_access'));
+  assert.ok(src.includes('influxdb_visual_access'));
+  assert.ok(tenantSvc.includes('featureProvisioning'));
+});
 
 console.log('\n7 — Grace / trial / fraud lifecycle cron:');
 test('lifecycleCronService exports maintenance + start', () => {
@@ -338,6 +350,7 @@ test('governance submodel includes tenant users and access requests', () => {
   const src = read('../services/basyxSyncService.js');
   assert.ok(src.includes('TenantUserState'));
   assert.ok(src.includes('AccessRequestHistory'));
+  assert.ok(src.includes('FeatureProvisioningState'));
   assert.ok(src.includes('SubscriptionTenantUser'));
   assert.ok(src.includes('TenantAccessRequest'));
 });
@@ -371,6 +384,7 @@ test('tenant dashboard wires tenant profile save and logo upload', () => {
   assert.ok(src.includes('saveTenantProfile('));
   assert.ok(src.includes('uploadCompanyLogo('));
   assert.ok(src.includes('Tax / VAT / GST ID'));
+  assert.ok(src.includes('Provisioned feature systems'));
 });
 
 console.log('\n17 — CAPTCHA on registration:');
@@ -427,6 +441,13 @@ test('usage, billing, and lifecycle paths sync governance', () => {
   assert.ok(cron.includes('tenant.auto_term_transition'));
   assert.ok(cron.includes('tenant.auto_expire_trial'));
 });
+test('tenant lifecycle transitions update feature-system provisioning state', () => {
+  const tenantService = read('../services/tenantService.js');
+  const provisioning = read('../services/provisioningService.js');
+  assert.ok(tenantService.includes('setTenantFeatureSystemsStatus'));
+  assert.ok(tenantService.includes('provisionTenantFeatureSystems'));
+  assert.ok(provisioning.includes('provisionTenantFeatureSystems'));
+});
 
 console.log('\n19 — Platform admin tenant-user override:');
 test('admin routes expose tenant-user override endpoints', () => {
@@ -442,6 +463,7 @@ test('platform admin UI exposes tenant-user override actions', () => {
   assert.ok(src.includes('adminSaveTenantUserRole('));
   assert.ok(src.includes('adminResendTenantInvitation('));
   assert.ok(src.includes('adminInviteTenantUser('));
+  assert.ok(src.includes('Feature-system provisioning'));
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

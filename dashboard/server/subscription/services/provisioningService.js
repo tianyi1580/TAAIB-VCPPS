@@ -227,6 +227,19 @@ async function provisionTenant(tenantId, actorEmail) {
     console.warn('[provisioningService] Grafana provisioning failed (non-blocking):', err.message);
   }
 
+  const { provisionTenantFeatureSystems } = require('./featureProvisioningService');
+  try {
+    await provisionTenantFeatureSystems(tenant, plan, actorEmail);
+  } catch (err) {
+    console.warn('[provisioningService] Feature-system provisioning failed (non-blocking):', err.message);
+  }
+
+  try {
+    await syncSubscriptionGovernanceSubmodel(tenantId);
+  } catch (err) {
+    console.warn('[provisioningService] Final BaSyx sync failed (non-blocking):', err.message);
+  }
+
   return { tenant, plan, kcResult };
 }
 

@@ -190,6 +190,14 @@ const simLimitReached = computed(() => {
   return usage.simulationsCreatedThisPeriod >= usage.maxSimulationsAllowedThisPeriod;
 });
 
+function provisioningBadgeClass(status?: string) {
+  if (status === 'provisioned') return 'bg-green-900/40 border border-green-700 text-green-300';
+  if (status === 'suspended') return 'bg-amber-900/40 border border-amber-700 text-amber-300';
+  if (status === 'error') return 'bg-red-900/40 border border-red-700 text-red-300';
+  if (status === 'not_required') return 'bg-gray-800 border border-gray-700 text-gray-500';
+  return 'bg-blue-900/40 border border-blue-700 text-blue-300';
+}
+
 const statusColors: Record<string, string> = {
   Active: 'text-green-400',
   Provisioning: 'text-blue-400',
@@ -270,6 +278,27 @@ onMounted(() => {
           >
             {{ e.featureLabel }}
           </span>
+        </div>
+      </div>
+
+      <div v-if="ctx.featureProvisioning?.length" class="mb-6 p-4 bg-gray-800 rounded">
+        <h2 class="font-semibold mb-2 text-sm">Provisioned feature systems</h2>
+        <p class="text-xs text-gray-400 mb-3">Shows the external feature systems currently activated for your subscription.</p>
+        <div class="space-y-2">
+          <div
+            v-for="fp in ctx.featureProvisioning"
+            :key="fp.featureKey"
+            class="flex flex-wrap items-center justify-between gap-2 border-t border-gray-700 pt-2 first:border-t-0 first:pt-0"
+          >
+            <div>
+              <p class="text-sm text-gray-200">{{ fp.featureKey }}</p>
+              <p class="text-xs text-gray-500">{{ fp.externalSystem }} | desired: {{ fp.desiredState }}</p>
+            </div>
+            <div class="text-right">
+              <span class="px-2 py-0.5 rounded-full text-xs" :class="provisioningBadgeClass(fp.status)">{{ fp.status }}</span>
+              <p class="text-[11px] text-gray-500 mt-1">{{ fp.statusReason || '—' }}</p>
+            </div>
+          </div>
         </div>
       </div>
 
