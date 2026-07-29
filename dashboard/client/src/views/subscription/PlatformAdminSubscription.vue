@@ -3,13 +3,14 @@ import { ref, computed, onMounted } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'platform_staff' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'platform_staff' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
 const allTabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'account_requests', label: 'Account Requests' },
   { id: 'tenants', label: 'Tenants' },
+  { id: 'legacy_users', label: 'Legacy Users' },
   { id: 'upgrades', label: 'Upgrade Requests' },
   { id: 'plans', label: 'Plans' },
   { id: 'stripe_mappings', label: 'Stripe Mappings' },
@@ -22,8 +23,10 @@ const allTabs: { id: Tab; label: string }[] = [
 const adminProfile = ref<{ roleLabel?: string; primaryRole?: string; permissions?: PlatformAdminPermissions } | null>(null);
 const perms = computed(() => adminProfile.value?.permissions ?? null);
 const tabs = computed(() => {
-  if (perms.value?.canInvitePlatformStaff) return allTabs;
-  return allTabs.filter((t) => t.id !== 'platform_staff');
+  let list = allTabs;
+  if (!perms.value?.canInvitePlatformStaff) list = list.filter((t) => t.id !== 'platform_staff');
+  if (!perms.value?.canManageTenants) list = list.filter((t) => t.id !== 'legacy_users');
+  return list;
 });
 
 async function loadAdminProfile() {
@@ -693,6 +696,98 @@ async function invitePlatformStaff() {
   }
 }
 
+// ─── Legacy Users (pre-subscription) ─────────────────────────────────────────
+const legacyUsers = ref<Array<Record<string, unknown>>>([]);
+const legacyUsersTotal = ref(0);
+const legacyUsersPage = ref(1);
+const legacyKeycloakUsers = ref<Array<Record<string, unknown>>>([]);
+const legacyKeycloakAvailable = ref(true);
+const legacyKeycloakMessage = ref('');
+const legacyLoading = ref(false);
+
+async function loadLegacyUsers() {
+  if (!perms.value?.canManageTenants) return;
+  legacyLoading.value = true;
+  try {
+    const r = await adminApi.listLegacyUsers(legacyUsersPage.value, 50);
+    legacyUsers.value = r.users || [];
+    legacyUsersTotal.value = r.total || 0;
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to load legacy users', 'err');
+  } finally {
+    legacyLoading.value = false;
+  }
+}
+
+async function loadLegacyKeycloakUsers() {
+  if (!perms.value?.canManageTenants) return;
+  try {
+    const r = await adminApi.listLegacyKeycloakUsers(100);
+    legacyKeycloakAvailable.value = r.available !== false;
+    legacyKeycloakMessage.value = r.message || '';
+    legacyKeycloakUsers.value = r.users || [];
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to load Keycloak users', 'err');
+  }
+}
+
+async function grantCompanyBypass(row: Record<string, unknown>) {
+  try {
+    await adminApi.grantLegacyBypass({
+      scope: 'company',
+      companyId: row.companyId,
+      reason: 'legacy_demo_internal_user',
+    });
+    showFlash(`Bypass granted for company ${row.companyName || row.companyId}`);
+    await loadLegacyUsers();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to grant bypass', 'err');
+  }
+}
+
+async function grantUserBypass(row: Record<string, unknown>) {
+  try {
+    await adminApi.grantLegacyBypass({
+      scope: 'user',
+      userEmail: row.userEmail,
+      companyId: row.companyId,
+      reason: 'legacy_demo_internal_user',
+    });
+    showFlash(`Bypass granted for ${row.userEmail}`);
+    await loadLegacyUsers();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to grant bypass', 'err');
+  }
+}
+
+async function revokeBypass(row: Record<string, unknown>) {
+  try {
+    await adminApi.revokeLegacyBypass({
+      scope: row.bypassScope || 'company',
+      companyId: row.companyId,
+      userEmail: row.userEmail,
+    });
+    showFlash('Bypass revoked');
+    await loadLegacyUsers();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to revoke bypass', 'err');
+  }
+}
+
+async function activateInternalTenant(row: Record<string, unknown>) {
+  try {
+    const r = await adminApi.activateInternalTenant({
+      companyId: row.companyId,
+      reason: 'legacy_demo_internal_access',
+    });
+    showFlash(`Internal Active tenant created (${r.userCount || 0} users linked)`);
+    await loadLegacyUsers();
+    await loadTenants();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to activate internal tenant', 'err');
+  }
+}
+
 // ─── Init ────────────────────────────────────────────────────────────────────
 async function loadAll() {
   await Promise.all([loadAdminProfile(), loadTenants(), loadPlans(), loadAnalytics()]);
@@ -708,6 +803,10 @@ async function handleTabChange(tab: Tab) {
   if (tab === 'stripe_mappings') await loadPlanMappings();
   if (tab === 'access') await loadAccessMappings();
   if (tab === 'payment') await loadConfigs();
+  if (tab === 'legacy_users') {
+    await loadLegacyUsers();
+    await loadLegacyKeycloakUsers();
+  }
   if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
 }
@@ -1411,6 +1510,101 @@ async function handleTabChange(tab: Tab) {
           </div>
         </div>
 
+      </div>
+    </section>
+
+    <!-- Legacy Users Tab -->
+    <section v-show="activeTab === 'legacy_users' && perms?.canManageTenants">
+      <h2 class="font-semibold mb-2 text-[#ECBE41]">Legacy / Pre-subscription Users</h2>
+      <p class="text-sm text-gray-400 mb-4">
+        These are existing Keycloak / Mongo users who created simulations before the subscription module.
+        Grant <span class="text-gray-200">company bypass</span> (recommended for shared demo companies like <span class="font-mono">tiemac</span>)
+        or activate an internal Active Full Scale tenant so they can keep working without blockers.
+      </p>
+
+      <div class="flex flex-wrap gap-2 mb-3">
+        <button class="px-3 py-1 bg-gray-700 rounded text-sm hover:bg-gray-600" :disabled="legacyLoading" @click="loadLegacyUsers">
+          {{ legacyLoading ? 'Loading…' : 'Refresh Mongo users' }}
+        </button>
+        <button class="px-3 py-1 bg-gray-700 rounded text-sm hover:bg-gray-600" @click="loadLegacyKeycloakUsers">Refresh Keycloak list</button>
+      </div>
+
+      <div class="overflow-x-auto rounded border border-gray-700 mb-6">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr>
+              <th class="p-2 text-left">Email</th>
+              <th class="p-2 text-left">Company</th>
+              <th class="p-2 text-left">Sims</th>
+              <th class="p-2 text-left">Subscription</th>
+              <th class="p-2 text-left">Bypass</th>
+              <th class="p-2 text-left">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="u in legacyUsers" :key="String(u.userId)" class="border-t border-gray-700 align-top">
+              <td class="p-2">{{ u.userEmail }}</td>
+              <td class="p-2 text-xs text-gray-400">
+                <span class="text-gray-200">{{ u.companyName }}</span>
+                <span class="block font-mono text-[11px] text-gray-600">{{ u.companyId }}</span>
+              </td>
+              <td class="p-2">{{ u.simulationCount }}</td>
+              <td class="p-2 text-xs">
+                <span v-if="u.hasSubscriptionTenant" class="text-green-300">{{ u.tenantLifecycle }}</span>
+                <span v-else class="text-amber-300">No subscription tenant</span>
+                <span v-if="u.tenantUserRole" class="block text-gray-500">{{ u.tenantUserRole }} / {{ u.tenantUserStatus }}</span>
+              </td>
+              <td class="p-2 text-xs">
+                <span v-if="u.bypassActive" class="text-green-300">Active ({{ u.bypassScope }})</span>
+                <span v-else class="text-gray-500">None</span>
+              </td>
+              <td class="p-2 text-xs space-x-2 whitespace-nowrap">
+                <button v-if="!u.bypassActive" class="text-[#ECBE41] hover:underline" @click="grantCompanyBypass(u)">Bypass company</button>
+                <button v-if="!u.bypassActive" class="text-blue-300 hover:underline" @click="grantUserBypass(u)">Bypass user</button>
+                <button v-if="u.bypassActive" class="text-red-300 hover:underline" @click="revokeBypass(u)">Revoke</button>
+                <button class="text-teal-300 hover:underline" @click="activateInternalTenant(u)">Activate internal tenant</button>
+              </td>
+            </tr>
+            <tr v-if="!legacyUsers.length && !legacyLoading">
+              <td colspan="6" class="p-4 text-gray-500 text-center">No Mongo Users found.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-xs text-gray-500 mb-6">Showing page {{ legacyUsersPage }} — {{ legacyUsersTotal }} Mongo users total.</p>
+
+      <h3 class="font-semibold mb-2 text-sm text-[#ECBE41]">Keycloak realm users (visibility)</h3>
+      <p v-if="!legacyKeycloakAvailable" class="text-xs text-amber-300 mb-2">{{ legacyKeycloakMessage || 'Keycloak admin API not available from server.' }}</p>
+      <div class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr>
+              <th class="p-2 text-left">Username</th>
+              <th class="p-2 text-left">Email</th>
+              <th class="p-2 text-left">Name</th>
+              <th class="p-2 text-left">Enabled</th>
+              <th class="p-2 text-left">In Mongo</th>
+              <th class="p-2 text-left">Subscription member</th>
+              <th class="p-2 text-left">Bypass</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="u in legacyKeycloakUsers" :key="String(u.keycloakId)" class="border-t border-gray-700">
+              <td class="p-2">{{ u.username }}</td>
+              <td class="p-2">{{ u.email || '—' }}</td>
+              <td class="p-2 text-xs text-gray-400">{{ u.firstName }} {{ u.lastName }}</td>
+              <td class="p-2">
+                <span :class="u.enabled ? 'text-green-300' : 'text-red-300'">{{ u.enabled ? 'Yes' : 'Disabled' }}</span>
+              </td>
+              <td class="p-2 text-xs">{{ u.inMongoUsers ? 'Yes' : 'No' }}</td>
+              <td class="p-2 text-xs">{{ u.hasSubscriptionMembership ? 'Yes' : 'No' }}</td>
+              <td class="p-2 text-xs">{{ u.bypassActive ? 'Yes' : 'No' }}</td>
+            </tr>
+            <tr v-if="!legacyKeycloakUsers.length">
+              <td colspan="7" class="p-4 text-gray-500 text-center">No Keycloak users returned.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 

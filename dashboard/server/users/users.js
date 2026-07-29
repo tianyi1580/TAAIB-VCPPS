@@ -183,10 +183,28 @@ const verifyusernew = async (req, res) => {
 
         if (user) {
             const company = await Companies.findOne({ _id: user.company_id });
+            let subscription = undefined;
+            try {
+                const { hasAccessExemption } = require('../subscription/services/legacyAccessService');
+                const exemption = await hasAccessExemption({
+                    companyId: user.company_id,
+                    userEmail: emailLc,
+                });
+                if (exemption.exempt) {
+                    subscription = {
+                        lifecycleStatus: 'Active',
+                        bypass: true,
+                        bypassScope: exemption.scope,
+                    };
+                }
+            } catch (exErr) {
+                console.warn('[verifyusernew] exemption lookup failed:', exErr.message);
+            }
             return res.status(200).json({
                 status: true,
                 company,
                 user,
+                subscription,
                 planid: "b7056943-bdcb-46f2-cb4b-d2da31f86011",
             });
         }

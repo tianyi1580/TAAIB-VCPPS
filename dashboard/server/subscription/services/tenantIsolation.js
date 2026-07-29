@@ -57,6 +57,32 @@ async function assertCompanyAccess(auth, companyId) {
   }
 
   if (!tenant) {
+    // Legacy pre-subscription companies: allow when company/user has an access exemption
+    // (or global SUBSCRIPTION_LEGACY_BYPASS), and the caller belongs to Mongo Users for that company.
+    try {
+      const Users = require('../../models/Users');
+      const { hasAccessExemption } = require('./legacyAccessService');
+      const { isLegacyBypassEnabled } = require('./entitlementService');
+      const membership = await Users.findOne({
+        company_id: String(companyId),
+        $or: [{ user_email: emailLc }, { user_email: auth.email }],
+      });
+      if (membership) {
+        const exemption = await hasAccessExemption({ companyId, userEmail: auth.email });
+        if (exemption.exempt || isLegacyBypassEnabled()) {
+          return {
+            ok: true,
+            platformAdmin: false,
+            companyId: String(companyId),
+            legacyBypass: true,
+            membership: null,
+            resolvedViaEmail: false,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[tenantIsolation] legacy exemption check failed:', err.message);
+    }
     return { ok: false, statusCode: 404, reason: 'tenant_not_found', message: 'Tenant not found' };
   }
 

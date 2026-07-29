@@ -114,6 +114,16 @@ export const adminApi = {
     axios.post(`${BASE}/admin/account-requests/${id}/reject`, { notes }, auth()).then((r) => r.data),
   deleteAccountRequest: (id: string) =>
     axios.delete(`${BASE}/admin/account-requests/${id}`, auth()).then((r) => r.data),
+  listLegacyUsers: (page = 1, limit = 50) =>
+    axios.get(`${BASE}/admin/legacy-users`, { params: { page, limit }, ...auth() }).then((r) => r.data),
+  listLegacyKeycloakUsers: (max = 100) =>
+    axios.get(`${BASE}/admin/legacy-users/keycloak`, { params: { max }, ...auth() }).then((r) => r.data),
+  grantLegacyBypass: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/legacy-users/grant-bypass`, body, auth()).then((r) => r.data),
+  revokeLegacyBypass: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/legacy-users/revoke-bypass`, body, auth()).then((r) => r.data),
+  activateInternalTenant: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/legacy-users/activate-internal-tenant`, body, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────

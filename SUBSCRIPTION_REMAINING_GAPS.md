@@ -1,111 +1,62 @@
-# Subscription Remaining Gaps
+﻿# Subscription Requirements Recheck (29 Jul 2026)
 
-This document lists the true remaining gaps after the subscription-module work completed so far. It is intended to capture only the items still needed to reach full compliance with the slide deck requirements.
+Source checked:
+- PDF slide deck: TAAIB - vCPPS Platform Tenant-User Subscription Access Hierarchy Slide Version
+- DOCX: TAAIB_vCPPS_Subscription_Functional_Requirements.docx
 
-## Current State
+Automated verification rerun: partialGapsFlowTests 64/64, subscriptionFlowTests 27/27, subscriptionTests 33/33.
 
-The following areas are already implemented and verified through tests and build checks:
+## Verdict
 
-- platform admin roles and permission separation
-- tenant roles and permission separation
-- approval-before-payment flow
-- Stripe payment activation policy support
-- registration, review, lifecycle, and tenant dashboard flows
-- invite MFA persistence and Keycloak required actions
-- tenant document upload/review
-- Runtime I/O, OIP, private cloud, and historical upload entitlement enforcement
-- failed-payment/trial/fraud lifecycle automation
-- tenant-user workflows such as deactivate/reactivate/resend/change-role
-- tenant profile/logo editing
-- tenant-user self-profile editing
-- tenant-user additional-access requests
-- Cloudflare Turnstile registration CAPTCHA
-- charge dispute / chargeback handling
+All functional requirements from Part 1 of the DOCX / slides 1-40 are implemented in code.
 
-## True Remaining Gaps
+The DOCX "Part 2 — Not yet implemented (or only partial)" list is outdated. Those former missing/partial items were completed in earlier work and are now present in code + tests.
 
-### 1. Complete BaSyx sync coverage
+What remains is manual/staging validation and a few depth/fidelity nuances below — not missing core features.
 
-The BaSyx `SubscriptionGovernanceSubmodel` exists and syncs on major lifecycle events, but the full event coverage required by the slide deck is not complete yet.
+## Former DOCX Part 2 status (now complete)
 
-Still needed:
+### Previously "Missing"
+- Tenant user deactivate / reactivate / resend / change role — Done
+- Company logo upload + tenant profile edit — Done
+- CAPTCHA on registration — Done (Turnstile)
+- Invite phone + country code — Done
+- Charge disputed / chargeback webhook handling — Done
+- Automatic Cancelled / Expired transitions — Done (lifecycle cron)
+- Platform Admin tenant-user override — Done
+- Tenant User request additional access — Done
+- Editable Tenant User profile UI — Done
+- Server-side Save Draft registration API — Done
+- Tax/VAT field on registration UI — Done
+- MFA enforced via Keycloak required actions — Done (CONFIGURE_TOTP)
 
-- sync on invitation resend
-- sync on tenant-user role change
-- sync on tenant-user activate/deactivate/lock/reactivate
-- sync on tenant profile updates
-- sync on company logo upload
-- sync on access-request create/approve/reject
-- sync on supporting-document upload/review
-- sync on simulation-usage changes
-- sync on historical-upload usage changes
-- sync on payment dispute / chargeback status changes
+### Previously "Partial"
+- Invite MFA checkbox persist/enforce — Done
+- tenant_documents upload/review UI/API — Done
+- Runtime I/O connect API enforcement — Done
+- Historical upload scope — Done (upload scope)
+- Private cloud route middleware — Done
+- OIP 3D route enforcement — Done
+- Grafana worker / team / folder / suspend — Done
+- Failed-payment / trial background cron — Done
+- Export control required — Done
+- Registration completeness (tax, MFA note, server draft) — Done
+- Downgrade checks for sims / OIP / machines / custom setup — Done
+- User statuses PendingTenantApproval / Locked / Deactivated assigned — Done
+- Fraud auto-suspend — Done
+- Admin dashboard actionable failed-payment / renewals / docs — Done
 
-### 2. Full downstream provisioning for all feature systems
+## Remaining nuances (not core feature gaps)
 
-Core provisioning is implemented for MongoDB business state, Keycloak access, Grafana tenant setup, Stripe billing linkage, and BaSyx governance sync.
+1. Manual/staging verification still required
+2. `Submitted` lifecycle constant exists, but submit currently lands on `EmailVerificationPending`
+3. BaSyx governance covers required element groups; some slide 30-32 detailed fields are summarized (especially BillingConfigurationReference)
+4. OIP / InfluxDB / Runtime I/O provisioning is entitlement + provisioning-state tracking; Grafana and BaSyx have real integrations
+5. Terms-violation / security-incident suspension is available via manual admin suspend reason, not separate specialized workflows
+6. User `Locked` can be set by admin; automatic lock-from-failed-login remains Keycloak-side
 
-Still needed:
+## Definition of remaining work
 
-- explicit downstream provisioning workflow for OIP
-- explicit downstream provisioning workflow for Runtime I/O
-- explicit downstream provisioning workflow for InfluxDB visual access where required
-- alignment between entitlement activation and any external system setup for those modules
-
-At the moment, some of these features are correctly enforced and tracked, but not fully provisioned as external systems.
-
-### 3. Exhaustive Stripe event parity
-
-Stripe coverage is already strong. The current implementation handles:
-
-- checkout completed
-- invoice paid
-- invoice failed
-- subscription updated
-- subscription deleted
-- charge disputed / chargeback
-
-Still needed:
-
-- explicit handling for `customer.subscription.created` if strict event parity is required
-- confirm whether any additional Stripe events from the requirements should have dedicated audit/lifecycle handling
-
-### 4. Full app-wide enforcement audit
-
-The subscription and simulation flows already enforce the core chain:
-
-- authentication
-- tenant isolation
-- tenant lifecycle status
-- subscription state
-- plan entitlement
-- role permission
-- resource/scope
-- usage limits
-
-Still needed:
-
-- broader audit across the rest of the application to verify every relevant route follows the same enforcement chain
-- add missing middleware where any non-subscription or legacy route bypasses one of those checks
-
-### 5. Consultation-hours operational workflow
-
-**Done:** `consultationHoursService` tracks included/used/remaining against plan `consultationHoursIncluded` and `TenantSubscription.consultationHoursUsed`. Ledger entries in `subscription_consultation_hour_entries` with audit events `consultation_hours.consumed` / `consultation_hours.adjustment`. Tenant plan page and platform admin tenant detail expose balances, history, and record/credit flows. BaSyx governance submodel publishes `ConsultationHoursUsed` / remaining on active subscription and usage counters.
-
-## Recommended Implementation Order
-
-1. Complete BaSyx sync coverage
-2. Add downstream provisioning hooks/workflows for OIP, Runtime I/O, and related feature systems
-3. Add explicit `customer.subscription.created` Stripe handling if required
-4. Perform full app-wide enforcement audit
-5. Operationalize consultation-hours tracking
-
-## Suggested Definition Of Done
-
-The remaining work can be considered complete when:
-
-- every required BaSyx-trigger event updates the governance submodel
-- all feature systems listed in the requirements are either provisioned or intentionally documented as entitlement-only
-- required Stripe lifecycle events have explicit handling
-- all relevant routes are verified to enforce auth, isolation, lifecycle, plan, role, scope, and quota
-- consultation-hours usage is visible and manageable in the product
+- Run manual E2E and role sweeps on staging
+- Spot-check external systems (Keycloak, Stripe webhooks, BaSyx payloads, Grafana, OIP/Runtime behavior)
+- Fix any defects found during testing

@@ -524,6 +524,78 @@ router.post('/platform-staff/invite', requirePlatformPermission('canInvitePlatfo
   }
 });
 
+// --- Legacy / pre-subscription users (visible to Super Admin; grant subscription bypass) ---
+router.get('/legacy-users', requireWriteAdmin, async (req, res) => {
+  try {
+    const legacyAccessService = require('../services/legacyAccessService');
+    const result = await legacyAccessService.listLegacyUsers({
+      page: Number(req.query.page) || 1,
+      limit: Number(req.query.limit) || 50,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/legacy-users/keycloak', requireWriteAdmin, async (req, res) => {
+  try {
+    const legacyAccessService = require('../services/legacyAccessService');
+    const result = await legacyAccessService.listKeycloakUsersForAdmin({
+      max: Number(req.query.max) || 100,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/legacy-users/grant-bypass', requireWriteAdmin, async (req, res) => {
+  try {
+    const legacyAccessService = require('../services/legacyAccessService');
+    const exemption = await legacyAccessService.grantBypass({
+      scope: req.body.scope === 'user' ? 'user' : 'company',
+      companyId: req.body.companyId,
+      userEmail: req.body.userEmail,
+      reason: req.body.reason || 'legacy_internal_user',
+      grantedBy: req.auth.email,
+    });
+    res.json({ status: true, exemption });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/legacy-users/revoke-bypass', requireWriteAdmin, async (req, res) => {
+  try {
+    const legacyAccessService = require('../services/legacyAccessService');
+    const exemption = await legacyAccessService.revokeBypass({
+      exemptionId: req.body.exemptionId,
+      scope: req.body.scope,
+      companyId: req.body.companyId,
+      userEmail: req.body.userEmail,
+      revokedBy: req.auth.email,
+    });
+    res.json({ status: true, exemption });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/legacy-users/activate-internal-tenant', requireWriteAdmin, async (req, res) => {
+  try {
+    const legacyAccessService = require('../services/legacyAccessService');
+    const result = await legacyAccessService.activateInternalTenantForCompany({
+      companyId: req.body.companyId,
+      performedBy: req.auth.email,
+      reason: req.body.reason || 'legacy_internal_access',
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(400).json({ status: false, message: err.message });
+  }
+});
+
 // --- Tenant supporting documents (Pilot/FSD review) ---
 router.get('/tenants/:tenantId/documents', async (req, res) => {
   try {

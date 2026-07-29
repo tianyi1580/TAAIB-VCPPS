@@ -115,7 +115,17 @@ function isLegacyBypassEnabled() {
  * Companies with a subscription tenant must be Active with plan entitlements.
  * Companies with no subscription row are denied unless SUBSCRIPTION_LEGACY_BYPASS=true.
  */
-async function canAccess({ companyId, featureKey, scope }) {
+async function canAccess({ companyId, featureKey, scope, userEmail }) {
+  try {
+    const { hasAccessExemption } = require('./legacyAccessService');
+    const exemption = await hasAccessExemption({ companyId, userEmail });
+    if (exemption.exempt) {
+      return { allowed: true, reason: `subscription_bypass_${exemption.scope}`, bypass: true };
+    }
+  } catch (err) {
+    console.warn('[entitlementService] exemption check failed:', err.message);
+  }
+
   const tenant = await resolveTenantByCompanyId(companyId);
   if (!tenant) {
     if (isLegacyBypassEnabled()) {
@@ -155,7 +165,17 @@ async function canAccess({ companyId, featureKey, scope }) {
   return { allowed: true, plan, tenant, entitlement };
 }
 
-async function checkSimulationQuota(companyId) {
+async function checkSimulationQuota(companyId, userEmail) {
+  try {
+    const { hasAccessExemption } = require('./legacyAccessService');
+    const exemption = await hasAccessExemption({ companyId, userEmail });
+    if (exemption.exempt) {
+      return { allowed: true, reason: `subscription_bypass_${exemption.scope}`, bypass: true };
+    }
+  } catch (err) {
+    console.warn('[entitlementService] quota exemption check failed:', err.message);
+  }
+
   const tenant = await resolveTenantByCompanyId(companyId);
   if (!tenant) {
     if (isLegacyBypassEnabled()) {

@@ -31,7 +31,8 @@ function requireFeatureAccess({ featureKey, scope, getCompanyId = defaultCompany
         });
       }
 
-      const access = await entitlementService.canAccess({ companyId, featureKey, scope });
+      const userEmail = req.auth?.email || null;
+      const access = await entitlementService.canAccess({ companyId, featureKey, scope, userEmail });
       if (!access.allowed) {
         return res.status(403).json({
           status: false,

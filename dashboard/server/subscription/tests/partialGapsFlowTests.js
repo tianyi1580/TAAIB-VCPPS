@@ -528,5 +528,36 @@ test('client API + plan/admin UI wire consultation hours', () => {
   assert.ok(admin.includes('adminRecordConsultationHours'));
 });
 
+console.log('\n21 — Legacy user subscription bypass:');
+test('legacyAccessService exports list/grant/activate helpers', () => {
+  const svc = require('../services/legacyAccessService');
+  assert.strictEqual(typeof svc.listLegacyUsers, 'function');
+  assert.strictEqual(typeof svc.grantBypass, 'function');
+  assert.strictEqual(typeof svc.activateInternalTenantForCompany, 'function');
+  assert.strictEqual(typeof svc.hasAccessExemption, 'function');
+});
+test('admin routes expose legacy-users endpoints', () => {
+  const src = read('../routes/adminRoutes.js');
+  assert.ok(src.includes('/legacy-users'));
+  assert.ok(src.includes('/legacy-users/grant-bypass'));
+  assert.ok(src.includes('/legacy-users/activate-internal-tenant'));
+});
+test('entitlement + isolation honor access exemptions', () => {
+  const entitlement = read('../services/entitlementService.js');
+  const isolation = read('../services/tenantIsolation.js');
+  assert.ok(entitlement.includes('hasAccessExemption'));
+  assert.ok(entitlement.includes('subscription_bypass_'));
+  assert.ok(isolation.includes('legacyBypass'));
+});
+test('platform admin UI wires Legacy Users tab', () => {
+  const api = read('../../../client/src/api/subscriptionApi.ts');
+  const admin = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(api.includes('listLegacyUsers'));
+  assert.ok(api.includes('grantLegacyBypass'));
+  assert.ok(admin.includes("legacy_users"));
+  assert.ok(admin.includes('grantCompanyBypass'));
+  assert.ok(admin.includes('activateInternalTenant'));
+});
+
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
 process.exit(failed > 0 ? 1 : 0);

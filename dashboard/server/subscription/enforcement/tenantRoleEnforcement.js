@@ -48,6 +48,14 @@ async function checkTenantRolePermission(req, companyId, permissionKey) {
     return { allowed: true, bypass: 'platform_admin' };
   }
 
+  try {
+    const { hasAccessExemption } = require('../services/legacyAccessService');
+    const exemption = await hasAccessExemption({ companyId, userEmail: ctx.email });
+    if (exemption.exempt) return { allowed: true, bypass: `subscription_bypass_${exemption.scope}` };
+  } catch (err) {
+    console.warn('[tenantRoleEnforcement] exemption check failed:', err.message);
+  }
+
   const role = await resolveTenantUserRole(ctx.email, companyId);
   if (!role) return { allowed: true, skipped: true };
 
