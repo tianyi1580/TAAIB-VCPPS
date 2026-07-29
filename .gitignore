@@ -40,3 +40,12 @@ spark-api/.env
 /docu/*
 
 /temp/*
+
+# Local subscription QA / planning notes (do not push)
+SUBSCRIPTION_REMAINING_GAPS.md
+SUBSCRIPTION_MANUAL_DEMO_GUIDE.md
+SUBSCRIPTION_MODULE_TEST_GUIDE.md
+agent-tools/
+
+# TypeScript incremental build caches
+*.tsbuildinfo
