@@ -14,8 +14,7 @@ async function writeAudit({
   summary,
   details,
 }) {
-  return AuditLog.create({
-    tenantId,
+  const doc = {
     actorEmail,
     actorUserId,
     actorRole,
@@ -28,7 +27,9 @@ async function writeAudit({
     summary,
     details: details || {},
     eventTimestamp: new Date(),
-  });
+  };
+  if (tenantId) doc.tenantId = tenantId;
+  return AuditLog.create(doc);
 }
 
 module.exports = { writeAudit };

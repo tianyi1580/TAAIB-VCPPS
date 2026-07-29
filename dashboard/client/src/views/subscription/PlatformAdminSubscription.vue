@@ -47,6 +47,11 @@ function showFlash(msg: string, type: 'ok' | 'err' = 'ok') {
   setTimeout(() => (flash.value = ''), 4000);
 }
 
+function apiErr(e: unknown, fallback: string) {
+  const ax = e as { response?: { data?: { message?: string } }; message?: string };
+  return ax?.response?.data?.message || (e instanceof Error ? e.message : '') || fallback;
+}
+
 // ─── Analytics Dashboard ────────────────────────────────────────────────────
 interface TenantStats {
   active: number;
@@ -713,7 +718,7 @@ async function loadLegacyUsers() {
     legacyUsers.value = r.users || [];
     legacyUsersTotal.value = r.total || 0;
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to load legacy users', 'err');
+    showFlash(apiErr(e, 'Failed to load legacy users'), 'err');
   } finally {
     legacyLoading.value = false;
   }
@@ -727,7 +732,9 @@ async function loadLegacyKeycloakUsers() {
     legacyKeycloakMessage.value = r.message || '';
     legacyKeycloakUsers.value = r.users || [];
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to load Keycloak users', 'err');
+    legacyKeycloakAvailable.value = false;
+    legacyKeycloakMessage.value = apiErr(e, 'Failed to load Keycloak users');
+    legacyKeycloakUsers.value = [];
   }
 }
 
@@ -741,7 +748,7 @@ async function grantCompanyBypass(row: Record<string, unknown>) {
     showFlash(`Bypass granted for company ${row.companyName || row.companyId}`);
     await loadLegacyUsers();
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to grant bypass', 'err');
+    showFlash(apiErr(e, 'Failed to grant bypass'), 'err');
   }
 }
 
@@ -756,7 +763,7 @@ async function grantUserBypass(row: Record<string, unknown>) {
     showFlash(`Bypass granted for ${row.userEmail}`);
     await loadLegacyUsers();
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to grant bypass', 'err');
+    showFlash(apiErr(e, 'Failed to grant bypass'), 'err');
   }
 }
 
@@ -770,7 +777,7 @@ async function revokeBypass(row: Record<string, unknown>) {
     showFlash('Bypass revoked');
     await loadLegacyUsers();
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to revoke bypass', 'err');
+    showFlash(apiErr(e, 'Failed to revoke bypass'), 'err');
   }
 }
 
@@ -784,7 +791,7 @@ async function activateInternalTenant(row: Record<string, unknown>) {
     await loadLegacyUsers();
     await loadTenants();
   } catch (e: unknown) {
-    showFlash(e instanceof Error ? e.message : 'Failed to activate internal tenant', 'err');
+    showFlash(apiErr(e, 'Failed to activate internal tenant'), 'err');
   }
 }
 
@@ -1518,9 +1525,17 @@ async function handleTabChange(tab: Tab) {
       <h2 class="font-semibold mb-2 text-[#ECBE41]">Legacy / Pre-subscription Users</h2>
       <p class="text-sm text-gray-400 mb-4">
         These are existing Keycloak / Mongo users who created simulations before the subscription module.
-        Grant <span class="text-gray-200">company bypass</span> (recommended for shared demo companies like <span class="font-mono">tiemac</span>)
-        or activate an internal Active Full Scale tenant so they can keep working without blockers.
+        For shared demo companies (for example all <span class="font-mono">@tiemac.com</span> people under company
+        <span class="font-mono">tiemac</span> / <span class="font-mono">dev2</span>), use
+        <span class="text-gray-200">Bypass company</span> once. Prefer
+        <span class="text-gray-200">Activate internal tenant</span> when you want a real Active Full Scale subscription record.
       </p>
+      <div class="mb-4 text-xs text-gray-400 bg-gray-800/60 border border-gray-700 rounded p-3 space-y-1">
+        <p><span class="text-[#ECBE41]">Bypass company</span> — unlocks every user that shares this company ID (best for demo teams).</p>
+        <p><span class="text-blue-300">Bypass user</span> — unlocks only this email.</p>
+        <p><span class="text-teal-300">Activate internal tenant</span> — creates Active Full Scale tenant, links Mongo users, and grants company bypass.</p>
+        <p><span class="text-red-300">Revoke</span> — removes bypass (appears after a bypass is granted).</p>
+      </div>
 
       <div class="flex flex-wrap gap-2 mb-3">
         <button class="px-3 py-1 bg-gray-700 rounded text-sm hover:bg-gray-600" :disabled="legacyLoading" @click="loadLegacyUsers">
@@ -1559,10 +1574,29 @@ async function handleTabChange(tab: Tab) {
                 <span v-else class="text-gray-500">None</span>
               </td>
               <td class="p-2 text-xs space-x-2 whitespace-nowrap">
-                <button v-if="!u.bypassActive" class="text-[#ECBE41] hover:underline" @click="grantCompanyBypass(u)">Bypass company</button>
-                <button v-if="!u.bypassActive" class="text-blue-300 hover:underline" @click="grantUserBypass(u)">Bypass user</button>
-                <button v-if="u.bypassActive" class="text-red-300 hover:underline" @click="revokeBypass(u)">Revoke</button>
-                <button class="text-teal-300 hover:underline" @click="activateInternalTenant(u)">Activate internal tenant</button>
+                <button
+                  v-if="!u.bypassActive"
+                  class="text-[#ECBE41] hover:underline"
+                  title="Unlock all users in this company from subscription checks"
+                  @click="grantCompanyBypass(u)"
+                >Bypass company</button>
+                <button
+                  v-if="!u.bypassActive"
+                  class="text-blue-300 hover:underline"
+                  title="Unlock only this email from subscription checks"
+                  @click="grantUserBypass(u)"
+                >Bypass user</button>
+                <button
+                  v-if="u.bypassActive"
+                  class="text-red-300 hover:underline"
+                  title="Remove the active subscription bypass"
+                  @click="revokeBypass(u)"
+                >Revoke</button>
+                <button
+                  class="text-teal-300 hover:underline"
+                  title="Create Active Full Scale tenant for this company and link existing users"
+                  @click="activateInternalTenant(u)"
+                >Activate internal tenant</button>
               </td>
             </tr>
             <tr v-if="!legacyUsers.length && !legacyLoading">

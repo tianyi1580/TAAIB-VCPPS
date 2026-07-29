@@ -549,6 +549,10 @@ test('entitlement + isolation honor access exemptions', () => {
   assert.ok(entitlement.includes('subscription_bypass_'));
   assert.ok(isolation.includes('legacyBypass'));
 });
+test('keycloakAdminService exports searchKeycloakUsers for legacy admin list', () => {
+  const { searchKeycloakUsers } = require('../services/keycloakAdminService');
+  assert.strictEqual(typeof searchKeycloakUsers, 'function');
+});
 test('platform admin UI wires Legacy Users tab', () => {
   const api = read('../../../client/src/api/subscriptionApi.ts');
   const admin = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');

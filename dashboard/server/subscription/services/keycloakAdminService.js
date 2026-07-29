@@ -230,6 +230,7 @@ async function setRequiredActions(keycloakUserId, actions = [], adminToken) {
 module.exports = {
   getKeycloakAdminToken,
   describeAdminAuthConfig,
+  searchKeycloakUsers,
   findExistingKeycloakUser,
   deleteKeycloakUserById,
   deleteKeycloakUser,

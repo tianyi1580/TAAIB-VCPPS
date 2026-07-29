@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Users = require('../../models/Users');
 const Companies = require('../../models/Companies');
 const SimulationHistory = require('../../models/SimulationHistory');
@@ -11,6 +12,17 @@ const { writeAudit } = require('./auditService');
 
 function normalizeEmail(email) {
   return String(email || '').toLowerCase().trim();
+}
+
+function isValidObjectId(id) {
+  if (!id) return false;
+  const s = String(id);
+  return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s;
+}
+
+function toObjectIds(ids) {
+  return [...new Set((ids || []).map((id) => String(id)).filter(isValidObjectId))]
+    .map((id) => new mongoose.Types.ObjectId(id));
 }
 
 async function isCompanyExempt(companyId) {
@@ -82,14 +94,13 @@ async function grantBypass({
   }
 
   await writeAudit({
-    tenantId: undefined,
     actorEmail: grantedBy,
     actorRole: 'platform_admin',
     actionType: 'legacy_access.grant_bypass',
     targetEntityType: 'subscription_access_exemption',
     targetEntityId: String(exemption._id),
     summary: `Granted subscription bypass (${scope})`,
-    details: { scope, companyId, userEmail: email || null, reason },
+    details: { scope, companyId: companyId ? String(companyId) : null, userEmail: email || null, reason },
   });
 
   return exemption;
@@ -146,19 +157,26 @@ async function listLegacyUsers({ page = 1, limit = 50 } = {}) {
     Users.countDocuments({}),
   ]);
 
-  const companyIds = [...new Set(users.map((u) => String(u.company_id)).filter(Boolean))];
+  const companyIdStrings = [...new Set(users.map((u) => String(u.company_id || '')).filter(Boolean))];
+  const objectIds = toObjectIds(companyIdStrings);
   const emails = users.map((u) => normalizeEmail(u.user_email)).filter(Boolean);
 
   const [companies, tenants, tenantUsers, companyExemptions, userExemptions, simCounts] = await Promise.all([
-    Companies.find({ _id: { $in: companyIds } }).lean(),
-    SubscriptionTenant.find({ companyId: { $in: companyIds } }).lean(),
-    SubscriptionTenantUser.find({ userEmail: { $in: emails } }).lean(),
-    SubscriptionAccessExemption.find({ scope: 'company', companyId: { $in: companyIds }, active: true }).lean(),
-    SubscriptionAccessExemption.find({ scope: 'user', userEmail: { $in: emails }, active: true }).lean(),
-    SimulationHistory.aggregate([
-      { $match: { companyID: { $in: companyIds } } },
-      { $group: { _id: '$companyID', count: { $sum: 1 } } },
-    ]),
+    objectIds.length ? Companies.find({ _id: { $in: objectIds } }).lean() : Promise.resolve([]),
+    objectIds.length ? SubscriptionTenant.find({ companyId: { $in: objectIds } }).lean() : Promise.resolve([]),
+    emails.length ? SubscriptionTenantUser.find({ userEmail: { $in: emails } }).lean() : Promise.resolve([]),
+    companyIdStrings.length
+      ? SubscriptionAccessExemption.find({ scope: 'company', companyId: { $in: companyIdStrings }, active: true }).lean()
+      : Promise.resolve([]),
+    emails.length
+      ? SubscriptionAccessExemption.find({ scope: 'user', userEmail: { $in: emails }, active: true }).lean()
+      : Promise.resolve([]),
+    companyIdStrings.length
+      ? SimulationHistory.aggregate([
+        { $match: { companyID: { $in: companyIdStrings } } },
+        { $group: { _id: '$companyID', count: { $sum: 1 } } },
+      ])
+      : Promise.resolve([]),
   ]);
 
   const companyById = Object.fromEntries(companies.map((c) => [String(c._id), c]));
@@ -197,57 +215,89 @@ async function listLegacyUsers({ page = 1, limit = 50 } = {}) {
 }
 
 async function listKeycloakUsersForAdmin({ max = 100 } = {}) {
-  const { getKeycloakAdminToken, searchKeycloakUsers } = require('./keycloakAdminService');
-  const token = await getKeycloakAdminToken();
-  if (!token) {
-    return { users: [], available: false, message: 'Keycloak admin credentials not configured on server' };
-  }
-  const kcUsers = await searchKeycloakUsers({ exact: false, max, first: 0 }, token);
-  const emails = kcUsers.map((u) => normalizeEmail(u.email || u.username)).filter(Boolean);
-  const mongoUsers = await Users.find({
-    $or: [
-      { user_email: { $in: emails } },
-      { user_email: { $in: emails.map((e) => e) } },
-    ],
-  }).lean();
-  const mongoByEmail = Object.fromEntries(mongoUsers.map((u) => [normalizeEmail(u.user_email), u]));
-  const tenantUsers = await SubscriptionTenantUser.find({ userEmail: { $in: emails } }).lean();
-  const tenantByEmail = Object.fromEntries(tenantUsers.map((u) => [normalizeEmail(u.userEmail), u]));
-  const userExemptions = await SubscriptionAccessExemption.find({
-    scope: 'user',
-    userEmail: { $in: emails },
-    active: true,
-  }).lean();
-  const userExemptSet = new Set(userExemptions.map((e) => normalizeEmail(e.userEmail)));
+  try {
+    const {
+      getKeycloakAdminToken,
+      searchKeycloakUsers,
+      describeAdminAuthConfig,
+    } = require('./keycloakAdminService');
 
-  const companyIds = [...new Set(mongoUsers.map((u) => String(u.company_id)).filter(Boolean))];
-  const companyExemptions = await SubscriptionAccessExemption.find({
-    scope: 'company',
-    companyId: { $in: companyIds },
-    active: true,
-  }).lean();
-  const companyExemptSet = new Set(companyExemptions.map((e) => String(e.companyId)));
-
-  return {
-    available: true,
-    users: kcUsers.map((u) => {
-      const email = normalizeEmail(u.email || u.username);
-      const mongo = mongoByEmail[email];
-      const companyId = mongo ? String(mongo.company_id) : null;
+    if (typeof searchKeycloakUsers !== 'function') {
       return {
-        keycloakId: u.id,
-        username: u.username,
-        email: u.email || null,
-        firstName: u.firstName || null,
-        lastName: u.lastName || null,
-        enabled: u.enabled !== false,
-        companyId,
-        inMongoUsers: Boolean(mongo),
-        hasSubscriptionMembership: Boolean(tenantByEmail[email]),
-        bypassActive: userExemptSet.has(email) || (companyId && companyExemptSet.has(companyId)),
+        users: [],
+        available: false,
+        message: 'Keycloak user listing is not available on this server build',
       };
-    }),
-  };
+    }
+
+    const authConfig = describeAdminAuthConfig();
+    const token = await getKeycloakAdminToken();
+    if (!token) {
+      return {
+        users: [],
+        available: false,
+        message: authConfig.message || 'Keycloak admin credentials not configured on server',
+      };
+    }
+
+    const kcUsers = await searchKeycloakUsers({ exact: false, max, first: 0 }, token);
+    const emails = kcUsers.map((u) => normalizeEmail(u.email || u.username)).filter(Boolean);
+
+    const mongoUsers = emails.length
+      ? await Users.find({ user_email: { $in: emails } }).lean()
+      : [];
+    const mongoByEmail = Object.fromEntries(mongoUsers.map((u) => [normalizeEmail(u.user_email), u]));
+    const tenantUsers = emails.length
+      ? await SubscriptionTenantUser.find({ userEmail: { $in: emails } }).lean()
+      : [];
+    const tenantByEmail = Object.fromEntries(tenantUsers.map((u) => [normalizeEmail(u.userEmail), u]));
+    const userExemptions = emails.length
+      ? await SubscriptionAccessExemption.find({
+        scope: 'user',
+        userEmail: { $in: emails },
+        active: true,
+      }).lean()
+      : [];
+    const userExemptSet = new Set(userExemptions.map((e) => normalizeEmail(e.userEmail)));
+
+    const companyIds = [...new Set(mongoUsers.map((u) => String(u.company_id)).filter(Boolean))];
+    const companyExemptions = companyIds.length
+      ? await SubscriptionAccessExemption.find({
+        scope: 'company',
+        companyId: { $in: companyIds },
+        active: true,
+      }).lean()
+      : [];
+    const companyExemptSet = new Set(companyExemptions.map((e) => String(e.companyId)));
+
+    return {
+      available: true,
+      users: kcUsers.map((u) => {
+        const email = normalizeEmail(u.email || u.username);
+        const mongo = mongoByEmail[email];
+        const companyId = mongo ? String(mongo.company_id) : null;
+        return {
+          keycloakId: u.id,
+          username: u.username,
+          email: u.email || null,
+          firstName: u.firstName || null,
+          lastName: u.lastName || null,
+          enabled: u.enabled !== false,
+          companyId,
+          inMongoUsers: Boolean(mongo),
+          hasSubscriptionMembership: Boolean(tenantByEmail[email]),
+          bypassActive: userExemptSet.has(email) || (companyId && companyExemptSet.has(companyId)),
+        };
+      }),
+    };
+  } catch (err) {
+    console.warn('[legacyAccessService] listKeycloakUsersForAdmin failed:', err.message);
+    return {
+      users: [],
+      available: false,
+      message: err.message || 'Failed to load Keycloak users',
+    };
+  }
 }
 
 /**
@@ -257,6 +307,7 @@ async function listKeycloakUsersForAdmin({ max = 100 } = {}) {
 async function activateInternalTenantForCompany({ companyId, performedBy, reason = 'legacy_internal_access' }) {
   if (!companyId) throw new Error('companyId required');
   if (!performedBy) throw new Error('performedBy required');
+  if (!isValidObjectId(companyId)) throw new Error('Invalid companyId');
 
   const company = await Companies.findById(companyId);
   if (!company) throw new Error('Company not found');
