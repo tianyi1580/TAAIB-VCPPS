@@ -99,14 +99,14 @@ services:
       - "8087:4180"
     restart: always
 
-  # Auth-only mode: nginxdb uses /oauth2/auth then proxies to Influx with apiv3 token.
-  # Do not proxy browser traffic through this container to Influx (Keycloak JWT ≠ Influx token).
+  # After Keycloak auth, traffic goes to influx-token-proxy which injects the apiv3 token.
+  # Do NOT point upstream at influxdb directly — Keycloak JWT ≠ Influx token.
   oauth2-influxdb:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-influxdb
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
-      - OAUTH2_PROXY_UPSTREAMS=static://202
+      - OAUTH2_PROXY_UPSTREAMS=http://influx-token-proxy:8080/
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
@@ -119,13 +119,28 @@ services:
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
-      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_PASS_ACCESS_TOKEN=false
       - OAUTH2_PROXY_USER_ID_CLAIM=sub
       - OAUTH2_PROXY_PASS_USER_HEADERS=true
       - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
       - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=false
     ports:
       - "4181"
+    depends_on:
+      - influx-token-proxy
+    restart: always
+
+  # Injects Influx apiv3 token after oauth2-proxy has authenticated the user.
+  influx-token-proxy:
+    image: nginx:alpine
+    container_name: influx-token-proxy
+    volumes:
+      - ./nginxdb/influx-token-proxy.conf:/etc/nginx/nginx.conf:ro,z
+      - ./nginxdb/influx-landing.html:/usr/share/nginx/html/influx-landing.html:ro,z
+    expose:
+      - "8080"
+    depends_on:
+      - influxdb
     restart: always
 
   influxdb:
@@ -255,6 +270,9 @@ services:
       - "80:80"
       - "443:443"
     volumes:
+      # Mount config so Influx/Mongo routing updates apply without depending on a stale image layer
+      - ./nginxdb/nginx.conf:/etc/nginx/nginx.conf.template:ro,z
+      - ./nginxdb/influx-landing.html:/usr/share/nginx/html/influx-landing.html:ro,z
       - ./ssl/myip.crt:/etc/nginx/myip.crt:ro,z
       - ./ssl/myip.key:/etc/nginx/myip.key:ro,z
     restart: always
