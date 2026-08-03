@@ -12,8 +12,7 @@ RUN addgroup -g 1000 -S mygroup && \
 # Replace the default Nginx configuration file with a custom one
 COPY nginx.conf /etc/nginx/nginx.conf.template
 COPY influx-landing.html /usr/share/nginx/html/influx-landing.html
-COPY ssl/myip.crt /etc/nginx/myip.crt
-COPY ssl/myip.key /etc/nginx/myip.key
+# TLS certs are mounted at runtime from repo ./ssl (see docker-compose nginxdb volumes)
 # Copy the entrypoint script and make it executable
 
 
@@ -22,6 +21,7 @@ RUN chmod +x /usr/src/app/entrypoint.sh
 RUN sed -i 's/\r$//' /usr/src/app/entrypoint.sh
 
 # Change the ownership of the /usr/src/app, /var/cache/nginx and /tmp directories to the non-root user
+RUN mkdir -p /etc/nginx /usr/share/nginx/html
 RUN chown -R myuser:mygroup /usr/src/app /var/cache/nginx /tmp /etc/nginx /usr/share/nginx/html
 # Give the myuser/mygroup/other read/write/execute permissions to the /usr/src/app, /var/cache/nginx and /tmp directories
 RUN chmod -R 777 /usr/src/app /var/cache/nginx /tmp /etc/nginx /usr/share/nginx/html
