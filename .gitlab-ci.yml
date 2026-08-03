@@ -7,6 +7,7 @@ deploy-database:
     - database-server 
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM + Spark worker + Mistral"
+    - echo "Host IP(s): $(hostname -I 2>/dev/null || true)"
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d --build --force-recreate influx-token-proxy oauth2-influxdb nginxdb
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy spark-worker mistral
     - echo "Waiting for MongoDB to be healthy..."
@@ -19,6 +20,8 @@ deploy-database:
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
     - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"
     - docker restart nginxdb
+    - docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "nginxdb|oauth2-influx|influx-token|influxdb|oauth2-proxy" || true
+    - curl -sI https://influxdb.tiemac.com/ | head -20 || true
   only:
     - main
 
