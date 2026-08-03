@@ -52,6 +52,7 @@ export interface SubscriptionPlan {
   unlimitedUsers: boolean;
   maxSimulationsPerMonth: number;
   unlimitedSimulations: boolean;
+  trialDurationDays?: number | null;
   displayPrice?: number;
   currency?: string;
   billingType: string;

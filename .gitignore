@@ -45,6 +45,8 @@ spark-api/.env
 SUBSCRIPTION_REMAINING_GAPS.md
 SUBSCRIPTION_MANUAL_DEMO_GUIDE.md
 SUBSCRIPTION_MODULE_TEST_GUIDE.md
+SUBSCRIPTION_COMPLETE_TEST_GUIDE.md
+Subscription_Module_Client_Demo_Script.pptx
 agent-tools/
 
 # TypeScript incremental build caches

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>InfluxDB Visual Access — TAAIB vCPPS</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh; font-family: Calibri, Segoe UI, sans-serif;
+      background: #111827; color: #f3f4f6;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      width: min(560px, 92vw); background: #1f2937; border: 1px solid #374151;
+      border-radius: 12px; padding: 28px 28px 24px; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .accent { color: #ecbe41; }
+    h1 { margin: 0 0 8px; font-size: 1.45rem; }
+    p { margin: 0 0 14px; color: #9ca3af; line-height: 1.45; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    a.btn {
+      display: inline-block; text-decoration: none; padding: 10px 14px; border-radius: 8px;
+      font-weight: 600; font-size: .95rem;
+    }
+    a.primary { background: #ecbe41; color: #111827; }
+    a.secondary { background: #374151; color: #f3f4f6; }
+    code { color: #ecbe41; font-size: .85rem; }
+    .ok { color: #86efac; }
+    .bad { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>InfluxDB <span class="accent">Visual Access</span></h1>
+    <p>
+      You are authenticated. InfluxDB 3 Core is an API service (no classic browser UI).
+      Use Grafana to explore time-series data, or call the API with your session.
+    </p>
+    <p id="health">Checking API health…</p>
+    <div class="actions">
+      <a class="btn primary" href="https://grafana.tiemac.com" target="_blank" rel="noopener">Open Grafana</a>
+      <a class="btn secondary" href="/health" target="_blank" rel="noopener">API /health</a>
+      <a class="btn secondary" href="/api/v3/configure/database?format=json" target="_blank" rel="noopener">List databases</a>
+    </div>
+  </div>
+  <script>
+    fetch('/health', { credentials: 'same-origin' })
+      .then((r) => r.ok ? r.text() : Promise.reject(new Error(String(r.status))))
+      .then((t) => {
+        document.getElementById('health').innerHTML =
+          '<span class="ok">API reachable.</span> <code>' +
+          String(t).slice(0, 120).replace(/[<>&]/g, '') +
+          '</code>';
+      })
+      .catch(() => {
+        document.getElementById('health').innerHTML =
+          '<span class="bad">API health check failed.</span> If this persists, contact platform support.';
+      });
+  </script>
+</body>
+</html>

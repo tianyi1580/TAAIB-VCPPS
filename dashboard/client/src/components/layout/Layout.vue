@@ -107,6 +107,7 @@
               </router-link>
 
               <a
+                  v-if="canAccessBasyx"
                   href="https://aas.tiemac.com"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -120,7 +121,7 @@
             </div>
           </div>
 
-          <div>
+          <div v-if="canSeeDatabasesMenu">
             <button @click="toggleDatabaseMenu" class="submenu-button">
               <CircleStackIcon class="h-5 w-5 mr-2"/>
               Databases
@@ -137,6 +138,7 @@
             </button>
             <div v-if="isDatabaseOpen" class="ml-6 mt-1 space-y-2">
               <a
+                  v-if="canAccessInflux"
                   href="https://influxdb.tiemac.com"
                   class=" sidebar-link"
                   target="_blank"
@@ -146,6 +148,7 @@
               </a>
 
               <a
+                  v-if="canAccessMongo"
                   href="https://mongo.tiemac.com"
                   class=" sidebar-link"
                   target="_blank"
@@ -365,9 +368,28 @@ const isSidebarVisible = ref(true)
 const isPlatformAdmin = checkPlatformAdmin()
 const tenantPerms = ref(getTenantPermissionsCache())
 const isLoggingOut = ref(false)
+const featureAccess = ref({
+  influxdb_visual_access: false,
+  mongodb_visual_access: false,
+  basyx_visual_access: false,
+  grafana_visual_access: true,
+})
+
+const canAccessInflux = computed(() => isPlatformAdmin || featureAccess.value.influxdb_visual_access)
+const canAccessMongo = computed(() => isPlatformAdmin || featureAccess.value.mongodb_visual_access)
+const canAccessBasyx = computed(() => isPlatformAdmin || featureAccess.value.basyx_visual_access)
+const canSeeDatabasesMenu = computed(() => canAccessInflux.value || canAccessMongo.value)
 
 onMounted(async () => {
-  if (isPlatformAdmin) return
+  if (isPlatformAdmin) {
+    featureAccess.value = {
+      influxdb_visual_access: true,
+      mongodb_visual_access: true,
+      basyx_visual_access: true,
+      grafana_visual_access: true,
+    }
+    return
+  }
   const companyId = localStorage.getItem('companyID')
   if (!companyId) return
   try {
@@ -375,6 +397,16 @@ onMounted(async () => {
     if (r.context?.permissions) {
       setTenantPermissions(r.context.permissions)
       tenantPerms.value = r.context.permissions
+    }
+    const entitlements = Array.isArray(r.context?.entitlements) ? r.context.entitlements : []
+    const enabled = new Set(
+      entitlements.filter((e: { enabled?: boolean; featureKey?: string }) => e.enabled && e.featureKey).map((e: { featureKey: string }) => e.featureKey),
+    )
+    featureAccess.value = {
+      influxdb_visual_access: enabled.has('influxdb_visual_access'),
+      mongodb_visual_access: enabled.has('mongodb_visual_access'),
+      basyx_visual_access: enabled.has('basyx_visual_access'),
+      grafana_visual_access: enabled.has('grafana_visual_access'),
     }
   } catch { /* non-blocking */ }
 })

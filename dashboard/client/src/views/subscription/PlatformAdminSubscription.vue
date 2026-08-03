@@ -415,6 +415,7 @@ interface PlanEditForm {
   planVisibility?: string;
   displayPrice?: number;
   paymentCollectionEnabled?: boolean;
+  trialDurationDays?: number | null;
 }
 const editingPlan = ref<SubscriptionPlan | null>(null);
 const planEditForm = ref<PlanEditForm>({});
@@ -434,12 +435,20 @@ function startEditPlan(p: SubscriptionPlan) {
     planVisibility: p.planVisibility,
     displayPrice: p.displayPrice,
     paymentCollectionEnabled: (p as SubscriptionPlan & { paymentCollectionEnabled?: boolean }).paymentCollectionEnabled ?? true,
+    trialDurationDays: p.trialDurationDays ?? null,
   };
 }
 
 async function savePlan() {
   if (!editingPlan.value) return;
-  await adminApi.updatePlan(editingPlan.value._id, planEditForm.value as unknown as Record<string, unknown>);
+  const payload: PlanEditForm = { ...planEditForm.value };
+  const days = payload.trialDurationDays;
+  if (days === null || days === undefined || days === ('' as unknown as number) || Number.isNaN(Number(days)) || Number(days) < 1) {
+    payload.trialDurationDays = null;
+  } else {
+    payload.trialDurationDays = Number(days);
+  }
+  await adminApi.updatePlan(editingPlan.value._id, payload as unknown as Record<string, unknown>);
   editingPlan.value = null;
   await loadPlans();
   showFlash('Plan updated');
@@ -1269,12 +1278,13 @@ async function handleTabChange(tab: Tab) {
     <section v-show="activeTab === 'plans'">
       <div class="overflow-x-auto rounded border border-gray-700">
         <table class="w-full text-sm">
-          <thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Users</th><th class="p-2 text-left">Sims/mo</th><th class="p-2 text-left">Payment</th><th class="p-2 text-left">Visible</th><th class="p-2"></th></tr></thead>
+          <thead class="bg-gray-800 text-gray-400"><tr><th class="p-2 text-left">Plan</th><th class="p-2 text-left">Users</th><th class="p-2 text-left">Sims/mo</th><th class="p-2 text-left">Duration</th><th class="p-2 text-left">Payment</th><th class="p-2 text-left">Visible</th><th class="p-2"></th></tr></thead>
           <tbody>
             <tr v-for="p in plans" :key="p._id" class="border-t border-gray-700">
               <td class="p-2 font-medium">{{ p.planDisplayName }}</td>
               <td class="p-2">{{ p.unlimitedUsers ? '∞' : p.maxUsers }}</td>
               <td class="p-2">{{ p.unlimitedSimulations ? '∞' : p.maxSimulationsPerMonth }}</td>
+              <td class="p-2 text-xs">{{ p.trialDurationDays ? `${p.trialDurationDays} days` : '—' }}</td>
               <td class="p-2 text-xs">{{ p.requiresPayment ? 'Yes' : 'Free' }}</td>
               <td class="p-2 text-xs">{{ p.isActivePlan ? 'Yes' : 'Hidden' }}</td>
               <td class="p-2"><button v-if="perms?.canManagePlans" class="text-[#ECBE41] text-xs" @click="startEditPlan(p)">Edit</button><span v-else class="text-xs text-gray-600">View only</span></td>
@@ -1288,6 +1298,11 @@ async function handleTabChange(tab: Tab) {
           <div><label class="text-xs text-gray-400">Max Users</label><input v-model.number="planEditForm.maxUsers" type="number" class="input-sm w-full mt-1" /></div>
           <div><label class="text-xs text-gray-400">Sims/month</label><input v-model.number="planEditForm.maxSimulationsPerMonth" type="number" class="input-sm w-full mt-1" /></div>
           <div><label class="text-xs text-gray-400">Display Price</label><input v-model.number="planEditForm.displayPrice" type="number" class="input-sm w-full mt-1" /></div>
+          <div>
+            <label class="text-xs text-gray-400">Access duration (days)</label>
+            <input v-model.number="planEditForm.trialDurationDays" type="number" min="1" placeholder="e.g. 5" class="input-sm w-full mt-1" />
+            <p class="text-[11px] text-gray-500 mt-1">For Starter / Trial free plans. Set 5 → access lasts 5 days. Clear for no auto-expiry. Applies to new approvals.</p>
+          </div>
           <div>
             <label class="text-xs text-gray-400">Visibility</label>
             <select v-model="planEditForm.planVisibility" class="input-sm w-full mt-1">

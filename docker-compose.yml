@@ -99,12 +99,14 @@ services:
       - "8087:4180"
     restart: always
 
+  # Auth-only mode: nginxdb uses /oauth2/auth then proxies to Influx with apiv3 token.
+  # Do not proxy browser traffic through this container to Influx (Keycloak JWT ≠ Influx token).
   oauth2-influxdb:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-influxdb
     environment:
       - OAUTH2_PROXY_PROVIDER=oidc
-      - OAUTH2_PROXY_UPSTREAMS=http://influxdb:8086/
+      - OAUTH2_PROXY_UPSTREAMS=static://202
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
@@ -121,7 +123,7 @@ services:
       - OAUTH2_PROXY_USER_ID_CLAIM=sub
       - OAUTH2_PROXY_PASS_USER_HEADERS=true
       - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
-      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=false
     ports:
       - "4181"
     restart: always

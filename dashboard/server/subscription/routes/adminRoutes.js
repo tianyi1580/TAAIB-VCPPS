@@ -330,7 +330,23 @@ router.get('/plans/:planId', async (req, res) => {
 // Plan edits require write admin (not support-only)
 router.put('/plans/:planId', requireWriteAdmin, async (req, res) => {
   try {
-    const plan = await SubscriptionPlan.findByIdAndUpdate(req.params.planId, { $set: req.body }, { new: true });
+    const updates = { ...req.body };
+    if (Object.prototype.hasOwnProperty.call(updates, 'trialDurationDays')) {
+      const raw = updates.trialDurationDays;
+      if (raw === null || raw === '' || raw === undefined) {
+        updates.trialDurationDays = null;
+      } else {
+        const days = Number(raw);
+        if (!Number.isFinite(days) || !Number.isInteger(days) || days < 1) {
+          return res.status(400).json({
+            status: false,
+            message: 'trialDurationDays must be a positive integer (days), or empty to disable expiry',
+          });
+        }
+        updates.trialDurationDays = days;
+      }
+    }
+    const plan = await SubscriptionPlan.findByIdAndUpdate(req.params.planId, { $set: updates }, { new: true });
     await writeAudit({ actorEmail: req.auth.email, actorRole: req.auth.roles[0], actionType: 'plan.update', targetEntityType: 'subscription_plan', targetEntityId: req.params.planId, summary: `Updated plan ${plan.planCode}` });
     res.json({ status: true, plan });
   } catch (err) {

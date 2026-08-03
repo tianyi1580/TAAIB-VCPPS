@@ -112,7 +112,15 @@ async function resolvePostApprovalOutcome(plan, platformPolicyOverride) {
       return { ...base, provisionImmediately: true };
 
     case PAYMENT_ACTIVATION_POLICIES.TRIAL_THEN_BILLING: {
-      const trialDays = plan?.trialDurationDays || 3;
+      const trialDays = plan?.trialDurationDays;
+      if (!trialDays || trialDays < 1) {
+        return {
+          ...base,
+          provisionImmediately: true,
+          trialEndsAt: null,
+          requiresCheckout: false,
+        };
+      }
       const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
       return {
         ...base,

@@ -4,7 +4,8 @@ datasources:
   - name: InfluxDB
     type: influxdb
     access: proxy
-    url: https://influxdb.tiemac.com
+    # Use internal Docker DNS so Grafana does not go through oauth2-proxy / public TLS.
+    url: http://influxdb:8086
     isDefault: true
     # InfluxDB 3 Core: Flux is removed, use InfluxQL
     # Auth is token-based via Authorization header: "Token <token>"

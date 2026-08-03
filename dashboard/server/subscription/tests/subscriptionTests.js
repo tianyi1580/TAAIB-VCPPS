@@ -232,6 +232,33 @@ test('level0 resolves to trial_then_billing', () => {
   assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.TRIAL_THEN_BILLING);
 });
 
+test('starter plan with admin-set duration uses trial_then_billing', () => {
+  const policy = resolvePlanActivationPolicy(
+    { planCode: 'level1', trialDurationDays: 5, requiresPayment: false },
+    PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED,
+  );
+  assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.TRIAL_THEN_BILLING);
+});
+
+test('starter plan duration days come from plan config (not hardcoded 3)', async () => {
+  const outcome = await resolvePostApprovalOutcome(
+    { planCode: 'level1', trialDurationDays: 5, requiresPayment: false },
+    PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED,
+  );
+  assert.strictEqual(outcome.policy, PAYMENT_ACTIVATION_POLICIES.TRIAL_THEN_BILLING);
+  assert.ok(outcome.trialEndsAt instanceof Date);
+  const deltaDays = (outcome.trialEndsAt.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+  assert.ok(deltaDays > 4.9 && deltaDays < 5.1, `expected ~5 days, got ${deltaDays}`);
+});
+
+test('starter plan without duration stays payment_bypass (no auto-expiry)', () => {
+  const policy = resolvePlanActivationPolicy(
+    { planCode: 'level1', trialDurationDays: null, requiresPayment: false },
+    PAYMENT_ACTIVATION_POLICIES.MANUAL_APPROVAL_REQUIRED,
+  );
+  assert.strictEqual(policy, PAYMENT_ACTIVATION_POLICIES.PAYMENT_BYPASS);
+});
+
 test('pilot resolves to manual_payment', () => {
   const policy = resolvePlanActivationPolicy(
     { planCode: 'pilot', requiresManualQuote: true, billingType: 'pilot_fixed_term', requiresPayment: false },

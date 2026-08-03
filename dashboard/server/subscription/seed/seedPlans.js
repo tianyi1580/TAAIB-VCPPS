@@ -44,7 +44,7 @@ const PLANS = [
     currency: 'USD',
     billingType: 'free',
     planVisibility: 'public',
-    description: '1 user, 1 simulation/month. Saved simulation access included.',
+    description: '1 user, 1 simulation/month. Saved simulation access included. Duration configurable by Super Admin (Access duration days).',
     allowedFeatures: [KEYCLOAK_RESOURCES.SIMULATION_MODULE, KEYCLOAK_RESOURCES.SMART_MANUFACTURING_MODULE, KEYCLOAK_RESOURCES.INTELLIGENCE_LAYER_MODULE, KEYCLOAK_RESOURCES.GRAFANA_VISUAL_ACCESS],
     sortOrder: 1,
   },
@@ -184,9 +184,15 @@ const PLAN_ENTITLEMENTS = [
 async function seedSubscriptionPlans() {
   console.log('Seeding subscription plans...');
   for (const planData of PLANS) {
+    const existing = await SubscriptionPlan.findOne({ planCode: planData.planCode }).lean();
+    const dataToSet = { ...planData };
+    // Preserve Super Admin–configured access duration across re-seeds
+    if (existing && Object.prototype.hasOwnProperty.call(existing, 'trialDurationDays')) {
+      dataToSet.trialDurationDays = existing.trialDurationDays;
+    }
     const plan = await SubscriptionPlan.findOneAndUpdate(
       { planCode: planData.planCode },
-      { $set: planData },
+      { $set: dataToSet },
       { upsert: true, new: true }
     );
 
