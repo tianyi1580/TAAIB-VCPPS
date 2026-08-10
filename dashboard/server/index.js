@@ -38,6 +38,7 @@ const { requireTenantRolePermission } = require('./subscription/enforcement/tena
 const { requireAuth } = require('./subscription/middleware/subscriptionAuth');
 const { requireCompanyAccess } = require('./subscription/services/tenantIsolation');
 const { defaultCompanyId } = require('./subscription/enforcement/featureAccess');
+const { attachCompanyForSimRead } = require('./middleware/simReadAccess');
 const webhookRoutes = require('./subscription/routes/webhookRoutes');
 const { registrationRateLimit } = require('./subscription/middleware/rateLimit');
 
@@ -138,15 +139,25 @@ app.post('/savesimulation', requireAuth, requireFeatureCompanyAccess, requireSim
     }
 });
 
-app.post('/getsimulations', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulations(req, res);
+app.post('/getsimulations', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulations(req, res);
+    } catch (err) {
+        console.error('[getsimulations]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
-app.post('/getsimulations-paged', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulationsPaged(req, res);
+app.post('/getsimulations-paged', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulationsPaged(req, res);
+    } catch (err) {
+        console.error('[getsimulations-paged]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
-app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
+app.post('/getsimulation', requireAuth, attachCompanyForSimRead, async (req, res) => {
     try {
         const { companyID, smid } = req.body;
         if (companyID && smid) {
@@ -170,24 +181,44 @@ app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimu
     }
 });
 
-app.post('/getsimulationsbycompany', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulationsbycompany(req, res);
+app.post('/getsimulationsbycompany', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulationsbycompany(req, res);
+    } catch (err) {
+        console.error('[getsimulationsbycompany]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
 app.post('/savesimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {
     await savesimulationdraft(req, res);
 });
 
-app.post('/getsimulationdrafts', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulationdrafts(req, res);
+app.post('/getsimulationdrafts', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulationdrafts(req, res);
+    } catch (err) {
+        console.error('[getsimulationdrafts]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
-app.post('/getsimulationdrafts-paged', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulationdraftsPaged(req, res);
+app.post('/getsimulationdrafts-paged', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulationdraftsPaged(req, res);
+    } catch (err) {
+        console.error('[getsimulationdrafts-paged]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
-app.post('/getsimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole, async (req, res) => {
-    await getsimulationdraft(req, res);
+app.post('/getsimulationdraft', requireAuth, attachCompanyForSimRead, async (req, res) => {
+    try {
+        await getsimulationdraft(req, res);
+    } catch (err) {
+        console.error('[getsimulationdraft]', err);
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
+    }
 });
 
 app.post('/deletesimulationdraft', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole, async (req, res) => {

@@ -132,52 +132,66 @@ function isLegacyBypassEnabled() {
  */
 async function canAccess({ companyId, featureKey, scope, userEmail }) {
   try {
-    const { hasAccessExemption } = require('./legacyAccessService');
-    const exemption = await hasAccessExemption({ companyId, userEmail });
-    if (exemption.exempt) {
-      return { allowed: true, reason: `subscription_bypass_${exemption.scope}`, bypass: true };
+    try {
+      const { hasAccessExemption } = require('./legacyAccessService');
+      const exemption = await hasAccessExemption({ companyId, userEmail });
+      if (exemption.exempt) {
+        return { allowed: true, reason: `subscription_bypass_${exemption.scope}`, bypass: true };
+      }
+    } catch (err) {
+      console.warn('[entitlementService] exemption check failed:', err.message);
     }
+
+    const tenant = await resolveTenantByCompanyId(companyId);
+    if (!tenant) {
+      if (isLegacyBypassEnabled()) {
+        return { allowed: true, reason: 'no_subscription_record_legacy' };
+      }
+      return { allowed: false, reason: 'no_subscription_record' };
+    }
+
+    const { checkTrialBillingStatus, checkFailedPaymentAccess } = require('./billingPolicyService');
+    const trialStatus = await checkTrialBillingStatus(tenant);
+    if (!trialStatus.active) {
+      return { allowed: false, reason: trialStatus.reason || 'trial_expired', status: tenant.lifecycleStatus };
+    }
+
+    const paymentStatus = await checkFailedPaymentAccess(tenant);
+    if (!paymentStatus.allowed) {
+      return { allowed: false, reason: paymentStatus.reason || 'payment_failed', status: tenant.lifecycleStatus };
+    }
+
+    if (!isEntitlementActiveLifecycle(tenant)) {
+      return { allowed: false, reason: 'tenant_not_active', status: tenant.lifecycleStatus };
+    }
+
+    const effectivePlanId = await resolveEffectivePlanId(tenant);
+    if (!effectivePlanId) return { allowed: false, reason: 'no_plan_assigned' };
+
+    let plan = null;
+    try {
+      plan = await SubscriptionPlan.findById(effectivePlanId);
+    } catch (err) {
+      console.warn('[entitlementService] plan lookup failed:', err.message);
+      return { allowed: false, reason: 'plan_lookup_failed' };
+    }
+    if (!plan) return { allowed: false, reason: 'plan_not_found' };
+
+    const entitlement = await PlanEntitlement.findOne({ planId: plan._id, featureKey });
+    if (!entitlement || !entitlement.enabled) return { allowed: false, reason: 'feature_not_in_plan' };
+
+    if (scope && entitlement.scopes?.length && !entitlement.scopes.includes(scope)) {
+      return { allowed: false, reason: 'scope_not_allowed' };
+    }
+
+    return { allowed: true, plan, tenant, entitlement };
   } catch (err) {
-    console.warn('[entitlementService] exemption check failed:', err.message);
-  }
-
-  const tenant = await resolveTenantByCompanyId(companyId);
-  if (!tenant) {
+    console.error('[entitlementService.canAccess]', err);
     if (isLegacyBypassEnabled()) {
-      return { allowed: true, reason: 'no_subscription_record_legacy' };
+      return { allowed: true, reason: 'entitlement_error_legacy_bypass' };
     }
-    return { allowed: false, reason: 'no_subscription_record' };
+    return { allowed: false, reason: 'entitlement_check_error', detail: err.message };
   }
-
-  const { checkTrialBillingStatus, checkFailedPaymentAccess } = require('./billingPolicyService');
-  const trialStatus = await checkTrialBillingStatus(tenant);
-  if (!trialStatus.active) {
-    return { allowed: false, reason: trialStatus.reason || 'trial_expired', status: tenant.lifecycleStatus };
-  }
-
-  const paymentStatus = await checkFailedPaymentAccess(tenant);
-  if (!paymentStatus.allowed) {
-    return { allowed: false, reason: paymentStatus.reason || 'payment_failed', status: tenant.lifecycleStatus };
-  }
-
-  if (!isEntitlementActiveLifecycle(tenant)) {
-    return { allowed: false, reason: 'tenant_not_active', status: tenant.lifecycleStatus };
-  }
-
-  const effectivePlanId = await resolveEffectivePlanId(tenant);
-  if (!effectivePlanId) return { allowed: false, reason: 'no_plan_assigned' };
-
-  const plan = await SubscriptionPlan.findById(effectivePlanId);
-  if (!plan) return { allowed: false, reason: 'plan_not_found' };
-
-  const entitlement = await PlanEntitlement.findOne({ planId: plan._id, featureKey });
-  if (!entitlement || !entitlement.enabled) return { allowed: false, reason: 'feature_not_in_plan' };
-
-  if (scope && entitlement.scopes?.length && !entitlement.scopes.includes(scope)) {
-    return { allowed: false, reason: 'scope_not_allowed' };
-  }
-
-  return { allowed: true, plan, tenant, entitlement };
 }
 
 async function checkSimulationQuota(companyId, userEmail) {

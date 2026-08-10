@@ -6,7 +6,12 @@ async function getConfig(configKey) {
   const record = await PlatformConfiguration.findOne({ configKey });
   if (!record) return null;
   if (!record.encryptedValue || !record.encryptedValue.ciphertext) return null;
-  return decrypt(record.encryptedValue);
+  try {
+    return decrypt(record.encryptedValue);
+  } catch (err) {
+    console.warn('[configService] decrypt failed for', configKey, err.message);
+    return null;
+  }
 }
 
 async function getConfigRaw(configKey) {

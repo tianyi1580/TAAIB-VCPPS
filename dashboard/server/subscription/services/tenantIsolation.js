@@ -73,28 +73,54 @@ async function assertCompanyAccess(auth, companyId) {
   }
 
   if (!tenant) {
-    // Legacy pre-subscription companies: allow when company/user has an access exemption
-    // (or global SUBSCRIPTION_LEGACY_BYPASS), and the caller belongs to Mongo Users for that company.
+    // Legacy / bypassed users — bind to Mongo Users.company_id when possible
     try {
       const Users = require('../../models/Users');
       const { hasAccessExemption } = require('./legacyAccessService');
       const { isLegacyBypassEnabled } = require('./entitlementService');
+      const exemption = await hasAccessExemption({ companyId, userEmail: auth.email });
       const membership = await Users.findOne({
-        company_id: String(companyId),
         $or: [{ user_email: emailLc }, { user_email: auth.email }],
+      }).lean();
+      const userCompanyId = membership?.company_id ? String(membership.company_id) : null;
+
+      if (exemption.exempt && exemption.scope === 'user') {
+        return {
+          ok: true,
+          platformAdmin: false,
+          companyId: userCompanyId || companyIdStr,
+          legacyBypass: true,
+          membership: null,
+          resolvedViaEmail: Boolean(userCompanyId && userCompanyId !== companyIdStr),
+        };
+      }
+
+      const effectiveCompanyId = userCompanyId || companyIdStr;
+      const companyExemption = await hasAccessExemption({
+        companyId: effectiveCompanyId,
+        userEmail: auth.email,
       });
-      if (membership) {
-        const exemption = await hasAccessExemption({ companyId, userEmail: auth.email });
-        if (exemption.exempt || isLegacyBypassEnabled()) {
-          return {
-            ok: true,
-            platformAdmin: false,
-            companyId: String(companyId),
-            legacyBypass: true,
-            membership: null,
-            resolvedViaEmail: false,
-          };
-        }
+
+      if (companyExemption.exempt || exemption.exempt || isLegacyBypassEnabled()) {
+        return {
+          ok: true,
+          platformAdmin: false,
+          companyId: effectiveCompanyId,
+          legacyBypass: true,
+          membership: null,
+          resolvedViaEmail: Boolean(userCompanyId && userCompanyId !== companyIdStr),
+        };
+      }
+
+      // Same-company membership is enough for isolation; entitlements still gate features
+      if (userCompanyId && (userCompanyId === companyIdStr || !companyIdStr)) {
+        return {
+          ok: true,
+          platformAdmin: false,
+          companyId: userCompanyId,
+          membership: null,
+          resolvedViaEmail: false,
+        };
       }
     } catch (err) {
       console.warn('[tenantIsolation] legacy exemption check failed:', err.message);

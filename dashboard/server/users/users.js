@@ -761,20 +761,24 @@ const getsimulationsPaged = async (req, res) => {
                 .limit(safePageSize)
         ]);
 
-        const legacyFilter = companyID
-            ? {
-                $or: [
-                    { 'payload.companyId': String(companyID) },
-                    { 'payload.companyID': String(companyID) },
-                ],
-            }
-            : { 'payload.userId': userID };
-        const legacyCountPromise = Vcpps.countDocuments(legacyFilter);
-        const legacyPreviewPromise = includeLegacyPreview
-            ? Vcpps.find(legacyFilter).sort({ _id: -1 }).limit(50)
-            : Promise.resolve([]);
-
-        const [legacyCount, legacyRaw] = await Promise.all([legacyCountPromise, legacyPreviewPromise]);
+        let legacyCount = 0;
+        let legacyRaw = [];
+        try {
+            const legacyFilter = companyID
+                ? {
+                    $or: [
+                        { 'payload.companyId': String(companyID) },
+                        { 'payload.companyID': String(companyID) },
+                    ],
+                }
+                : { 'payload.userId': userID };
+            legacyCount = await Vcpps.countDocuments(legacyFilter);
+            legacyRaw = includeLegacyPreview
+                ? await Vcpps.find(legacyFilter).sort({ _id: -1 }).limit(50)
+                : [];
+        } catch (legacyErr) {
+            console.warn('[getsimulationsPaged] legacy Vcpps query failed:', legacyErr.message);
+        }
 
         const legacyStatusMap = {};
         for (const r of (legacyRaw || [])) {
@@ -784,7 +788,7 @@ const getsimulationsPaged = async (req, res) => {
         }
 
         const items = currentPage.map(r => {
-            const obj = r.toObject();
+            const obj = typeof r.toObject === 'function' ? r.toObject() : r;
             const liveStatus = legacyStatusMap[r.simulationSMID];
             return { ...obj, status: liveStatus || obj.status };
         });
