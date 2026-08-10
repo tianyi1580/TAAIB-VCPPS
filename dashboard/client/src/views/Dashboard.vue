@@ -785,6 +785,8 @@ const fetchSimulationHistory = async () => {
     isRecentLoading.value = true;
     isDraftLoading.value = true;
 
+    const authHeaders = { headers: { Authorization: `Bearer ${keycloak.token}` } };
+
     const [res, draftRes] = await Promise.all([
       axios.post('https://client.tiemac.com/api/getsimulations-paged', {
         userID,
@@ -792,26 +794,54 @@ const fetchSimulationHistory = async () => {
         page: recentPage.value,
         pageSize: recentPageSize.value,
         includeLegacyPreview: true
-      }),
+      }, authHeaders),
       axios.post("https://client.tiemac.com/api/getsimulationdrafts-paged", {
         userID,
         companyID,
         page: draftsPage.value,
         pageSize: draftsPageSize.value
-      })
+      }, authHeaders)
     ]);
 
-    const payload = res?.data || {};
+    // If paged list is empty but company has sims, fall back to company listing
+    let payload = res?.data || {};
+    if (companyID && !(payload.items || []).length && !(payload.totalCurrent > 0)) {
+      try {
+        const byCo = await axios.post(
+          'https://client.tiemac.com/api/getsimulationsbycompany',
+          { companyID },
+          authHeaders,
+        );
+        const list = Array.isArray(byCo?.data) ? byCo.data : (byCo?.data?.simulations || []);
+        if (list.length) {
+          payload = {
+            status: true,
+            items: list,
+            legacyPreview: [],
+            totalCurrent: list.length,
+            legacyCount: 0,
+            stats: {
+              totalSimulations: list.length,
+              ongoingSimulations: list.filter((s: any) => s.status === 'running').length,
+              finishedSimulations: list.filter((s: any) => s.status === 'completed').length,
+            },
+          };
+        }
+      } catch (fallbackErr) {
+        console.warn('company simulation fallback failed', fallbackErr);
+      }
+    }
+
     const simulations:any[] = payload.items || [];
     const legacyPreview:any[] = payload.legacyPreview || [];
 
-    recentTotal.value = payload.totalCurrent || 0;
+    recentTotal.value = payload.totalCurrent || simulations.length || 0;
     draftsTotal.value = draftRes?.data?.total || 0;
     drafts.value = draftRes?.data?.drafts || [];
 
     const st = payload.stats || {};
     stats.value = [
-      { name: 'Total Simulations', value: String(st.totalSimulations ?? 0), icon: CogIcon },
+      { name: 'Total Simulations', value: String(st.totalSimulations ?? recentTotal.value ?? 0), icon: CogIcon },
       { name: 'Ongoing Simulations', value: st.ongoingSimulations ?? 0, icon: CubeIcon },
       { name: 'Finished Simulations', value: st.finishedSimulations ?? 0, icon: BuildingOffice2Icon },
       { name: 'Total Simulated Hours', value: "-", icon: ChartBarIcon }

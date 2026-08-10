@@ -664,11 +664,22 @@ const getsimulations = async (req, res) => {
         const userID = await resolveScopedUserId(req, req.body.userID);
         const companyID = req.body?.companyID || req.body?.companyId || req.auth?.companyId || null;
 
-        // Prefer company-scoped listing so Tenant Admins / bypassed legacy users see all
-        // company simulations (Legacy Users "Sims" count is company-wide).
-        const historyFilter = companyID
-            ? { companyID: String(companyID), isDraft: { $ne: true } }
-            : { userID };
+        // Prefer company-scoped listing; also include caller-owned sims if company filter misses
+        // (covers ID mismatches / legacy records).
+        let historyFilter;
+        if (companyID && userID) {
+            historyFilter = {
+                $or: [
+                    { companyID: String(companyID) },
+                    { userID },
+                ],
+                isDraft: { $ne: true },
+            };
+        } else if (companyID) {
+            historyFilter = { companyID: String(companyID), isDraft: { $ne: true } };
+        } else {
+            historyFilter = { userID, isDraft: { $ne: true } };
+        }
 
         // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
         const current = await SimulationHistory.find(historyFilter).sort({_id: -1});
@@ -738,9 +749,20 @@ const getsimulationsPaged = async (req, res) => {
         const skip = (safePage - 1) * safePageSize;
 
         // Company workspace listing matches Legacy Users sim counts / multi-user tenants
-        const currentFilter = companyID
-            ? { companyID: String(companyID), isDraft: { $ne: true } }
-            : { userID, isDraft: { $ne: true } };
+        let currentFilter;
+        if (companyID && userID) {
+            currentFilter = {
+                $or: [
+                    { companyID: String(companyID) },
+                    { userID },
+                ],
+                isDraft: { $ne: true },
+            };
+        } else if (companyID) {
+            currentFilter = { companyID: String(companyID), isDraft: { $ne: true } };
+        } else {
+            currentFilter = { userID, isDraft: { $ne: true } };
+        }
 
         const [totalCurrent, runningCurrent, completedCurrent, currentPage] = await Promise.all([
             SimulationHistory.countDocuments(currentFilter),

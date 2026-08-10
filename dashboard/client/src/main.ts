@@ -57,7 +57,7 @@ function mountApp() {
 }
 
 async function verifyUserAndMountApp() {
-    const email = keycloak.tokenParsed?.email;
+    const email = keycloak.tokenParsed?.email || keycloak.tokenParsed?.preferred_username;
     const userId = keycloak.tokenParsed?.sub;
 
     const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
