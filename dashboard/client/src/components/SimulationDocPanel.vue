@@ -103,7 +103,8 @@ function isLegacy(smid: string) {
 onMounted(async () => {
   try {
     const userID = keycloak?.tokenParsed?.sub;
-    const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID });
+    const companyID = localStorage.getItem('companyID');
+    const res = await axios.post('https://client.tiemac.com/api/getsimulations', { userID, companyID });
     const raw: any[] = res.data || [];
     simulations.value = raw
       .filter(s => !(s._isLegacy === true || isLegacy(s.simulationSMID || '')))

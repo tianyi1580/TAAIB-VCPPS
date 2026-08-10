@@ -662,13 +662,28 @@ const deletesimulation = async (req, res) => {
 const getsimulations = async (req, res) => {
     try {
         const userID = await resolveScopedUserId(req, req.body.userID);
+        const companyID = req.body?.companyID || req.body?.companyId || req.auth?.companyId || null;
+
+        // Prefer company-scoped listing so Tenant Admins / bypassed legacy users see all
+        // company simulations (Legacy Users "Sims" count is company-wide).
+        const historyFilter = companyID
+            ? { companyID: String(companyID), isDraft: { $ne: true } }
+            : { userID };
 
         // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
-        const current = await SimulationHistory.find({userID: userID}).sort({_id: -1});
+        const current = await SimulationHistory.find(historyFilter).sort({_id: -1});
 
         // Legacy simulations — Vcpps collection (old random-ID records created before migration)
         // Vcpps payload uses camelCase: userId, companyId
-        let legacyRaw = await Vcpps.find({'payload.userId': userID});
+        const legacyQuery = companyID
+            ? {
+                $or: [
+                    { 'payload.companyId': String(companyID) },
+                    { 'payload.companyID': String(companyID) },
+                ],
+            }
+            : { 'payload.userId': userID };
+        let legacyRaw = await Vcpps.find(legacyQuery);
         const currentSmids = new Set(current.map(r => r.simulationSMID));
 
         // Build a live-status map from Vcpps — NodeRED updates status there, not in SimulationHistory
@@ -703,7 +718,7 @@ const getsimulations = async (req, res) => {
         res.status(200).json([...currentWithStatus, ...legacy]);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
-        res.status(500).json({error: 'Internal server error'});
+        res.status(error.statusCode || 500).json({error: error.message || 'Internal server error'});
     }
 }
 
@@ -712,16 +727,20 @@ const getsimulations = async (req, res) => {
 const getsimulationsPaged = async (req, res) => {
     try {
         const userID = await resolveScopedUserId(req, req.body?.userID);
+        const companyID = req.body?.companyID || req.body?.companyId || req.auth?.companyId || null;
         const { page = 1, pageSize = 10, includeLegacyPreview = true } = req.body || {};
-        if (!userID) {
-            return res.status(400).json({ status: false, message: "userID is required" });
+        if (!userID && !companyID) {
+            return res.status(400).json({ status: false, message: "userID or companyID is required" });
         }
 
         const safePage = Math.max(1, parseInt(page, 10) || 1);
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        const currentFilter = { userID, isDraft: { $ne: true } };
+        // Company workspace listing matches Legacy Users sim counts / multi-user tenants
+        const currentFilter = companyID
+            ? { companyID: String(companyID), isDraft: { $ne: true } }
+            : { userID, isDraft: { $ne: true } };
 
         const [totalCurrent, runningCurrent, completedCurrent, currentPage] = await Promise.all([
             SimulationHistory.countDocuments(currentFilter),
@@ -734,7 +753,14 @@ const getsimulationsPaged = async (req, res) => {
                 .limit(safePageSize)
         ]);
 
-        const legacyFilter = { 'payload.userId': userID };
+        const legacyFilter = companyID
+            ? {
+                $or: [
+                    { 'payload.companyId': String(companyID) },
+                    { 'payload.companyID': String(companyID) },
+                ],
+            }
+            : { 'payload.userId': userID };
         const legacyCountPromise = Vcpps.countDocuments(legacyFilter);
         const legacyPreviewPromise = includeLegacyPreview
             ? Vcpps.find(legacyFilter).sort({ _id: -1 }).limit(50)

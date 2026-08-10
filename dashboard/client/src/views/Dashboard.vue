@@ -788,6 +788,7 @@ const fetchSimulationHistory = async () => {
     const [res, draftRes] = await Promise.all([
       axios.post('https://client.tiemac.com/api/getsimulations-paged', {
         userID,
+        companyID,
         page: recentPage.value,
         pageSize: recentPageSize.value,
         includeLegacyPreview: true

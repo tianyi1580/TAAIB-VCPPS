@@ -125,6 +125,8 @@ async function assertCompanyAccess(auth, companyId) {
 
 /**
  * Express middleware factory: require tenant membership for companyId on the request.
+ * If companyId is omitted, resolve it from the authenticated user's Mongo Users.company_id
+ * (common for legacy dashboard calls that only sent userID).
  */
 function requireCompanyAccess(getCompanyId = (req) => req.body?.companyId || req.query?.companyId || req.body?.companyID) {
   return async (req, res, next) => {
@@ -132,7 +134,25 @@ function requireCompanyAccess(getCompanyId = (req) => req.body?.companyId || req
       if (!req.auth) {
         return res.status(401).json({ status: false, message: 'Authentication required' });
       }
-      const companyId = getCompanyId(req);
+      let companyId = getCompanyId(req);
+      if (!companyId && req.auth.email) {
+        try {
+          const Users = require('../../models/Users');
+          const emailLc = String(req.auth.email).toLowerCase();
+          const mongoUser = await Users.findOne({
+            $or: [{ user_email: emailLc }, { user_email: req.auth.email }],
+          }).lean();
+          if (mongoUser?.company_id) {
+            companyId = String(mongoUser.company_id);
+            // Make downstream handlers see the resolved company
+            if (req.body && typeof req.body === 'object') {
+              if (!req.body.companyID && !req.body.companyId) req.body.companyID = companyId;
+            }
+          }
+        } catch (err) {
+          console.warn('[tenantIsolation] company resolve from Users failed:', err.message);
+        }
+      }
       const result = await assertCompanyAccess(req.auth, companyId);
       if (!result.ok) {
         return res.status(result.statusCode).json({
