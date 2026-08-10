@@ -181,7 +181,13 @@ function requireCompanyAccess(getCompanyId = (req) => req.body?.companyId || req
       if (result.tenantId) req.auth.tenantId = result.tenantId;
       next();
     } catch (err) {
-      return res.status(500).json({ status: false, message: err.message });
+      console.error('[requireCompanyAccess]', err);
+      return res.status(403).json({
+        status: false,
+        message: 'Company access check failed',
+        reason: 'company_access_error',
+        detail: err.message,
+      });
     }
   };
 }

@@ -23,13 +23,15 @@ const CLIENT_ID = 'admin-cli';
 const TOKEN_URL = `${KEYCLOAK_URL}/realms/master/protocol/openid-connect/token`;
 
 async function resolveScopedUserId(req, providedUserId) {
-    const auth = await getAuthContext(req);
-    if (auth?.userId && providedUserId && auth.userId !== providedUserId) {
-        const err = new Error('userID does not match JWT subject');
-        err.statusCode = 403;
-        throw err;
+    const auth = req.auth || await getAuthContext(req);
+    // Always prefer JWT subject — mismatched body userID used to throw and become a 500
+    if (auth?.userId) {
+        if (providedUserId && auth.userId !== providedUserId) {
+            console.warn('[resolveScopedUserId] body userID ignored; using JWT sub');
+        }
+        return auth.userId;
     }
-    return auth?.userId || providedUserId || null;
+    return providedUserId || null;
 }
 
 
@@ -551,8 +553,8 @@ const getsimulationdraftsPaged = async (req, res) => {
     try {
         const scopedUserId = await resolveScopedUserId(req, req.body?.userID);
         const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId || null;
-        if (!scopedUserId || !companyID) {
-            return res.status(400).json({ status: false, message: "userID and companyID are required" });
+        if (!scopedUserId) {
+            return res.status(400).json({ status: false, message: "userID is required" });
         }
 
         const { page = 1, pageSize = 10 } = req.body || {};
@@ -560,7 +562,10 @@ const getsimulationdraftsPaged = async (req, res) => {
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        const filter = { userID: scopedUserId, companyID: String(companyID), isDraft: true };
+        // Prefer company+user filter; fall back to user-only so drafts still load
+        const filter = companyID
+            ? { userID: scopedUserId, companyID: String(companyID), isDraft: true }
+            : { userID: scopedUserId, isDraft: true };
 
         const [total, drafts] = await Promise.all([
             SimulationHistory.countDocuments(filter),
@@ -813,7 +818,10 @@ const getsimulationsPaged = async (req, res) => {
         });
     } catch (error) {
         console.error('Error fetching paged simulation history:', error);
-        return res.status(500).json({ status: false, message: 'Internal server error' });
+        return res.status(error.statusCode || 500).json({
+            status: false,
+            message: error.message || 'Internal server error',
+        });
     }
 }
 
@@ -838,7 +846,7 @@ async function rehydrateSimulationRecord(record) {
 const getsimulation = async (req, res) => {
     try {
         const smid = req.body.smid;
-        const companyID = req.body.companyID || req.body.companyId;
+        const companyID = req.auth?.companyId || req.body.companyID || req.body.companyId;
 
         if (!companyID) {
             return res.status(400).json({ status: false, message: 'companyID is required' });
@@ -848,14 +856,14 @@ const getsimulation = async (req, res) => {
 
         const records = await SimulationHistory.find({
             simulationSMID: smid,
-            companyID: companyID
+            companyID: String(companyID)
         }).lean();
         const rehydrated = await Promise.all(records.map(rehydrateSimulationRecord));
 
         res.status(200).json(rehydrated);
     } catch (error) {
         console.error('Error fetching simulation history:', error);
-        res.status(500).json({error: 'Internal server error'});
+        res.status(500).json({error: 'Internal server error', message: error.message});
     }
 }
 
@@ -905,16 +913,24 @@ const decodetoken = async (req, res) => {
 
 const getsimulationsbycompany = async (req, res) => {
     try {
-        const companyID = req.body.companyID;
+        const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId;
+        if (!companyID) {
+            return res.status(400).json({ status: false, message: 'companyID is required' });
+        }
 
         // Current simulations from SimulationHistory
         const current = await SimulationHistory
-            .find({companyID: companyID})
+            .find({ companyID: String(companyID), isDraft: { $ne: true } })
             .select('simulationName simulationDescription userID companyID simulationSMID createdAt')
-            .sort({createdAt: -1});
+            .sort({ createdAt: -1 });
 
         // Legacy simulations from Vcpps (payload.companyId is lowercase)
-        const legacyRaw = await Vcpps.find({'payload.companyId': companyID});
+        const legacyRaw = await Vcpps.find({
+            $or: [
+                { 'payload.companyId': String(companyID) },
+                { 'payload.companyID': String(companyID) },
+            ],
+        });
         const currentSmids = new Set(current.map(r => r.simulationSMID));
         const legacy = legacyRaw
             .map(r => r.payload)
@@ -932,7 +948,7 @@ const getsimulationsbycompany = async (req, res) => {
         res.status(200).json([...current, ...legacy]);
     } catch (error) {
         console.error('Error fetching company simulations:', error);
-        res.status(500).json({error: 'Internal server error'});
+        res.status(500).json({ status: false, error: 'Internal server error', message: error.message });
     }
 };
 

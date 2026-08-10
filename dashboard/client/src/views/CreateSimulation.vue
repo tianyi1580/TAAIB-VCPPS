@@ -1968,7 +1968,10 @@ onMounted(async () => {
 
     if (smid) {
       try {
-        const res = await axios.post('https://client.tiemac.com/api/getsimulation', {smid});
+        const res = await axios.post('https://client.tiemac.com/api/getsimulation', {
+          smid,
+          companyID: localStorage.getItem('companyID'),
+        });
 
         if (res.data && res.data.length > 0 && Array.isArray(res.data[0].simulationData) && res.data[0].simulationData.length > 0) {
           formData.value.processName = res.data[0].simulationName;
@@ -1996,7 +1999,11 @@ onMounted(async () => {
 
     try {
       const companyID = localStorage.getItem('companyID');
-      const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
+      const res = await axios.post(
+        'https://client.tiemac.com/api/getsimulationsbycompany',
+        { companyID },
+        { headers: { Authorization: `Bearer ${keycloak.token}` } },
+      );
       const records = res.data || [];
       existingSimNames.value = records.map((s: any) => (s.simulationName || '').toLowerCase());
       // Pre-load list for when user opens the picker manually; do NOT auto-open
@@ -2013,7 +2020,10 @@ onMounted(async () => {
 
 
 /*if(smid){
-  const res = await axios.post('https://client.tiemac.com/api/getsimulation', { smid });
+  const res = await axios.post('https://client.tiemac.com/api/getsimulation', {
+    smid,
+    companyID: localStorage.getItem('companyID'),
+  });
 
   if (Array.isArray(res.data.simulationData)) {
     skuTypes.splice(0, skuTypes.length, ...res.data.simulationData); // ✅ mutate the array reactively
@@ -5128,7 +5138,11 @@ async function openSimPicker() {
   simPickerLoading.value = true;
   try {
     const companyID = localStorage.getItem('companyID');
-    const res = await axios.post('https://client.tiemac.com/api/getsimulationsbycompany', { companyID });
+    const res = await axios.post(
+      'https://client.tiemac.com/api/getsimulationsbycompany',
+      { companyID },
+      { headers: { Authorization: `Bearer ${keycloak.token}` } },
+    );
     simPickerList.value = res.data || [];
     existingSimNames.value = simPickerList.value.map((s: any) => (s.simulationName || '').toLowerCase());
   } catch (e) {

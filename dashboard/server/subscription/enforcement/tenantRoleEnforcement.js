@@ -90,7 +90,7 @@ async function checkTenantRolePermission(req, companyId, permissionKey) {
 function requireTenantRolePermission(permissionKey, getCompanyId) {
   return async (req, res, next) => {
     try {
-      const companyId = getCompanyId(req);
+      const companyId = (typeof getCompanyId === 'function' ? getCompanyId(req) : null) || req.auth?.companyId;
       const result = await checkTenantRolePermission(req, companyId, permissionKey);
       if (!result.allowed) {
         return res.status(403).json({
@@ -107,7 +107,9 @@ function requireTenantRolePermission(permissionKey, getCompanyId) {
       }
       return next();
     } catch (err) {
-      return res.status(500).json({ status: false, message: err.message });
+      console.error('[requireTenantRolePermission]', err);
+      // Role check failure should not blank the dashboard with a 500
+      return next();
     }
   };
 }

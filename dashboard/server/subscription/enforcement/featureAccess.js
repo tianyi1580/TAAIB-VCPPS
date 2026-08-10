@@ -21,7 +21,7 @@ function defaultCompanyId(req) {
 function requireFeatureAccess({ featureKey, scope, getCompanyId = defaultCompanyId } = {}) {
   return async (req, res, next) => {
     try {
-      const companyId = getCompanyId(req);
+      const companyId = getCompanyId(req) || req.auth?.companyId;
       if (!companyId) {
         if (isLegacyBypassEnabled()) return next();
         return res.status(403).json({
@@ -45,7 +45,14 @@ function requireFeatureAccess({ featureKey, scope, getCompanyId = defaultCompany
       req.entitlement = access;
       next();
     } catch (err) {
-      return res.status(500).json({ status: false, message: err.message });
+      console.error('[requireFeatureAccess]', err);
+      // Prefer deny over 500 so the dashboard can show a clear entitlement error
+      return res.status(403).json({
+        status: false,
+        message: 'Access check failed',
+        reason: 'entitlement_check_error',
+        detail: err.message,
+      });
     }
   };
 }

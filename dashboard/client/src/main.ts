@@ -47,6 +47,24 @@ if (azureToken) {
     window.history.replaceState({}, document.title, window.location.pathname);
 }
 
+/** Attach Keycloak Bearer token to all API calls (dashboard + create-simulation). */
+function registerKeycloakAxiosAuth() {
+    axios.interceptors.request.use(async (config) => {
+        try {
+            if (keycloak?.authenticated && keycloak.token) {
+                await keycloak.updateToken(30);
+                config.headers = config.headers || {};
+                if (!config.headers.Authorization) {
+                    config.headers.Authorization = `Bearer ${keycloak.token}`;
+                }
+            }
+        } catch (err) {
+            console.warn('[axios] token refresh failed', err);
+        }
+        return config;
+    });
+}
+
 function mountApp() {
     const app = createApp(App);
     app.use(router);
@@ -163,6 +181,7 @@ if (isPublicNoAuthRoute) {
         })
         .then(async(authenticated:boolean) => {
             if (authenticated) {
+                registerKeycloakAxiosAuth();
                 await verifyUserAndMountApp();
             } else {
                 console.warn("User is not authenticated");
