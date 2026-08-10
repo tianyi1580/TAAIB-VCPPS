@@ -787,7 +787,7 @@ const fetchSimulationHistory = async () => {
 
     const authHeaders = { headers: { Authorization: `Bearer ${keycloak.token}` } };
 
-    const [res, draftRes] = await Promise.all([
+    const [resResult, draftResult] = await Promise.allSettled([
       axios.post('https://client.tiemac.com/api/getsimulations-paged', {
         userID,
         companyID,
@@ -802,6 +802,15 @@ const fetchSimulationHistory = async () => {
         pageSize: draftsPageSize.value
       }, authHeaders)
     ]);
+
+    const res = resResult.status === 'fulfilled' ? resResult.value : null;
+    const draftRes = draftResult.status === 'fulfilled' ? draftResult.value : null;
+    if (resResult.status === 'rejected') {
+      console.error('getsimulations-paged failed', resResult.reason);
+    }
+    if (draftResult.status === 'rejected') {
+      console.warn('getsimulationdrafts-paged failed', draftResult.reason);
+    }
 
     // If paged list is empty but company has sims, fall back to company listing
     let payload = res?.data || {};

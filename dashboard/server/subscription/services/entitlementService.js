@@ -1,3 +1,7 @@
+/**
+ * Feature entitlement resolution for subscription tenants.
+ */
+const mongoose = require('mongoose');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 const SubscriptionPlan = require('../models/SubscriptionPlan');
 const PlanEntitlement = require('../models/PlanEntitlement');
@@ -99,7 +103,18 @@ function isEntitlementActiveLifecycle(tenant) {
 }
 
 async function resolveTenantByCompanyId(companyId) {
-  return SubscriptionTenant.findOne({ companyId });
+  if (!companyId) return null;
+  const id = String(companyId);
+  // Avoid CastError → 500 when localStorage/body has a non-ObjectId company id
+  if (!mongoose.Types.ObjectId.isValid(id) || String(new mongoose.Types.ObjectId(id)) !== id) {
+    return null;
+  }
+  try {
+    return await SubscriptionTenant.findOne({ companyId: id });
+  } catch (err) {
+    console.warn('[entitlementService] tenant lookup failed:', err.message);
+    return null;
+  }
 }
 
 /**

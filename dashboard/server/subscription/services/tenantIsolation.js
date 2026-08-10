@@ -1,12 +1,19 @@
 /**
  * Tenant isolation helpers — bind companyId access to JWT membership.
  */
+const mongoose = require('mongoose');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const { ALL_PLATFORM_ADMIN_ROLES } = require('../config');
 
 function isPlatformAdmin(auth) {
   return Boolean(auth?.roles?.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r)));
+}
+
+function isValidObjectId(id) {
+  if (!id) return false;
+  const s = String(id);
+  return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s;
 }
 
 /**
@@ -29,9 +36,18 @@ async function assertCompanyAccess(auth, companyId) {
 
   const blockedStatuses = ['Suspended', 'Deactivated', 'Locked'];
   const emailLc = String(auth.email).toLowerCase();
+  const companyIdStr = String(companyId);
 
-  let tenant = await SubscriptionTenant.findOne({ companyId: String(companyId) });
+  let tenant = null;
   let resolvedViaEmail = false;
+  try {
+    if (isValidObjectId(companyIdStr)) {
+      tenant = await SubscriptionTenant.findOne({ companyId: companyIdStr });
+    }
+  } catch (err) {
+    console.warn('[tenantIsolation] tenant lookup failed:', err.message);
+    tenant = null;
+  }
 
   // Stale/wrong companyId in localStorage — resolve tenant by membership or primary contact
   if (!tenant) {

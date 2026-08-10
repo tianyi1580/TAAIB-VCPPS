@@ -550,16 +550,17 @@ const getsimulationdrafts = async (req, res) => {
 const getsimulationdraftsPaged = async (req, res) => {
     try {
         const scopedUserId = await resolveScopedUserId(req, req.body?.userID);
-        const { companyID, page = 1, pageSize = 10 } = req.body || {};
+        const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId || null;
         if (!scopedUserId || !companyID) {
             return res.status(400).json({ status: false, message: "userID and companyID are required" });
         }
 
+        const { page = 1, pageSize = 10 } = req.body || {};
         const safePage = Math.max(1, parseInt(page, 10) || 1);
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        const filter = { userID: scopedUserId, companyID, isDraft: true };
+        const filter = { userID: scopedUserId, companyID: String(companyID), isDraft: true };
 
         const [total, drafts] = await Promise.all([
             SimulationHistory.countDocuments(filter),
@@ -579,7 +580,8 @@ const getsimulationdraftsPaged = async (req, res) => {
             drafts
         });
     } catch (error) {
-        return res.status(500).json({ status: false, message: error.message });
+        console.error('Error fetching paged drafts:', error);
+        return res.status(error.statusCode || 500).json({ status: false, message: error.message || 'Internal server error' });
     }
 }
 
@@ -662,24 +664,13 @@ const deletesimulation = async (req, res) => {
 const getsimulations = async (req, res) => {
     try {
         const userID = await resolveScopedUserId(req, req.body.userID);
-        const companyID = req.body?.companyID || req.body?.companyId || req.auth?.companyId || null;
+        const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId || null;
 
-        // Prefer company-scoped listing; also include caller-owned sims if company filter misses
-        // (covers ID mismatches / legacy records).
-        let historyFilter;
-        if (companyID && userID) {
-            historyFilter = {
-                $or: [
-                    { companyID: String(companyID) },
-                    { userID },
-                ],
-                isDraft: { $ne: true },
-            };
-        } else if (companyID) {
-            historyFilter = { companyID: String(companyID), isDraft: { $ne: true } };
-        } else {
-            historyFilter = { userID, isDraft: { $ne: true } };
-        }
+        // Prefer company-scoped listing so Tenant Admins / bypassed legacy users see all
+        // company simulations (Legacy Users "Sims" count is company-wide).
+        const historyFilter = companyID
+            ? { companyID: String(companyID), isDraft: { $ne: true } }
+            : { userID, isDraft: { $ne: true } };
 
         // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
         const current = await SimulationHistory.find(historyFilter).sort({_id: -1});
@@ -738,7 +729,8 @@ const getsimulations = async (req, res) => {
 const getsimulationsPaged = async (req, res) => {
     try {
         const userID = await resolveScopedUserId(req, req.body?.userID);
-        const companyID = req.body?.companyID || req.body?.companyId || req.auth?.companyId || null;
+        // Prefer middleware-resolved company (handles stale localStorage / email rematch)
+        const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId || null;
         const { page = 1, pageSize = 10, includeLegacyPreview = true } = req.body || {};
         if (!userID && !companyID) {
             return res.status(400).json({ status: false, message: "userID or companyID is required" });
@@ -748,21 +740,10 @@ const getsimulationsPaged = async (req, res) => {
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        // Company workspace listing matches Legacy Users sim counts / multi-user tenants
-        let currentFilter;
-        if (companyID && userID) {
-            currentFilter = {
-                $or: [
-                    { companyID: String(companyID) },
-                    { userID },
-                ],
-                isDraft: { $ne: true },
-            };
-        } else if (companyID) {
-            currentFilter = { companyID: String(companyID), isDraft: { $ne: true } };
-        } else {
-            currentFilter = { userID, isDraft: { $ne: true } };
-        }
+        // Company-scoped listing (same basis as Legacy Users "Sims" count)
+        const currentFilter = companyID
+            ? { companyID: String(companyID), isDraft: { $ne: true } }
+            : { userID, isDraft: { $ne: true } };
 
         const [totalCurrent, runningCurrent, completedCurrent, currentPage] = await Promise.all([
             SimulationHistory.countDocuments(currentFilter),

@@ -3,6 +3,7 @@
  * When JWT is absent, role checks are skipped to preserve legacy callers;
  * plan entitlements still apply via featureAccess / simulationLimits.
  */
+const mongoose = require('mongoose');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const { ALL_PLATFORM_ADMIN_ROLES } = require('../config');
@@ -10,32 +11,46 @@ const { getAuthContext } = require('../middleware/subscriptionAuth');
 const { getTenantPermissions } = require('../services/tenantPermissions');
 const { isLegacyBypassEnabled } = require('../services/entitlementService');
 
+function isValidObjectId(id) {
+  if (!id) return false;
+  const s = String(id);
+  return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s;
+}
+
 async function resolveTenantUserRole(email, companyId) {
   if (!email) return null;
 
-  let tenant = companyId ? await SubscriptionTenant.findOne({ companyId }) : null;
-  if (!tenant) {
-    const byEmail = await SubscriptionTenantUser.findOne({ userEmail: email, status: 'Active' });
-    if (!byEmail) return null;
-    tenant = await SubscriptionTenant.findById(byEmail.tenantId);
-  }
-  if (!tenant) return null;
+  try {
+    let tenant = null;
+    if (companyId && isValidObjectId(companyId)) {
+      tenant = await SubscriptionTenant.findOne({ companyId: String(companyId) });
+    }
+    if (!tenant) {
+      const byEmail = await SubscriptionTenantUser.findOne({ userEmail: email, status: 'Active' });
+      if (!byEmail) return null;
+      tenant = await SubscriptionTenant.findById(byEmail.tenantId);
+    }
+    if (!tenant) return null;
 
-  if (companyId && String(tenant.companyId) !== String(companyId)) {
-    const byCompany = await SubscriptionTenantUser.findOne({
+    if (companyId && String(tenant.companyId) !== String(companyId) && isValidObjectId(companyId)) {
+      const byCompany = await SubscriptionTenantUser.findOne({
+        userEmail: email,
+        companyId: String(companyId),
+        status: 'Active',
+      });
+      if (byCompany) return byCompany.role;
+    }
+
+    const member = await SubscriptionTenantUser.findOne({
+      tenantId: tenant._id,
       userEmail: email,
-      companyId,
       status: 'Active',
     });
-    if (byCompany) return byCompany.role;
+    return member?.role || null;
+  } catch (err) {
+    console.warn('[tenantRoleEnforcement] resolveTenantUserRole failed:', err.message);
+    return null;
   }
-
-  const member = await SubscriptionTenantUser.findOne({
-    tenantId: tenant._id,
-    userEmail: email,
-    status: 'Active',
-  });
-  return member?.role || null;
 }
 
 async function checkTenantRolePermission(req, companyId, permissionKey) {
