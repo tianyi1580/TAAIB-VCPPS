@@ -172,6 +172,7 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
  * Add a Grafana user to a tenant org as Admin.
  * Tries email and username (login). User must already exist in Grafana
  * (created on first Keycloak OAuth login) — if not, returns skipped.
+ * On success, removes the user from Main Org (id=1) so they are tenant-isolated.
  */
 async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
   if (!orgId || !userEmail) return { skipped: true, reason: 'missing_args' };
@@ -204,6 +205,7 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
     // Add to org — try matched login/email first, then other candidates
     let lastStatus = null;
     let lastBody = null;
+    let addedVia = null;
     for (const candidate of [matchedLogin, ...candidates].filter(Boolean)) {
       const addResp = await axios.post(
         `${GRAFANA_URL}/api/orgs/${orgId}/users`,
@@ -214,15 +216,49 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
       lastBody = addResp.data;
       // 200 = added, 409 = already member
       if (addResp.status === 200 || addResp.status === 409) {
+        addedVia = candidate;
         console.log(`[grafanaService] ensureUserInOrg: org=${orgId} user=${candidate} status=${addResp.status}`);
-        return { added: addResp.status === 200, alreadyMember: addResp.status === 409, grafanaUserId, orgId, role, loginOrEmail: candidate };
+        break;
       }
     }
 
-    console.warn(`[grafanaService] ensureUserInOrg failed org=${orgId} status=${lastStatus}`, lastBody);
-    return { skipped: true, reason: 'add_failed', status: lastStatus, body: lastBody, orgId };
+    if (!addedVia) {
+      console.warn(`[grafanaService] ensureUserInOrg failed org=${orgId} status=${lastStatus}`, lastBody);
+      return { skipped: true, reason: 'add_failed', status: lastStatus, body: lastBody, orgId };
+    }
+
+    // Isolate: remove from Main Org (1) if present — tenants must not share Main Org
+    const removedFromMain = await removeUserFromOrg(1, grafanaUserId, auth);
+
+    return {
+      added: lastStatus === 200,
+      alreadyMember: lastStatus === 409,
+      grafanaUserId,
+      orgId,
+      role,
+      loginOrEmail: addedVia,
+      removedFromMainOrg: removedFromMain,
+    };
   } catch (err) {
     console.warn('[grafanaService] ensureUserInOrg error (non-blocking):', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/** Remove Grafana user from an org. Best-effort; 404 = already gone. */
+async function removeUserFromOrg(orgId, grafanaUserId, auth) {
+  if (!orgId || !grafanaUserId) return { skipped: true };
+  // Never remove admin (userId 1) from Main Org via this helper in bulk flows — only tenant users
+  try {
+    const resp = await axios.delete(`${GRAFANA_URL}/api/orgs/${orgId}/users/${grafanaUserId}`, {
+      auth,
+      timeout: 10000,
+      validateStatus: (s) => s < 500,
+    });
+    console.log(`[grafanaService] removeUserFromOrg org=${orgId} user=${grafanaUserId} status=${resp.status}`);
+    return { removed: resp.status === 200, status: resp.status, body: resp.data };
+  } catch (err) {
+    console.warn('[grafanaService] removeUserFromOrg error (non-blocking):', err.message);
     return { skipped: true, error: err.message };
   }
 }
@@ -486,6 +522,7 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
 module.exports = {
   createTenantOrg,
   ensureUserInOrg,
+  removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   suspendTenantGrafanaAccess,
   processGrafanaOutboxBatch,
