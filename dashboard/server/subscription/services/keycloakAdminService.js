@@ -305,12 +305,75 @@ async function addUserToGroup(keycloakUserId, groupId, adminToken) {
 }
 
 /**
+ * Keycloak 24+: custom attrs are dropped unless declared in User Profile (or unmanaged ENABLED).
+ * Ensure grafana_org / grafana_role exist as managed attributes before writing them.
+ */
+async function ensureGrafanaUserProfileAttributes(adminToken) {
+  if (!adminToken) return { skipped: true, reason: 'no_token' };
+  try {
+    const headers = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+    const url = `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/profile`;
+    const getResp = await axios.get(url, { headers, timeout: 15000 });
+    const profile = getResp.data || {};
+    const attrs = Array.isArray(profile.attributes) ? [...profile.attributes] : [];
+    const names = new Set(attrs.map((a) => a.name));
+    let changed = false;
+    for (const [name, displayName] of [
+      ['grafana_org', 'Grafana Org'],
+      ['grafana_role', 'Grafana Role'],
+    ]) {
+      if (!names.has(name)) {
+        attrs.push({
+          name,
+          displayName,
+          permissions: { view: ['admin', 'user'], edit: ['admin'] },
+          multivalued: false,
+        });
+        changed = true;
+      }
+    }
+    if (profile.unmanagedAttributePolicy !== 'ENABLED') {
+      profile.unmanagedAttributePolicy = 'ENABLED';
+      changed = true;
+    }
+    if (!changed) return { updated: false, reason: 'already_configured' };
+
+    const cleanAttrs = attrs.map((a) => {
+      const out = {
+        name: a.name,
+        displayName: a.displayName || a.name,
+        permissions: a.permissions || { view: ['admin'], edit: ['admin'] },
+        multivalued: !!a.multivalued,
+      };
+      if (a.validations) out.validations = a.validations;
+      if (a.required !== undefined) out.required = a.required;
+      if (a.group) out.group = a.group;
+      return out;
+    });
+    await axios.put(
+      url,
+      {
+        attributes: cleanAttrs,
+        groups: profile.groups || [],
+        unmanagedAttributePolicy: 'ENABLED',
+      },
+      { headers, timeout: 15000, transformRequest: [(d) => JSON.stringify(d)] }
+    );
+    return { updated: true };
+  } catch (err) {
+    console.warn('[keycloakAdminService] ensureGrafanaUserProfileAttributes failed:', err.message, err.response?.data);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
  * Set user attributes (grafana_org / grafana_role). Requires realm unmanaged attrs ENABLED
  * or attributes defined in User Profile.
  */
 async function setUserAttributes(keycloakUserId, attributes, adminToken) {
   if (!adminToken || !keycloakUserId || !attributes) return { skipped: true, reason: 'missing_args' };
   try {
+    await ensureGrafanaUserProfileAttributes(adminToken);
     const getResp = await axios.get(
       `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
       { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
@@ -324,20 +387,23 @@ async function setUserAttributes(keycloakUserId, attributes, adminToken) {
     await axios.put(
       `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
       {
-        id: user.id,
         username: user.username,
         email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        enabled: user.enabled,
-        emailVerified: user.emailVerified,
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        enabled: user.enabled !== false,
+        emailVerified: !!user.emailVerified,
         attributes: merged,
       },
-      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+      {
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        timeout: 10000,
+        transformRequest: [(d) => JSON.stringify(d)],
+      }
     );
     return { updated: true, keycloakUserId, attributes: merged };
   } catch (err) {
-    console.warn('[keycloakAdminService] setUserAttributes failed:', err.message);
+    console.warn('[keycloakAdminService] setUserAttributes failed:', err.message, err.response?.data);
     return { skipped: true, error: err.message };
   }
 }
@@ -380,6 +446,7 @@ module.exports = {
   ensureGroupByPath,
   addUserToGroup,
   setUserAttributes,
+  ensureGrafanaUserProfileAttributes,
   ensureTenantGrafanaIdentity,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,
