@@ -227,6 +227,145 @@ async function setRequiredActions(keycloakUserId, actions = [], adminToken) {
   }
 }
 
+/** Deck path: /taaib/tenants/{tenantId}/grafana/{admin|editor|viewer} */
+function grafanaGroupPath(tenantId, role = 'admin') {
+  return `/taaib/tenants/${String(tenantId)}/grafana/${String(role).toLowerCase()}`;
+}
+
+/**
+ * Ensure a Keycloak group exists by path (creates missing path segments).
+ * Returns group id.
+ */
+async function ensureGroupByPath(groupPath, adminToken) {
+  if (!adminToken || !groupPath) return { skipped: true, reason: 'missing_args' };
+  const parts = String(groupPath).split('/').filter(Boolean);
+  let parentId = null;
+  let currentPath = '';
+
+  for (const part of parts) {
+    currentPath = `${currentPath}/${part}`;
+    try {
+      const listUrl = parentId
+        ? `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/groups/${parentId}/children`
+        : `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/groups`;
+      const listResp = await axios.get(listUrl, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+        params: parentId ? { max: 200 } : { search: part, exact: false, max: 100 },
+        timeout: 10000,
+      });
+      const children = Array.isArray(listResp.data) ? listResp.data : [];
+      let match = children.find((g) => g.name === part && (parentId ? true : String(g.path || '') === currentPath || g.name === part));
+      if (!parentId) {
+        // top-level search may return nested; prefer exact path
+        match = children.find((g) => String(g.path || '') === currentPath) || children.find((g) => g.name === part && !g.path?.slice(1).includes('/'));
+      }
+      if (!match) {
+        const createResp = await axios.post(
+          parentId
+            ? `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/groups/${parentId}/children`
+            : `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/groups`,
+          { name: part },
+          { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+        );
+        const location = createResp.headers.location || createResp.headers.Location;
+        parentId = location ? String(location).split('/').pop() : null;
+        if (!parentId) {
+          const again = await axios.get(listUrl, {
+            headers: { Authorization: `Bearer ${adminToken}` },
+            params: { max: 200 },
+            timeout: 10000,
+          });
+          const found = (Array.isArray(again.data) ? again.data : []).find((g) => g.name === part);
+          parentId = found?.id || null;
+        }
+      } else {
+        parentId = match.id;
+      }
+    } catch (err) {
+      console.warn('[keycloakAdminService] ensureGroupByPath failed at', currentPath, err.message);
+      return { skipped: true, error: err.message, path: currentPath };
+    }
+  }
+  return { groupId: parentId, path: groupPath };
+}
+
+async function addUserToGroup(keycloakUserId, groupId, adminToken) {
+  if (!adminToken || !keycloakUserId || !groupId) return { skipped: true, reason: 'missing_args' };
+  try {
+    await axios.put(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}/groups/${groupId}`,
+      {},
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    return { added: true, keycloakUserId, groupId };
+  } catch (err) {
+    console.warn('[keycloakAdminService] addUserToGroup failed:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
+ * Set user attributes (grafana_org / grafana_role). Requires realm unmanaged attrs ENABLED
+ * or attributes defined in User Profile.
+ */
+async function setUserAttributes(keycloakUserId, attributes, adminToken) {
+  if (!adminToken || !keycloakUserId || !attributes) return { skipped: true, reason: 'missing_args' };
+  try {
+    const getResp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    const user = getResp.data || {};
+    const merged = { ...(user.attributes || {}) };
+    for (const [k, v] of Object.entries(attributes)) {
+      merged[k] = Array.isArray(v) ? v : [String(v)];
+    }
+    // Minimal PUT — avoid wiping credentials by sending required identity fields only
+    await axios.put(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        enabled: user.enabled,
+        emailVerified: user.emailVerified,
+        attributes: merged,
+      },
+      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    return { updated: true, keycloakUserId, attributes: merged };
+  } catch (err) {
+    console.warn('[keycloakAdminService] setUserAttributes failed:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
+ * Deck identity: group + grafana_org/grafana_role claims for a tenant admin.
+ */
+async function ensureTenantGrafanaIdentity({ tenantId, keycloakUserId, grafanaOrgName, grafanaRole = 'Admin' }, adminToken) {
+  if (!adminToken) {
+    adminToken = await getKeycloakAdminToken();
+  }
+  if (!adminToken || !keycloakUserId || !tenantId || !grafanaOrgName) {
+    return { skipped: true, reason: 'missing_args' };
+  }
+  const path = grafanaGroupPath(tenantId, 'admin');
+  const group = await ensureGroupByPath(path, adminToken);
+  let groupResult = { skipped: true };
+  if (group.groupId) {
+    groupResult = await addUserToGroup(keycloakUserId, group.groupId, adminToken);
+  }
+  const attrResult = await setUserAttributes(
+    keycloakUserId,
+    { grafana_org: [grafanaOrgName], grafana_role: [grafanaRole] },
+    adminToken
+  );
+  return { path, group, groupResult, attrResult };
+}
+
 module.exports = {
   getKeycloakAdminToken,
   describeAdminAuthConfig,
@@ -237,6 +376,11 @@ module.exports = {
   createUserWithPassword,
   assignRealmRole,
   setRequiredActions,
+  grafanaGroupPath,
+  ensureGroupByPath,
+  addUserToGroup,
+  setUserAttributes,
+  ensureTenantGrafanaIdentity,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,
 };

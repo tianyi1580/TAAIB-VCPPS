@@ -1,7 +1,7 @@
 const axios = require('axios');
 const configService = require('./configService');
 const { writeAudit } = require('./auditService');
-const { getKeycloakAdminToken } = require('./keycloakAdminService');
+const { getKeycloakAdminToken, ensureTenantGrafanaIdentity } = require('./keycloakAdminService');
 const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
 const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
@@ -264,40 +264,93 @@ async function removeUserFromOrg(orgId, grafanaUserId, auth) {
 }
 
 /**
- * Set Keycloak user attributes grafana_org and grafana_role so Grafana OAuth
- * auto-assigns the user to their tenant org on every login.
+ * Deck identity layer: Keycloak group + grafana_org/grafana_role attributes.
+ * Grafana membership is reconciled separately (ensureUserInOrg) after first login.
  */
-async function setKeycloakGrafanaAttributes(keycloakUserId, grafanaOrgName, grafanaRole = 'Admin') {
+async function setKeycloakGrafanaAttributes(keycloakUserId, grafanaOrgName, grafanaRole = 'Admin', tenantId = null) {
   if (!keycloakUserId) return { skipped: true, reason: 'no_keycloak_user_id' };
   try {
     const adminToken = await getKeycloakAdminToken();
     if (!adminToken) return { skipped: true, reason: 'no_admin_token' };
-
-    // Fetch current attributes to merge (avoid overwriting other attributes)
-    const getResp = await axios.get(
-      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
-      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    if (tenantId) {
+      const result = await ensureTenantGrafanaIdentity(
+        { tenantId, keycloakUserId, grafanaOrgName, grafanaRole },
+        adminToken
+      );
+      console.log('[grafanaService] Keycloak identity:', JSON.stringify(result));
+      return result;
+    }
+    const { setUserAttributes } = require('./keycloakAdminService');
+    return setUserAttributes(
+      keycloakUserId,
+      { grafana_org: [grafanaOrgName], grafana_role: [grafanaRole] },
+      adminToken
     );
-    const user = getResp.data || {};
-    const existing = user.attributes || {};
-
-    await axios.put(
-      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
-      {
-        ...user,
-        attributes: {
-          ...existing,
-          grafana_org: [grafanaOrgName],
-          grafana_role: [grafanaRole],
-        },
-      },
-      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
-    );
-    return { updated: true, keycloakUserId, grafanaOrgName, grafanaRole };
   } catch (err) {
     console.warn('[grafanaService] setKeycloakGrafanaAttributes error (non-blocking):', err.message);
     return { skipped: true, error: err.message };
   }
+}
+
+/**
+ * Deck: reconcile Grafana org membership for READY tenants (after Keycloak login creates the user).
+ */
+async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
+  const auth = await getGrafanaAuth();
+  if (!auth) return { skipped: true, reason: 'grafana_not_configured' };
+
+  const ready = await GrafanaTenantProvisioning.find({ status: 'READY', grafanaOrgId: { $exists: true, $ne: null } })
+    .sort({ updatedAt: 1 })
+    .limit(limit);
+
+  const results = { checked: 0, added: 0, skipped: 0, errors: 0 };
+
+  for (const state of ready) {
+    results.checked += 1;
+    try {
+      const primaryUser = await SubscriptionTenantUser.findOne({
+        tenantId: state.tenantId,
+        isPrimaryContact: true,
+      }).select('userEmail keycloakUserId');
+      if (!primaryUser?.userEmail) {
+        results.skipped += 1;
+        continue;
+      }
+
+      const memberResult = await ensureUserInOrg(state.grafanaOrgId, primaryUser.userEmail, 'Admin', auth);
+      if (memberResult.added || memberResult.alreadyMember) results.added += 1;
+      else results.skipped += 1;
+
+      // Keep Keycloak group/attrs in sync (deck identity layer)
+      let kcUserId = primaryUser.keycloakUserId || null;
+      if (!kcUserId) {
+        const adminToken = await getKeycloakAdminToken();
+        if (adminToken) {
+          const resp = await axios.get(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`, {
+            params: { email: primaryUser.userEmail, exact: true, max: 1 },
+            headers: { Authorization: `Bearer ${adminToken}` },
+            timeout: 10000,
+          });
+          kcUserId = Array.isArray(resp.data) && resp.data[0]?.id ? resp.data[0].id : null;
+          if (kcUserId) {
+            await SubscriptionTenantUser.updateOne({ _id: primaryUser._id }, { $set: { keycloakUserId: kcUserId } });
+          }
+        }
+      }
+      if (kcUserId) {
+        await setKeycloakGrafanaAttributes(
+          kcUserId,
+          state.grafanaOrgName || 'unknown',
+          'Admin',
+          state.tenantId
+        );
+      }
+    } catch (err) {
+      results.errors += 1;
+      console.warn('[grafanaService] reconcile membership failed:', err.message);
+    }
+  }
+  return results;
 }
 
 
@@ -455,7 +508,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
           }
 
           if (kcUserId) {
-            await setKeycloakGrafanaAttributes(kcUserId, tenant.displayName, 'Admin');
+            await setKeycloakGrafanaAttributes(kcUserId, tenant.displayName, 'Admin', tenant._id);
           }
           console.log(
             `[grafanaService] user membership set tenant=${tenant._id} org=${orgId} email=${primaryUser?.userEmail || 'n/a'}`
@@ -509,6 +562,9 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
     try {
       const r = await processGrafanaOutboxBatch();
       if (r.processed || r.failed) console.log('[grafanaWorker]', JSON.stringify(r));
+      // Deck: reconcile membership after login (user may not exist in Grafana at first vCPPS)
+      const m = await reconcileReadyTenantMemberships();
+      if (m.added || m.errors) console.log('[grafanaReconcile]', JSON.stringify(m));
     } catch (err) {
       console.warn('[grafanaWorker] tick failed:', err.message);
     }
@@ -524,6 +580,7 @@ module.exports = {
   ensureUserInOrg,
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
+  reconcileReadyTenantMemberships,
   suspendTenantGrafanaAccess,
   processGrafanaOutboxBatch,
   startGrafanaOutboxWorker,

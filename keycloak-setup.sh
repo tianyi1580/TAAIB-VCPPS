@@ -143,7 +143,7 @@ echo "Enabling unmanaged user attributes on realm $REALM..."
 
 # Add protocol mappers for grafana_org and grafana_role user attributes
 echo ""
-echo "Setting up Grafana protocol mappers (grafana_org, grafana_role)..."
+echo "Setting up Grafana protocol mappers (grafana_org, grafana_role, groups)..."
 CLIENT_GRAFANA_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID_GRAFANA\"" | grep "\"id\"" | cut -d'"' -f4)
 
 for ATTR_NAME in grafana_org grafana_role; do
@@ -157,6 +157,15 @@ for ATTR_NAME in grafana_org grafana_role; do
         echo "Mapper $ATTR_NAME already exists, skipping."
     fi
 done
+
+GROUPS_EXISTING=$(/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_GRAFANA_UUID/protocol-mappers/models -r $REALM | grep "\"name\" : \"groups\"" || true)
+if [ -z "$GROUPS_EXISTING" ]; then
+    /opt/keycloak/bin/kcadm.sh create clients/$CLIENT_GRAFANA_UUID/protocol-mappers/models -r $REALM \
+        --body '{"name":"groups","protocol":"openid-connect","protocolMapper":"oidc-group-membership-mapper","config":{"full.path":"true","id.token.claim":"true","access.token.claim":"true","claim.name":"groups","userinfo.token.claim":"true"}}' \
+        && echo "Mapper groups created." || echo "Mapper groups create failed."
+else
+    echo "Mapper groups already exists, skipping."
+fi
 echo ""
 echo "===== Creating User ====="
 USER_ID=$(/opt/keycloak/bin/kcadm.sh get users -r $REALM -q username=developer --fields id | grep "\"id\"" | cut -d'"' -f4)
