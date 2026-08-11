@@ -88,6 +88,52 @@ router.get('/context', requireAuth, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/subscription/tenant/grafana?companyId=
+ * Deck Phase 3: Tenant Admin READY deep link status.
+ */
+router.get('/grafana', requireAuth, async (req, res) => {
+  try {
+    const companyId = req.query.companyId;
+    if (!companyId) return res.status(400).json({ status: false, message: 'companyId required' });
+
+    const isolation = await assertCompanyAccess(req.auth, companyId);
+    if (!isolation.ok) {
+      return res.status(isolation.statusCode).json({
+        status: false,
+        message: isolation.message,
+        reason: isolation.reason,
+      });
+    }
+
+    const effectiveCompanyId = isolation.resolvedViaEmail ? isolation.companyId : companyId;
+    const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+    if (!ctx?.tenant) {
+      return res.status(404).json({ status: false, message: 'No subscription tenant', ready: false });
+    }
+
+    const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
+    const state = await GrafanaTenantProvisioning.findOne({ tenantId: ctx.tenant._id }).lean();
+    const grafanaBase = (process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
+    const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
+    const openUrl = ready
+      ? `${grafanaBase}/?orgId=${encodeURIComponent(String(state.grafanaOrgId))}`
+      : null;
+
+    return res.json({
+      status: true,
+      ready,
+      provisioningStatus: state?.status || 'NOT_PROVISIONED',
+      grafanaOrgId: state?.grafanaOrgId || null,
+      grafanaOrgName: state?.grafanaOrgName || null,
+      openUrl,
+      grafanaBaseUrl: grafanaBase,
+    });
+  } catch (err) {
+    return res.status(500).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/checkout — billing contact or tenant admin
 router.post('/checkout', requireAuth, requireTenantBilling, async (req, res) => {
   try {

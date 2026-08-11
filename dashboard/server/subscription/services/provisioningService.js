@@ -220,12 +220,7 @@ async function provisionTenant(tenantId, actorEmail) {
     console.warn('[provisioningService] BaSyx sync failed (non-blocking):', err.message);
   }
 
-  const { createTenantOrg } = require('./grafanaService');
-  try {
-    await createTenantOrg(tenant, actorEmail);
-  } catch (err) {
-    console.warn('[provisioningService] Grafana provisioning failed (non-blocking):', err.message);
-  }
+  // Grafana org is created later on first vCPPS (outbox worker) — not at tenant approve (deck).
 
   const { provisionTenantFeatureSystems } = require('./featureProvisioningService');
   try {
