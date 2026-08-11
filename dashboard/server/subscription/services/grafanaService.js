@@ -361,8 +361,37 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
           if (primaryUser?.userEmail) {
             await ensureUserInOrg(orgId, primaryUser.userEmail, 'Admin', auth);
           }
-          if (primaryUser?.keycloakUserId) {
-            await setKeycloakGrafanaAttributes(primaryUser.keycloakUserId, tenant.displayName, 'Admin');
+
+          // Resolve keycloakUserId — stored on new accounts, may be missing on legacy accounts
+          let kcUserId = primaryUser?.keycloakUserId || null;
+          if (!kcUserId && primaryUser?.userEmail) {
+            try {
+              const adminToken = await getKeycloakAdminToken();
+              if (adminToken) {
+                const resp = await axios.get(
+                  `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`,
+                  {
+                    params: { email: primaryUser.userEmail, exact: true, max: 1 },
+                    headers: { Authorization: `Bearer ${adminToken}` },
+                    timeout: 10000,
+                  }
+                );
+                kcUserId = Array.isArray(resp.data) && resp.data[0]?.id ? resp.data[0].id : null;
+                if (kcUserId) {
+                  // Backfill for future calls
+                  await primaryUser.constructor.updateOne(
+                    { _id: primaryUser._id },
+                    { $set: { keycloakUserId: kcUserId } }
+                  );
+                }
+              }
+            } catch (lookupErr) {
+              console.warn('[grafanaService] KC user lookup failed (non-blocking):', lookupErr.message);
+            }
+          }
+
+          if (kcUserId) {
+            await setKeycloakGrafanaAttributes(kcUserId, tenant.displayName, 'Admin');
           }
           console.log(
             `[grafanaService] user membership set tenant=${tenant._id} org=${orgId} email=${primaryUser?.userEmail || 'n/a'}`
