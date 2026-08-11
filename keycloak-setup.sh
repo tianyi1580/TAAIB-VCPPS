@@ -134,6 +134,13 @@ else
     echo "Grafana client updated successfully!"
 fi
 
+# Enable unmanaged user attributes (Keycloak 24+ defaults to Disabled and silently drops custom attrs)
+echo ""
+echo "Enabling unmanaged user attributes on realm $REALM..."
+/opt/keycloak/bin/kcadm.sh update users/profile -r $REALM -s unmanagedAttributePolicy=ENABLED \
+    && echo "unmanagedAttributePolicy=ENABLED" \
+    || echo "WARN: could not set unmanagedAttributePolicy (set manually in Realm settings -> General)"
+
 # Add protocol mappers for grafana_org and grafana_role user attributes
 echo ""
 echo "Setting up Grafana protocol mappers (grafana_org, grafana_role)..."
@@ -144,15 +151,7 @@ for ATTR_NAME in grafana_org grafana_role; do
     if [ -z "$EXISTING" ]; then
         echo "Creating mapper: $ATTR_NAME"
         /opt/keycloak/bin/kcadm.sh create clients/$CLIENT_GRAFANA_UUID/protocol-mappers/models -r $REALM \
-            -s name=$ATTR_NAME \
-            -s protocol=openid-connect \
-            -s protocolMapper=oidc-usermodel-attribute-mapper \
-            -s 'config.user.attribute='"$ATTR_NAME" \
-            -s 'config.claim.name='"$ATTR_NAME" \
-            -s 'config.jsonType.label=String' \
-            -s 'config.id.token.claim=true' \
-            -s 'config.access.token.claim=true' \
-            -s 'config.userinfo.token.claim=true' \
+            --body '{"name":"'"$ATTR_NAME"'","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","config":{"user.attribute":"'"$ATTR_NAME"'","claim.name":"'"$ATTR_NAME"'","jsonType.label":"String","id.token.claim":"true","access.token.claim":"true","userinfo.token.claim":"true"}}' \
             && echo "Mapper $ATTR_NAME created." || echo "Mapper $ATTR_NAME create failed (may already exist)."
     else
         echo "Mapper $ATTR_NAME already exists, skipping."

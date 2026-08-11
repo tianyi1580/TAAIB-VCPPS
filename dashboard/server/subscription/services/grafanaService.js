@@ -169,31 +169,58 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
 }
 
 /**
- * Add a Grafana user (looked up by email) to a tenant org as Admin.
- * Grafana creates the user account on first OAuth login; this pre-seeds the membership
- * so the user lands in the right org immediately after logging in via Keycloak.
+ * Add a Grafana user to a tenant org as Admin.
+ * Tries email and username (login). User must already exist in Grafana
+ * (created on first Keycloak OAuth login) — if not, returns skipped.
  */
 async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
   if (!orgId || !userEmail) return { skipped: true, reason: 'missing_args' };
-  try {
-    // Check if user already exists in Grafana (may not yet — that is OK)
-    const lookupResp = await axios.get(
-      `${GRAFANA_URL}/api/users/lookup`,
-      { auth, timeout: 10000, params: { loginOrEmail: userEmail }, validateStatus: (s) => s < 500 }
-    );
-    const grafanaUserId = lookupResp.status === 200 ? lookupResp.data?.id : null;
+  const email = String(userEmail).trim();
+  const loginGuess = email.includes('@') ? email.split('@')[0] : email;
+  const candidates = [...new Set([email, loginGuess].filter(Boolean))];
 
-    if (grafanaUserId) {
-      // User exists — add to org
-      await axios.post(
+  try {
+    let grafanaUserId = null;
+    let matchedLogin = null;
+    for (const candidate of candidates) {
+      const lookupResp = await axios.get(`${GRAFANA_URL}/api/users/lookup`, {
+        auth,
+        timeout: 10000,
+        params: { loginOrEmail: candidate },
+        validateStatus: (s) => s < 500,
+      });
+      if (lookupResp.status === 200 && lookupResp.data?.id) {
+        grafanaUserId = lookupResp.data.id;
+        matchedLogin = candidate;
+        break;
+      }
+    }
+
+    if (!grafanaUserId) {
+      console.log(`[grafanaService] ensureUserInOrg: Grafana user not found yet for ${candidates.join('|')} (login once via Keycloak first)`);
+      return { skipped: true, reason: 'grafana_user_not_yet_created', orgId, candidates };
+    }
+
+    // Add to org — try matched login/email first, then other candidates
+    let lastStatus = null;
+    let lastBody = null;
+    for (const candidate of [matchedLogin, ...candidates].filter(Boolean)) {
+      const addResp = await axios.post(
         `${GRAFANA_URL}/api/orgs/${orgId}/users`,
-        { loginOrEmail: userEmail, role },
+        { loginOrEmail: candidate, role },
         { auth, timeout: 10000, validateStatus: (s) => s < 500 }
       );
-      return { added: true, grafanaUserId, orgId, role };
+      lastStatus = addResp.status;
+      lastBody = addResp.data;
+      // 200 = added, 409 = already member
+      if (addResp.status === 200 || addResp.status === 409) {
+        console.log(`[grafanaService] ensureUserInOrg: org=${orgId} user=${candidate} status=${addResp.status}`);
+        return { added: addResp.status === 200, alreadyMember: addResp.status === 409, grafanaUserId, orgId, role, loginOrEmail: candidate };
+      }
     }
-    // User not yet in Grafana (never logged in) — will be auto-added on first login via Keycloak claims
-    return { skipped: true, reason: 'grafana_user_not_yet_created', orgId, userEmail };
+
+    console.warn(`[grafanaService] ensureUserInOrg failed org=${orgId} status=${lastStatus}`, lastBody);
+    return { skipped: true, reason: 'add_failed', status: lastStatus, body: lastBody, orgId };
   } catch (err) {
     console.warn('[grafanaService] ensureUserInOrg error (non-blocking):', err.message);
     return { skipped: true, error: err.message };
@@ -359,7 +386,8 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
           }).select('userEmail keycloakUserId');
 
           if (primaryUser?.userEmail) {
-            await ensureUserInOrg(orgId, primaryUser.userEmail, 'Admin', auth);
+            const memberResult = await ensureUserInOrg(orgId, primaryUser.userEmail, 'Admin', auth);
+            console.log('[grafanaService] ensureUserInOrg result:', JSON.stringify(memberResult));
           }
 
           // Resolve keycloakUserId — stored on new accounts, may be missing on legacy accounts
