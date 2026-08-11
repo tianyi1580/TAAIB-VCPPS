@@ -21,6 +21,7 @@ const grafanaTenantProvisioningSchema = new mongoose.Schema(
     grafanaFolderUid: { type: String },
     grafanaDashboardUid: { type: String },
     lastError: { type: String },
+    details: { type: mongoose.Schema.Types.Mixed, default: {} },
   },
   { timestamps: true, collection: 'grafana_tenant_provisioning' }
 );
