@@ -18,9 +18,10 @@ function requireInternalKey(req, res, next) {
 
 /**
  * POST /internal/grafana/on-vcpps-created
- * Body: { companyId, vcppsId, createdByUserId? }
+ * Body: { companyId, vcppsId, createdByUserId?, actorEmail? }
  *
  * Called from Node-RED after Save vCPPS insertOne succeeds.
+ * Also usable manually (curl) to backfill legacy tenants without creating a new vCPPS.
  */
 router.post('/on-vcpps-created', requireInternalKey, async (req, res) => {
   try {

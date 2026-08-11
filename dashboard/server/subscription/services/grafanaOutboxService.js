@@ -38,53 +38,22 @@ async function countVcppsForCompany(companyId) {
   });
 }
 
+const SKIP_ENQUEUE_STATUSES = ['QUEUED', 'PROVISIONING', 'READY'];
+
 /**
- * Called after a successful vCPPS insert (from Node-RED).
- * Enqueues Grafana provisioning only on first active vCPPS (count === 1).
+ * Enqueue Grafana org provisioning when tenant has >=1 vCPPS and no active provisioning state.
+ * Covers first vCPPS and legacy tenants that already have vCPPS but were never provisioned.
  */
-async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail }) {
-  const companyIdStr = normalizeCompanyId(companyId);
-  if (!companyIdStr) {
-    return { ok: false, statusCode: 400, body: { error: 'companyId_required' } };
-  }
-  if (!vcppsId) {
-    return { ok: false, statusCode: 400, body: { error: 'vcppsId_required' } };
-  }
-
-  const tenant = await resolveTenantByCompanyId(companyIdStr);
-  if (!tenant) {
-    return {
-      ok: true,
-      statusCode: 200,
-      body: {
-        grafanaProvisioningRequired: false,
-        reason: 'no_subscription_tenant',
-        companyId: companyIdStr,
-        vcppsId,
-      },
-    };
-  }
-
-  const vcppsCount = await countVcppsForCompany(companyIdStr);
-  const isFirstActiveForTenant = vcppsCount === 1;
-
-  if (!isFirstActiveForTenant) {
-    return {
-      ok: true,
-      statusCode: 200,
-      body: {
-        grafanaProvisioningRequired: false,
-        reason: 'not_first_vcpps',
-        vcppsCount,
-        companyId: companyIdStr,
-        tenantId: String(tenant._id),
-        vcppsId,
-      },
-    };
-  }
-
+async function enqueueGrafanaProvisioningIfNeeded({
+  tenant,
+  companyIdStr,
+  vcppsId,
+  vcppsCount,
+  createdByUserId,
+  actorEmail,
+}) {
   let state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id });
-  if (state && ['QUEUED', 'PROVISIONING', 'READY'].includes(state.status)) {
+  if (state && SKIP_ENQUEUE_STATUSES.includes(state.status)) {
     return {
       ok: true,
       statusCode: 200,
@@ -93,12 +62,17 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
         reason: 'already_queued_or_ready',
         status: state.status,
         tenantId: String(tenant._id),
+        companyId: companyIdStr,
         vcppsId,
+        vcppsCount,
       },
     };
   }
 
+  const isFirstActiveForTenant = vcppsCount === 1;
+  const reason = isFirstActiveForTenant ? 'first_vcpps' : 'backfill_missing_org';
   const eventId = crypto.randomUUID();
+
   try {
     await GrafanaProvisioningOutbox.create({
       eventType: 'vcpps.created.v1',
@@ -107,13 +81,12 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
       companyId: companyIdStr,
       vcppsId: String(vcppsId),
       createdByUserId: createdByUserId ? String(createdByUserId) : undefined,
-      isFirstActiveForTenant: true,
+      isFirstActiveForTenant,
       grafanaProvisioningRequired: true,
       status: 'pending',
-      details: { vcppsCount },
+      details: { vcppsCount, reason },
     });
   } catch (err) {
-    // Unique partial index: another concurrent first-event already exists
     if (err && err.code === 11000) {
       state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id });
       return {
@@ -121,10 +94,12 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
         statusCode: 200,
         body: {
           grafanaProvisioningRequired: false,
-          reason: 'duplicate_first_event',
+          reason: 'duplicate_pending_event',
           status: state?.status || 'QUEUED',
           tenantId: String(tenant._id),
+          companyId: companyIdStr,
           vcppsId,
+          vcppsCount,
         },
       };
     }
@@ -154,15 +129,15 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
       actionType: 'grafana.provisioning_queued',
       targetEntityType: 'grafana_tenant_provisioning',
       targetEntityId: String(tenant._id),
-      summary: `Grafana provisioning queued for first vCPPS ${vcppsId}`,
-      details: { eventId, vcppsId, vcppsCount },
+      summary: `Grafana provisioning queued (${reason}) for vCPPS ${vcppsId}`,
+      details: { eventId, vcppsId, vcppsCount, reason },
     });
   } catch (auditErr) {
     console.warn('[grafanaOutboxService] audit failed (non-blocking):', auditErr.message);
   }
 
   console.log(
-    `[grafanaOutboxService] queued first-vCPPS provisioning tenant=${tenant._id} vcpps=${vcppsId} event=${eventId}`
+    `[grafanaOutboxService] queued provisioning reason=${reason} tenant=${tenant._id} vcpps=${vcppsId} event=${eventId}`
   );
 
   return {
@@ -170,7 +145,7 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
     statusCode: 200,
     body: {
       grafanaProvisioningRequired: true,
-      reason: 'first_vcpps',
+      reason,
       status: state.status,
       eventId,
       tenantId: String(tenant._id),
@@ -181,7 +156,60 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
   };
 }
 
+/**
+ * Called after a successful vCPPS insert (from Node-RED).
+ */
+async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail }) {
+  const companyIdStr = normalizeCompanyId(companyId);
+  if (!companyIdStr) {
+    return { ok: false, statusCode: 400, body: { error: 'companyId_required' } };
+  }
+  if (!vcppsId) {
+    return { ok: false, statusCode: 400, body: { error: 'vcppsId_required' } };
+  }
+
+  const tenant = await resolveTenantByCompanyId(companyIdStr);
+  if (!tenant) {
+    return {
+      ok: true,
+      statusCode: 200,
+      body: {
+        grafanaProvisioningRequired: false,
+        reason: 'no_subscription_tenant',
+        companyId: companyIdStr,
+        vcppsId,
+      },
+    };
+  }
+
+  const vcppsCount = await countVcppsForCompany(companyIdStr);
+  if (vcppsCount < 1) {
+    return {
+      ok: true,
+      statusCode: 200,
+      body: {
+        grafanaProvisioningRequired: false,
+        reason: 'no_vcpps_yet',
+        vcppsCount,
+        companyId: companyIdStr,
+        tenantId: String(tenant._id),
+        vcppsId,
+      },
+    };
+  }
+
+  return enqueueGrafanaProvisioningIfNeeded({
+    tenant,
+    companyIdStr,
+    vcppsId,
+    vcppsCount,
+    createdByUserId,
+    actorEmail,
+  });
+}
+
 module.exports = {
   onVcppsCreated,
+  enqueueGrafanaProvisioningIfNeeded,
   countVcppsForCompany,
 };

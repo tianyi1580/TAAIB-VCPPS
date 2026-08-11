@@ -39,5 +39,14 @@ grafanaProvisioningOutboxSchema.index(
     },
   }
 );
+grafanaProvisioningOutboxSchema.index(
+  { tenantId: 1, eventType: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ['pending', 'processing'] },
+    },
+  }
+);
 
 module.exports = mongoose.model('GrafanaProvisioningOutbox', grafanaProvisioningOutboxSchema);
