@@ -1,9 +1,14 @@
 const axios = require('axios');
 const configService = require('./configService');
 const { writeAudit } = require('./auditService');
+const { getKeycloakAdminToken } = require('./keycloakAdminService');
 const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
 const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
+const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
+
+const KEYCLOAK_URL = (process.env.KEYCLOAK_URL || 'https://keycloak.tiemac.com').replace(/\/$/, '');
+const KEYCLOAK_REALM = process.env.KEYCLOAK_REALM || 'TAAIBRealm';
 
 const GRAFANA_URL = (process.env.GRAFANA_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
 
@@ -164,8 +169,75 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
 }
 
 /**
- * Disable Grafana org users for a suspended tenant (best-effort).
+ * Add a Grafana user (looked up by email) to a tenant org as Admin.
+ * Grafana creates the user account on first OAuth login; this pre-seeds the membership
+ * so the user lands in the right org immediately after logging in via Keycloak.
  */
+async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
+  if (!orgId || !userEmail) return { skipped: true, reason: 'missing_args' };
+  try {
+    // Check if user already exists in Grafana (may not yet — that is OK)
+    const lookupResp = await axios.get(
+      `${GRAFANA_URL}/api/users/lookup`,
+      { auth, timeout: 10000, params: { loginOrEmail: userEmail }, validateStatus: (s) => s < 500 }
+    );
+    const grafanaUserId = lookupResp.status === 200 ? lookupResp.data?.id : null;
+
+    if (grafanaUserId) {
+      // User exists — add to org
+      await axios.post(
+        `${GRAFANA_URL}/api/orgs/${orgId}/users`,
+        { loginOrEmail: userEmail, role },
+        { auth, timeout: 10000, validateStatus: (s) => s < 500 }
+      );
+      return { added: true, grafanaUserId, orgId, role };
+    }
+    // User not yet in Grafana (never logged in) — will be auto-added on first login via Keycloak claims
+    return { skipped: true, reason: 'grafana_user_not_yet_created', orgId, userEmail };
+  } catch (err) {
+    console.warn('[grafanaService] ensureUserInOrg error (non-blocking):', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
+ * Set Keycloak user attributes grafana_org and grafana_role so Grafana OAuth
+ * auto-assigns the user to their tenant org on every login.
+ */
+async function setKeycloakGrafanaAttributes(keycloakUserId, grafanaOrgName, grafanaRole = 'Admin') {
+  if (!keycloakUserId) return { skipped: true, reason: 'no_keycloak_user_id' };
+  try {
+    const adminToken = await getKeycloakAdminToken();
+    if (!adminToken) return { skipped: true, reason: 'no_admin_token' };
+
+    // Fetch current attributes to merge (avoid overwriting other attributes)
+    const getResp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    const user = getResp.data || {};
+    const existing = user.attributes || {};
+
+    await axios.put(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      {
+        ...user,
+        attributes: {
+          ...existing,
+          grafana_org: [grafanaOrgName],
+          grafana_role: [grafanaRole],
+        },
+      },
+      { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
+    );
+    return { updated: true, keycloakUserId, grafanaOrgName, grafanaRole };
+  } catch (err) {
+    console.warn('[grafanaService] setKeycloakGrafanaAttributes error (non-blocking):', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+
 async function suspendTenantGrafanaAccess(tenant, actorEmail) {
   const auth = await getGrafanaAuth();
   const state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id });
@@ -278,6 +350,26 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         const mapping = await ensureTenantFolderAndDashboard(orgId, tenant.displayName, auth);
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
+
+        // Add primary tenant user to Grafana org as Admin + set Keycloak claims
+        try {
+          const primaryUser = await SubscriptionTenantUser.findOne({
+            tenantId: tenant._id,
+            isPrimaryContact: true,
+          }).select('userEmail keycloakUserId');
+
+          if (primaryUser?.userEmail) {
+            await ensureUserInOrg(orgId, primaryUser.userEmail, 'Admin', auth);
+          }
+          if (primaryUser?.keycloakUserId) {
+            await setKeycloakGrafanaAttributes(primaryUser.keycloakUserId, tenant.displayName, 'Admin');
+          }
+          console.log(
+            `[grafanaService] user membership set tenant=${tenant._id} org=${orgId} email=${primaryUser?.userEmail || 'n/a'}`
+          );
+        } catch (memberErr) {
+          console.warn('[grafanaService] user membership setup failed (non-blocking):', memberErr.message);
+        }
       }
 
       await GrafanaTenantProvisioning.findOneAndUpdate(
@@ -336,6 +428,8 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
 
 module.exports = {
   createTenantOrg,
+  ensureUserInOrg,
+  setKeycloakGrafanaAttributes,
   suspendTenantGrafanaAccess,
   processGrafanaOutboxBatch,
   startGrafanaOutboxWorker,

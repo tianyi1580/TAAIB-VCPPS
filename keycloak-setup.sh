@@ -134,7 +134,30 @@ else
     echo "Grafana client updated successfully!"
 fi
 
-# Create user 'developer'
+# Add protocol mappers for grafana_org and grafana_role user attributes
+echo ""
+echo "Setting up Grafana protocol mappers (grafana_org, grafana_role)..."
+CLIENT_GRAFANA_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID_GRAFANA\"" | grep "\"id\"" | cut -d'"' -f4)
+
+for ATTR_NAME in grafana_org grafana_role; do
+    EXISTING=$(/opt/keycloak/bin/kcadm.sh get clients/$CLIENT_GRAFANA_UUID/protocol-mappers/models -r $REALM | grep "\"name\" : \"$ATTR_NAME\"" || true)
+    if [ -z "$EXISTING" ]; then
+        echo "Creating mapper: $ATTR_NAME"
+        /opt/keycloak/bin/kcadm.sh create clients/$CLIENT_GRAFANA_UUID/protocol-mappers/models -r $REALM \
+            -s name=$ATTR_NAME \
+            -s protocol=openid-connect \
+            -s protocolMapper=oidc-usermodel-attribute-mapper \
+            -s 'config.user.attribute='"$ATTR_NAME" \
+            -s 'config.claim.name='"$ATTR_NAME" \
+            -s 'config.jsonType.label=String' \
+            -s 'config.id.token.claim=true' \
+            -s 'config.access.token.claim=true' \
+            -s 'config.userinfo.token.claim=true' \
+            && echo "Mapper $ATTR_NAME created." || echo "Mapper $ATTR_NAME create failed (may already exist)."
+    else
+        echo "Mapper $ATTR_NAME already exists, skipping."
+    fi
+done
 echo ""
 echo "===== Creating User ====="
 USER_ID=$(/opt/keycloak/bin/kcadm.sh get users -r $REALM -q username=developer --fields id | grep "\"id\"" | cut -d'"' -f4)
