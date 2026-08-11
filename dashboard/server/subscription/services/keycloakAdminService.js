@@ -316,13 +316,15 @@ async function ensureGrafanaUserProfileAttributes(adminToken) {
     const getResp = await axios.get(url, { headers, timeout: 15000 });
     const profile = getResp.data || {};
     const attrs = Array.isArray(profile.attributes) ? [...profile.attributes] : [];
-    const names = new Set(attrs.map((a) => a.name));
+    const byName = new Map(attrs.map((a) => [a.name, a]));
     let changed = false;
+
     for (const [name, displayName] of [
       ['grafana_org', 'Grafana Org'],
       ['grafana_role', 'Grafana Role'],
     ]) {
-      if (!names.has(name)) {
+      const existing = byName.get(name);
+      if (!existing) {
         attrs.push({
           name,
           displayName,
@@ -330,36 +332,60 @@ async function ensureGrafanaUserProfileAttributes(adminToken) {
           multivalued: false,
         });
         changed = true;
+        continue;
+      }
+      // Ensure admin can edit — otherwise Admin API silently drops values
+      const edit = existing.permissions?.edit || [];
+      if (!edit.includes('admin')) {
+        existing.permissions = {
+          view: Array.from(new Set([...(existing.permissions?.view || []), 'admin', 'user'])),
+          edit: Array.from(new Set([...edit, 'admin'])),
+        };
+        changed = true;
       }
     }
+
+    // Always force ENABLED — previous runs may have registered attr names while policy stayed DISABLED
     if (profile.unmanagedAttributePolicy !== 'ENABLED') {
       profile.unmanagedAttributePolicy = 'ENABLED';
       changed = true;
     }
-    if (!changed) return { updated: false, reason: 'already_configured' };
 
-    const cleanAttrs = attrs.map((a) => {
-      const out = {
-        name: a.name,
-        displayName: a.displayName || a.name,
-        permissions: a.permissions || { view: ['admin'], edit: ['admin'] },
-        multivalued: !!a.multivalued,
+    if (!changed) {
+      return {
+        updated: false,
+        reason: 'already_configured',
+        unmanagedAttributePolicy: profile.unmanagedAttributePolicy,
       };
-      if (a.validations) out.validations = a.validations;
-      if (a.required !== undefined) out.required = a.required;
-      if (a.group) out.group = a.group;
-      return out;
+    }
+
+    const body = {
+      ...profile,
+      attributes: attrs,
+      unmanagedAttributePolicy: 'ENABLED',
+    };
+    delete body.unmanagedAttributePolicyMetadata;
+
+    const putResp = await axios.put(url, body, {
+      headers,
+      timeout: 15000,
+      validateStatus: (s) => s < 500,
     });
-    await axios.put(
-      url,
-      {
-        attributes: cleanAttrs,
-        groups: profile.groups || [],
-        unmanagedAttributePolicy: 'ENABLED',
-      },
-      { headers, timeout: 15000, transformRequest: [(d) => JSON.stringify(d)] }
-    );
-    return { updated: true };
+    if (putResp.status >= 400) {
+      console.warn('[keycloakAdminService] user profile PUT status', putResp.status, putResp.data);
+      const policyOnly = await axios.put(
+        url,
+        { ...profile, unmanagedAttributePolicy: 'ENABLED' },
+        { headers, timeout: 15000, validateStatus: (s) => s < 500 }
+      );
+      return {
+        updated: policyOnly.status < 400,
+        status: policyOnly.status,
+        fallback: 'policy_only',
+        errorBody: putResp.data,
+      };
+    }
+    return { updated: true, status: putResp.status, unmanagedAttributePolicy: 'ENABLED' };
   } catch (err) {
     console.warn('[keycloakAdminService] ensureGrafanaUserProfileAttributes failed:', err.message, err.response?.data);
     return { skipped: true, error: err.message };
@@ -367,13 +393,12 @@ async function ensureGrafanaUserProfileAttributes(adminToken) {
 }
 
 /**
- * Set user attributes (grafana_org / grafana_role). Requires realm unmanaged attrs ENABLED
- * or attributes defined in User Profile.
+ * Set user attributes (grafana_org / grafana_role).
  */
 async function setUserAttributes(keycloakUserId, attributes, adminToken) {
   if (!adminToken || !keycloakUserId || !attributes) return { skipped: true, reason: 'missing_args' };
   try {
-    await ensureGrafanaUserProfileAttributes(adminToken);
+    const profileResult = await ensureGrafanaUserProfileAttributes(adminToken);
     const getResp = await axios.get(
       `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
       { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
@@ -383,25 +408,52 @@ async function setUserAttributes(keycloakUserId, attributes, adminToken) {
     for (const [k, v] of Object.entries(attributes)) {
       merged[k] = Array.isArray(v) ? v : [String(v)];
     }
-    // Minimal PUT — avoid wiping credentials by sending required identity fields only
-    await axios.put(
+
+    // Writable fields only — echoing access/userProfileMetadata causes silent attr drops
+    const putBody = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      firstName: user.firstName || '',
+      lastName: user.lastName || '',
+      enabled: user.enabled !== false,
+      emailVerified: !!user.emailVerified,
+      requiredActions: user.requiredActions || [],
+      attributes: merged,
+    };
+    if (user.federationLink) putBody.federationLink = user.federationLink;
+
+    const putResp = await axios.put(
       `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
-      {
-        username: user.username,
-        email: user.email,
-        firstName: user.firstName || '',
-        lastName: user.lastName || '',
-        enabled: user.enabled !== false,
-        emailVerified: !!user.emailVerified,
-        attributes: merged,
-      },
+      putBody,
       {
         headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
         timeout: 10000,
-        transformRequest: [(d) => JSON.stringify(d)],
+        validateStatus: (s) => s < 500,
       }
     );
-    return { updated: true, keycloakUserId, attributes: merged };
+    if (putResp.status >= 400) {
+      console.warn('[keycloakAdminService] setUserAttributes PUT failed', putResp.status, putResp.data);
+      return { skipped: true, status: putResp.status, body: putResp.data, profileResult };
+    }
+
+    const verify = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+    );
+    const saved = verify.data?.attributes || {};
+    const ok = Object.keys(attributes).every((k) => Array.isArray(saved[k]) && saved[k].length);
+    if (!ok) {
+      console.warn(
+        '[keycloakAdminService] setUserAttributes VERIFY empty — Keycloak dropped attrs',
+        JSON.stringify(saved),
+        'profileResult=',
+        JSON.stringify(profileResult)
+      );
+      return { skipped: true, reason: 'attrs_dropped_by_keycloak', saved, profileResult };
+    }
+    console.log('[keycloakAdminService] setUserAttributes OK', JSON.stringify(saved));
+    return { updated: true, keycloakUserId, attributes: saved, profileResult };
   } catch (err) {
     console.warn('[keycloakAdminService] setUserAttributes failed:', err.message, err.response?.data);
     return { skipped: true, error: err.message };

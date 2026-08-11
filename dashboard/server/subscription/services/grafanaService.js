@@ -318,10 +318,11 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       }
 
       const memberResult = await ensureUserInOrg(state.grafanaOrgId, primaryUser.userEmail, 'Admin', auth);
-      if (memberResult.added || memberResult.alreadyMember) results.added += 1;
+      if (memberResult.added) results.added += 1;
+      else if (memberResult.alreadyMember) results.alreadyMember = (results.alreadyMember || 0) + 1;
       else results.skipped += 1;
 
-      // Keep Keycloak group/attrs in sync (deck identity layer)
+      // Keycloak identity: always ensure group; attrs best-effort (deck groups are primary)
       let kcUserId = primaryUser.keycloakUserId || null;
       if (!kcUserId) {
         const adminToken = await getKeycloakAdminToken();
@@ -337,12 +338,34 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           }
         }
       }
-      if (kcUserId) {
-        await setKeycloakGrafanaAttributes(
+      // Retry KC attrs until they stick; groups alone must not permanently stop attr retries
+      const needKcSync =
+        memberResult.added ||
+        !state.details?.kcGroupOk ||
+        !state.details?.kcAttrsOk;
+      if (kcUserId && needKcSync) {
+        const kcResult = await setKeycloakGrafanaAttributes(
           kcUserId,
           state.grafanaOrgName || 'unknown',
           'Admin',
           state.tenantId
+        );
+        const attrsOk = !!(kcResult?.attrResult?.updated || kcResult?.updated);
+        const groupOk = !!(
+          kcResult?.groupResult?.added ||
+          kcResult?.groupResult?.alreadyMember ||
+          kcResult?.group?.groupId
+        );
+        await GrafanaTenantProvisioning.updateOne(
+          { _id: state._id },
+          {
+            $set: {
+              'details.kcIdentityOk': !!(attrsOk || groupOk),
+              'details.kcAttrsOk': attrsOk,
+              'details.kcGroupOk': groupOk,
+              'details.kcAttrReason': kcResult?.attrResult?.reason || kcResult?.attrResult?.error || null,
+            },
+          }
         );
       }
     } catch (err) {
