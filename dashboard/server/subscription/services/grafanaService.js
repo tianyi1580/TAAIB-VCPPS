@@ -9,7 +9,11 @@ const GRAFANA_URL = (process.env.GRAFANA_URL || 'https://grafana.tiemac.com').re
 
 async function getGrafanaAuth() {
   const adminUser = await configService.getConfig('grafana_admin_user') || process.env.GRAFANA_ADMIN_USER;
-  const adminPass = await configService.getConfig('grafana_admin_pass') || process.env.GRAFANA_ADMIN_PASS;
+  // Prefer GRAFANA_ADMIN_PASSWORD (compose/.env); keep GRAFANA_ADMIN_PASS as legacy alias
+  const adminPass =
+    (await configService.getConfig('grafana_admin_pass')) ||
+    process.env.GRAFANA_ADMIN_PASSWORD ||
+    process.env.GRAFANA_ADMIN_PASS;
   if (!adminUser || !adminPass) return null;
   return { username: adminUser, password: adminPass };
 }

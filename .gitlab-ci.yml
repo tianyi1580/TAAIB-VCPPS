@@ -7,7 +7,7 @@ deploy-database:
     - database-server 
   script:
     - echo "Deploying MongoDB, Mongo-Express, and InfluxDB on DatabaseVM + Spark worker + Mistral"
-    - echo "Host IP(s): $(hostname -I 2>/dev/null || true)"
+    - 'echo "Host IP(s): $(hostname -I 2>/dev/null || true)"'
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d --build --force-recreate influx-token-proxy oauth2-influxdb nginxdb
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy spark-worker mistral
     - echo "Waiting for MongoDB to be healthy..."

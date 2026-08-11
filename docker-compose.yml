@@ -43,6 +43,9 @@ services:
       - SUBSCRIPTION_LEGACY_BYPASS=${SUBSCRIPTION_LEGACY_BYPASS:-false}
       - ENFORCE_SIMULATION_DELETE_ADMIN=${ENFORCE_SIMULATION_DELETE_ADMIN:-true}
       - GRAFANA_INTERNAL_API_KEY=${GRAFANA_INTERNAL_API_KEY}
+      - GRAFANA_URL=${GRAFANA_URL:-https://grafana.tiemac.com}
+      - GRAFANA_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-grafanapassword}
     restart: unless-stopped
 
   mongo-express:
