@@ -208,8 +208,9 @@ services:
       - GF_AUTH_GENERIC_OAUTH_LOGIN_ATTRIBUTE_PATH=preferred_username
       - GF_AUTH_GENERIC_OAUTH_USE_PKCE=true
       - GF_AUTH_GENERIC_OAUTH_USE_REFRESH_TOKEN=true
-      - GF_AUTH_GENERIC_OAUTH_ORG_ATTRIBUTE_PATH=grafana_org
-      - GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH=grafana_role
+      # Do NOT sync orgs/roles from Keycloak claims yet — attributes are unreliable on this KC version.
+      # Membership is managed by TAAIB server via Grafana Admin API (ensureUserInOrg).
+      - GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC=true
       # Keep login form + OAuth button during rollout (do not force OAuth-only yet).
       - GF_AUTH_DISABLE_LOGIN_FORM=false
       - GF_AUTH_OAUTH_AUTO_LOGIN=false
