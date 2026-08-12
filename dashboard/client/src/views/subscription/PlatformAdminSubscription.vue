@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 
@@ -535,11 +535,50 @@ const stripeWebhookStatus = ref('');
 const stripeIsConfigured = ref(false);
 const stripeConnection = ref<ConnectionStatus | null>(null);
 const smtpConfig = ref({ host: '', port: '587', user: '', pass: '', from: '', secure: 'false' });
+const smtpEnvironment = ref<'development' | 'production'>('development');
 const smtpIsConfigured = ref(false);
 const smtpConnection = ref<ConnectionStatus | null>(null);
 const configLoading = ref(false);
 const stripeSaving = ref(false);
 const smtpSaving = ref(false);
+let smtpSkipEnvironmentWatch = false;
+
+const SMTP_PRESETS = {
+  development: { host: 'smtp.gmail.com', port: '587', secure: 'false' },
+  production: { host: 'smtp-relay.brevo.com', port: '587', secure: 'false' },
+} as const;
+
+const smtpIsProduction = computed(() => smtpEnvironment.value === 'production');
+
+function inferSmtpEnvironment(host: string, stored?: string): 'development' | 'production' {
+  if (stored === 'production' || stored === 'development') return stored;
+  const hostLc = String(host || '').toLowerCase();
+  if (hostLc.includes('brevo')) return 'production';
+  return 'development';
+}
+
+function applySmtpPreset(mode: 'development' | 'production', wipeCredentials = false) {
+  const preset = SMTP_PRESETS[mode];
+  smtpConfig.value.host = preset.host;
+  smtpConfig.value.port = preset.port;
+  smtpConfig.value.secure = preset.secure;
+  if (wipeCredentials) {
+    smtpConfig.value.user = '';
+    smtpConfig.value.pass = '';
+  }
+}
+
+watch(smtpEnvironment, (mode, prev) => {
+  if (smtpSkipEnvironmentWatch || mode === prev) return;
+  applySmtpPreset(mode, true);
+});
+
+watch(() => smtpConfig.value.secure, (secure) => {
+  if (secure === 'true') smtpConfig.value.port = '465';
+  else if (secure === 'false' && (smtpConfig.value.port === '465' || !smtpConfig.value.port)) {
+    smtpConfig.value.port = '587';
+  }
+});
 
 async function loadConfigs() {
   configLoading.value = true;
@@ -567,7 +606,15 @@ async function loadConfigs() {
     smtpConfig.value.host = find(smtpConfigs, 'smtp_host');
     smtpConfig.value.port = find(smtpConfigs, 'smtp_port') || '587';
     smtpConfig.value.from = find(smtpConfigs, 'smtp_from');
+    smtpConfig.value.secure = find(smtpConfigs, 'smtp_secure') || 'false';
     smtpIsConfigured.value = isSet(smtpConfigs, 'smtp_host');
+    const storedEnv = find(smtpConfigs, 'smtp_environment');
+    smtpSkipEnvironmentWatch = true;
+    smtpEnvironment.value = inferSmtpEnvironment(smtpConfig.value.host, storedEnv);
+    if (!smtpConfig.value.host) {
+      applySmtpPreset(smtpEnvironment.value, false);
+    }
+    smtpSkipEnvironmentWatch = false;
     const smtpConnRaw = find(smtpConfigs, 'smtp_connection_status');
     smtpConnection.value = smtpConnRaw ? (() => { try { return JSON.parse(smtpConnRaw); } catch { return null; } })() : null;
   } catch { /* no config yet */ }
@@ -613,23 +660,66 @@ async function clearStripe() {
 }
 
 async function saveSmtp() {
+  if (!smtpConfig.value.host?.trim()) {
+    showFlash('SMTP server is required', 'err');
+    return;
+  }
+  if (!smtpConfig.value.user?.trim()) {
+    showFlash(smtpIsProduction.value ? 'Brevo Login is required' : 'SMTP username is required', 'err');
+    return;
+  }
+  if (!smtpIsConfigured.value && !smtpConfig.value.pass?.trim()) {
+    showFlash(
+      smtpIsProduction.value
+        ? 'Brevo SMTP Key is required on first save'
+        : 'SMTP password / app password is required on first save',
+      'err',
+    );
+    return;
+  }
+
   smtpSaving.value = true;
   try {
-    const r = await configApi.setSmtp({ host: smtpConfig.value.host, port: smtpConfig.value.port, user: smtpConfig.value.user || undefined, pass: smtpConfig.value.pass || undefined, from: smtpConfig.value.from, secure: smtpConfig.value.secure });
+    const r = await configApi.setSmtp({
+      host: smtpConfig.value.host.trim(),
+      port: smtpConfig.value.port,
+      user: smtpConfig.value.user.trim(),
+      pass: smtpConfig.value.pass || undefined,
+      from: smtpConfig.value.from?.trim() || undefined,
+      secure: smtpConfig.value.secure,
+      environment: smtpEnvironment.value,
+    });
     smtpConfig.value.pass = '';
     if (r.connectionResult) smtpConnection.value = r.connectionResult;
     showFlash(r.connectionResult?.ok ? 'SMTP saved — connection verified ✓' : `SMTP saved — connection failed: ${r.connectionResult?.error || 'unknown'}`, r.connectionResult?.ok ? 'ok' : 'err');
     await loadConfigs();
+  } catch (e: unknown) {
+    showFlash(e instanceof Error ? e.message : 'Failed to save SMTP configuration', 'err');
   } finally { smtpSaving.value = false; }
 }
 
 async function clearSmtp() {
   if (!confirm('Clear all SMTP configuration?')) return;
-  await configApi.clearSmtp();
-  smtpIsConfigured.value = false;
-  smtpConnection.value = null;
-  showFlash('SMTP configuration cleared');
-  await loadConfigs();
+  try {
+    await configApi.clearSmtp();
+    smtpIsConfigured.value = false;
+    smtpConnection.value = null;
+    smtpSkipEnvironmentWatch = true;
+    smtpEnvironment.value = 'development';
+    smtpConfig.value = { host: '', port: '587', user: '', pass: '', from: '', secure: 'false' };
+    applySmtpPreset('development', false);
+    smtpSkipEnvironmentWatch = false;
+    showFlash('SMTP configuration cleared');
+    await loadConfigs();
+  } catch (e: unknown) {
+    smtpSkipEnvironmentWatch = false;
+    showFlash(e instanceof Error ? e.message : 'Failed to clear SMTP configuration', 'err');
+  }
+}
+
+function clearSmtpCredentials() {
+  smtpConfig.value.user = '';
+  smtpConfig.value.pass = '';
 }
 
 // ─── Audit Logs ──────────────────────────────────────────────────────────────
@@ -1496,7 +1586,12 @@ async function handleTabChange(tab: Tab) {
         <!-- SMTP -->
         <div class="p-4 bg-gray-800 rounded">
           <div class="flex items-center justify-between mb-1">
-            <h3 class="font-semibold text-[#ECBE41]">SMTP / Email Configuration</h3>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="font-semibold text-[#ECBE41]">SMTP / Email Configuration</h3>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-gray-700 text-gray-300 border border-gray-600">
+                {{ smtpIsProduction ? 'Production (Brevo)' : 'Development (Gmail)' }}
+              </span>
+            </div>
             <span v-if="smtpConnection" class="text-xs px-2 py-0.5 rounded-full font-medium"
               :class="smtpConnection.ok ? 'bg-green-900/50 text-green-300 border border-green-700' : 'bg-red-900/50 text-red-300 border border-red-700'">
               {{ smtpConnection.ok ? '✓ Connected' : '✗ Connection failed' }}
@@ -1513,17 +1608,58 @@ async function handleTabChange(tab: Tab) {
           <p v-if="!perms?.canManageSmtp" class="text-xs text-amber-400/80 mb-3">View-only — Subscription Administrators can change SMTP settings.</p>
 
           <div class="space-y-2">
-            <input v-model="smtpConfig.host" placeholder="SMTP Host (smtp.example.com)" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
-            <div class="grid grid-cols-3 gap-2">
-              <input v-model="smtpConfig.port" placeholder="Port (587)" class="input-sm" :disabled="!perms?.canManageSmtp" />
-              <select v-model="smtpConfig.secure" class="input-sm col-span-2" :disabled="!perms?.canManageSmtp"><option value="false">STARTTLS (587)</option><option value="true">TLS (465)</option></select>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">Environment Mode</label>
+              <select v-model="smtpEnvironment" class="input-sm w-full" :disabled="!perms?.canManageSmtp">
+                <option value="development">Development (Gmail)</option>
+                <option value="production">Production (Brevo)</option>
+              </select>
+              <p class="text-xs text-gray-500 mt-1">
+                {{ smtpIsProduction
+                  ? 'Production uses Brevo relay (smtp-relay.brevo.com). Enter your Brevo SMTP login and SMTP key from the Brevo dashboard.'
+                  : 'Development uses Gmail (smtp.gmail.com). Use a Google App Password — not your normal Gmail password.' }}
+              </p>
             </div>
-            <input v-model="smtpConfig.user" placeholder="SMTP username" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
-            <input v-model="smtpConfig.pass" type="password" placeholder="SMTP password" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
-            <input v-model="smtpConfig.from" placeholder="From address (noreply@example.com)" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">SMTP Server</label>
+              <input v-model="smtpConfig.host" placeholder="SMTP Host" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-xs text-gray-400 mb-1">Port</label>
+                <input v-model="smtpConfig.port" placeholder="587" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+              </div>
+              <div class="col-span-2">
+                <label class="block text-xs text-gray-400 mb-1">Protocol</label>
+                <select v-model="smtpConfig.secure" class="input-sm w-full" :disabled="!perms?.canManageSmtp">
+                  <option value="false">STARTTLS (587)</option>
+                  <option value="true">SSL/TLS (465)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">{{ smtpIsProduction ? 'Brevo Login' : 'SMTP username' }}</label>
+              <input
+                v-model="smtpConfig.user"
+                :placeholder="smtpIsProduction ? 'e.g., 97f91e001@smtp-brevo.com' : 'e.g., yourname@gmail.com'"
+                class="input-sm w-full"
+                :disabled="!perms?.canManageSmtp"
+              />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">{{ smtpIsProduction ? 'Brevo SMTP Key value (Master Password)' : 'SMTP password' }}</label>
+              <input v-model="smtpConfig.pass" type="password" placeholder="••••••••••••" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            </div>
+            <div>
+              <label class="block text-xs text-gray-400 mb-1">From address</label>
+              <input v-model="smtpConfig.from" placeholder="noreply@example.com" class="input-sm w-full" :disabled="!perms?.canManageSmtp" />
+            </div>
             <div v-if="perms?.canManageSmtp" class="flex gap-2 pt-1">
               <button class="px-4 py-2 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50" :disabled="smtpSaving" @click="saveSmtp">
                 {{ smtpSaving ? 'Saving & testing…' : 'Save SMTP Config' }}
+              </button>
+              <button class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearSmtpCredentials">
+                Clear credentials
               </button>
               <button v-if="smtpIsConfigured" class="px-3 py-2 bg-red-900/50 text-red-300 border border-red-700 rounded text-sm hover:bg-red-800/50" @click="clearSmtp">
                 Clear / Switch account
