@@ -85,6 +85,8 @@ test('all 14 keycloak resources defined', () => {
 test('all config keys defined', () => {
   assert.ok(CONFIG_KEYS.STRIPE_SECRET_KEY);
   assert.ok(CONFIG_KEYS.SMTP_HOST);
+  assert.ok(CONFIG_KEYS.SMTP_ENVIRONMENT);
+  assert.strictEqual(CONFIG_KEYS.SMTP_ENVIRONMENT, 'smtp_environment');
   assert.ok(CONFIG_KEYS.APP_PUBLIC_URL);
 });
 

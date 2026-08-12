@@ -148,11 +148,12 @@ test('private cloud and OIP status/session routes gated', () => {
 test('getsimulation now uses the same view middleware chain', () => {
   const idx = read('../../index.js');
   const users = read('../../users/users.js');
-  assert.ok(idx.includes("app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole"));
+  // Read/list APIs use soft company bind (auth + company resolve) to avoid entitlement CastError 500s
+  assert.ok(idx.includes("app.post('/getsimulation', requireAuth, attachCompanyForSimRead"));
+  assert.ok(idx.includes("app.post('/getsimulations-paged', requireAuth, attachCompanyForSimRead"));
   assert.ok(users.includes('resolveScopedUserId'));
   assert.ok(users.includes('companyID is required'));
   assert.ok(users.includes('simulationSMID: smid'));
-  assert.ok(users.includes('companyID: companyID'));
 });
 test('legacy saveuser path is authenticated and registration sends bearer token', () => {
   const idx = read('../../index.js');
@@ -561,6 +562,37 @@ test('platform admin UI wires Legacy Users tab', () => {
   assert.ok(admin.includes("legacy_users"));
   assert.ok(admin.includes('grantCompanyBypass'));
   assert.ok(admin.includes('activateInternalTenant'));
+});
+
+console.log('\n22 — SMTP Gmail dev / Brevo production toggle:');
+test('config keys include smtp_environment', () => {
+  const { CONFIG_KEYS } = require('../config');
+  assert.strictEqual(CONFIG_KEYS.SMTP_ENVIRONMENT, 'smtp_environment');
+});
+test('config routes persist and validate SMTP environment', () => {
+  const src = read('../routes/configRoutes.js');
+  assert.ok(src.includes('SMTP_ENVIRONMENT'));
+  assert.ok(src.includes('validateSmtpSavePayload'));
+  assert.ok(src.includes('smtpConfigService'));
+});
+test('platform admin SMTP panel wires environment mode toggle', () => {
+  const admin = read('../../../client/src/views/subscription/PlatformAdminSubscription.vue');
+  assert.ok(admin.includes('smtpEnvironment'));
+  assert.ok(admin.includes('Development (Gmail)'));
+  assert.ok(admin.includes('Production (Brevo)'));
+  assert.ok(admin.includes('smtp-relay.brevo.com'));
+  assert.ok(admin.includes('Brevo SMTP Key'));
+  assert.ok(admin.includes('clearSmtpCredentials'));
+});
+test('emailService uses STARTTLS-compatible transport', () => {
+  const src = read('../services/emailService.js');
+  assert.ok(src.includes('buildNodemailerTransportOptions'));
+  assert.ok(src.includes('smtpConfigService'));
+});
+test('smtpConfigService presets match Gmail and Brevo defaults', () => {
+  const { getSmtpPreset } = require('../services/smtpConfigService');
+  assert.strictEqual(getSmtpPreset('development').host, 'smtp.gmail.com');
+  assert.strictEqual(getSmtpPreset('production').host, 'smtp-relay.brevo.com');
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

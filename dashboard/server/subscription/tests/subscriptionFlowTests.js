@@ -189,7 +189,9 @@ async function run() {
     const src = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
     assert.ok(src.includes('requireSimulationCreateRole'));
     assert.ok(src.includes('requireUploadRole'));
-    assert.ok(src.includes("app.post('/getsimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationView, requireSimulationViewRole"));
+    // Write paths keep entitlement/role middleware; read paths use soft company bind
+    assert.ok(src.includes("app.post('/savesimulation', requireAuth, requireFeatureCompanyAccess, requireSimulationCreate, requireSimulationCreateRole"));
+    assert.ok(src.includes("app.post('/getsimulation', requireAuth, attachCompanyForSimRead"));
     assert.ok(src.includes('simulationDeleteAuth'));
   });
 
