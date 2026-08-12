@@ -1,5 +1,6 @@
 const configService = require('./configService');
 const { CONFIG_KEYS } = require('../config');
+const { buildNodemailerTransportOptions } = require('./smtpConfigService');
 
 async function getSmtpTransport() {
   const nodemailer = require('nodemailer');
@@ -11,12 +12,9 @@ async function getSmtpTransport() {
 
   if (!host) return null;
 
-  return nodemailer.createTransport({
-    host,
-    port: Number(port || 587),
-    secure: secure === 'true',
-    auth: user ? { user, pass } : undefined,
-  });
+  return nodemailer.createTransport(
+    buildNodemailerTransportOptions({ host, port, user, pass, secure }),
+  );
 }
 
 async function getFromAddress() {

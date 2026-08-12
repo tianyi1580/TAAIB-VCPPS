@@ -3,26 +3,17 @@ const configService = require('../services/configService');
 const { writeAudit } = require('../services/auditService');
 const { CONFIG_TYPES, CONFIG_KEYS } = require('../config');
 const { requireBillingAdmin, requireWriteAdmin } = require('../middleware/subscriptionAuth');
+const {
+  validateSmtpSavePayload,
+  testSmtpConnection,
+  getSmtpConfigKeysToClear,
+} = require('../services/smtpConfigService');
 
 async function testStripeConnection(secretKey) {
   try {
     const Stripe = require('stripe');
     const stripe = new Stripe(secretKey, { apiVersion: '2023-10-16' });
     await stripe.balance.retrieve();
-    return { ok: true, testedAt: new Date().toISOString() };
-  } catch (err) {
-    return { ok: false, error: err.message, testedAt: new Date().toISOString() };
-  }
-}
-
-async function testSmtpConnection({ host, port, user, pass, secure }) {
-  try {
-    const nodemailer = require('nodemailer');
-    const transporter = nodemailer.createTransport({
-      host, port: Number(port || 587), secure: secure === 'true',
-      auth: user ? { user, pass } : undefined,
-    });
-    await transporter.verify();
     return { ok: true, testedAt: new Date().toISOString() };
   } catch (err) {
     return { ok: false, error: err.message, testedAt: new Date().toISOString() };
@@ -168,39 +159,56 @@ router.delete('/bulk/stripe', requireBillingAdmin, async (req, res) => {
 // Bulk set SMTP config — subscription / super admin only
 router.post('/bulk/smtp', requireWriteAdmin, async (req, res) => {
   try {
-    const { host, port, user, pass, from, secure } = req.body;
+    const existingPass = await configService.getConfig(CONFIG_KEYS.SMTP_PASS);
+    let normalized;
+    try {
+      normalized = validateSmtpSavePayload(req.body || {}, {
+        requirePassword: !existingPass && !req.body?.pass,
+      });
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({
+        status: false,
+        message: err.message,
+        errors: err.errors || [err.message],
+      });
+    }
+
+    const { host, port, user, pass, from, secure, environment: normalizedEnvironment } = normalized;
+
     const tasks = [];
-    if (host) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_HOST, host, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
-    if (port) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_PORT, port, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
-    if (user) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_USER, user, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
+    tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_HOST, host, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
+    tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_PORT, port, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
+    tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_USER, user, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
     if (pass) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_PASS, pass, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP }));
     if (from) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_FROM, from, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
-    if (secure !== undefined) tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_SECURE, secure, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
+    tasks.push(configService.setConfig(CONFIG_KEYS.SMTP_SECURE, secure, { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false }));
+    tasks.push(configService.setConfig(
+      CONFIG_KEYS.SMTP_ENVIRONMENT,
+      normalizedEnvironment,
+      { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false },
+    ));
     await Promise.all(tasks);
 
     // Test SMTP connection after saving
     let smtpConnectionResult = null;
-    const smtpHost = host || await configService.getConfig(CONFIG_KEYS.SMTP_HOST);
-    if (smtpHost) {
-      const smtpPass = pass || await configService.getConfig(CONFIG_KEYS.SMTP_PASS);
-      smtpConnectionResult = await testSmtpConnection({
-        host: smtpHost,
-        port: port || await configService.getConfig(CONFIG_KEYS.SMTP_PORT),
-        user: user || await configService.getConfig(CONFIG_KEYS.SMTP_USER),
-        pass: smtpPass,
-        secure: secure !== undefined ? secure : await configService.getConfig(CONFIG_KEYS.SMTP_SECURE),
-      });
-      await configService.setConfig('smtp_connection_status',
-        JSON.stringify(smtpConnectionResult),
-        { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false });
-    }
+    const smtpPass = pass || await configService.getConfig(CONFIG_KEYS.SMTP_PASS);
+    smtpConnectionResult = await testSmtpConnection({
+      host,
+      port,
+      user,
+      pass: smtpPass,
+      secure,
+    });
+    await configService.setConfig('smtp_connection_status',
+      JSON.stringify(smtpConnectionResult),
+      { adminEmail: req.auth.email, configType: CONFIG_TYPES.SMTP, isSensitive: false });
 
     await writeAudit({
       actorEmail: req.auth.email,
       actorRole: 'platform_admin',
       actionType: 'smtp_config.update',
       targetEntityType: 'platform_configuration',
-      summary: 'Updated SMTP configuration',
+      summary: `Updated SMTP configuration (${normalizedEnvironment})`,
     });
 
     const configs = await configService.getConfigGroupMasked(CONFIG_TYPES.SMTP);
@@ -213,11 +221,7 @@ router.post('/bulk/smtp', requireWriteAdmin, async (req, res) => {
 // DELETE SMTP config — clears all SMTP keys
 router.delete('/bulk/smtp', requireWriteAdmin, async (req, res) => {
   try {
-    const smtpKeys = [
-      CONFIG_KEYS.SMTP_HOST, CONFIG_KEYS.SMTP_PORT, CONFIG_KEYS.SMTP_USER,
-      CONFIG_KEYS.SMTP_PASS, CONFIG_KEYS.SMTP_FROM, CONFIG_KEYS.SMTP_SECURE,
-      'smtp_connection_status',
-    ];
+    const smtpKeys = getSmtpConfigKeysToClear(CONFIG_KEYS);
     await Promise.all(smtpKeys.map((k) => configService.deleteConfig(k, req.auth.email)));
     await writeAudit({ actorEmail: req.auth.email, actorRole: 'platform_admin', actionType: 'smtp_config.delete', targetEntityType: 'platform_configuration', summary: 'Cleared all SMTP configuration' });
     res.json({ status: true, message: 'SMTP configuration cleared' });

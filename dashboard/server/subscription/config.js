@@ -171,6 +171,7 @@ const CONFIG_KEYS = {
   SMTP_PASS: 'smtp_pass',
   SMTP_FROM: 'smtp_from',
   SMTP_SECURE: 'smtp_secure',
+  SMTP_ENVIRONMENT: 'smtp_environment',
   APP_PUBLIC_URL: 'app_public_url',
   TURNSTILE_SITE_KEY: 'turnstile_site_key',
   TURNSTILE_SECRET_KEY: 'turnstile_secret_key',
