@@ -2965,6 +2965,17 @@ const saveDraft = async () => {
 
   isDraftSaving.value = true;
   try {
+    try {
+      await keycloak.updateToken(60);
+    } catch (tokenErr) {
+      console.warn("[saveDraft] token refresh failed — staying on this page so work is not lost", tokenErr);
+      $toast.error("Your session expired. Stay on this page, open a new tab to log in, then press Save Draft again.", {
+        duration: 10000,
+        dismissible: true
+      });
+      return;
+    }
+
     normalizeAllSkuTypeHierarchicalIds();
     const payload: SaveDraftRequest = {
       draftId: draftId.value || undefined,
@@ -2979,22 +2990,41 @@ const saveDraft = async () => {
       plcs: [...plcs.value]
     };
 
-    const res = await axios.post("https://client.tiemac.com/api/savesimulationdraft", payload);
+    const res = await axios.post("https://client.tiemac.com/api/savesimulationdraft", payload, {
+      timeout: 180000,
+      headers: { Authorization: `Bearer ${keycloak.token}` },
+    });
     const savedDraftId = res?.data?.draft?._id;
 
     if (savedDraftId && savedDraftId !== draftId.value) {
       draftId.value = savedDraftId;
-      await router.replace({path: "/create-simulation", query: {draftId: savedDraftId}});
+      // Keep in-memory plant data — do not remount via router.replace (that
+      // reloads the draft from the server and can wipe unsaved work).
+      const next = new URL(window.location.href);
+      next.searchParams.set("draftId", savedDraftId);
+      window.history.replaceState({}, "", `${next.pathname}${next.search}`);
     }
 
     $toast.success("Draft saved successfully.", {
       duration: 3000,
       dismissible: true
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Draft save error:", error);
-    $toast.error("Unable to save draft.", {
-      duration: 5000,
+    const status = error?.response?.status;
+    const serverMsg = error?.response?.data?.message || "";
+    let message = "Unable to save draft.";
+    if (status === 401) {
+      message = "Session expired. Stay on this page, log in in a new tab, then save again. Your entries are still here.";
+    } else if (status === 413 || /too large|BSON|16MB|16 MB/i.test(serverMsg)) {
+      message = "Draft is too large to save in one document. Try again — large plants are now stored in chunks.";
+    } else if (status === 504 || error?.code === "ECONNABORTED") {
+      message = "Save timed out. Wait a moment and try Save Draft again — your work is still on this page.";
+    } else if (serverMsg) {
+      message = `Unable to save draft: ${serverMsg}`;
+    }
+    $toast.error(message, {
+      duration: 8000,
       dismissible: true
     });
   } finally {
