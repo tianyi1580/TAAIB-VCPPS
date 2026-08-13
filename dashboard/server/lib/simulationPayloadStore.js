@@ -55,6 +55,32 @@ function loadPayloadFromGridFS(fileId) {
     });
 }
 
+/**
+ * If the document would exceed Mongo's 16 MB BSON cap, move heavy fields to
+ * GridFS and keep a payloadFileId reference. Used by both final save and drafts.
+ */
+async function offloadHeavyFieldsIfNeeded(doc, keyPrefix) {
+    const serialized = JSON.stringify(doc);
+    if (Buffer.byteLength(serialized, 'utf8') <= MAX_INLINE_BYTES) {
+        if (!doc.payloadFileId) doc.payloadFileId = null;
+        return doc;
+    }
+
+    const bundle = {
+        metadata: doc.metadata ?? null,
+        simulationData: doc.simulationData ?? [],
+        plcs: doc.plcs ?? [],
+    };
+    const key = `${keyPrefix || 'sim'}_${Date.now()}`;
+    doc.payloadFileId = await savePayloadToGridFS(key, JSON.stringify(bundle));
+    doc.metadata = doc.metadata?.draftSavedAt
+        ? { draftSavedAt: doc.metadata.draftSavedAt, payloadOffloaded: true }
+        : null;
+    doc.simulationData = [];
+    doc.plcs = [];
+    return doc;
+}
+
 async function deletePayloadFromGridFS(fileId) {
     if (!fileId) return;
     try {
@@ -74,4 +100,5 @@ module.exports = {
     savePayloadToGridFS,
     loadPayloadFromGridFS,
     deletePayloadFromGridFS,
+    offloadHeavyFieldsIfNeeded,
 };

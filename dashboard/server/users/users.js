@@ -8,6 +8,7 @@ const {
     savePayloadToGridFS,
     loadPayloadFromGridFS,
     deletePayloadFromGridFS,
+    offloadHeavyFieldsIfNeeded,
 } = require('../lib/simulationPayloadStore');
 const { deleteSimulation } = require('../services/simulationDeleteService');
 const jwt = require("jsonwebtoken");
@@ -503,19 +504,36 @@ const savesimulationdraft = async (req, res) => {
             metadata: {
                 formData: formData || {},
                 draftSavedAt: new Date().toISOString()
-            }
+            },
+            payloadFileId: null,
         };
 
+        // Same 16 MB BSON cap as savesimulation. Large plants (P37 + all M3
+        // sensors) used to fail here and look like a logout because the save
+        // never persisted.
+        await offloadHeavyFieldsIfNeeded(updatePayload, `draft_${scopedUserId}`);
+
+        let previousFileId = null;
         let draft;
         if (draftId) {
-            draft = await SimulationHistory.findOneAndUpdate(
-                { _id: draftId, userID: scopedUserId, companyID, isDraft: true },
-                { $set: updatePayload },
-                { new: true }
-            );
+            const existing = await SimulationHistory
+                .findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true })
+                .select('payloadFileId');
+            previousFileId = existing?.payloadFileId || null;
+            if (existing) {
+                draft = await SimulationHistory.findOneAndUpdate(
+                    { _id: draftId, userID: scopedUserId, companyID, isDraft: true },
+                    { $set: updatePayload },
+                    { new: true }
+                );
+            }
         }
 
         if (!draft) {
+            const existingByName = await SimulationHistory
+                .findOne({ userID: scopedUserId, companyID, draftName: updatePayload.draftName, isDraft: true })
+                .select('payloadFileId');
+            if (!previousFileId) previousFileId = existingByName?.payloadFileId || null;
             draft = await SimulationHistory.findOneAndUpdate(
                 { userID: scopedUserId, companyID, draftName: updatePayload.draftName, isDraft: true },
                 { $set: updatePayload },
@@ -523,8 +541,25 @@ const savesimulationdraft = async (req, res) => {
             );
         }
 
-        return res.status(200).json({ status: true, draft });
+        if (previousFileId && previousFileId !== updatePayload.payloadFileId) {
+            await deletePayloadFromGridFS(previousFileId);
+        }
+
+        return res.status(200).json({
+            status: true,
+            draft: {
+                _id: draft._id,
+                draftName: draft.draftName,
+                currentStep: draft.currentStep,
+                updatedAt: draft.updatedAt,
+            },
+        });
     } catch (error) {
+        console.error('[savesimulationdraft] failed:', {
+            name: error?.name,
+            code: error?.code,
+            message: error?.message,
+        });
         return res.status(500).json({ status: false, message: error.message });
     }
 }
@@ -598,12 +633,13 @@ const getsimulationdraft = async (req, res) => {
             return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
         }
 
-        const draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true });
+        const draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true }).lean();
         if (!draft) {
             return res.status(404).json({ status: false, message: "Draft not found" });
         }
 
-        return res.status(200).json({ status: true, draft });
+        const rehydrated = await rehydrateSimulationRecord(draft);
+        return res.status(200).json({ status: true, draft: rehydrated });
     } catch (error) {
         return res.status(500).json({ status: false, message: error.message });
     }
@@ -617,7 +653,11 @@ const deletesimulationdraft = async (req, res) => {
             return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
         }
 
+        const existing = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true }).select('payloadFileId');
         const result = await SimulationHistory.deleteOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true });
+        if (result.deletedCount > 0 && existing?.payloadFileId) {
+            await deletePayloadFromGridFS(existing.payloadFileId);
+        }
         return res.status(200).json({ status: result.deletedCount > 0 });
     } catch (error) {
         return res.status(500).json({ status: false, message: error.message });
