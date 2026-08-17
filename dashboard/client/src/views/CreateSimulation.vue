@@ -1497,6 +1497,23 @@
     </div>
   </div>
 
+  <!-- Unsaved work recovered after a lapsed session -->
+  <div v-if="showRestorePrompt" class="fixed inset-0 z-[150] flex items-center justify-center bg-black bg-opacity-60">
+    <div class="card-dark rounded-lg shadow-xl p-6 w-full max-w-md">
+      <h2 class="text-lg font-semibold text-white mb-3">Restore your unsaved work?</h2>
+      <p class="text-gray-300 text-sm mb-2">
+        We kept the entries you were working on before this page was last closed or your session ended.
+      </p>
+      <p class="text-gray-400 text-xs mb-6">
+        Last kept: {{ backupSavedAtLabel }}
+      </p>
+      <div class="flex justify-end gap-3">
+        <button @click="discardBackupRestore" class="px-4 py-2 rounded bg-gray-700 text-gray-300 hover:bg-gray-600 text-sm">Discard</button>
+        <button @click="acceptBackupRestore" class="px-4 py-2 rounded bg-[#eabd58] text-black hover:bg-yellow-400 text-sm font-medium">Restore my work</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Simulation picker popout -->
   <div v-if="showSimPicker" class="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-60">
     <div class="card-dark rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] flex flex-col p-6">
@@ -1587,7 +1604,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, inject, onMounted, reactive, ref, toRaw, watch} from "vue";
+import {computed, inject, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
@@ -1595,6 +1612,7 @@ import axios from "axios";
 import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
 import { buildGatewayTestDefaults, isGatewayTestSimulationName } from "@/fixtures/gatewayTestDefaults";
 import { tenantApi } from "@/api/subscriptionApi";
+import { SESSION_ENDING_EVENT } from "@/auth/sessionKeepAlive";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -1913,6 +1931,126 @@ const getProcessAreaTitle = (areaConfig: any, fallbackIndex: number) => {
   return `Process Area ${displayNumber}: ${areaConfig?.name || ""}`;
 };
 
+const DRAFT_BACKUP_KEY = "vcpps.createSimulation.backup";
+const AUTO_SAVE_INTERVAL_MS = 3 * 60 * 1000;
+
+interface DraftBackup {
+  savedAt: string;
+  userID: string;
+  draftId: string;
+  currentStep: number;
+  steps: string[];
+  formData: SimulationFormData;
+  skuTypes: SKU[];
+  plcs: any[];
+}
+
+const hasUnsavedEdits = ref(false);
+const isAutoSaving = ref(false);
+/**
+ * Guards every unattended write. If an existing draft failed to load, the page holds
+ * an empty plant, and autosaving or backing that up would destroy the stored draft.
+ */
+const draftStateIsTrustworthy = ref(false);
+const lastDraftSavedAt = ref<Date | null>(null);
+const pendingBackup = ref<DraftBackup | null>(null);
+const showRestorePrompt = ref(false);
+let autoSaveTimer: ReturnType<typeof setInterval> | null = null;
+
+const backupSavedAtLabel = computed(() =>
+  pendingBackup.value ? new Date(pendingBackup.value.savedAt).toLocaleString() : "",
+);
+
+/**
+ * Best-effort in-browser copy so a lapsed session can never cost the user their
+ * entries. Large plants may exceed the storage quota, in which case the periodic
+ * server autosave remains the safety net.
+ */
+const writeLocalBackup = () => {
+  if (!draftStateIsTrustworthy.value) return;
+  try {
+    const backup: DraftBackup = {
+      savedAt: new Date().toISOString(),
+      userID: keycloak?.tokenParsed?.sub || "",
+      draftId: draftId.value || "",
+      currentStep: currentStep.value,
+      steps: toRaw(steps.value),
+      formData: toRaw(formData.value),
+      skuTypes: toRaw(skuTypes.value),
+      plcs: toRaw(plcs.value),
+    };
+    localStorage.setItem(DRAFT_BACKUP_KEY, JSON.stringify(backup));
+  } catch (err) {
+    console.warn("[draft] local backup could not be written", err);
+  }
+};
+
+const clearLocalBackup = () => {
+  try {
+    localStorage.removeItem(DRAFT_BACKUP_KEY);
+  } catch (err) {
+    console.warn("[draft] local backup could not be cleared", err);
+  }
+};
+
+const readLocalBackup = (): DraftBackup | null => {
+  try {
+    const raw = localStorage.getItem(DRAFT_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DraftBackup;
+    return Array.isArray(parsed?.skuTypes) ? parsed : null;
+  } catch (err) {
+    console.warn("[draft] local backup could not be read", err);
+    return null;
+  }
+};
+
+const applyBackup = (backup: DraftBackup) => {
+  formData.value = {...formData.value, ...backup.formData};
+  skuTypes.value = Array.isArray(backup.skuTypes) ? backup.skuTypes : [];
+  plcs.value = Array.isArray(backup.plcs) ? backup.plcs : [];
+  currentStep.value = Number.isInteger(backup.currentStep) ? backup.currentStep : 0;
+
+  rebuildStepsAndAreasFromSkuTypes();
+  normalizeAllSkuTypeHierarchicalIds();
+  currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+};
+
+/** Offer the backup only when it is genuinely ahead of what the server already has. */
+const offerBackupRestore = (serverSavedAt?: string) => {
+  const backup = readLocalBackup();
+  if (!backup) return;
+  // Never offer one person's work to another on a shared machine.
+  if ((backup.userID || "") !== (keycloak?.tokenParsed?.sub || "")) return;
+  if ((backup.draftId || "") !== (draftId.value || "")) return;
+
+  const serverTime = serverSavedAt ? new Date(serverSavedAt).getTime() : 0;
+  if (new Date(backup.savedAt).getTime() <= serverTime) {
+    clearLocalBackup();
+    return;
+  }
+
+  pendingBackup.value = backup;
+  showRestorePrompt.value = true;
+};
+
+const acceptBackupRestore = () => {
+  if (pendingBackup.value) applyBackup(pendingBackup.value);
+  showRestorePrompt.value = false;
+  pendingBackup.value = null;
+  hasUnsavedEdits.value = true;
+  $toast.success("Restored your unsaved work. Press Save Draft to store it.", {
+    duration: 6000,
+    dismissible: true
+  });
+};
+
+const discardBackupRestore = () => {
+  clearLocalBackup();
+  showRestorePrompt.value = false;
+  pendingBackup.value = null;
+};
+
 const loadDraftById = async () => {
   if (!draftId.value) {
     return;
@@ -1948,6 +2086,10 @@ const loadDraftById = async () => {
     rebuildStepsAndAreasFromSkuTypes();
     normalizeAllSkuTypeHierarchicalIds();
     currentStep.value = Math.min(currentStep.value, getSteps().length - 1);
+
+    lastDraftSavedAt.value = draft.metadata?.draftSavedAt ? new Date(draft.metadata.draftSavedAt) : null;
+    draftStateIsTrustworthy.value = true;
+    offerBackupRestore(draft.metadata?.draftSavedAt);
   } catch (err) {
     console.error("Error fetching draft:", err);
     $toast.error("Unable to load draft.", {
@@ -2013,8 +2155,45 @@ onMounted(async () => {
     } catch (e) {
       console.error('Failed to pre-load company simulations', e);
     }
+
+    // Nothing had to be fetched into the plant, so what is on screen is the truth.
+    draftStateIsTrustworthy.value = true;
   } finally {
     initialLoading.value = false;
+  }
+});
+
+const markDraftDirty = () => {
+  hasUnsavedEdits.value = true;
+};
+
+const flushBackupBeforeSessionEnds = () => {
+  if (hasUnsavedEdits.value) writeLocalBackup();
+};
+
+onMounted(() => {
+  // Cheap edit detection: a deep watcher over a large plant is far too costly here.
+  document.addEventListener("input", markDraftDirty, true);
+  document.addEventListener("change", markDraftDirty, true);
+  document.addEventListener("click", markDraftDirty, true);
+  window.addEventListener(SESSION_ENDING_EVENT, flushBackupBeforeSessionEnds);
+  window.addEventListener("beforeunload", flushBackupBeforeSessionEnds);
+
+  autoSaveTimer = setInterval(() => { void autoSaveDraft(); }, AUTO_SAVE_INTERVAL_MS);
+
+  if (!draftId.value && !smid) offerBackupRestore();
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("input", markDraftDirty, true);
+  document.removeEventListener("change", markDraftDirty, true);
+  document.removeEventListener("click", markDraftDirty, true);
+  window.removeEventListener(SESSION_ENDING_EVENT, flushBackupBeforeSessionEnds);
+  window.removeEventListener("beforeunload", flushBackupBeforeSessionEnds);
+
+  if (autoSaveTimer) {
+    clearInterval(autoSaveTimer);
+    autoSaveTimer = null;
   }
 });
 
@@ -2951,49 +3130,64 @@ const resetForm = async () => {
   await v$.value.$reset();
 };
 
-const saveDraft = async () => {
+const buildDraftPayload = (userID: string, companyID: string): SaveDraftRequest => {
+  normalizeAllSkuTypeHierarchicalIds();
+  return {
+    draftId: draftId.value || undefined,
+    userID,
+    companyID,
+    draftName: formData.value.processName || "Untitled Draft",
+    draftSchemaVersion,
+    currentStep: currentStep.value,
+    steps: [...steps.value],
+    formData: {...formData.value},
+    skuTypes: [...skuTypes.value],
+    plcs: [...plcs.value]
+  };
+};
+
+/**
+ * Shared save path for the Save Draft button and the background autosave.
+ * Never navigates away on failure — the entries stay on screen so nothing is lost.
+ */
+const submitDraft = async (options: { silent: boolean }): Promise<boolean> => {
   const userID = keycloak?.tokenParsed?.sub;
   const companyID = localStorage.getItem("companyID");
 
   if (!userID || !companyID) {
-    $toast.error("Missing user context. Please re-login and try again.", {
-      duration: 5000,
-      dismissible: true
-    });
-    return;
+    if (!options.silent) {
+      $toast.error("Missing user context. Please re-login and try again.", {
+        duration: 5000,
+        dismissible: true
+      });
+    }
+    return false;
   }
 
-  isDraftSaving.value = true;
+  if (!options.silent) isDraftSaving.value = true;
   try {
     try {
       await keycloak.updateToken(60);
     } catch (tokenErr) {
       console.warn("[saveDraft] token refresh failed — staying on this page so work is not lost", tokenErr);
-      $toast.error("Your session expired. Stay on this page, open a new tab to log in, then press Save Draft again.", {
-        duration: 10000,
-        dismissible: true
-      });
-      return;
+      writeLocalBackup();
+      if (!options.silent) {
+        $toast.error("Your session has ended. Sign in again — this page and your entries are kept and will be restored.", {
+          duration: 10000,
+          dismissible: true
+        });
+      }
+      return false;
     }
 
-    normalizeAllSkuTypeHierarchicalIds();
-    const payload: SaveDraftRequest = {
-      draftId: draftId.value || undefined,
-      userID,
-      companyID,
-      draftName: formData.value.processName || "Untitled Draft",
-      draftSchemaVersion,
-      currentStep: currentStep.value,
-      steps: [...steps.value],
-      formData: {...formData.value},
-      skuTypes: [...skuTypes.value],
-      plcs: [...plcs.value]
-    };
-
-    const res = await axios.post("https://client.tiemac.com/api/savesimulationdraft", payload, {
-      timeout: 180000,
-      headers: { Authorization: `Bearer ${keycloak.token}` },
-    });
+    const res = await axios.post(
+      "https://client.tiemac.com/api/savesimulationdraft",
+      buildDraftPayload(userID, companyID),
+      {
+        timeout: 180000,
+        headers: { Authorization: `Bearer ${keycloak.token}` },
+      },
+    );
     const savedDraftId = res?.data?.draft?._id;
 
     if (savedDraftId && savedDraftId !== draftId.value) {
@@ -3005,17 +3199,28 @@ const saveDraft = async () => {
       window.history.replaceState({}, "", `${next.pathname}${next.search}`);
     }
 
-    $toast.success("Draft saved successfully.", {
-      duration: 3000,
-      dismissible: true
-    });
+    hasUnsavedEdits.value = false;
+    lastDraftSavedAt.value = new Date();
+    clearLocalBackup();
+
+    if (!options.silent) {
+      $toast.success("Draft saved successfully.", {
+        duration: 3000,
+        dismissible: true
+      });
+    }
+    return true;
   } catch (error: any) {
     console.error("Draft save error:", error);
+    writeLocalBackup();
+
+    if (options.silent) return false;
+
     const status = error?.response?.status;
     const serverMsg = error?.response?.data?.message || "";
     let message = "Unable to save draft.";
     if (status === 401) {
-      message = "Session expired. Stay on this page, log in in a new tab, then save again. Your entries are still here.";
+      message = "Your session has ended. Sign in again — this page and your entries are kept and will be restored.";
     } else if (status === 413 || /too large|BSON|16MB|16 MB/i.test(serverMsg)) {
       message = "Draft is too large to save in one document. Try again — large plants are now stored in chunks.";
     } else if (status === 504 || error?.code === "ECONNABORTED") {
@@ -3027,8 +3232,31 @@ const saveDraft = async () => {
       duration: 8000,
       dismissible: true
     });
+    return false;
   } finally {
-    isDraftSaving.value = false;
+    if (!options.silent) isDraftSaving.value = false;
+  }
+};
+
+const saveDraft = () => submitDraft({ silent: false });
+
+/**
+ * A long editing session makes no server calls, which is what let the Keycloak
+ * session lapse and sent users back to the login page. Saving periodically both
+ * keeps the draft current and keeps the session alive.
+ */
+const autoSaveDraft = async () => {
+  if (!draftStateIsTrustworthy.value) return;
+  if (isDraftSaving.value || isAutoSaving.value || !hasUnsavedEdits.value) return;
+  const worthSaving = !!draftId.value
+    || (!!formData.value.processName && skuTypes.value.length > 0);
+  if (!worthSaving) return;
+
+  isAutoSaving.value = true;
+  try {
+    await submitDraft({ silent: true });
+  } finally {
+    isAutoSaving.value = false;
   }
 };
 
