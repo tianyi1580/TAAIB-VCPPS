@@ -31,6 +31,15 @@ fi
 echo "Setting login theme to taaib-vcpps..."
 /opt/keycloak/bin/kcadm.sh update realms/$REALM -s loginTheme=taaib-vcpps
 
+# Session window. Building a simulation is done entirely in the browser, so a 30 minute
+# idle timeout ended sessions mid-edit and sent users back to the login page. The client
+# warns at 25 minutes and stops refreshing at 30, so the realm must allow a wider window.
+echo "Setting session timeouts (idle 60m, max 10h)..."
+/opt/keycloak/bin/kcadm.sh update realms/$REALM \
+    -s ssoSessionIdleTimeout=3600 \
+    -s ssoSessionMaxLifespan=36000 \
+    -s accessTokenLifespan=300
+
 # Check if client exists
 echo "Checking confidential client $CLIENT_ID (for oauth2-proxy)..."
 CLIENT_UUID=$(/opt/keycloak/bin/kcadm.sh get clients -r $REALM --fields id,clientId | grep -B1 "\"clientId\" : \"$CLIENT_ID\"" | grep "\"id\"" | cut -d'"' -f4)
