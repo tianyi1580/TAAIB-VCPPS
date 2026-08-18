@@ -304,6 +304,47 @@ async function addUserToGroup(keycloakUserId, groupId, adminToken) {
   }
 }
 
+async function removeUserFromGroup(keycloakUserId, groupId, adminToken) {
+  if (!adminToken || !keycloakUserId || !groupId) return { skipped: true, reason: 'missing_args' };
+  try {
+    const resp = await axios.delete(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}/groups/${groupId}`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000, validateStatus: (s) => s < 500 }
+    );
+    return { removed: resp.status === 204 || resp.status === 200, status: resp.status, groupId };
+  } catch (err) {
+    console.warn('[keycloakAdminService] removeUserFromGroup failed:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+async function listUserGroups(keycloakUserId, adminToken) {
+  if (!adminToken || !keycloakUserId) return [];
+  try {
+    const resp = await axios.get(
+      `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}/groups`,
+      { headers: { Authorization: `Bearer ${adminToken}` }, params: { max: 200 }, timeout: 10000 }
+    );
+    return Array.isArray(resp.data) ? resp.data : [];
+  } catch (err) {
+    console.warn('[keycloakAdminService] listUserGroups failed:', err.message);
+    return [];
+  }
+}
+
+async function removeUserFromTenantGrafanaGroups(tenantId, keycloakUserId, adminToken) {
+  if (!adminToken || !keycloakUserId || !tenantId) return { skipped: true, reason: 'missing_args' };
+  const prefix = `/taaib/tenants/${String(tenantId)}/grafana/`;
+  const groups = await listUserGroups(keycloakUserId, adminToken);
+  const matches = groups.filter((g) => String(g.path || '').startsWith(prefix));
+  const removed = [];
+  for (const group of matches) {
+    const result = await removeUserFromGroup(keycloakUserId, group.id, adminToken);
+    if (result.removed) removed.push(group.path || group.id);
+  }
+  return { removed, count: removed.length };
+}
+
 /**
  * Keycloak 24+: custom attrs are dropped unless declared in User Profile (or unmanaged ENABLED).
  * Ensure grafana_org / grafana_role exist as managed attributes before writing them.
@@ -461,16 +502,21 @@ async function setUserAttributes(keycloakUserId, attributes, adminToken) {
 }
 
 /**
- * Deck identity: group + grafana_org/grafana_role claims for a tenant admin.
+ * Phase 5: sync Keycloak tenant Grafana group + claims (admin/editor/viewer).
+ * Removes stale tenant Grafana groups before adding the target group.
  */
-async function ensureTenantGrafanaIdentity({ tenantId, keycloakUserId, grafanaOrgName, grafanaRole = 'Admin' }, adminToken) {
+async function syncTenantGrafanaIdentity(
+  { tenantId, keycloakUserId, grafanaOrgName, grafanaGroupRole = 'admin', grafanaRole = 'Admin' },
+  adminToken
+) {
   if (!adminToken) {
     adminToken = await getKeycloakAdminToken();
   }
-  if (!adminToken || !keycloakUserId || !tenantId || !grafanaOrgName) {
+  if (!adminToken || !keycloakUserId || !tenantId || !grafanaOrgName || !grafanaGroupRole) {
     return { skipped: true, reason: 'missing_args' };
   }
-  const path = grafanaGroupPath(tenantId, 'admin');
+  const removedGroups = await removeUserFromTenantGrafanaGroups(tenantId, keycloakUserId, adminToken);
+  const path = grafanaGroupPath(tenantId, grafanaGroupRole);
   const group = await ensureGroupByPath(path, adminToken);
   let groupResult = { skipped: true };
   if (group.groupId) {
@@ -481,7 +527,67 @@ async function ensureTenantGrafanaIdentity({ tenantId, keycloakUserId, grafanaOr
     { grafana_org: [grafanaOrgName], grafana_role: [grafanaRole] },
     adminToken
   );
-  return { path, group, groupResult, attrResult };
+  return { path, group, groupResult, attrResult, removedGroups };
+}
+
+/**
+ * Deck identity: group + grafana_org/grafana_role claims for a tenant admin.
+ */
+async function ensureTenantGrafanaIdentity({ tenantId, keycloakUserId, grafanaOrgName, grafanaRole = 'Admin' }, adminToken) {
+  const groupRole = String(grafanaRole).toLowerCase();
+  const normalizedGroupRole = groupRole === 'editor' || groupRole === 'viewer' ? groupRole : 'admin';
+  return syncTenantGrafanaIdentity(
+    {
+      tenantId,
+      keycloakUserId,
+      grafanaOrgName,
+      grafanaGroupRole: normalizedGroupRole,
+      grafanaRole,
+    },
+    adminToken
+  );
+}
+
+async function clearTenantGrafanaIdentity({ tenantId, keycloakUserId }, adminToken) {
+  if (!adminToken) {
+    adminToken = await getKeycloakAdminToken();
+  }
+  if (!adminToken || !keycloakUserId || !tenantId) return { skipped: true, reason: 'missing_args' };
+  const removedGroups = await removeUserFromTenantGrafanaGroups(tenantId, keycloakUserId, adminToken);
+  const getResp = await axios.get(
+    `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+    { headers: { Authorization: `Bearer ${adminToken}` }, timeout: 10000 }
+  );
+  const user = getResp.data || {};
+  const merged = { ...(user.attributes || {}) };
+  delete merged.grafana_org;
+  delete merged.grafana_role;
+  const putBody = {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    enabled: user.enabled !== false,
+    emailVerified: !!user.emailVerified,
+    requiredActions: user.requiredActions || [],
+    attributes: merged,
+  };
+  if (user.federationLink) putBody.federationLink = user.federationLink;
+  const putResp = await axios.put(
+    `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${keycloakUserId}`,
+    putBody,
+    {
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      timeout: 10000,
+      validateStatus: (s) => s < 500,
+    }
+  );
+  return {
+    cleared: putResp.status < 400,
+    status: putResp.status,
+    removedGroups,
+  };
 }
 
 module.exports = {
@@ -497,9 +603,14 @@ module.exports = {
   grafanaGroupPath,
   ensureGroupByPath,
   addUserToGroup,
+  removeUserFromGroup,
+  listUserGroups,
+  removeUserFromTenantGrafanaGroups,
   setUserAttributes,
   ensureGrafanaUserProfileAttributes,
+  syncTenantGrafanaIdentity,
   ensureTenantGrafanaIdentity,
+  clearTenantGrafanaIdentity,
   KEYCLOAK_URL,
   KEYCLOAK_REALM,
 };

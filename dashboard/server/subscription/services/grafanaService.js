@@ -1,7 +1,9 @@
 const axios = require('axios');
 const configService = require('./configService');
 const { writeAudit } = require('./auditService');
-const { getKeycloakAdminToken, ensureTenantGrafanaIdentity } = require('./keycloakAdminService');
+const { getKeycloakAdminToken, ensureTenantGrafanaIdentity, syncTenantGrafanaIdentity, clearTenantGrafanaIdentity } = require('./keycloakAdminService');
+const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
+const { USER_LIFECYCLE } = require('../config');
 const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
 const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
@@ -516,10 +518,21 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
       );
       lastStatus = addResp.status;
       lastBody = addResp.data;
-      // 200 = added, 409 = already member
+      // 200 = added, 409 = already member — patch role if needed
       if (addResp.status === 200 || addResp.status === 409) {
         addedVia = candidate;
-        console.log(`[grafanaService] ensureUserInOrg: org=${orgId} user=${candidate} status=${addResp.status}`);
+        if (addResp.status === 409 && grafanaUserId && role) {
+          try {
+            await axios.patch(
+              `${GRAFANA_URL}/api/orgs/${orgId}/users/${grafanaUserId}`,
+              { role },
+              { auth, timeout: 10000, validateStatus: (s) => s < 500 }
+            );
+          } catch {
+            /* role patch best-effort */
+          }
+        }
+        console.log(`[grafanaService] ensureUserInOrg: org=${orgId} user=${candidate} status=${addResp.status} role=${role}`);
         break;
       }
     }
@@ -565,6 +578,151 @@ async function removeUserFromOrg(orgId, grafanaUserId, auth) {
   }
 }
 
+async function resolveTenantUserKeycloakId(tenantUser, adminToken) {
+  if (tenantUser?.keycloakUserId) return tenantUser.keycloakUserId;
+  if (!tenantUser?.userEmail || !adminToken) return null;
+  try {
+    const resp = await axios.get(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`, {
+      params: { email: tenantUser.userEmail, exact: true, max: 1 },
+      headers: { Authorization: `Bearer ${adminToken}` },
+      timeout: 10000,
+    });
+    const kcUserId = Array.isArray(resp.data) && resp.data[0]?.id ? resp.data[0].id : null;
+    if (kcUserId) {
+      await SubscriptionTenantUser.updateOne({ _id: tenantUser._id }, { $set: { keycloakUserId: kcUserId } });
+    }
+    return kcUserId;
+  } catch (err) {
+    console.warn('[grafanaService] resolveTenantUserKeycloakId failed:', err.message);
+    return null;
+  }
+}
+
+async function lookupGrafanaUserId(userEmail, auth) {
+  if (!userEmail || !auth) return null;
+  const email = String(userEmail).trim();
+  const loginGuess = email.includes('@') ? email.split('@')[0] : email;
+  for (const candidate of [...new Set([email, loginGuess].filter(Boolean))]) {
+    try {
+      const lookupResp = await axios.get(`${GRAFANA_URL}/api/users/lookup`, {
+        auth,
+        timeout: 10000,
+        params: { loginOrEmail: candidate },
+        validateStatus: (s) => s < 500,
+      });
+      if (lookupResp.status === 200 && lookupResp.data?.id) return lookupResp.data.id;
+    } catch {
+      /* try next candidate */
+    }
+  }
+  return null;
+}
+
+/**
+ * Phase 5: reconcile one tenant user's Grafana org membership + Keycloak identity.
+ */
+async function reconcileTenantUserMembership(state, tenantUser, auth, adminToken) {
+  const access = mapTenantRoleToGrafanaAccess(tenantUser.role, { isPrimaryContact: !!tenantUser.isPrimaryContact });
+  if (!tenantUserEligibleForGrafana(tenantUser) || !access) {
+    return revokeTenantUserGrafanaAccess({ tenantId: state.tenantId, user: tenantUser, state, auth, adminToken });
+  }
+
+  const memberResult = await ensureUserInOrg(
+    state.grafanaOrgId,
+    tenantUser.userEmail,
+    access.orgRole,
+    auth
+  );
+
+  const kcUserId = await resolveTenantUserKeycloakId(tenantUser, adminToken);
+  let kcResult = { skipped: true, reason: 'no_keycloak_user_id' };
+  if (kcUserId) {
+    kcResult = await syncTenantGrafanaIdentity(
+      {
+        tenantId: state.tenantId,
+        keycloakUserId: kcUserId,
+        grafanaOrgName: state.grafanaOrgName || 'unknown',
+        grafanaGroupRole: access.groupRole,
+        grafanaRole: access.claimRole,
+      },
+      adminToken
+    );
+  }
+
+  return {
+    email: tenantUser.userEmail,
+    role: tenantUser.role,
+    grafanaOrgRole: access.orgRole,
+    memberResult,
+    kcResult,
+    synced: !!(memberResult.added || memberResult.alreadyMember || kcResult?.groupResult?.added),
+  };
+}
+
+/**
+ * Phase 5: remove Grafana org membership and Keycloak tenant Grafana identity.
+ */
+async function revokeTenantUserGrafanaAccess({ tenantId, user, userId, state = null, auth = null, adminToken = null }) {
+  const tenantUser =
+    user ||
+    (userId ? await SubscriptionTenantUser.findOne({ _id: userId, tenantId }).select('userEmail keycloakUserId role status isPrimaryContact') : null);
+  if (!tenantUser) return { skipped: true, reason: 'user_not_found' };
+
+  const provisioning =
+    state || (await GrafanaTenantProvisioning.findOne({ tenantId, status: 'READY' }).select('grafanaOrgId grafanaOrgName tenantId'));
+  if (!provisioning?.grafanaOrgId) return { skipped: true, reason: 'tenant_not_ready' };
+
+  auth = auth || (await getGrafanaAuth());
+  adminToken = adminToken || (await getKeycloakAdminToken());
+
+  let grafanaUserId = null;
+  if (auth) {
+    grafanaUserId = await lookupGrafanaUserId(tenantUser.userEmail, auth);
+    if (grafanaUserId) {
+      await removeUserFromOrg(provisioning.grafanaOrgId, grafanaUserId, auth);
+    }
+  }
+
+  let kcResult = { skipped: true, reason: 'no_admin_token' };
+  const kcUserId = await resolveTenantUserKeycloakId(tenantUser, adminToken);
+  if (kcUserId && adminToken) {
+    kcResult = await clearTenantGrafanaIdentity({ tenantId, keycloakUserId: kcUserId }, adminToken);
+  }
+
+  console.log(
+    `[grafanaService] revoked Grafana access tenant=${tenantId} email=${tenantUser.userEmail} grafanaUser=${grafanaUserId || 'n/a'}`
+  );
+  return { revoked: true, email: tenantUser.userEmail, grafanaUserId, kcResult };
+}
+
+async function syncTenantUserGrafanaAccess({ tenantId, userId }) {
+  const state = await GrafanaTenantProvisioning.findOne({ tenantId, status: 'READY', grafanaOrgId: { $exists: true, $ne: null } });
+  if (!state) return { skipped: true, reason: 'tenant_not_ready' };
+
+  const tenantUser = await SubscriptionTenantUser.findOne({ _id: userId, tenantId }).select(
+    'userEmail keycloakUserId role status isPrimaryContact'
+  );
+  if (!tenantUser) return { skipped: true, reason: 'user_not_found' };
+
+  const auth = await getGrafanaAuth();
+  if (!auth) return { skipped: true, reason: 'grafana_not_configured' };
+  const adminToken = await getKeycloakAdminToken();
+
+  return reconcileTenantUserMembership(state, tenantUser, auth, adminToken);
+}
+
+function syncTenantUserGrafanaAccessNonBlocking({ tenantId, userId, reason = 'membership_change' }) {
+  syncTenantUserGrafanaAccess({ tenantId, userId })
+    .then((result) => {
+      if (result?.synced || result?.revoked) {
+        console.log(`[grafanaService] syncTenantUserGrafanaAccess ${reason}:`, JSON.stringify(result));
+      }
+    })
+    .catch((err) => {
+      console.warn(`[grafanaService] syncTenantUserGrafanaAccess failed (${reason}):`, err.message);
+    });
+}
+
 /**
  * Deck identity layer: Keycloak group + grafana_org/grafana_role attributes.
  * Grafana membership is reconciled separately (ensureUserInOrg) after first login.
@@ -595,7 +753,7 @@ async function setKeycloakGrafanaAttributes(keycloakUserId, grafanaOrgName, graf
 }
 
 /**
- * Deck: reconcile Grafana org membership for READY tenants (after Keycloak login creates the user).
+ * Deck Phase 5: reconcile Grafana org membership for all ACTIVE tenant users.
  */
 async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
   const auth = await getGrafanaAuth();
@@ -605,70 +763,57 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
     .sort({ updatedAt: 1 })
     .limit(limit);
 
-  const results = { checked: 0, added: 0, skipped: 0, errors: 0 };
+  const results = { checked: 0, usersSynced: 0, usersRevoked: 0, added: 0, skipped: 0, errors: 0 };
+  const adminToken = await getKeycloakAdminToken();
 
   for (const state of ready) {
     results.checked += 1;
     try {
-      const primaryUser = await SubscriptionTenantUser.findOne({
-        tenantId: state.tenantId,
-        isPrimaryContact: true,
-      }).select('userEmail keycloakUserId');
-      if (!primaryUser?.userEmail) {
-        results.skipped += 1;
-        continue;
-      }
+      const tenantUsers = await SubscriptionTenantUser.find({ tenantId: state.tenantId }).select(
+        'userEmail keycloakUserId role status isPrimaryContact'
+      );
 
-      const memberResult = await ensureUserInOrg(state.grafanaOrgId, primaryUser.userEmail, 'Admin', auth);
-      if (memberResult.added) results.added += 1;
-      else if (memberResult.alreadyMember) results.alreadyMember = (results.alreadyMember || 0) + 1;
-      else results.skipped += 1;
+      for (const tenantUser of tenantUsers) {
+        if (tenantUserEligibleForGrafana(tenantUser)) {
+          const syncResult = await reconcileTenantUserMembership(state, tenantUser, auth, adminToken);
+          if (syncResult?.memberResult?.added) results.added += 1;
+          if (syncResult?.synced) results.usersSynced += 1;
+          else results.skipped += 1;
 
-      // Keycloak identity: always ensure group; attrs best-effort (deck groups are primary)
-      let kcUserId = primaryUser.keycloakUserId || null;
-      if (!kcUserId) {
-        const adminToken = await getKeycloakAdminToken();
-        if (adminToken) {
-          const resp = await axios.get(`${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users`, {
-            params: { email: primaryUser.userEmail, exact: true, max: 1 },
-            headers: { Authorization: `Bearer ${adminToken}` },
-            timeout: 10000,
+          if (tenantUser.isPrimaryContact && syncResult?.kcResult) {
+            const kcResult = syncResult.kcResult;
+            const attrsOk = !!(kcResult?.attrResult?.updated || kcResult?.updated);
+            const groupOk = !!(
+              kcResult?.groupResult?.added ||
+              kcResult?.groupResult?.alreadyMember ||
+              kcResult?.group?.groupId
+            );
+            await GrafanaTenantProvisioning.updateOne(
+              { _id: state._id },
+              {
+                $set: {
+                  'details.kcIdentityOk': !!(attrsOk || groupOk),
+                  'details.kcAttrsOk': attrsOk,
+                  'details.kcGroupOk': groupOk,
+                  'details.kcAttrReason': kcResult?.attrResult?.reason || kcResult?.attrResult?.error || null,
+                },
+              }
+            );
+          }
+        } else if (
+          tenantUser.status === USER_LIFECYCLE.DEACTIVATED ||
+          tenantUser.status === USER_LIFECYCLE.SUSPENDED ||
+          tenantUser.status === USER_LIFECYCLE.LOCKED
+        ) {
+          const revokeResult = await revokeTenantUserGrafanaAccess({
+            tenantId: state.tenantId,
+            user: tenantUser,
+            state,
+            auth,
+            adminToken,
           });
-          kcUserId = Array.isArray(resp.data) && resp.data[0]?.id ? resp.data[0].id : null;
-          if (kcUserId) {
-            await SubscriptionTenantUser.updateOne({ _id: primaryUser._id }, { $set: { keycloakUserId: kcUserId } });
-          }
+          if (revokeResult?.revoked) results.usersRevoked += 1;
         }
-      }
-      // Retry KC attrs until they stick; groups alone must not permanently stop attr retries
-      const needKcSync =
-        memberResult.added ||
-        !state.details?.kcGroupOk ||
-        !state.details?.kcAttrsOk;
-      if (kcUserId && needKcSync) {
-        const kcResult = await setKeycloakGrafanaAttributes(
-          kcUserId,
-          state.grafanaOrgName || 'unknown',
-          'Admin',
-          state.tenantId
-        );
-        const attrsOk = !!(kcResult?.attrResult?.updated || kcResult?.updated);
-        const groupOk = !!(
-          kcResult?.groupResult?.added ||
-          kcResult?.groupResult?.alreadyMember ||
-          kcResult?.group?.groupId
-        );
-        await GrafanaTenantProvisioning.updateOne(
-          { _id: state._id },
-          {
-            $set: {
-              'details.kcIdentityOk': !!(attrsOk || groupOk),
-              'details.kcAttrsOk': attrsOk,
-              'details.kcGroupOk': groupOk,
-              'details.kcAttrReason': kcResult?.attrResult?.reason || kcResult?.attrResult?.error || null,
-            },
-          }
-        );
       }
 
       // Phase 2 leftover: backfill org-scoped service account for tenants provisioned before SA existed
@@ -967,7 +1112,7 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
       if (r.processed || r.failed) console.log('[grafanaWorker]', JSON.stringify(r));
       // Deck: reconcile membership after login (user may not exist in Grafana at first vCPPS)
       const m = await reconcileReadyTenantMemberships();
-      if (m.added || m.errors) console.log('[grafanaReconcile]', JSON.stringify(m));
+      if (m.added || m.usersSynced || m.usersRevoked || m.errors) console.log('[grafanaReconcile]', JSON.stringify(m));
     } catch (err) {
       console.warn('[grafanaWorker] tick failed:', err.message);
     }
@@ -986,6 +1131,10 @@ module.exports = {
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   reconcileReadyTenantMemberships,
+  reconcileTenantUserMembership,
+  syncTenantUserGrafanaAccess,
+  syncTenantUserGrafanaAccessNonBlocking,
+  revokeTenantUserGrafanaAccess,
   suspendTenantGrafanaAccess,
   processGrafanaOutboxBatch,
   startGrafanaOutboxWorker,

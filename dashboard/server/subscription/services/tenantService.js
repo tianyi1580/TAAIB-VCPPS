@@ -789,6 +789,18 @@ async function updateTenantUserStatus({ tenantId, userId, status, performedBy })
     user.deactivatedAt = undefined;
   }
   await user.save();
+
+  try {
+    const { syncTenantUserGrafanaAccessNonBlocking } = require('./grafanaService');
+    syncTenantUserGrafanaAccessNonBlocking({
+      tenantId,
+      userId: String(user._id),
+      reason: `status_${status}`,
+    });
+  } catch (err) {
+    console.warn('[tenantService] Grafana sync after status change failed (non-blocking):', err.message);
+  }
+
   await writeAudit({
     tenantId,
     actorEmail: performedBy,
@@ -820,6 +832,17 @@ async function changeTenantUserRole({ tenantId, userId, role, performedBy }) {
   const previousRole = user.role;
   user.role = role;
   await user.save();
+
+  try {
+    const { syncTenantUserGrafanaAccessNonBlocking } = require('./grafanaService');
+    syncTenantUserGrafanaAccessNonBlocking({
+      tenantId,
+      userId: String(user._id),
+      reason: 'role_changed',
+    });
+  } catch (err) {
+    console.warn('[tenantService] Grafana sync after role change failed (non-blocking):', err.message);
+  }
 
   await writeAudit({
     tenantId,

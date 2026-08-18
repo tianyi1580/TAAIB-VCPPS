@@ -203,6 +203,25 @@ test('grafana worker provisions per-tenant Influx datasource', () => {
   assert.ok(src.includes('/api/datasources'));
   assert.ok(model.includes('grafanaInfluxDatasourceUid'));
 });
+test('Phase 5 maps tenant roles to Grafana admin/editor/viewer and reconciles all active users', () => {
+  const mapping = require('../services/grafanaRoleMapping');
+  const g = require('../services/grafanaService');
+  const kc = read('../services/keycloakAdminService.js');
+  const tenantSvc = read('../services/tenantService.js');
+  const publicRoutes = read('../routes/publicRoutes.js');
+  const src = read('../services/grafanaService.js');
+  assert.strictEqual(typeof mapping.mapTenantRoleToGrafanaAccess, 'function');
+  assert.strictEqual(mapping.mapTenantRoleToGrafanaAccess('dashboard_viewer').orgRole, 'Viewer');
+  assert.strictEqual(mapping.mapTenantRoleToGrafanaAccess('simulation_admin').orgRole, 'Editor');
+  assert.strictEqual(typeof g.syncTenantUserGrafanaAccess, 'function');
+  assert.strictEqual(typeof g.revokeTenantUserGrafanaAccess, 'function');
+  assert.ok(src.includes('reconcileTenantUserMembership'));
+  assert.ok(src.includes('tenantUserEligibleForGrafana'));
+  assert.ok(kc.includes('syncTenantGrafanaIdentity'));
+  assert.ok(kc.includes('removeUserFromTenantGrafanaGroups'));
+  assert.ok(tenantSvc.includes('syncTenantUserGrafanaAccessNonBlocking'));
+  assert.ok(publicRoutes.includes("reason: 'invitation_accepted'"));
+});
 test('initSubscriptionModule starts grafana worker', () => {
   const src = read('../index.js');
   assert.ok(src.includes('startGrafanaOutboxWorker'));

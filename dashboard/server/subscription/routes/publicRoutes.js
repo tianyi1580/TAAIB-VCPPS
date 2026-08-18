@@ -186,6 +186,20 @@ router.post('/accept-invitation', requireAuth, async (req, res) => {
       { upsert: true, new: true }
     );
 
+    const tenantUser = await SubscriptionTenantUser.findOne({ tenantId: inv.tenantId, userEmail: inv.invitedEmail }).select('_id status');
+    if (tenantUser?.status === 'Active') {
+      try {
+        const { syncTenantUserGrafanaAccessNonBlocking } = require('../services/grafanaService');
+        syncTenantUserGrafanaAccessNonBlocking({
+          tenantId: inv.tenantId,
+          userId: String(tenantUser._id),
+          reason: 'invitation_accepted',
+        });
+      } catch (err) {
+        console.warn('[accept-invitation] Grafana sync failed (non-blocking):', err.message);
+      }
+    }
+
     // Assign plan Keycloak realm role so invitee gets the same entitlement level
     if (req.auth.userId && tenant.approvedPlanId) {
       try {
