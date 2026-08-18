@@ -336,9 +336,8 @@ async function ensureTenantInfluxDatabase(tenantId) {
   try {
     const createResp = await axios.post(
       `${baseUrl}/api/v3/configure/database`,
-      {},
+      { db: dbName },
       {
-        params: { db: dbName },
         headers: jsonHeaders,
         timeout: 15000,
         validateStatus: (s) => s < 500,
