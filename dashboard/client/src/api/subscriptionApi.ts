@@ -16,6 +16,10 @@ export const publicApi = {
   saveRegistrationDraft: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/public/registration-draft`, body).then((r) => r.data),
   verifyEmail: (token: string) => axios.get(`${BASE}/public/verify-email`, { params: { token } }).then((r) => r.data),
+  getInvitation: (token: string) =>
+    axios.get(`${BASE}/public/invitation`, { params: { token } }).then((r) => r.data),
+  acceptInvitation: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/public/accept-invitation`, body).then((r) => r.data),
 };
 
 // ─── Admin ─────────────────────────────────────────────────────────────────

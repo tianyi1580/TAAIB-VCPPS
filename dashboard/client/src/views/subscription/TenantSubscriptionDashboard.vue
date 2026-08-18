@@ -50,8 +50,9 @@ async function payNow() {
 async function invite() {
   inviting.value = true;
   try {
-    await tenantApi.inviteUser({ companyId, ...inviteForm.value });
+    const result = await tenantApi.inviteUser({ companyId, ...inviteForm.value });
     inviteForm.value = { email: '', role: 'simulation_user', firstName: '', lastName: '', jobTitle: '' };
+    banner.value = result?.resent ? 'Invitation resent.' : 'Invitation sent.';
     await load();
   } catch (e: unknown) {
     error.value = e instanceof Error ? e.message : 'Invite failed';

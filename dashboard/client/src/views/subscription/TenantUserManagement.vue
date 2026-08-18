@@ -127,8 +127,10 @@ async function invite() {
   if (!inviteForm.value.email) return;
   inviting.value = true;
   try {
-    await tenantApi.inviteUser({ companyId, ...inviteForm.value });
-    toast(`Invitation sent to ${inviteForm.value.email}`);
+    const result = await tenantApi.inviteUser({ companyId, ...inviteForm.value });
+    toast(result?.resent
+      ? `Invitation resent to ${inviteForm.value.email}`
+      : `Invitation sent to ${inviteForm.value.email}`);
     inviteForm.value.email = '';
     inviteForm.value.firstName = '';
     inviteForm.value.lastName = '';

@@ -11,6 +11,7 @@ export const PUBLIC_NO_LAYOUT_PATHS = [
 export const PUBLIC_NO_AUTH_PATHS = [
   '/subscription/signup',
   '/subscription/verify-email',
+  '/subscription/accept-invitation',
 ] as const;
 
 function normalizePath(pathname: string): string {

@@ -85,6 +85,7 @@ const router = createRouter({
       path: '/subscription/accept-invitation',
       name: 'Accept Invitation',
       component: () => import('../views/subscription/AcceptInvitation.vue'),
+      meta: { requiresAuth: false },
     },
   ],
 })
