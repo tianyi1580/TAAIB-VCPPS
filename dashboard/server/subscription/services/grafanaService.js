@@ -2,6 +2,7 @@ const axios = require('axios');
 const configService = require('./configService');
 const { writeAudit } = require('./auditService');
 const { getKeycloakAdminToken, ensureTenantGrafanaIdentity, syncTenantGrafanaIdentity, clearTenantGrafanaIdentity } = require('./keycloakAdminService');
+const { stampVcppsInfluxRouting } = require('./stampVcppsInfluxRouting');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
 const { USER_LIFECYCLE } = require('../config');
 const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
@@ -823,6 +824,16 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
   for (const state of ready) {
     results.checked += 1;
     try {
+      try {
+        await stampVcppsInfluxRouting({
+          companyId: state.companyId,
+          tenantId: state.tenantId,
+          vcppsId: state.firstVcppsId,
+        });
+      } catch (stampErr) {
+        console.warn('[grafanaService] reconcile stamp influx routing failed:', stampErr.message);
+      }
+
       const tenantUsers = await SubscriptionTenantUser.find({ tenantId: state.tenantId }).select(
         'userEmail keycloakUserId role status isPrimaryContact'
       );
@@ -1169,6 +1180,16 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         },
         { upsert: true }
       );
+
+      try {
+        await stampVcppsInfluxRouting({
+          companyId: event.companyId,
+          tenantId: tenant._id,
+          vcppsId: event.vcppsId,
+        });
+      } catch (stampErr) {
+        console.warn('[grafanaService] stamp vCPPS influx routing failed:', stampErr.message);
+      }
 
       event.status = orgId ? 'processed' : 'failed';
       event.attempts = (event.attempts || 0) + 1;

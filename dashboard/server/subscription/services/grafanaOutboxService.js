@@ -5,6 +5,7 @@ const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox')
 const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
 const { resolveTenantByCompanyId } = require('./entitlementService');
 const { writeAudit } = require('./auditService');
+const { stampVcppsInfluxRouting, influxDbName } = require('./stampVcppsInfluxRouting');
 
 function normalizeCompanyId(companyId) {
   if (companyId == null) return null;
@@ -40,6 +41,24 @@ async function countVcppsForCompany(companyId) {
 
 const SKIP_ENQUEUE_STATUSES = ['QUEUED', 'PROVISIONING', 'READY'];
 
+function withInfluxRouting(body, tenantId) {
+  if (!tenantId) return body;
+  return {
+    ...body,
+    tenantId: String(tenantId),
+    influxDatabase: influxDbName(tenantId),
+  };
+}
+
+async function stampInfluxRoutingSafe({ companyId, tenantId, vcppsId }) {
+  try {
+    return await stampVcppsInfluxRouting({ companyId, tenantId, vcppsId });
+  } catch (err) {
+    console.warn('[grafanaOutboxService] stamp vCPPS influx routing failed:', err.message);
+    return { skipped: true, reason: err.message };
+  }
+}
+
 /**
  * Enqueue Grafana org provisioning when tenant has >=1 vCPPS and no active provisioning state.
  * Covers first vCPPS and legacy tenants that already have vCPPS but were never provisioned.
@@ -52,12 +71,13 @@ async function enqueueGrafanaProvisioningIfNeeded({
   createdByUserId,
   actorEmail,
 }) {
+  await stampInfluxRoutingSafe({ companyId: companyIdStr, tenantId: tenant._id, vcppsId });
   let state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id });
   if (state && SKIP_ENQUEUE_STATUSES.includes(state.status)) {
     return {
       ok: true,
       statusCode: 200,
-      body: {
+      body: withInfluxRouting({
         grafanaProvisioningRequired: false,
         reason: 'already_queued_or_ready',
         status: state.status,
@@ -65,7 +85,7 @@ async function enqueueGrafanaProvisioningIfNeeded({
         companyId: companyIdStr,
         vcppsId,
         vcppsCount,
-      },
+      }, tenant._id),
     };
   }
 
@@ -92,7 +112,7 @@ async function enqueueGrafanaProvisioningIfNeeded({
       return {
         ok: true,
         statusCode: 200,
-        body: {
+        body: withInfluxRouting({
           grafanaProvisioningRequired: false,
           reason: 'duplicate_pending_event',
           status: state?.status || 'QUEUED',
@@ -100,7 +120,7 @@ async function enqueueGrafanaProvisioningIfNeeded({
           companyId: companyIdStr,
           vcppsId,
           vcppsCount,
-        },
+        }, tenant._id),
       };
     }
     throw err;
@@ -143,7 +163,7 @@ async function enqueueGrafanaProvisioningIfNeeded({
   return {
     ok: true,
     statusCode: 200,
-    body: {
+    body: withInfluxRouting({
       grafanaProvisioningRequired: true,
       reason,
       status: state.status,
@@ -152,7 +172,7 @@ async function enqueueGrafanaProvisioningIfNeeded({
       companyId: companyIdStr,
       vcppsId,
       vcppsCount,
-    },
+    }, tenant._id),
   };
 }
 
@@ -182,19 +202,21 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
     };
   }
 
+  await stampInfluxRoutingSafe({ companyId: companyIdStr, tenantId: tenant._id, vcppsId });
+
   const vcppsCount = await countVcppsForCompany(companyIdStr);
   if (vcppsCount < 1) {
     return {
       ok: true,
       statusCode: 200,
-      body: {
+      body: withInfluxRouting({
         grafanaProvisioningRequired: false,
         reason: 'no_vcpps_yet',
         vcppsCount,
         companyId: companyIdStr,
         tenantId: String(tenant._id),
         vcppsId,
-      },
+      }, tenant._id),
     };
   }
 
