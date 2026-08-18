@@ -865,6 +865,9 @@ async function changeTenantUserRole({ tenantId, userId, role, performedBy }) {
 async function resendTenantInvitation({ tenantId, userId, performedBy }) {
   const user = await SubscriptionTenantUser.findOne({ _id: userId, tenantId });
   if (!user) throw new Error('Tenant user not found');
+  if (user.status !== 'Invited') {
+    throw new Error('This person has already accepted the invitation. A new invitation will not be sent.');
+  }
 
   const invitation = await TenantInvitation.findOne({
     tenantId,

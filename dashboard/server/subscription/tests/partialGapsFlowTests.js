@@ -208,7 +208,7 @@ test('Phase 5 maps tenant roles to Grafana admin/editor/viewer and reconciles al
   const g = require('../services/grafanaService');
   const kc = read('../services/keycloakAdminService.js');
   const tenantSvc = read('../services/tenantService.js');
-  const publicRoutes = read('../routes/publicRoutes.js');
+  const invitationSvc = read('../services/invitationService.js');
   const src = read('../services/grafanaService.js');
   assert.strictEqual(typeof mapping.mapTenantRoleToGrafanaAccess, 'function');
   assert.strictEqual(mapping.mapTenantRoleToGrafanaAccess('dashboard_viewer').orgRole, 'Viewer');
@@ -220,7 +220,7 @@ test('Phase 5 maps tenant roles to Grafana admin/editor/viewer and reconciles al
   assert.ok(kc.includes('syncTenantGrafanaIdentity'));
   assert.ok(kc.includes('removeUserFromTenantGrafanaGroups'));
   assert.ok(tenantSvc.includes('syncTenantUserGrafanaAccessNonBlocking'));
-  assert.ok(publicRoutes.includes("reason: 'invitation_accepted'"));
+  assert.ok(invitationSvc.includes("reason: 'invitation_accepted'"));
 });
 test('initSubscriptionModule starts grafana worker', () => {
   const src = read('../index.js');

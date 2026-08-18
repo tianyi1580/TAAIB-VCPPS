@@ -1,14 +1,12 @@
 const express = require('express');
-const crypto = require('crypto');
 const { requireAuth, requireTenantAdmin, requireTenantBilling } = require('../middleware/subscriptionAuth');
 const tenantService = require('../services/tenantService');
 const paymentService = require('../services/paymentService');
 const { writeAudit } = require('../services/auditService');
 const { enforceUserInvite } = require('../enforcement/userLimits');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
-const TenantInvitation = require('../models/TenantInvitation');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
-const { sendInvitationEmail } = require('../services/emailService');
+const { createOrResendInvite } = require('../services/invitationService');
 const { canAccess, checkSimulationQuota } = require('../services/entitlementService');
 const { assertCompanyAccess } = require('../services/tenantIsolation');
 const { TENANT_ROLES } = require('../config');
@@ -197,47 +195,37 @@ router.post('/invite', requireTenantAdmin, async (req, res) => {
       });
     }
 
-    const token = crypto.randomBytes(24).toString('hex');
-    const invitation = await TenantInvitation.create({
-      tenantId: ctx.tenant._id,
-      invitedEmail: req.body.email,
-      invitedRole,
+    const invitedEmail = String(req.body.email || '').trim().toLowerCase();
+    if (!invitedEmail) {
+      return res.status(400).json({ status: false, message: 'Email is required' });
+    }
+
+    const { invitation, emailResult, resent } = await createOrResendInvite({
+      tenant: ctx.tenant,
       invitedBy: req.auth.email,
-      token,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      firstName: req.body.firstName,
-      lastName: req.body.lastName,
-      jobTitle: req.body.jobTitle,
-      department: req.body.department,
-      country: req.body.country,
-      timezone: req.body.timezone,
-      phone: req.body.phone,
-      phoneCountryCode: req.body.phoneCountryCode,
-      mfaRequired: !!req.body.mfaRequired,
-      requiresTenantApproval: req.body.requiresTenantApproval !== false,
+      fields: {
+        email: invitedEmail,
+        role: invitedRole,
+        firstName: req.body.firstName,
+        lastName: req.body.lastName,
+        jobTitle: req.body.jobTitle,
+        department: req.body.department,
+        country: req.body.country,
+        timezone: req.body.timezone,
+        phone: req.body.phone,
+        phoneCountryCode: req.body.phoneCountryCode,
+        mfaRequired: req.body.mfaRequired,
+        requiresTenantApproval: req.body.requiresTenantApproval,
+      },
     });
 
-    const emailResult = await sendInvitationEmail({
-      to: req.body.email,
-      invitedBy: req.auth.email,
-      tenantName: ctx.tenant.displayName,
-      role: invitedRole,
-      token,
+    res.json({
+      status: true,
+      resent,
+      invitation: { email: invitation.invitedEmail, expiresAt: invitation.expiresAt, emailSent: emailResult.sent },
     });
-
-    await writeAudit({
-      tenantId: ctx.tenant._id,
-      actorEmail: req.auth.email,
-      actorRole: 'tenant_admin',
-      actionType: 'tenant_user.invite',
-      targetEntityType: 'tenant_invitation',
-      targetEntityId: String(invitation._id),
-      summary: `Invited ${req.body.email} as ${invitedRole}`,
-    });
-
-    res.json({ status: true, invitation: { email: invitation.invitedEmail, expiresAt: invitation.expiresAt, emailSent: emailResult.sent } });
   } catch (err) {
-    res.status(400).json({ status: false, message: err.message });
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
   }
 });
 

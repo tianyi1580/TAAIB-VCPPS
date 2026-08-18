@@ -58,6 +58,7 @@ async function sendInvitationEmail({ to, invitedBy, tenantName, role, token }) {
   const html = `
     <h2>Invitation to TAAIB vCPPS</h2>
     <p><strong>${invitedBy}</strong> has invited you to join <strong>${tenantName}</strong> as a <strong>${role}</strong>.</p>
+    <p>Click the button below to create your password and join. You do not need an existing login.</p>
     <p><a href="${acceptUrl}" style="padding:10px 20px;background:#ECBE41;color:#000;text-decoration:none;border-radius:4px;">Accept Invitation</a></p>
     <p>This invitation expires in 7 days.</p>
   `;
