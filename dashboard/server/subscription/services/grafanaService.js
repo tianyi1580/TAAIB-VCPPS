@@ -310,7 +310,12 @@ async function resolveInfluxProvisioningConfig() {
 }
 
 function grafanaTenantInfluxUrl() {
-  return (process.env.GRAFANA_TENANT_INFLUX_URL || 'http://influxdb:8086').replace(/\/$/, '');
+  return (
+    process.env.GRAFANA_TENANT_INFLUX_URL ||
+    process.env.INFLUX_PROVISIONING_URL ||
+    process.env.INFLUX_HOST ||
+    'http://45.17.104.83:8086'
+  ).replace(/\/$/, '');
 }
 
 /**
@@ -323,13 +328,22 @@ async function ensureTenantInfluxDatabase(tenantId) {
     return { skipped: true, reason: 'no_influx_admin_token', dbName };
   }
   const auth = influxAuthHeader(adminToken);
+  const jsonHeaders = {
+    Authorization: auth,
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  };
   try {
-    const createResp = await axios.post(`${baseUrl}/api/v3/configure/database`, null, {
-      params: { db: dbName },
-      headers: { Authorization: auth },
-      timeout: 15000,
-      validateStatus: (s) => s < 500,
-    });
+    const createResp = await axios.post(
+      `${baseUrl}/api/v3/configure/database`,
+      {},
+      {
+        params: { db: dbName },
+        headers: jsonHeaders,
+        timeout: 15000,
+        validateStatus: (s) => s < 500,
+      }
+    );
     if (createResp.status < 400) {
       return { dbName, created: true, status: createResp.status };
     }
@@ -338,7 +352,7 @@ async function ensureTenantInfluxDatabase(tenantId) {
     }
     // Already exists or API variant — best-effort verify via show databases
     const showResp = await axios.get(`${baseUrl}/api/v3/configure/database`, {
-      headers: { Authorization: auth },
+      headers: { Authorization: auth, Accept: 'application/json' },
       timeout: 15000,
       validateStatus: (s) => s < 500,
     });
@@ -347,7 +361,7 @@ async function ensureTenantInfluxDatabase(tenantId) {
       return { dbName, created: false, alreadyExists: true, status: showResp.status };
     }
     console.warn('[grafanaService] ensureTenantInfluxDatabase unexpected status', createResp.status, createResp.data);
-    return { dbName, skipped: true, status: createResp.status, error: 'influx_db_create_failed' };
+    return { dbName, skipped: true, status: createResp.status, error: 'influx_db_create_failed', body: createResp.data };
   } catch (err) {
     console.warn('[grafanaService] ensureTenantInfluxDatabase error (non-blocking):', err.message);
     return { skipped: true, dbName, error: err.message };
@@ -682,8 +696,8 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
         }
       }
 
-      // Phase 4: Influx datasource per tenant org (backfill for existing READY tenants)
-      if (!state.grafanaInfluxDatasourceUid || !state.details?.influxOk) {
+      // Phase 4: Influx datasource per tenant org (backfill + retry when health fails)
+      if (!state.grafanaInfluxDatasourceUid || !state.details?.influxOk || state.details?.influxHealthOk === false) {
         const saToken = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const orgCreds = saToken ? { token: saToken } : auth;
         const influxResult = await ensureTenantInfluxDataSource(
