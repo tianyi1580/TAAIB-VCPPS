@@ -224,9 +224,11 @@ async function ensureTenantTeam(orgId, teamName, creds) {
 
 /**
  * Ensure a tenant folder + starter dashboard mapping in the org.
+ * Dashboard is wired to the tenant Influx datasource when uid is known.
  */
-async function ensureTenantFolderAndDashboard(orgId, tenantName, creds) {
+async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasourceUid = null) {
   const folderTitle = `${tenantName} Dashboards`;
+  const dashTitle = `${tenantName} Overview`;
   const opts = grafanaHttpOpts(creds, orgId);
   let folderUid = null;
   try {
@@ -249,28 +251,58 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds) {
   let dashboardUid = null;
   if (folderUid) {
     try {
+      const search = await axios.get(`${GRAFANA_URL}/api/search`, {
+        ...opts,
+        params: { query: dashTitle, type: 'dash-db' },
+      });
+      const existingDash = Array.isArray(search.data)
+        ? search.data.find((d) => d.title === dashTitle)
+        : null;
+      dashboardUid = existingDash?.uid || null;
+
+      const panels = datasourceUid
+        ? [
+            {
+              type: 'timeseries',
+              title: 'Tenant telemetry',
+              datasource: { type: 'influxdb', uid: datasourceUid },
+              gridPos: { h: 9, w: 24, x: 0, y: 0 },
+              targets: [
+                {
+                  refId: 'A',
+                  datasource: { type: 'influxdb', uid: datasourceUid },
+                  query: 'SELECT mean("value") FROM /.*/ WHERE $timeFilter GROUP BY time($__interval) fill(null)',
+                  rawQuery: true,
+                  resultFormat: 'time_series',
+                },
+              ],
+            },
+          ]
+        : [];
+
       const dash = await axios.post(
         `${GRAFANA_URL}/api/dashboards/db`,
         {
           dashboard: {
-            id: null,
-            uid: null,
-            title: `${tenantName} Overview`,
+            id: existingDash?.id || null,
+            uid: dashboardUid || null,
+            title: dashTitle,
             tags: ['vcpps', 'tenant'],
             timezone: 'browser',
             schemaVersion: 38,
             version: 0,
-            panels: [],
+            panels,
+            templating: { list: [] },
+            time: { from: 'now-6h', to: 'now' },
           },
           folderUid,
-          overwrite: false,
+          overwrite: true,
           message: 'vCPPS tenant provisioning',
         },
         opts
       );
-      dashboardUid = dash.data?.uid || null;
+      dashboardUid = dash.data?.uid || dashboardUid;
     } catch (err) {
-      // Dashboard may already exist on retries
       console.warn('[grafanaService] dashboard ensure skipped:', err.message);
     }
   }
@@ -542,6 +574,10 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
       return { skipped: true, reason: 'add_failed', status: lastStatus, body: lastBody, orgId };
     }
 
+    // Switch active org BEFORE removing Main Org — otherwise the first Grafana
+    // session stays on Main Org / Viewer until the user logs out.
+    const switched = await setGrafanaUserCurrentOrg(grafanaUserId, orgId, auth);
+
     // Isolate: remove from Main Org (1) if present — tenants must not share Main Org
     const removedFromMain = await removeUserFromOrg(1, grafanaUserId, auth);
 
@@ -551,11 +587,29 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
       grafanaUserId,
       orgId,
       role,
+      switchedCurrentOrg: !!switched?.ok,
       loginOrEmail: addedVia,
       removedFromMainOrg: removedFromMain,
     };
   } catch (err) {
     console.warn('[grafanaService] ensureUserInOrg error (non-blocking):', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/** Grafana Admin API: set the user's active/default org so the next page load is tenant-scoped. */
+async function setGrafanaUserCurrentOrg(grafanaUserId, orgId, auth) {
+  if (!grafanaUserId || !orgId || !auth) return { skipped: true };
+  try {
+    const resp = await axios.post(
+      `${GRAFANA_URL}/api/users/${grafanaUserId}/using/${orgId}`,
+      {},
+      { auth, timeout: 10000, validateStatus: (s) => s < 500 }
+    );
+    console.log(`[grafanaService] setGrafanaUserCurrentOrg user=${grafanaUserId} org=${orgId} status=${resp.status}`);
+    return { ok: resp.status === 200, status: resp.status };
+  } catch (err) {
+    console.warn('[grafanaService] setGrafanaUserCurrentOrg failed (non-blocking):', err.message);
     return { skipped: true, error: err.message };
   }
 }
@@ -876,6 +930,31 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           );
         }
       }
+
+      // Starter dashboard: wire tenant Influx datasource (backfill empty Phase-4 dashboards)
+      const influxUid = state.grafanaInfluxDatasourceUid;
+      if (influxUid && !state.details?.dashboardWiredToInflux) {
+        const saTokenDash = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
+        const dashCreds = saTokenDash ? { token: saTokenDash } : auth;
+        const mapping = await ensureTenantFolderAndDashboard(
+          state.grafanaOrgId,
+          state.grafanaOrgName,
+          dashCreds,
+          influxUid
+        );
+        if (mapping.dashboardUid) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                grafanaFolderUid: mapping.folderUid || state.grafanaFolderUid,
+                grafanaDashboardUid: mapping.dashboardUid,
+                'details.dashboardWiredToInflux': true,
+              },
+            }
+          );
+        }
+      }
     } catch (err) {
       results.errors += 1;
       console.warn('[grafanaService] reconcile membership failed:', err.message);
@@ -999,10 +1078,15 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         const orgCreds = saResult.token ? { token: saResult.token } : auth;
         const team = await ensureTenantTeam(orgId, `${tenant.displayName} Editors`, orgCreds);
         teamId = team.teamId || null;
-        const mapping = await ensureTenantFolderAndDashboard(orgId, tenant.displayName, orgCreds);
+        influxResult = await ensureTenantInfluxDataSource(orgId, tenant._id, tenant.displayName, orgCreds);
+        const mapping = await ensureTenantFolderAndDashboard(
+          orgId,
+          tenant.displayName,
+          orgCreds,
+          influxResult.datasourceUid || null
+        );
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
-        influxResult = await ensureTenantInfluxDataSource(orgId, tenant._id, tenant.displayName, orgCreds);
 
         // Add primary tenant user to Grafana org as Admin + set Keycloak claims
         try {
@@ -1077,6 +1161,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             'details.influxTokenRef': influxResult.tokenConfigKey || undefined,
             'details.influxHealthOk': !!influxResult.healthOk,
             'details.influxError': influxResult.error || influxResult.reason || null,
+            'details.dashboardWiredToInflux': !!dashboardUid && !!influxResult.datasourceUid,
             lastError: orgResult.error || null,
             lastEventId: event.eventId,
             firstVcppsId: event.vcppsId,

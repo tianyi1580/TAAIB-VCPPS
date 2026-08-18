@@ -114,8 +114,11 @@ router.get('/grafana', requireAuth, async (req, res) => {
     const state = await GrafanaTenantProvisioning.findOne({ tenantId: ctx.tenant._id }).lean();
     const grafanaBase = (process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
     const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
+    const orgQ = `orgId=${encodeURIComponent(String(state.grafanaOrgId))}`;
     const openUrl = ready
-      ? `${grafanaBase}/?orgId=${encodeURIComponent(String(state.grafanaOrgId))}`
+      ? (state.grafanaDashboardUid
+        ? `${grafanaBase}/d/${encodeURIComponent(state.grafanaDashboardUid)}?${orgQ}`
+        : `${grafanaBase}/?${orgQ}`)
       : null;
 
     return res.json({

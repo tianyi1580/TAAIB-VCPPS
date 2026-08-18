@@ -200,6 +200,8 @@ test('grafana worker creates team + folder/dashboard mapping', () => {
   assert.ok(src.includes('ensureTenantFolderAndDashboard'));
   assert.ok(src.includes('grafanaFolderUid'));
   assert.ok(src.includes('grafanaDashboardUid'));
+  assert.ok(src.includes('setGrafanaUserCurrentOrg'));
+  assert.ok(src.includes('/using/'));
   assert.ok(src.includes('suspendTenantGrafanaAccess'));
 });
 test('grafana worker creates org-scoped service account and stores encrypted token ref', () => {
