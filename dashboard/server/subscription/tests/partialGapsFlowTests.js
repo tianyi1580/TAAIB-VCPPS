@@ -45,14 +45,34 @@ test('TenantInvitation schema has mfaRequired + requiresTenantApproval', () => {
   assert.ok(src.includes('requiresTenantApproval'));
 });
 test('invite route persists mfaRequired', () => {
-  const src = read('../routes/tenantRoutes.js');
-  assert.ok(src.includes('mfaRequired: !!req.body.mfaRequired'));
+  const src = read('../services/invitationService.js');
+  assert.ok(src.includes('mfaRequired: !!fields.mfaRequired'));
 });
 test('accept-invitation sets CONFIGURE_TOTP when mfaRequired', () => {
-  const src = read('../routes/publicRoutes.js');
+  const src = read('../services/invitationService.js');
   assert.ok(src.includes("setRequiredActions"));
   assert.ok(src.includes("CONFIGURE_TOTP"));
   assert.ok(src.includes('inv.mfaRequired'));
+});
+test('accept-invitation is public and creates a password', () => {
+  const route = read('../routes/publicRoutes.js');
+  const svc = read('../services/invitationService.js');
+  const paths = fs.readFileSync(path.join(__dirname, '../../../client/src/config/publicPaths.ts'), 'utf8');
+  assert.ok(route.includes("router.post('/accept-invitation'"));
+  assert.ok(!route.includes("router.post('/accept-invitation', requireAuth"));
+  assert.ok(svc.includes('createUserWithPassword'));
+  assert.ok(svc.includes('validatePassword'));
+  assert.ok(paths.includes("'/subscription/accept-invitation'"));
+  assert.ok(paths.includes('PUBLIC_NO_AUTH_PATHS'));
+});
+test('invite stores Invited member so Team Members shows them immediately', () => {
+  const tenant = read('../routes/tenantRoutes.js');
+  const svc = read('../services/invitationService.js');
+  assert.ok(tenant.includes('createOrResendInvite'));
+  assert.ok(svc.includes("USER_LIFECYCLE.INVITED"));
+  assert.ok(svc.includes('createOrResendInvite'));
+  assert.ok(svc.includes('resent'));
+  assert.ok(svc.includes('already accepted the invitation'));
 });
 test('provisioning sets CONFIGURE_TOTP for primary MFA', () => {
   const src = read('../services/provisioningService.js');
@@ -320,8 +340,8 @@ test('USER_LIFECYCLE defines all required statuses', () => {
   assert.strictEqual(USER_LIFECYCLE.DEACTIVATED, 'Deactivated');
 });
 test('accept-invitation assigns PendingTenantApproval by default', () => {
-  const src = read('../routes/publicRoutes.js');
-  assert.ok(src.includes("'PendingTenantApproval'"));
+  const src = read('../services/invitationService.js');
+  assert.ok(src.includes('USER_LIFECYCLE.PENDING_TENANT_APPROVAL'));
   assert.ok(src.includes('requiresTenantApproval'));
 });
 test('updateTenantUserStatus allows Active/Suspended/Deactivated/Locked/PendingTenantApproval', () => {
