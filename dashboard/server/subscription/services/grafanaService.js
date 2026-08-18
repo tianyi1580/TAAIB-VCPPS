@@ -23,6 +23,135 @@ async function getGrafanaAuth() {
   return { username: adminUser, password: adminPass };
 }
 
+/** Spec 5.4: taaib-provisioner-{tenantIdShort} */
+function tenantIdShort(tenantId) {
+  return String(tenantId || '').replace(/[^a-fA-F0-9]/g, '').slice(0, 8) || 'unknown';
+}
+
+function grafanaSaName(tenantId) {
+  return `taaib-provisioner-${tenantIdShort(tenantId)}`;
+}
+
+function grafanaSaTokenConfigKey(tenantId) {
+  return `grafana_sa_token_${String(tenantId)}`;
+}
+
+/**
+ * HTTP opts for Grafana. Bootstrap uses Basic Auth; steady-state uses org SA Bearer.
+ * Never log creds/token.
+ */
+function grafanaHttpOpts(creds, orgId) {
+  const headers = {};
+  if (orgId != null && orgId !== '') headers['X-Grafana-Org-Id'] = String(orgId);
+  const opts = { timeout: 10000, headers, validateStatus: (s) => s < 500 };
+  if (creds?.token) {
+    headers.Authorization = `Bearer ${creds.token}`;
+  } else if (creds?.username && creds?.password) {
+    opts.auth = { username: creds.username, password: creds.password };
+  }
+  return opts;
+}
+
+/**
+ * Spec FR-005 / step 6: org-scoped service account. Token stored encrypted via configService.
+ * Returns token in memory for the current tick only — never persist it on GrafanaTenantProvisioning.
+ */
+async function ensureTenantServiceAccount(orgId, tenantId, bootstrapAuth) {
+  if (!orgId || !tenantId || !bootstrapAuth) {
+    return { skipped: true, reason: 'missing_args' };
+  }
+  const name = grafanaSaName(tenantId);
+  const tokenName = `${name}-token`;
+  const configKey = grafanaSaTokenConfigKey(tenantId);
+  const opts = grafanaHttpOpts(bootstrapAuth, orgId);
+
+  try {
+    let serviceAccountId = null;
+    const search = await axios.get(`${GRAFANA_URL}/api/serviceaccounts/search`, {
+      ...opts,
+      params: { query: name, perpage: 50 },
+    });
+    const list = Array.isArray(search.data?.serviceAccounts) ? search.data.serviceAccounts : [];
+    const existing = list.find((sa) => sa.name === name);
+    if (existing?.id) {
+      serviceAccountId = existing.id;
+    } else {
+      const created = await axios.post(
+        `${GRAFANA_URL}/api/serviceaccounts`,
+        { name, role: 'Admin', isDisabled: false },
+        opts
+      );
+      if (created.status >= 400) {
+        console.warn('[grafanaService] service account create failed', created.status, created.data?.message || created.data);
+        return { skipped: true, status: created.status, error: created.data?.message || 'sa_create_failed', name };
+      }
+      serviceAccountId = created.data?.id || created.data?.serviceAccountId;
+    }
+
+    if (!serviceAccountId) {
+      return { skipped: true, reason: 'no_service_account_id', name };
+    }
+
+    const stored = await configService.getConfig(configKey);
+    if (stored) {
+      return {
+        serviceAccountId,
+        serviceAccountName: name,
+        token: stored,
+        tokenStored: true,
+        created: !existing,
+        configKey,
+      };
+    }
+
+    // Token lost after create: delete our named token if present, then issue a new one (spec 6.2)
+    const tokensResp = await axios.get(`${GRAFANA_URL}/api/serviceaccounts/${serviceAccountId}/tokens`, opts);
+    const tokens = Array.isArray(tokensResp.data) ? tokensResp.data : [];
+    for (const t of tokens) {
+      if (t?.name === tokenName && t.id) {
+        await axios.delete(`${GRAFANA_URL}/api/serviceaccounts/${serviceAccountId}/tokens/${t.id}`, opts);
+      }
+    }
+
+    const tokenResp = await axios.post(
+      `${GRAFANA_URL}/api/serviceaccounts/${serviceAccountId}/tokens`,
+      { name: tokenName },
+      opts
+    );
+    const token = tokenResp.data?.key || tokenResp.data?.token;
+    if (tokenResp.status >= 400 || !token) {
+      console.warn('[grafanaService] service account token create failed', tokenResp.status);
+      return {
+        skipped: true,
+        serviceAccountId,
+        serviceAccountName: name,
+        error: 'sa_token_create_failed',
+        status: tokenResp.status,
+      };
+    }
+
+    await configService.setConfig(configKey, token, {
+      adminEmail: 'system:grafana-worker',
+      configType: 'general',
+      description: `Grafana org service-account token for tenant ${tenantId} (never log)`,
+      isSensitive: true,
+    });
+
+    console.log(`[grafanaService] org service account ready org=${orgId} sa=${serviceAccountId} name=${name}`);
+    return {
+      serviceAccountId,
+      serviceAccountName: name,
+      token,
+      tokenStored: true,
+      created: true,
+      configKey,
+    };
+  } catch (err) {
+    console.warn('[grafanaService] ensureTenantServiceAccount error (non-blocking):', err.message);
+    return { skipped: true, error: err.message, name };
+  }
+}
+
 async function findOrgByName(name, auth) {
   try {
     const resp = await axios.get(`${GRAFANA_URL}/api/orgs/name/${encodeURIComponent(name)}`, {
@@ -69,14 +198,12 @@ async function createTenantOrg(tenant, actorEmail) {
   }
 }
 
-async function ensureTenantTeam(orgId, teamName, auth) {
+async function ensureTenantTeam(orgId, teamName, creds) {
   try {
+    const opts = grafanaHttpOpts(creds, orgId);
     const list = await axios.get(`${GRAFANA_URL}/api/teams/search`, {
+      ...opts,
       params: { name: teamName },
-      auth,
-      timeout: 10000,
-      headers: { 'X-Grafana-Org-Id': String(orgId) },
-      validateStatus: (s) => s < 500,
     });
     const existing = Array.isArray(list.data?.teams) ? list.data.teams.find((t) => t.name === teamName) : null;
     if (existing?.id) return { teamId: existing.id, created: false };
@@ -84,12 +211,7 @@ async function ensureTenantTeam(orgId, teamName, auth) {
     const resp = await axios.post(
       `${GRAFANA_URL}/api/teams`,
       { name: teamName, orgId },
-      {
-        auth,
-        timeout: 10000,
-        headers: { 'X-Grafana-Org-Id': String(orgId) },
-        validateStatus: (s) => s < 500,
-      }
+      opts
     );
     return { teamId: resp.data?.teamId || resp.data?.id, created: true };
   } catch (err) {
@@ -101,16 +223,12 @@ async function ensureTenantTeam(orgId, teamName, auth) {
 /**
  * Ensure a tenant folder + starter dashboard mapping in the org.
  */
-async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
+async function ensureTenantFolderAndDashboard(orgId, tenantName, creds) {
   const folderTitle = `${tenantName} Dashboards`;
+  const opts = grafanaHttpOpts(creds, orgId);
   let folderUid = null;
   try {
-    const folders = await axios.get(`${GRAFANA_URL}/api/folders`, {
-      auth,
-      timeout: 10000,
-      headers: { 'X-Grafana-Org-Id': String(orgId) },
-      validateStatus: (s) => s < 500,
-    });
+    const folders = await axios.get(`${GRAFANA_URL}/api/folders`, opts);
     const existing = Array.isArray(folders.data) ? folders.data.find((f) => f.title === folderTitle) : null;
     if (existing?.uid) {
       folderUid = existing.uid;
@@ -118,12 +236,7 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
       const created = await axios.post(
         `${GRAFANA_URL}/api/folders`,
         { title: folderTitle },
-        {
-          auth,
-          timeout: 10000,
-          headers: { 'X-Grafana-Org-Id': String(orgId) },
-          validateStatus: (s) => s < 500,
-        }
+        opts
       );
       folderUid = created.data?.uid || null;
     }
@@ -151,12 +264,7 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, auth) {
           overwrite: false,
           message: 'vCPPS tenant provisioning',
         },
-        {
-          auth,
-          timeout: 10000,
-          headers: { 'X-Grafana-Org-Id': String(orgId) },
-          validateStatus: (s) => s < 500,
-        }
+        opts
       );
       dashboardUid = dash.data?.uid || null;
     } catch (err) {
@@ -368,6 +476,30 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           }
         );
       }
+
+      // Phase 2 leftover: backfill org-scoped service account for tenants provisioned before SA existed
+      if (!state.grafanaServiceAccountId || !state.details?.saOk) {
+        const saResult = await ensureTenantServiceAccount(state.grafanaOrgId, state.tenantId, auth);
+        if (saResult.serviceAccountId || saResult.tokenStored) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                grafanaServiceAccountId: saResult.serviceAccountId ? String(saResult.serviceAccountId) : state.grafanaServiceAccountId,
+                grafanaServiceAccountName: saResult.serviceAccountName || state.grafanaServiceAccountName,
+                'details.saOk': !!saResult.tokenStored,
+                'details.saTokenRef': saResult.configKey || grafanaSaTokenConfigKey(state.tenantId),
+                'details.saError': saResult.error || null,
+              },
+            }
+          );
+        } else if (saResult.error) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            { $set: { 'details.saError': saResult.error, 'details.saOk': false } }
+          );
+        }
+      }
     } catch (err) {
       results.errors += 1;
       console.warn('[grafanaService] reconcile membership failed:', err.message);
@@ -483,10 +615,14 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
       let teamId = null;
       let folderUid = null;
       let dashboardUid = null;
+      let saResult = { skipped: true };
       if (orgId) {
-        const team = await ensureTenantTeam(orgId, `${tenant.displayName} Editors`, auth);
+        // Spec FR-005: create org SA with bootstrap, then provision resources with org-scoped token
+        saResult = await ensureTenantServiceAccount(orgId, tenant._id, auth);
+        const orgCreds = saResult.token ? { token: saResult.token } : auth;
+        const team = await ensureTenantTeam(orgId, `${tenant.displayName} Editors`, orgCreds);
         teamId = team.teamId || null;
-        const mapping = await ensureTenantFolderAndDashboard(orgId, tenant.displayName, auth);
+        const mapping = await ensureTenantFolderAndDashboard(orgId, tenant.displayName, orgCreds);
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
 
@@ -552,6 +688,11 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             grafanaTeamId: teamId ? String(teamId) : undefined,
             grafanaFolderUid: folderUid || undefined,
             grafanaDashboardUid: dashboardUid || undefined,
+            grafanaServiceAccountId: saResult.serviceAccountId ? String(saResult.serviceAccountId) : undefined,
+            grafanaServiceAccountName: saResult.serviceAccountName || undefined,
+            'details.saOk': !!saResult.tokenStored,
+            'details.saTokenRef': saResult.configKey || grafanaSaTokenConfigKey(tenant._id),
+            'details.saError': saResult.error || null,
             lastError: orgResult.error || null,
             lastEventId: event.eventId,
             firstVcppsId: event.vcppsId,
@@ -601,6 +742,7 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
 module.exports = {
   createTenantOrg,
   ensureUserInOrg,
+  ensureTenantServiceAccount,
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   reconcileReadyTenantMemberships,
@@ -608,4 +750,6 @@ module.exports = {
   processGrafanaOutboxBatch,
   startGrafanaOutboxWorker,
   getGrafanaAuth,
+  grafanaSaName,
+  grafanaSaTokenConfigKey,
 };

@@ -20,6 +20,9 @@ const grafanaTenantProvisioningSchema = new mongoose.Schema(
     grafanaTeamId: { type: String },
     grafanaFolderUid: { type: String },
     grafanaDashboardUid: { type: String },
+    /** Org-scoped provisioner SA (token stored encrypted in PlatformConfiguration, not here). */
+    grafanaServiceAccountId: { type: String },
+    grafanaServiceAccountName: { type: String },
     lastError: { type: String },
     details: { type: mongoose.Schema.Types.Mixed, default: {} },
   },

@@ -172,6 +172,7 @@ test('grafanaService exports worker + suspend + batch', () => {
   assert.strictEqual(typeof g.processGrafanaOutboxBatch, 'function');
   assert.strictEqual(typeof g.suspendTenantGrafanaAccess, 'function');
   assert.strictEqual(typeof g.createTenantOrg, 'function');
+  assert.strictEqual(typeof g.ensureTenantServiceAccount, 'function');
 });
 test('grafana worker creates team + folder/dashboard mapping', () => {
   const src = read('../services/grafanaService.js');
@@ -180,6 +181,16 @@ test('grafana worker creates team + folder/dashboard mapping', () => {
   assert.ok(src.includes('grafanaFolderUid'));
   assert.ok(src.includes('grafanaDashboardUid'));
   assert.ok(src.includes('suspendTenantGrafanaAccess'));
+});
+test('grafana worker creates org-scoped service account and stores encrypted token ref', () => {
+  const src = read('../services/grafanaService.js');
+  const model = read('../models/GrafanaTenantProvisioning.js');
+  assert.ok(src.includes('taaib-provisioner-'));
+  assert.ok(src.includes('grafana_sa_token_'));
+  assert.ok(src.includes('api/serviceaccounts'));
+  assert.ok(src.includes('ensureTenantServiceAccount'));
+  assert.ok(model.includes('grafanaServiceAccountId'));
+  assert.ok(model.includes('grafanaServiceAccountName'));
 });
 test('initSubscriptionModule starts grafana worker', () => {
   const src = read('../index.js');
