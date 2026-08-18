@@ -276,6 +276,187 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds) {
   return { folderUid, dashboardUid };
 }
 
+/** Spec 5.4 / 11.4: per-tenant Influx database name */
+function influxDbName(tenantId) {
+  return `taaib_tenant_${tenantIdShort(tenantId)}`;
+}
+
+function influxDatasourceUid(tenantId) {
+  return `taaib_influx_${tenantIdShort(tenantId)}`;
+}
+
+function influxReadTokenConfigKey(tenantId) {
+  return `influx_read_token_${String(tenantId)}`;
+}
+
+function influxAuthHeader(token) {
+  const t = String(token || '').trim();
+  if (!t) return null;
+  if (t.startsWith('Token ') || t.startsWith('Bearer ')) return t;
+  return `Token ${t}`;
+}
+
+async function resolveInfluxProvisioningConfig() {
+  const baseUrl = (
+    process.env.INFLUX_PROVISIONING_URL ||
+    process.env.INFLUX_HOST ||
+    'http://45.17.104.83:8086'
+  ).replace(/\/$/, '');
+  const adminToken =
+    (await configService.getConfig('influx_admin_token')) ||
+    process.env.INFLUX_PROVISIONING_TOKEN ||
+    process.env.INFLUX_TOKEN;
+  return { baseUrl, adminToken };
+}
+
+function grafanaTenantInfluxUrl() {
+  return (process.env.GRAFANA_TENANT_INFLUX_URL || 'http://influxdb:8086').replace(/\/$/, '');
+}
+
+/**
+ * Phase 4: ensure tenant-specific InfluxDB 3 database exists (idempotent).
+ */
+async function ensureTenantInfluxDatabase(tenantId) {
+  const dbName = influxDbName(tenantId);
+  const { baseUrl, adminToken } = await resolveInfluxProvisioningConfig();
+  if (!adminToken) {
+    return { skipped: true, reason: 'no_influx_admin_token', dbName };
+  }
+  const auth = influxAuthHeader(adminToken);
+  try {
+    const createResp = await axios.post(`${baseUrl}/api/v3/configure/database`, null, {
+      params: { db: dbName },
+      headers: { Authorization: auth },
+      timeout: 15000,
+      validateStatus: (s) => s < 500,
+    });
+    if (createResp.status < 400) {
+      return { dbName, created: true, status: createResp.status };
+    }
+    if (createResp.status === 409) {
+      return { dbName, created: false, alreadyExists: true, status: 409 };
+    }
+    // Already exists or API variant — best-effort verify via show databases
+    const showResp = await axios.get(`${baseUrl}/api/v3/configure/database`, {
+      headers: { Authorization: auth },
+      timeout: 15000,
+      validateStatus: (s) => s < 500,
+    });
+    const body = typeof showResp.data === 'string' ? showResp.data : JSON.stringify(showResp.data || '');
+    if (body.includes(dbName)) {
+      return { dbName, created: false, alreadyExists: true, status: showResp.status };
+    }
+    console.warn('[grafanaService] ensureTenantInfluxDatabase unexpected status', createResp.status, createResp.data);
+    return { dbName, skipped: true, status: createResp.status, error: 'influx_db_create_failed' };
+  } catch (err) {
+    console.warn('[grafanaService] ensureTenantInfluxDatabase error (non-blocking):', err.message);
+    return { skipped: true, dbName, error: err.message };
+  }
+}
+
+/**
+ * Phase 4: tenant read token in encrypted PlatformConfiguration (never on provisioning doc).
+ * Bootstraps from platform INFLUX_TOKEN until per-tenant tokens are issued by ops/automation.
+ */
+async function resolveTenantInfluxReadToken(tenantId) {
+  const configKey = influxReadTokenConfigKey(tenantId);
+  const existing = await configService.getConfig(configKey);
+  if (existing) return { token: existing, configKey, bootstrapped: false };
+
+  const platform =
+    (await configService.getConfig('influx_grafana_read_token')) ||
+    process.env.INFLUX_GRAFANA_READ_TOKEN ||
+    process.env.INFLUX_TOKEN;
+  if (!platform) return { skipped: true, reason: 'no_influx_read_token', configKey };
+
+  await configService.setConfig(configKey, platform, {
+    adminEmail: 'system:grafana-worker',
+    configType: 'general',
+    description: `Influx read token reference for tenant ${tenantId} Grafana datasource`,
+    isSensitive: true,
+  });
+  return { token: platform, configKey, bootstrapped: true };
+}
+
+/**
+ * Phase 4 FR-006: default Influx datasource in tenant Grafana org (via org SA token).
+ */
+async function ensureTenantInfluxDataSource(orgId, tenantId, tenantName, orgCreds) {
+  if (!orgId || !tenantId || !orgCreds) return { skipped: true, reason: 'missing_args' };
+
+  const dbResult = await ensureTenantInfluxDatabase(tenantId);
+  const tokenResult = await resolveTenantInfluxReadToken(tenantId);
+  if (!tokenResult.token) {
+    return { skipped: true, reason: tokenResult.reason || 'no_influx_read_token', dbResult };
+  }
+
+  const uid = influxDatasourceUid(tenantId);
+  const dbName = dbResult.dbName || influxDbName(tenantId);
+  const opts = grafanaHttpOpts(orgCreds, orgId);
+  const payload = {
+    name: `TAAIB Telemetry (${tenantName || tenantIdShort(tenantId)})`,
+    uid,
+    type: 'influxdb',
+    access: 'proxy',
+    url: grafanaTenantInfluxUrl(),
+    isDefault: true,
+    jsonData: {
+      version: 'InfluxQL',
+      dbName,
+      httpMode: 'GET',
+      httpHeaderName1: 'Authorization',
+    },
+    secureJsonData: {
+      httpHeaderValue1: influxAuthHeader(tokenResult.token),
+    },
+  };
+
+  try {
+    const existing = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
+    let resp;
+    if (existing.status === 200 && existing.data?.id) {
+      resp = await axios.put(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, payload, opts);
+    } else {
+      resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
+    }
+    if (resp.status >= 400) {
+      console.warn('[grafanaService] ensureTenantInfluxDataSource failed', resp.status, resp.data?.message || resp.data);
+      return {
+        skipped: true,
+        status: resp.status,
+        error: resp.data?.message || 'datasource_upsert_failed',
+        uid,
+        dbName,
+        dbResult,
+        tokenConfigKey: tokenResult.configKey,
+      };
+    }
+
+    let healthOk = false;
+    try {
+      const health = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}/health`, opts);
+      healthOk = health.status === 200 && (health.data?.status === 'OK' || health.data?.message === 'Data source is working');
+    } catch {
+      /* health endpoint optional */
+    }
+
+    console.log(`[grafanaService] tenant Influx datasource ready org=${orgId} uid=${uid} db=${dbName} health=${healthOk}`);
+    return {
+      datasourceUid: uid,
+      datasourceId: resp.data?.datasource?.id || resp.data?.id,
+      dbName,
+      dbResult,
+      tokenConfigKey: tokenResult.configKey,
+      tokenBootstrapped: tokenResult.bootstrapped,
+      healthOk,
+      updated: true,
+    };
+  } catch (err) {
+    console.warn('[grafanaService] ensureTenantInfluxDataSource error (non-blocking):', err.message);
+    return { skipped: true, error: err.message, uid, dbName };
+  }
+}
+
 /**
  * Add a Grafana user to a tenant org as Admin.
  * Tries email and username (login). User must already exist in Grafana
@@ -500,6 +681,43 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           );
         }
       }
+
+      // Phase 4: Influx datasource per tenant org (backfill for existing READY tenants)
+      if (!state.grafanaInfluxDatasourceUid || !state.details?.influxOk) {
+        const saToken = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
+        const orgCreds = saToken ? { token: saToken } : auth;
+        const influxResult = await ensureTenantInfluxDataSource(
+          state.grafanaOrgId,
+          state.tenantId,
+          state.grafanaOrgName,
+          orgCreds
+        );
+        if (influxResult.datasourceUid || influxResult.updated) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                grafanaInfluxDatasourceUid: influxResult.datasourceUid || state.grafanaInfluxDatasourceUid,
+                'details.influxOk': !!influxResult.updated,
+                'details.influxDbName': influxResult.dbName || state.details?.influxDbName,
+                'details.influxTokenRef': influxResult.tokenConfigKey || influxReadTokenConfigKey(state.tenantId),
+                'details.influxHealthOk': !!influxResult.healthOk,
+                'details.influxError': influxResult.error || null,
+              },
+            }
+          );
+        } else if (influxResult.error || influxResult.reason) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                'details.influxOk': false,
+                'details.influxError': influxResult.error || influxResult.reason,
+              },
+            }
+          );
+        }
+      }
     } catch (err) {
       results.errors += 1;
       console.warn('[grafanaService] reconcile membership failed:', err.message);
@@ -616,6 +834,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
       let folderUid = null;
       let dashboardUid = null;
       let saResult = { skipped: true };
+      let influxResult = { skipped: true };
       if (orgId) {
         // Spec FR-005: create org SA with bootstrap, then provision resources with org-scoped token
         saResult = await ensureTenantServiceAccount(orgId, tenant._id, auth);
@@ -625,6 +844,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         const mapping = await ensureTenantFolderAndDashboard(orgId, tenant.displayName, orgCreds);
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
+        influxResult = await ensureTenantInfluxDataSource(orgId, tenant._id, tenant.displayName, orgCreds);
 
         // Add primary tenant user to Grafana org as Admin + set Keycloak claims
         try {
@@ -693,6 +913,12 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             'details.saOk': !!saResult.tokenStored,
             'details.saTokenRef': saResult.configKey || grafanaSaTokenConfigKey(tenant._id),
             'details.saError': saResult.error || null,
+            grafanaInfluxDatasourceUid: influxResult.datasourceUid || undefined,
+            'details.influxOk': !!influxResult.updated,
+            'details.influxDbName': influxResult.dbName || undefined,
+            'details.influxTokenRef': influxResult.tokenConfigKey || undefined,
+            'details.influxHealthOk': !!influxResult.healthOk,
+            'details.influxError': influxResult.error || influxResult.reason || null,
             lastError: orgResult.error || null,
             lastEventId: event.eventId,
             firstVcppsId: event.vcppsId,
@@ -743,6 +969,7 @@ module.exports = {
   createTenantOrg,
   ensureUserInOrg,
   ensureTenantServiceAccount,
+  ensureTenantInfluxDataSource,
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   reconcileReadyTenantMemberships,
@@ -752,4 +979,7 @@ module.exports = {
   getGrafanaAuth,
   grafanaSaName,
   grafanaSaTokenConfigKey,
+  influxDbName,
+  influxDatasourceUid,
+  influxReadTokenConfigKey,
 };

@@ -192,6 +192,17 @@ test('grafana worker creates org-scoped service account and stores encrypted tok
   assert.ok(model.includes('grafanaServiceAccountId'));
   assert.ok(model.includes('grafanaServiceAccountName'));
 });
+test('grafana worker provisions per-tenant Influx datasource', () => {
+  const g = require('../services/grafanaService');
+  const src = read('../services/grafanaService.js');
+  const model = read('../models/GrafanaTenantProvisioning.js');
+  assert.strictEqual(typeof g.ensureTenantInfluxDataSource, 'function');
+  assert.ok(src.includes('ensureTenantInfluxDataSource'));
+  assert.ok(src.includes('taaib_influx_'));
+  assert.ok(src.includes('influx_read_token_'));
+  assert.ok(src.includes('/api/datasources'));
+  assert.ok(model.includes('grafanaInfluxDatasourceUid'));
+});
 test('initSubscriptionModule starts grafana worker', () => {
   const src = read('../index.js');
   assert.ok(src.includes('startGrafanaOutboxWorker'));
