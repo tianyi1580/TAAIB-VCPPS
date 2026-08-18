@@ -3,6 +3,7 @@ const configService = require('./configService');
 const { writeAudit } = require('./auditService');
 const { getKeycloakAdminToken, ensureTenantGrafanaIdentity, syncTenantGrafanaIdentity, clearTenantGrafanaIdentity } = require('./keycloakAdminService');
 const { stampVcppsInfluxRouting } = require('./stampVcppsInfluxRouting');
+const { DASHBOARD_TEMPLATE_VERSION, buildTenantOverviewDashboard } = require('./grafanaDashboardTemplate');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
 const { USER_LIFECYCLE } = require('../config');
 const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
@@ -261,44 +262,17 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasour
         : null;
       dashboardUid = existingDash?.uid || null;
 
-      const panels = datasourceUid
-        ? [
-            {
-              type: 'timeseries',
-              title: 'Tenant telemetry',
-              datasource: { type: 'influxdb', uid: datasourceUid },
-              gridPos: { h: 9, w: 24, x: 0, y: 0 },
-              targets: [
-                {
-                  refId: 'A',
-                  datasource: { type: 'influxdb', uid: datasourceUid },
-                  query: 'SELECT mean("value") FROM /.*/ WHERE $timeFilter GROUP BY time($__interval) fill(null)',
-                  rawQuery: true,
-                  resultFormat: 'time_series',
-                },
-              ],
-            },
-          ]
-        : [];
+      const dashboard = buildTenantOverviewDashboard({ title: dashTitle, datasourceUid });
+      dashboard.id = existingDash?.id || null;
+      dashboard.uid = dashboardUid || null;
 
       const dash = await axios.post(
         `${GRAFANA_URL}/api/dashboards/db`,
         {
-          dashboard: {
-            id: existingDash?.id || null,
-            uid: dashboardUid || null,
-            title: dashTitle,
-            tags: ['vcpps', 'tenant'],
-            timezone: 'browser',
-            schemaVersion: 38,
-            version: 0,
-            panels,
-            templating: { list: [] },
-            time: { from: 'now-6h', to: 'now' },
-          },
+          dashboard,
           folderUid,
           overwrite: true,
-          message: 'vCPPS tenant provisioning',
+          message: `vCPPS tenant provisioning template v${DASHBOARD_TEMPLATE_VERSION}`,
         },
         opts
       );
@@ -308,7 +282,7 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasour
     }
   }
 
-  return { folderUid, dashboardUid };
+  return { folderUid, dashboardUid, templateVersion: DASHBOARD_TEMPLATE_VERSION };
 }
 
 /** Spec 5.4 / 11.4: per-tenant Influx database name */
@@ -942,9 +916,13 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
         }
       }
 
-      // Starter dashboard: wire tenant Influx datasource (backfill empty Phase-4 dashboards)
+      // Managed Overview: seed + upgrade template (vCPPS selectors). Does not touch tenant-created dashboards.
       const influxUid = state.grafanaInfluxDatasourceUid;
-      if (influxUid && !state.details?.dashboardWiredToInflux) {
+      const needsDashUpgrade =
+        !!influxUid &&
+        (state.details?.dashboardTemplateVersion !== DASHBOARD_TEMPLATE_VERSION ||
+          !state.details?.dashboardWiredToInflux);
+      if (needsDashUpgrade) {
         const saTokenDash = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const dashCreds = saTokenDash ? { token: saTokenDash } : auth;
         const mapping = await ensureTenantFolderAndDashboard(
@@ -961,6 +939,7 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
                 grafanaFolderUid: mapping.folderUid || state.grafanaFolderUid,
                 grafanaDashboardUid: mapping.dashboardUid,
                 'details.dashboardWiredToInflux': true,
+                'details.dashboardTemplateVersion': DASHBOARD_TEMPLATE_VERSION,
               },
             }
           );
@@ -1173,6 +1152,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             'details.influxHealthOk': !!influxResult.healthOk,
             'details.influxError': influxResult.error || influxResult.reason || null,
             'details.dashboardWiredToInflux': !!dashboardUid && !!influxResult.datasourceUid,
+            'details.dashboardTemplateVersion': DASHBOARD_TEMPLATE_VERSION,
             lastError: orgResult.error || null,
             lastEventId: event.eventId,
             firstVcppsId: event.vcppsId,
@@ -1244,6 +1224,7 @@ module.exports = {
   suspendTenantGrafanaAccess,
   processGrafanaOutboxBatch,
   startGrafanaOutboxWorker,
+  DASHBOARD_TEMPLATE_VERSION,
   getGrafanaAuth,
   grafanaSaName,
   grafanaSaTokenConfigKey,
