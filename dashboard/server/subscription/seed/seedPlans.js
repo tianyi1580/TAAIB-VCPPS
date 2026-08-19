@@ -168,7 +168,7 @@ const PLANS = [
 ];
 
 const PLAN_ENTITLEMENTS = [
-  { featureKey: 'simulation_module', featureLabel: 'Simulation Module', keycloakResourceName: KEYCLOAK_RESOURCES.SIMULATION_MODULE, scopes: ['view', 'create', 'execute'], minLevel: 0 },
+  { featureKey: 'simulation_module', featureLabel: 'Simulation Module', keycloakResourceName: KEYCLOAK_RESOURCES.SIMULATION_MODULE, scopes: ['view', 'create', 'edit', 'delete', 'execute'], minLevel: 0 },
   { featureKey: 'smart_manufacturing_module', featureLabel: 'Smart Manufacturing Module', keycloakResourceName: KEYCLOAK_RESOURCES.SMART_MANUFACTURING_MODULE, scopes: ['view', 'execute'], minLevel: 0 },
   { featureKey: 'intelligence_layer_module', featureLabel: 'Intelligence Layer Module', keycloakResourceName: KEYCLOAK_RESOURCES.INTELLIGENCE_LAYER_MODULE, scopes: ['view', 'execute'], minLevel: 0 },
   { featureKey: 'grafana_visual_access', featureLabel: 'Grafana Visual Access', keycloakResourceName: KEYCLOAK_RESOURCES.GRAFANA_VISUAL_ACCESS, scopes: ['view'], minLevel: 0 },
@@ -218,4 +218,14 @@ async function seedSubscriptionPlans() {
   console.log('Subscription plans seeded successfully.');
 }
 
-module.exports = { seedSubscriptionPlans, PLANS };
+/** Merge canonical scopes into enabled plan entitlements (idempotent; safe on every startup). */
+async function repairPlanEntitlementScopes() {
+  for (const ent of PLAN_ENTITLEMENTS) {
+    await PlanEntitlement.updateMany(
+      { featureKey: ent.featureKey, enabled: true },
+      { $addToSet: { scopes: { $each: ent.scopes } } },
+    );
+  }
+}
+
+module.exports = { seedSubscriptionPlans, repairPlanEntitlementScopes, PLANS, PLAN_ENTITLEMENTS };

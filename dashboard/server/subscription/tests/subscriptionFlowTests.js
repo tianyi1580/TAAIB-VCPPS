@@ -11,7 +11,7 @@ process.env.MASTER_ENCRYPTION_KEY = 'test-master-key-for-unit-tests-32c';
 process.env.SUBSCRIPTION_JWT_VERIFY = 'false';
 process.env.SUBSCRIPTION_LEGACY_BYPASS = 'false';
 
-const { PLANS } = require('../seed/seedPlans');
+const { PLANS, PLAN_ENTITLEMENTS } = require('../seed/seedPlans');
 const { PAYMENT_ACTIVATION_POLICIES } = require('../config');
 const { getPlatformAdminPermissions } = require('../services/platformAdminPermissions');
 const { getTenantPermissions } = require('../services/tenantPermissions');
@@ -156,6 +156,13 @@ async function run() {
     assert.strictEqual(simAdmin.canDeleteSimulation, true);
     assert.strictEqual(simUser.canDeleteSimulation, false);
     assert.strictEqual(simUser.canCreateSimulation, true);
+  });
+
+  await test('simulation_module plan entitlements include delete scope', () => {
+    const sim = PLAN_ENTITLEMENTS.find((e) => e.featureKey === 'simulation_module');
+    assert.ok(sim);
+    assert.ok(sim.scopes.includes('delete'));
+    assert.ok(sim.scopes.includes('edit'));
   });
 
   console.log('\nFlow 5 — Route guard wiring (static verification):');
