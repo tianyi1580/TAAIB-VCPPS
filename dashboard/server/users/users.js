@@ -10,6 +10,12 @@ const {
     deletePayloadFromGridFS,
     offloadHeavyFieldsIfNeeded,
 } = require('../lib/simulationPayloadStore');
+const {
+    buildSimulationHistoryFilter,
+    buildLegacyVcppsFilter,
+    partitionLegacyVcpps,
+    buildVcppsStatusMap,
+} = require('../lib/simulationListHelpers');
 const { deleteSimulation } = require('../services/simulationDeleteService');
 const jwt = require("jsonwebtoken");
 const axios = require('axios');
@@ -34,7 +40,6 @@ async function resolveScopedUserId(req, providedUserId) {
     }
     return providedUserId || null;
 }
-
 
 const verifyuser = async (req, res) => {
 
@@ -711,56 +716,25 @@ const getsimulations = async (req, res) => {
         const userID = await resolveScopedUserId(req, req.body.userID);
         const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId || null;
 
-        // Prefer company-scoped listing so Tenant Admins / bypassed legacy users see all
-        // company simulations (Legacy Users "Sims" count is company-wide).
-        const historyFilter = companyID
-            ? { companyID: String(companyID), isDraft: { $ne: true } }
-            : { userID, isDraft: { $ne: true } };
-
-        // Current simulations — SimulationHistory (deterministic IDs, has status/timestamps)
-        const current = await SimulationHistory.find(historyFilter).sort({_id: -1});
-
-        // Legacy simulations — Vcpps collection (old random-ID records created before migration)
-        // Vcpps payload uses camelCase: userId, companyId
-        const legacyQuery = companyID
-            ? {
-                $or: [
-                    { 'payload.companyId': String(companyID) },
-                    { 'payload.companyID': String(companyID) },
-                ],
-            }
-            : { 'payload.userId': userID };
-        let legacyRaw = await Vcpps.find(legacyQuery);
-        const currentSmids = new Set(current.map(r => r.simulationSMID));
-
-        // Build a live-status map from Vcpps — NodeRED updates status there, not in SimulationHistory
-        const vcppsStatusMap = {};
-        for (const r of legacyRaw) {
-            if (r.payload?.simulationSMID && r.payload?.status) {
-                vcppsStatusMap[r.payload.simulationSMID] = r.payload.status;
-            }
+        const historyFilter = buildSimulationHistoryFilter({ companyID, userID });
+        if (!historyFilter) {
+            return res.status(400).json({ status: false, message: 'userID or companyID is required' });
         }
 
-        // Merge live Vcpps status into SimulationHistory records so UI reflects NodeRED updates
-        const currentWithStatus = current.map(r => {
+        const current = await SimulationHistory.find(historyFilter).sort({ _id: -1 });
+        const currentSmids = new Set(current.map((r) => r.simulationSMID).filter(Boolean));
+
+        const legacyQuery = buildLegacyVcppsFilter({ companyID, userID });
+        const legacyRaw = legacyQuery ? await Vcpps.find(legacyQuery) : [];
+        const vcppsStatusMap = buildVcppsStatusMap(legacyRaw);
+
+        const currentWithStatus = current.map((r) => {
             const obj = r.toObject();
             const liveStatus = vcppsStatusMap[r.simulationSMID];
-            return { ...obj, status: liveStatus || obj.status };
+            return { ...obj, status: liveStatus || obj.status, _isLegacy: false };
         });
 
-        const legacy = legacyRaw
-            .map(r => r.payload)
-            .filter(p => p && p.simulationSMID && !currentSmids.has(p.simulationSMID))
-            .map(p => ({
-                ...p,
-                // Normalise field names so frontend mapping works for both old and new records
-                userID: p.userId || p.userID,
-                companyID: p.companyId || p.companyID,
-                simulationName: p.simulationName,
-                simulationSMID: p.simulationSMID,
-                status: p.status || 'legacy',
-                _isLegacy: true,
-            }));
+        const { legacyPreview: legacy } = partitionLegacyVcpps(legacyRaw, currentSmids, Number.MAX_SAFE_INTEGER);
 
         res.status(200).json([...currentWithStatus, ...legacy]);
     } catch (error) {
@@ -781,70 +755,54 @@ const getsimulationsPaged = async (req, res) => {
             return res.status(400).json({ status: false, message: "userID or companyID is required" });
         }
 
+        const historyFilter = buildSimulationHistoryFilter({ companyID, userID });
+        if (!historyFilter) {
+            return res.status(400).json({ status: false, message: 'userID or companyID is required' });
+        }
+
         const safePage = Math.max(1, parseInt(page, 10) || 1);
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        // Company-scoped listing (same basis as Legacy Users "Sims" count)
-        const currentFilter = companyID
-            ? { companyID: String(companyID), isDraft: { $ne: true } }
-            : { userID, isDraft: { $ne: true } };
-
-        const [totalCurrent, runningCurrent, completedCurrent, currentPage] = await Promise.all([
-            SimulationHistory.countDocuments(currentFilter),
-            SimulationHistory.countDocuments({ ...currentFilter, status: 'running' }),
-            SimulationHistory.countDocuments({ ...currentFilter, status: 'completed' }),
+        const [totalCurrent, runningCurrent, completedCurrent, currentPage, currentSmidDocs] = await Promise.all([
+            SimulationHistory.countDocuments(historyFilter),
+            SimulationHistory.countDocuments({ ...historyFilter, status: 'running' }),
+            SimulationHistory.countDocuments({ ...historyFilter, status: 'completed' }),
             SimulationHistory
-                .find(currentFilter)
+                .find(historyFilter)
                 .sort({ createdAt: -1, _id: -1 })
                 .skip(skip)
-                .limit(safePageSize)
+                .limit(safePageSize),
+            SimulationHistory.find(historyFilter).select('simulationSMID').lean(),
         ]);
+        const currentSmids = new Set(currentSmidDocs.map((r) => r.simulationSMID).filter(Boolean));
 
         let legacyCount = 0;
+        let legacyPreview = [];
         let legacyRaw = [];
         try {
-            const legacyFilter = companyID
-                ? {
-                    $or: [
-                        { 'payload.companyId': String(companyID) },
-                        { 'payload.companyID': String(companyID) },
-                    ],
-                }
-                : { 'payload.userId': userID };
-            legacyCount = await Vcpps.countDocuments(legacyFilter);
-            legacyRaw = includeLegacyPreview
-                ? await Vcpps.find(legacyFilter).sort({ _id: -1 }).limit(50)
-                : [];
+            const legacyFilter = buildLegacyVcppsFilter({ companyID, userID });
+            if (legacyFilter) {
+                legacyRaw = await Vcpps.find(legacyFilter).sort({ _id: -1 });
+            }
+            const partitioned = partitionLegacyVcpps(
+                legacyRaw,
+                currentSmids,
+                includeLegacyPreview ? 50 : 0,
+            );
+            legacyCount = partitioned.legacyCount;
+            legacyPreview = partitioned.legacyPreview;
         } catch (legacyErr) {
             console.warn('[getsimulationsPaged] legacy Vcpps query failed:', legacyErr.message);
         }
 
-        const legacyStatusMap = {};
-        for (const r of (legacyRaw || [])) {
-            if (r.payload?.simulationSMID && r.payload?.status) {
-                legacyStatusMap[r.payload.simulationSMID] = r.payload.status;
-            }
-        }
+        const legacyStatusMap = buildVcppsStatusMap(legacyRaw);
 
-        const items = currentPage.map(r => {
+        const items = currentPage.map((r) => {
             const obj = typeof r.toObject === 'function' ? r.toObject() : r;
             const liveStatus = legacyStatusMap[r.simulationSMID];
-            return { ...obj, status: liveStatus || obj.status };
+            return { ...obj, status: liveStatus || obj.status, _isLegacy: false };
         });
-
-        const legacyPreview = (legacyRaw || [])
-            .map(r => r.payload)
-            .filter(p => p && p.simulationSMID)
-            .map(p => ({
-                ...p,
-                userID: p.userId || p.userID,
-                companyID: p.companyId || p.companyID,
-                simulationName: p.simulationName,
-                simulationSMID: p.simulationSMID,
-                status: p.status || 'legacy',
-                _isLegacy: true,
-            }));
 
         return res.status(200).json({
             status: true,
@@ -968,26 +926,10 @@ const getsimulationsbycompany = async (req, res) => {
             .select('simulationName simulationDescription userID companyID simulationSMID createdAt')
             .sort({ createdAt: -1 });
 
-        // Legacy simulations from Vcpps (payload.companyId is lowercase)
-        const legacyRaw = await Vcpps.find({
-            $or: [
-                { 'payload.companyId': String(companyID) },
-                { 'payload.companyID': String(companyID) },
-            ],
-        });
-        const currentSmids = new Set(current.map(r => r.simulationSMID));
-        const legacy = legacyRaw
-            .map(r => r.payload)
-            .filter(p => p && p.simulationSMID && !currentSmids.has(p.simulationSMID))
-            .map(p => ({
-                simulationName: p.simulationName,
-                simulationDescription: p.simulationDescription || '',
-                userID: p.userId || p.userID,
-                companyID: p.companyId || p.companyID,
-                simulationSMID: p.simulationSMID,
-                createdAt: p.createdAt || null,
-                _isLegacy: true,
-            }));
+        const legacyFilter = buildLegacyVcppsFilter({ companyID, userID: null });
+        const legacyRaw = legacyFilter ? await Vcpps.find(legacyFilter) : [];
+        const currentSmids = new Set(current.map((r) => r.simulationSMID).filter(Boolean));
+        const { legacyPreview: legacy } = partitionLegacyVcpps(legacyRaw, currentSmids, Number.MAX_SAFE_INTEGER);
 
         res.status(200).json([...current, ...legacy]);
     } catch (error) {

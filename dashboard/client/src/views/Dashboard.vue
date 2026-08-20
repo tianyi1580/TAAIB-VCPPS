@@ -713,7 +713,7 @@ function buildAasLinks(s: any): { label: string; url: string }[] | null {
   if (!simShellId) return null;
 
   // Legacy records had random IDs — only the Simulation Config shell is known
-  if (s.isLegacy || !companyId || !rawName) {
+  if (s.isLegacy || isLegacySmid(simShellId) || !companyId || !rawName) {
     return [{ label: 'Simulation Config AAS', url: `${BASE}/?aasId=${simShellId}` }];
   }
 
@@ -875,7 +875,7 @@ const fetchSimulationHistory = async () => {
         simulationName: s.simulationName || s.userFriendlyName || '',
         companyID: s.companyID || s.companyId || '',
         machinarySMID: s.machinarySMID || '',
-        isLegacy: s._isLegacy === true || isLegacySmid(s.simulationSMID || ''),
+        isLegacy: s._isLegacy === true,
         // SKU list used by BOM upload modal — simulationData stores the full skuTypes array
         skuList: Array.isArray(s.simulationData)
           ? s.simulationData.map((sku: any) => sku.id || sku.name).filter(Boolean)
@@ -886,7 +886,10 @@ const fetchSimulationHistory = async () => {
       return row;
     });
     // Keep legacy sims visible in the AAS browser sections without loading the full history.
-    const legacyRows = legacyPreview.map((s:any, index:any) => {
+    const recentSmids = new Set(recentRows.map((row) => row.simulationSMID).filter(Boolean));
+    const legacyRows = legacyPreview
+      .filter((s: any) => s.simulationSMID && !recentSmids.has(s.simulationSMID))
+      .map((s:any, index:any) => {
       const row = {
         id:  100000 + index,
         name: s.userFriendlyName || s.simulationName || 'Unnamed Simulation',
