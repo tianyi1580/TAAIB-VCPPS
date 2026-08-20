@@ -3,6 +3,7 @@ const SimulationHistory = require('../models/SimulationHistory');
 const Vcpps = require('../models/Vcpps');
 const { loadPayloadFromGridFS, deletePayloadFromGridFS } = require('../lib/simulationPayloadStore');
 const { deleteSubmodel, deleteShell, toUrlSafeB64 } = require('../lib/basyxDelete');
+const { assertVcppsOwnership } = require('../lib/simulationDeleteOwnership');
 
 const INTELLIGENCE_DB = process.env.INTELLIGENCE_MONGO_DB || 'taaib';
 const INTELLIGENCE_COLLECTION = process.env.INTELLIGENCE_MONGO_COLLECTION || 'modeling_context_sessions';
@@ -115,36 +116,6 @@ function collectBasyxTargets(simulation, bundle) {
     };
 }
 
-function vcppsOwnerUserId(doc) {
-    return doc?.payload?.userId || doc?.payload?.userID || null;
-}
-
-function vcppsCompanyId(doc) {
-    return doc?.payload?.companyId || doc?.payload?.companyID || null;
-}
-
-function assertVcppsOwnership(childVcpps, userID, companyID) {
-    if (!childVcpps.length) return;
-
-    if (userID) {
-        const ownerIds = new Set(childVcpps.map(vcppsOwnerUserId).filter(Boolean));
-        if (ownerIds.size && !ownerIds.has(userID)) {
-            const err = new Error('Simulation not found');
-            err.code = 'NOT_FOUND';
-            throw err;
-        }
-    }
-
-    if (companyID) {
-        const companyIds = new Set(childVcpps.map(vcppsCompanyId).filter(Boolean));
-        if (companyIds.size && !companyIds.has(companyID)) {
-            const err = new Error('Simulation not found');
-            err.code = 'NOT_FOUND';
-            throw err;
-        }
-    }
-}
-
 function collectLegacyBasyxTargets(childVcpps) {
     const shells = new Set();
     const submodels = new Set();
@@ -228,24 +199,27 @@ async function deleteBasyxResources(targets) {
  * Node-RED UI will call the same handler later via dashboard/server.
  */
 async function deleteSimulation({ simulationSMID, userID, companyID }) {
-    const childVcpps = await findChildVcpps(simulationSMID);
-    let simulation = await SimulationHistory.findOne({
-        simulationSMID,
-        companyID,
-        isDraft: { $ne: true },
-    }).lean();
+    const companyKey = companyID != null ? String(companyID) : null;
+    const userKey = userID != null ? String(userID) : null;
 
+    const childVcpps = await findChildVcpps(simulationSMID);
+    let simulation = companyKey
+        ? await SimulationHistory.findOne({
+            simulationSMID,
+            companyID: companyKey,
+            isDraft: { $ne: true },
+        }).lean()
+        : null;
+
+    // Company-scoped list shows any company sim; do not require creator match on delete.
+    // If history miss (legacy / company field drift), fall back to vCPPS ownership (OR scope).
     if (!simulation) {
         if (!childVcpps.length) {
             const err = new Error('Simulation not found');
             err.code = 'NOT_FOUND';
             throw err;
         }
-        assertVcppsOwnership(childVcpps, userID, companyID);
-    } else if (userID && simulation.userID && simulation.userID !== userID) {
-        const err = new Error('Simulation not found');
-        err.code = 'NOT_FOUND';
-        throw err;
+        assertVcppsOwnership(childVcpps, userKey, companyKey);
     }
 
     const vcppsIds = childVcpps
