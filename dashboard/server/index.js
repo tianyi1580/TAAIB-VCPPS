@@ -227,7 +227,10 @@ app.post('/deletesimulationdraft', requireAuth, requireFeatureCompanyAccess, req
 
 app.post('/deletesimulation', requireAuth, requireFeatureCompanyAccess, simulationDeleteAuth, async (req, res) => {
     try {
-        const block = await enforceSimulationDelete(req.body?.companyID || req.body?.companyId);
+        const block = await enforceSimulationDelete(
+            req.body?.companyID || req.body?.companyId,
+            req.auth?.email,
+        );
         if (block?.blocked) return res.status(block.statusCode).json(block.body);
         await deletesimulation(req, res);
     } catch (err) {

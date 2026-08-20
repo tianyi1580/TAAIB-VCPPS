@@ -24,13 +24,16 @@ async function initSubscriptionModule() {
     const { seedKeycloakMappings } = require('./seed/seedKeycloakMappings');
     await seedSubscriptionPlans();
     await seedKeycloakMappings();
-  } else {
-    try {
-      const { repairPlanEntitlementScopes } = require('./seed/seedPlans');
-      await repairPlanEntitlementScopes();
-    } catch (err) {
-      console.warn('[subscription] plan entitlement scope repair failed:', err.message);
+  }
+
+  try {
+    const { repairPlanEntitlementScopes } = require('./seed/seedPlans');
+    const repaired = await repairPlanEntitlementScopes();
+    if (repaired?.simulationModuleUpdated) {
+      console.log(`[subscription] repaired simulation_module scopes on ${repaired.simulationModuleUpdated} plan entitlements`);
     }
+  } catch (err) {
+    console.warn('[subscription] plan entitlement scope repair failed:', err.message);
   }
 
   try {

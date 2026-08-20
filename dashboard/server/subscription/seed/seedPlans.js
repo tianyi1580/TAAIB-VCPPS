@@ -226,6 +226,16 @@ async function repairPlanEntitlementScopes() {
       { $addToSet: { scopes: { $each: ent.scopes } } },
     );
   }
+  const simEnt = PLAN_ENTITLEMENTS.find((e) => e.featureKey === 'simulation_module');
+  let simulationModuleUpdated = 0;
+  if (simEnt) {
+    const result = await PlanEntitlement.updateMany(
+      { featureKey: 'simulation_module', enabled: true },
+      { $set: { scopes: simEnt.scopes } },
+    );
+    simulationModuleUpdated = result.modifiedCount || 0;
+  }
+  return { simulationModuleUpdated };
 }
 
 module.exports = { seedSubscriptionPlans, repairPlanEntitlementScopes, PLANS, PLAN_ENTITLEMENTS };

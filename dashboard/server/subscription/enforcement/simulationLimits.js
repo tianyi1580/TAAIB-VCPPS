@@ -91,7 +91,7 @@ async function enforceSimulationRetrieval(companyID, simulation) {
   return null;
 }
 
-async function enforceSimulationDelete(companyID) {
+async function enforceSimulationDelete(companyID, userEmail) {
   if (!companyID) {
     if (entitlementService.isLegacyBypassEnabled()) return null;
     return {
@@ -105,11 +105,13 @@ async function enforceSimulationDelete(companyID) {
     };
   }
 
-  const access = await entitlementService.canAccess({
-    companyId: companyID,
-    featureKey: 'simulation_module',
-    scope: 'delete',
-  });
+  const base = { companyId: companyID, featureKey: 'simulation_module', userEmail };
+  let access = await entitlementService.canAccess({ ...base, scope: 'delete' });
+  // Plans seeded before delete scope was added may only grant create/view/execute.
+  // Role middleware already restricts delete to simulation_admin / tenant_admin.
+  if (!access.allowed && access.reason === 'scope_not_allowed') {
+    access = await entitlementService.canAccess({ ...base, scope: 'create' });
+  }
   if (!access.allowed) {
     return {
       blocked: true,
