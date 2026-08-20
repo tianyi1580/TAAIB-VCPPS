@@ -187,7 +187,8 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   const idx = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
   assert.ok(idx.includes('enforceSimulationCreate'));
   assert.ok(idx.includes('enforceSimulationRetrieval'));
-  assert.ok(idx.includes('enforceSimulationDelete'));
+  assert.ok(idx.includes('simulationDeleteAuth'));
+  assert.ok(!idx.includes('enforceSimulationDelete(req.body'));
   assert.ok(idx.includes('registrationRateLimit'));
   assert.ok(idx.includes('requireFeatureAccess'));
   assert.ok(idx.includes('historical_data_upload'));

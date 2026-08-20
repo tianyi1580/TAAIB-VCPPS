@@ -205,6 +205,7 @@ function requireCompanyAccess(getCompanyId = (req) => req.body?.companyId || req
       }
       req.auth.companyId = result.companyId;
       if (result.tenantId) req.auth.tenantId = result.tenantId;
+      if (result.legacyBypass) req.auth.legacyBypass = true;
       next();
     } catch (err) {
       console.error('[requireCompanyAccess]', err);

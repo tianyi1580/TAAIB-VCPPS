@@ -30,7 +30,6 @@ const { subscriptionRouter, initSubscriptionModule } = require('./subscription')
 const {
   enforceSimulationCreate,
   enforceSimulationRetrieval,
-  enforceSimulationDelete,
   recordSimulationCreated,
 } = require('./subscription/enforcement/simulationLimits');
 const { requireFeatureAccess } = require('./subscription/enforcement/featureAccess');
@@ -227,11 +226,8 @@ app.post('/deletesimulationdraft', requireAuth, requireFeatureCompanyAccess, req
 
 app.post('/deletesimulation', requireAuth, requireFeatureCompanyAccess, simulationDeleteAuth, async (req, res) => {
     try {
-        const block = await enforceSimulationDelete(
-            req.body?.companyID || req.body?.companyId,
-            req.auth?.email,
-        );
-        if (block?.blocked) return res.status(block.statusCode).json(block.body);
+        // Delete is gated by simulationDeleteAuth (simulation_admin / tenant_admin / platform admin).
+        // Plan-level delete scope caused false blocks for legacy and internal users; do not re-check here.
         await deletesimulation(req, res);
     } catch (err) {
         res.status(500).json({ status: false, message: err.message });

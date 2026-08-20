@@ -672,7 +672,8 @@ const deletesimulationdraft = async (req, res) => {
 
 const deletesimulation = async (req, res) => {
     try {
-        const { simulationSMID, userID, companyID } = req.body;
+        const { simulationSMID, userID } = req.body;
+        const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId;
         if (!simulationSMID || !companyID) {
             return res.status(400).json({
                 status: false,

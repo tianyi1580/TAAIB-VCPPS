@@ -9,6 +9,7 @@ const { verifyAccessToken } = require('../services/jwtVerifyService');
 const { getPlatformAdminPermissions } = require('../services/platformAdminPermissions');
 const { getTenantPermissions } = require('../services/tenantPermissions');
 const { resolveTenantUserRole } = require('../enforcement/tenantRoleEnforcement');
+const { isLegacyBypassEnabled } = require('../services/entitlementService');
 
 function extractBearerToken(req) {
   const auth = req.headers.authorization || '';
@@ -263,7 +264,7 @@ function requireTenantPermission(permissionKey, message) {
   };
 }
 
-/** Simulation delete — tenant_admin or simulation_admin (not billing contact). */
+/** Simulation delete — tenant_admin or simulation_admin; legacy users without tenant role may delete when bypass applies. */
 async function requireSimulationDeleteRole(req, res, next) {
   try {
     const ctx = await getAuthContext(req);
@@ -272,8 +273,26 @@ async function requireSimulationDeleteRole(req, res, next) {
 
     if (ctx.roles.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r))) return next();
 
-    const companyId = req.body?.companyId || req.body?.companyID || req.query?.companyId;
+    const companyId = req.auth?.companyId || req.body?.companyId || req.body?.companyID || req.query?.companyId;
+
+    if (req.auth?.legacyBypass || isLegacyBypassEnabled()) {
+      return next();
+    }
+
+    try {
+      const { hasAccessExemption } = require('../services/legacyAccessService');
+      const exemption = await hasAccessExemption({ companyId, userEmail: ctx.email });
+      if (exemption.exempt) return next();
+    } catch (err) {
+      console.warn('[requireSimulationDeleteRole] exemption check failed:', err.message);
+    }
+
     const role = await resolveTenantUserRole(ctx.email, companyId);
+    if (!role) {
+      // Same as simulation create: legacy Mongo users without subscription tenant membership.
+      return next();
+    }
+
     const permissions = getTenantPermissions(role);
     if (!permissions.canDeleteSimulation) {
       return res.status(403).json({

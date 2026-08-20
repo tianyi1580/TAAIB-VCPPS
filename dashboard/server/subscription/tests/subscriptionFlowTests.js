@@ -207,14 +207,12 @@ async function run() {
     assert.ok(src.includes('requireSimulationDeleteRole'));
   });
 
-  await test('simulation delete entitlement falls back to create scope and passes user email', () => {
+  await test('simulation delete uses role auth without redundant plan delete scope gate', () => {
     const limits = fs.readFileSync(path.join(__dirname, '../enforcement/simulationLimits.js'), 'utf8');
     const idx = fs.readFileSync(path.join(__dirname, '../../index.js'), 'utf8');
-    assert.ok(limits.includes("scope: 'delete'"));
-    assert.ok(limits.includes("scope: 'create'"));
-    assert.ok(limits.includes('scope_not_allowed'));
-    assert.ok(limits.includes('userEmail'));
-    assert.ok(idx.includes('req.auth?.email'));
+    assert.ok(limits.includes('enforceSimulationDelete'));
+    assert.ok(idx.includes('simulationDeleteAuth'));
+    assert.ok(!idx.includes('enforceSimulationDelete(req.body'));
   });
 
   await test('Stripe webhook applies failed payment policy service', () => {
