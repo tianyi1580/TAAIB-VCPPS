@@ -225,10 +225,74 @@ async function ensureTenantTeam(orgId, teamName, creds) {
 }
 
 /**
+ * Grant folder-level permissions so Viewer/Editor team members can browse dashboards.
+ * Permission items: teamId=Editors → Edit(2), teamId=Viewers → View(1).
+ * Falls back to role-based rules (role=Editor/Viewer) when teamIds are absent.
+ */
+async function ensureFolderPermissions(folderUid, orgId, creds, { editorsTeamId = null, viewersTeamId = null } = {}) {
+  if (!folderUid) return { skipped: true, reason: 'no_folder_uid' };
+  const opts = grafanaHttpOpts(creds, orgId);
+  const items = [];
+
+  if (editorsTeamId) {
+    items.push({ teamId: Number(editorsTeamId), permission: 2 }); // Edit
+  } else {
+    items.push({ role: 'Editor', permission: 2 });
+  }
+  if (viewersTeamId) {
+    items.push({ teamId: Number(viewersTeamId), permission: 1 }); // View
+  } else {
+    items.push({ role: 'Viewer', permission: 1 });
+  }
+
+  try {
+    const resp = await axios.post(
+      `${GRAFANA_URL}/api/folders/${encodeURIComponent(folderUid)}/permissions`,
+      { items },
+      opts
+    );
+    console.log(`[grafanaService] folder permissions set folderUid=${folderUid} status=${resp.status}`);
+    return { updated: resp.status < 300 };
+  } catch (err) {
+    console.warn('[grafanaService] folder permissions skipped:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
+ * Set org home dashboard preference (users land on Overview after login).
+ */
+async function setOrgHomeDashboard(orgId, dashboardUid, creds) {
+  if (!orgId || !dashboardUid) return { skipped: true, reason: 'missing_args' };
+  const opts = grafanaHttpOpts(creds, orgId);
+  try {
+    // Resolve numeric id from uid
+    const dashResp = await axios.get(
+      `${GRAFANA_URL}/api/dashboards/uid/${encodeURIComponent(dashboardUid)}`,
+      { ...opts, validateStatus: (s) => s < 500 }
+    );
+    const dashId = dashResp.data?.dashboard?.id;
+    if (!dashId) return { skipped: true, reason: 'dashboard_id_not_found' };
+
+    const resp = await axios.put(
+      `${GRAFANA_URL}/api/org/preferences`,
+      { homeDashboardId: dashId },
+      opts
+    );
+    console.log(`[grafanaService] org home dashboard set org=${orgId} dashId=${dashId} status=${resp.status}`);
+    return { updated: resp.status < 300, dashId };
+  } catch (err) {
+    console.warn('[grafanaService] setOrgHomeDashboard skipped:', err.message);
+    return { skipped: true, error: err.message };
+  }
+}
+
+/**
  * Ensure a tenant folder + starter dashboard mapping in the org.
  * Dashboard is wired to the tenant Influx datasource when uid is known.
+ * Also sets folder permissions (Editors/Viewers) and org home dashboard.
  */
-async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasourceUid = null) {
+async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasourceUid = null, { editorsTeamId = null, viewersTeamId = null } = {}) {
   const folderTitle = `${tenantName} Dashboards`;
   const dashTitle = `${tenantName} Overview`;
   const opts = grafanaHttpOpts(creds, orgId);
@@ -248,6 +312,11 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasour
     }
   } catch (err) {
     console.warn('[grafanaService] folder ensure skipped:', err.message);
+  }
+
+  // Set folder permissions so Viewers/Editors can browse dashboards
+  if (folderUid) {
+    await ensureFolderPermissions(folderUid, orgId, creds, { editorsTeamId, viewersTeamId });
   }
 
   let dashboardUid = null;
@@ -280,6 +349,11 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasour
     } catch (err) {
       console.warn('[grafanaService] dashboard ensure skipped:', err.message);
     }
+  }
+
+  // Set org home dashboard so users land on Overview after login
+  if (dashboardUid) {
+    await setOrgHomeDashboard(orgId, dashboardUid, creds);
   }
 
   return { folderUid, dashboardUid, templateVersion: DASHBOARD_TEMPLATE_VERSION };
@@ -922,6 +996,35 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
         !!influxUid &&
         (state.details?.dashboardTemplateVersion !== DASHBOARD_TEMPLATE_VERSION ||
           !state.details?.dashboardWiredToInflux);
+
+      // Ensure folder permissions are set (idempotent; re-applies on each reconcile if missing flag)
+      if (state.grafanaFolderUid && !state.details?.folderPermissionsSet) {
+        const saTokenFP = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
+        const fpCreds = saTokenFP ? { token: saTokenFP } : auth;
+        const fpResult = await ensureFolderPermissions(state.grafanaFolderUid, state.grafanaOrgId, fpCreds, {
+          editorsTeamId: state.grafanaTeamId || null,
+        });
+        if (fpResult.updated) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            { $set: { 'details.folderPermissionsSet': true } }
+          );
+        }
+      }
+
+      // Ensure org home dashboard is set
+      if (state.grafanaDashboardUid && !state.details?.homeDashboardSet) {
+        const saTokenHD = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
+        const hdCreds = saTokenHD ? { token: saTokenHD } : auth;
+        const hdResult = await setOrgHomeDashboard(state.grafanaOrgId, state.grafanaDashboardUid, hdCreds);
+        if (hdResult.updated) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            { $set: { 'details.homeDashboardSet': true } }
+          );
+        }
+      }
+
       if (needsDashUpgrade) {
         const saTokenDash = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const dashCreds = saTokenDash ? { token: saTokenDash } : auth;
@@ -929,7 +1032,8 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           state.grafanaOrgId,
           state.grafanaOrgName,
           dashCreds,
-          influxUid
+          influxUid,
+          { editorsTeamId: state.grafanaTeamId || null }
         );
         if (mapping.dashboardUid) {
           await GrafanaTenantProvisioning.updateOne(
@@ -1073,7 +1177,8 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
           orgId,
           tenant.displayName,
           orgCreds,
-          influxResult.datasourceUid || null
+          influxResult.datasourceUid || null,
+          { editorsTeamId: teamId }
         );
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
