@@ -107,6 +107,7 @@ const routeFiles = {
     'GET /documents', 'POST /documents',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
     'GET /industry-explorer', 'POST /industry-explorer/select', 'POST /industry-explorer/copy-customize',
+    'GET /industry-templates', 'GET /industry-templates/simulations', 'POST /industry-templates',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
   webhookRoutes: ['POST /stripe'],

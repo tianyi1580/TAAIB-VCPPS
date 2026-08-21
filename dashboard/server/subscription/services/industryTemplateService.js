@@ -22,6 +22,34 @@ function canManageIndustryTemplates(roles = []) {
   return isWriteAdmin(roles);
 }
 
+function isTiemacEmail(email) {
+  return String(email || '').toLowerCase().trim().endsWith('@tiemac.com');
+}
+
+function isInternalTiemacTenant(tenant) {
+  return String(tenant?.industrySector || '').toLowerCase() === 'internal';
+}
+
+/**
+ * isTiemac is independent of Keycloak platform_super_admin.
+ * Internal tenants (industrySector=internal) and @tiemac.com emails count as Tiemac.
+ * Marking: internal tenant or platform write-admin (not a random customer tenant_admin).
+ */
+function resolveIsTiemac({ tenant, email, roles } = {}) {
+  const viaInternalTenant = isInternalTiemacTenant(tenant);
+  const viaTiemacEmail = isTiemacEmail(email);
+  const viaPlatformAdmin = canManageIndustryTemplates(roles);
+  return {
+    isTiemac: viaInternalTenant || viaTiemacEmail,
+    canMarkIndustryTemplates: viaInternalTenant || viaPlatformAdmin,
+    via: {
+      internalTenant: viaInternalTenant,
+      tiemacEmail: viaTiemacEmail,
+      platformAdmin: viaPlatformAdmin,
+    },
+  };
+}
+
 function normalizeTemplateId(value) {
   const raw = String(value || '').trim().toLowerCase();
   const slug = raw
@@ -208,8 +236,11 @@ async function listMarkableSimulations({ companyId, q, page = 1, limit = 50 } = 
   return { items, page: safePage, limit: safeLimit, total };
 }
 
-async function markSimulation({ sourceSimulationId, actorEmail, actorRole, ...input }) {
+async function markSimulation({ sourceSimulationId, actorEmail, actorRole, allowedCompanyId, ...input }) {
   const simulation = await loadSimulation(sourceSimulationId);
+  if (allowedCompanyId && String(simulation.companyID) !== String(allowedCompanyId)) {
+    throw httpError(403, 'Can only mark simulations from your company');
+  }
   const fields = buildTemplateFields(simulation, input, actorEmail);
 
   const [existingBySource, existingByTemplateId] = await Promise.all([
@@ -302,6 +333,9 @@ async function unmarkTemplate(id, { actorEmail, actorRole } = {}) {
 module.exports = {
   TEMPLATE_STATUSES,
   canManageIndustryTemplates,
+  isTiemacEmail,
+  isInternalTiemacTenant,
+  resolveIsTiemac,
   normalizeTemplateId,
   assertValidStatus,
   toPublicDto,

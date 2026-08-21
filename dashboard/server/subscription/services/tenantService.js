@@ -506,6 +506,7 @@ async function getTenantContext(companyId, userEmail) {
       templateId: tenant.industryTemplateId || null,
       provisioningStatus: tenant.industryProvisioningStatus || 'not_selected',
     },
+    ...require('./industryTemplateService').resolveIsTiemac({ tenant, email: userEmail }),
   };
 }
 

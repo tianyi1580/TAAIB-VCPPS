@@ -51,6 +51,8 @@ router.get('/me', requireAuth, async (req, res) => {
       role: ctx.tenantUser.role,
       roleLabel: ctx.permissions?.roleLabel || ctx.tenantUser.role,
       permissions: ctx.permissions,
+      isTiemac: ctx.isTiemac === true,
+      canMarkIndustryTemplates: ctx.canMarkIndustryTemplates === true,
     });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
@@ -216,6 +218,126 @@ router.post('/industry-explorer/copy-customize', requireAuth, async (req, res) =
       });
     }
     res.json({ status: true, allowed: true });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+function assertCanMarkIndustryTemplates(ctx, auth) {
+  const industryTemplateService = require('../services/industryTemplateService');
+  const identity = industryTemplateService.resolveIsTiemac({
+    tenant: ctx.tenant,
+    email: auth.email,
+    roles: auth.roles,
+  });
+  if (!identity.canMarkIndustryTemplates) {
+    const err = new Error('Tiemac internal tenant required to mark industry templates');
+    err.statusCode = 403;
+    throw err;
+  }
+  return identity;
+}
+
+// GET /api/subscription/tenant/industry-templates?companyId=
+router.get('/industry-templates', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx } = await loadTenantForExplorer(req, req.query.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const templates = await industryTemplateService.listTemplates({ status: req.query.status });
+    const companyId = String(ctx.tenant.companyId);
+    res.json({
+      status: true,
+      isTiemac: true,
+      canMarkIndustryTemplates: true,
+      templates: templates.filter((t) => String(t.sourceCompanyId) === companyId),
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/industry-templates/simulations', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.query.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const result = await industryTemplateService.listMarkableSimulations({
+      companyId: effectiveCompanyId,
+      q: req.query.q,
+      page: req.query.page,
+      limit: req.query.limit,
+    });
+    res.json({ status: true, isTiemac: true, canMarkIndustryTemplates: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/industry-templates', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx } = await loadTenantForExplorer(req, req.body.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const result = await industryTemplateService.markSimulation({
+      sourceSimulationId: req.body.sourceSimulationId,
+      allowedCompanyId: String(ctx.tenant.companyId),
+      templateId: req.body.templateId,
+      displayName: req.body.displayName,
+      version: req.body.version,
+      status: req.body.status,
+      summary: req.body.summary,
+      defaultStartRoute: req.body.defaultStartRoute,
+      sortOrder: req.body.sortOrder,
+      actorEmail: req.auth.email,
+      actorRole: 'tiemac_internal',
+    });
+    res.status(result.created ? 201 : 200).json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/industry-templates/:id', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx } = await loadTenantForExplorer(req, req.body.companyId || req.query.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const existing = await industryTemplateService.getTemplateById(req.params.id);
+    if (String(existing.sourceCompanyId) !== String(ctx.tenant.companyId)) {
+      return res.status(403).json({ status: false, message: 'Can only update templates from your company' });
+    }
+    const template = await industryTemplateService.updateTemplate(req.params.id, {
+      templateId: req.body.templateId,
+      displayName: req.body.displayName,
+      version: req.body.version,
+      status: req.body.status,
+      summary: req.body.summary,
+      defaultStartRoute: req.body.defaultStartRoute,
+      sortOrder: req.body.sortOrder,
+      actorEmail: req.auth.email,
+      actorRole: 'tiemac_internal',
+    });
+    res.json({ status: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/industry-templates/:id/unmark', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx } = await loadTenantForExplorer(req, req.body.companyId || req.query.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const existing = await industryTemplateService.getTemplateById(req.params.id);
+    if (String(existing.sourceCompanyId) !== String(ctx.tenant.companyId)) {
+      return res.status(403).json({ status: false, message: 'Can only unmark templates from your company' });
+    }
+    const template = await industryTemplateService.unmarkTemplate(req.params.id, {
+      actorEmail: req.auth.email,
+      actorRole: 'tiemac_internal',
+    });
+    res.json({ status: true, template });
   } catch (err) {
     res.status(err.statusCode || 400).json({ status: false, message: err.message });
   }

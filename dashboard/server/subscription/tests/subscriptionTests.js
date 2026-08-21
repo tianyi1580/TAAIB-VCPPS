@@ -365,11 +365,32 @@ test('public dropdown hides inactive templates and omits source ids', () => {
   assert.strictEqual(dto.sourceCompanyId, undefined);
 });
 
-test('only write platform admins can mark industry templates', () => {
+test('only write platform admins can mark industry templates via platform role', () => {
   assert.strictEqual(canManageIndustryTemplates(['platform_super_admin']), true);
   assert.strictEqual(canManageIndustryTemplates(['platform_subscription_admin']), true);
   assert.strictEqual(canManageIndustryTemplates(['platform_support_admin']), false);
   assert.strictEqual(canManageIndustryTemplates(['level0']), false);
+});
+
+test('isTiemac is independent of platform_super_admin', () => {
+  const { resolveIsTiemac } = require('../services/industryTemplateService');
+  const internal = resolveIsTiemac({
+    tenant: { industrySector: 'internal' },
+    email: 'developer@tiemac.com',
+    roles: ['tenant_admin'],
+  });
+  assert.strictEqual(internal.isTiemac, true);
+  assert.strictEqual(internal.canMarkIndustryTemplates, true);
+  assert.strictEqual(internal.via.internalTenant, true);
+  assert.strictEqual(internal.via.platformAdmin, false);
+
+  const customer = resolveIsTiemac({
+    tenant: { industrySector: 'manufacturing' },
+    email: 'bob@acme.com',
+    roles: ['tenant_admin'],
+  });
+  assert.strictEqual(customer.isTiemac, false);
+  assert.strictEqual(customer.canMarkIndustryTemplates, false);
 });
 
 console.log('\nIndustry Explorer dashboard payload:');

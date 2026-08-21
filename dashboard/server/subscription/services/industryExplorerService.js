@@ -273,6 +273,8 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     },
     modules,
     copy,
+    isTiemac: ctx.isTiemac === true,
+    canMarkIndustryTemplates: ctx.canMarkIndustryTemplates === true,
     upgrade: {
       required: !copy.canCopyCustomize,
       existingEndpoint: '/api/subscription/tenant/upgrade-request',
