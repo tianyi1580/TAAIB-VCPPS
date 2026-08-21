@@ -51,7 +51,7 @@ test('all service modules load', () => {
     'jwtVerifyService', 'keycloakAuthzSyncService', 'tenantIsolation',
     'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
     'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService', 'captchaService',
-    'featureProvisioningService',
+    'featureProvisioningService', 'industryTemplateService', 'industryExplorerService',
   ];
   for (const s of services) {
     require(`../services/${s}`);
@@ -89,13 +89,15 @@ test('payment provider registry loads', () => {
 // Route coverage
 console.log('\nRoute coverage:');
 const routeFiles = {
-  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /runtime-config', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation'],
+  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /runtime-config', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation', 'GET /industry-templates'],
   adminRoutes: [
     'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
     'GET /platform-staff', 'POST /platform-staff/invite',
     'PATCH /tenants/:tenantId/users/:userId/status', 'PATCH /tenants/:tenantId/users/:userId/role',
     'POST /tenants/:tenantId/users/:userId/resend-invitation', 'POST /tenants/:tenantId/users/invite',
+    'GET /industry-templates', 'GET /industry-templates/simulations', 'POST /industry-templates',
+    'PATCH /industry-templates/:id', 'POST /industry-templates/:id/unmark',
   ],
   tenantRoutes: [
     'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
@@ -104,6 +106,7 @@ const routeFiles = {
     'POST /access-requests/:requestId/review', 'PATCH /tenant-profile', 'POST /tenant-profile/logo',
     'GET /documents', 'POST /documents',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
+    'GET /industry-explorer', 'POST /industry-explorer/select', 'POST /industry-explorer/copy-customize',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
   webhookRoutes: ['POST /stripe'],
@@ -134,6 +137,8 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
     '/config/bulk/stripe', '/tenant/me', '/tenant/context', '/tenant/invite', '/tenant/checkout',
     '/tenant/profile', '/tenant/access-requests', '/tenant/tenant-profile/logo',
     '/upgrade-requests',
+    '/public/industry-templates', '/admin/industry-templates',
+    '/tenant/industry-explorer',
   ];
   for (const ep of required) {
     assert.ok(src.includes(ep), `Client API missing: ${ep}`);

@@ -1,0 +1,309 @@
+/**
+ * Tier 1 Industry Explorer — payload for the new front-door dashboard.
+ * Links point at existing SPA routes / existing apps. Does not copy vCPPS yet.
+ */
+const { KEYCLOAK_RESOURCES, PLAN_CODES } = require('../config');
+const { canAccess, checkSimulationQuota } = require('./entitlementService');
+const { getTenantPermissions } = require('./tenantPermissions');
+const { getActiveTemplateByTemplateId, listActiveTemplates } = require('./industryTemplateService');
+const { writeAudit } = require('./auditService');
+
+const AREA_OF_INTEREST_OPTIONS = [
+  { id: 'throughput_bottleneck', label: 'Throughput / bottleneck analysis' },
+  { id: 'quality_yield', label: 'Quality / yield' },
+  { id: 'energy_constraints', label: 'Energy / constraints' },
+  { id: 'maintenance_availability', label: 'Maintenance / availability' },
+];
+
+const EXPLORER_ROLE_OPTIONS = [
+  { id: 'operations_leadership', label: 'Operations / plant leadership' },
+  { id: 'process_engineer', label: 'Process engineer' },
+  { id: 'executive', label: 'Executive / sponsor' },
+];
+
+const COPY_LOCKED_MESSAGE =
+  'Your Tier 1 starter is protected. The provisioned use case counts against the 1 simulation allowed. Upgrade to copy and create additional simulations.';
+
+const PROVISIONING_MESSAGES = {
+  not_selected: 'Choose an industry starter to continue.',
+  selected: 'Starter selected. Copy into your workspace is pending — existing modules stay available.',
+  ready: 'Starter vCPPS is ready.',
+  failed: 'Provisioning issue—Tiemac has been notified.',
+};
+
+function httpError(statusCode, message) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+function optionLabel(options, id) {
+  const match = options.find((o) => o.id === id);
+  return match ? match.label : id || '';
+}
+
+function formatRemaining(endsAt, now = Date.now()) {
+  if (!endsAt) {
+    return { remainingMs: null, remainingLabel: null, expired: false };
+  }
+  const remainingMs = new Date(endsAt).getTime() - now;
+  if (remainingMs <= 0) {
+    return { remainingMs: 0, remainingLabel: 'Expired', expired: true };
+  }
+  const days = Math.floor(remainingMs / 86400000);
+  const hours = Math.floor((remainingMs % 86400000) / 3600000);
+  return { remainingMs, remainingLabel: `${days}d ${hours}h`, expired: false };
+}
+
+function buildCopyGate({ planCode, planLevel, quotaAllowed } = {}) {
+  const level = Number(planLevel);
+  const isTier1Envelope =
+    planCode === PLAN_CODES.LEVEL_0
+    || planCode === PLAN_CODES.LEVEL_1
+    || (!Number.isNaN(level) && level >= 0 && level < 2);
+
+  if (!planCode) {
+    return { canCopyCustomize: false, reason: 'no_plan', message: COPY_LOCKED_MESSAGE };
+  }
+  if (isTier1Envelope) {
+    return { canCopyCustomize: false, reason: 'upgrade_required', message: COPY_LOCKED_MESSAGE };
+  }
+  if (quotaAllowed === false) {
+    return { canCopyCustomize: false, reason: 'quota_exceeded', message: COPY_LOCKED_MESSAGE };
+  }
+  return { canCopyCustomize: true, reason: null, message: null };
+}
+
+function buildModules({
+  trialExpired,
+  canViewSimulation,
+  canUseSmartManufacturing,
+  canUseIntelligenceLayer,
+  grafanaReady,
+  grafanaOpenUrl,
+  startRoute,
+  simulationSMID,
+} = {}) {
+  const enabled = (flag) => Boolean(flag) && !trialExpired;
+  return [
+    {
+      key: 'start_here',
+      label: 'Start Here',
+      kind: 'spa',
+      href: startRoute || '/industry-explorer',
+      enabled: !trialExpired,
+      lockedReason: trialExpired ? 'trial_expired' : null,
+    },
+    {
+      key: 'simulation_front_end',
+      label: 'Simulation Front End',
+      kind: 'spa',
+      href: '/view-simulation',
+      query: simulationSMID ? { smid: simulationSMID } : {},
+      enabled: enabled(canViewSimulation),
+      lockedReason: trialExpired ? 'trial_expired' : (canViewSimulation ? null : 'not_entitled'),
+    },
+    {
+      key: 'smart_manufacturing',
+      label: 'Smart Manufacturing – vCPPS',
+      kind: 'spa',
+      href: '/dashboard',
+      enabled: enabled(canUseSmartManufacturing || canViewSimulation),
+      lockedReason: trialExpired ? 'trial_expired' : null,
+    },
+    {
+      key: 'intelligence_layer',
+      label: 'Intelligence Layer',
+      kind: 'external',
+      href: 'https://intelligence.tiemac.com/',
+      enabled: enabled(canUseIntelligenceLayer),
+      lockedReason: trialExpired ? 'trial_expired' : (canUseIntelligenceLayer ? null : 'not_entitled'),
+    },
+    {
+      key: 'grafana',
+      label: 'Visualization (Grafana)',
+      kind: 'spa',
+      href: '/visualizations',
+      externalHref: grafanaOpenUrl || 'https://grafana.tiemac.com',
+      enabled: !trialExpired,
+      lockedReason: trialExpired ? 'trial_expired' : null,
+    },
+  ];
+}
+
+function resolveProvisioningStatus(tenant = {}) {
+  if (tenant.industryProvisioningStatus === 'ready' || tenant.provisionedSimulationId) {
+    return 'ready';
+  }
+  if (tenant.industryProvisioningStatus === 'failed') {
+    return 'failed';
+  }
+  if (tenant.industryTemplateId) {
+    return 'selected';
+  }
+  return 'not_selected';
+}
+
+function getDropdownCatalogExtras() {
+  return {
+    areaOfInterestOptions: AREA_OF_INTEREST_OPTIONS,
+    roleOptions: EXPLORER_ROLE_OPTIONS,
+  };
+}
+
+async function getDropdownCatalog() {
+  const templates = await listActiveTemplates();
+  return { templates, ...getDropdownCatalogExtras() };
+}
+
+async function loadGrafana(tenant) {
+  try {
+    const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
+    const state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id }).lean();
+    const grafanaBase = (process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
+    const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
+    const orgQ = state?.grafanaOrgId ? `orgId=${encodeURIComponent(String(state.grafanaOrgId))}` : '';
+    const openUrl = ready
+      ? (state.grafanaDashboardUid
+        ? `${grafanaBase}/d/${encodeURIComponent(state.grafanaDashboardUid)}?${orgQ}`
+        : `${grafanaBase}/?${orgQ}`)
+      : grafanaBase;
+    return { ready, openUrl, provisioningStatus: state?.status || 'NOT_PROVISIONED' };
+  } catch (err) {
+    return { ready: false, openUrl: 'https://grafana.tiemac.com', provisioningStatus: 'UNKNOWN' };
+  }
+}
+
+function applySelectionFields(tenant, { templateId, areaOfInterest, explorerRole }) {
+  tenant.industryTemplateId = templateId;
+  tenant.industryAreaOfInterest = areaOfInterest || '';
+  tenant.industryExplorerRole = explorerRole || '';
+  if (tenant.industryProvisioningStatus !== 'ready') {
+    tenant.industryProvisioningStatus = 'selected';
+  }
+  return tenant;
+}
+
+async function selectTemplate({ tenant, templateId, areaOfInterest, explorerRole, actorEmail }) {
+  const template = await getActiveTemplateByTemplateId(templateId);
+  applySelectionFields(tenant, {
+    templateId: template.templateId,
+    areaOfInterest,
+    explorerRole,
+  });
+  await tenant.save();
+  await writeAudit({
+    tenantId: tenant._id,
+    actorEmail,
+    actionType: 'industry_explorer.selected',
+    targetEntityType: 'subscription_tenant',
+    targetEntityId: tenant._id,
+    summary: `Selected industry starter ${template.templateId}`,
+    details: { templateId: template.templateId, areaOfInterest, explorerRole },
+  });
+  return template;
+}
+
+async function buildExplorer({ ctx, companyId, userEmail }) {
+  const { tenant, tenantUser, subscription, plan, permissions } = ctx;
+  const provisioningStatus = resolveProvisioningStatus(tenant);
+  let template = null;
+  if (tenant.industryTemplateId) {
+    try {
+      template = await getActiveTemplateByTemplateId(tenant.industryTemplateId);
+    } catch (err) {
+      template = {
+        templateId: tenant.industryTemplateId,
+        displayName: tenant.industryTemplateId,
+        status: 'inactive',
+        summary: '',
+        defaultStartRoute: '/industry-explorer',
+      };
+    }
+  }
+
+  const companyIdStr = String(tenant.companyId || companyId);
+  const [simAccess, smAccess, ilAccess, grafanaAccess, quota, grafana] = await Promise.all([
+    canAccess({ companyId: companyIdStr, featureKey: KEYCLOAK_RESOURCES.SIMULATION_MODULE, scope: 'view', userEmail }),
+    canAccess({ companyId: companyIdStr, featureKey: KEYCLOAK_RESOURCES.SMART_MANUFACTURING_MODULE, scope: 'view', userEmail }),
+    canAccess({ companyId: companyIdStr, featureKey: KEYCLOAK_RESOURCES.INTELLIGENCE_LAYER_MODULE, scope: 'view', userEmail }),
+    canAccess({ companyId: companyIdStr, featureKey: KEYCLOAK_RESOURCES.GRAFANA_VISUAL_ACCESS, scope: 'view', userEmail }),
+    checkSimulationQuota(companyIdStr, userEmail),
+    loadGrafana(tenant),
+  ]);
+
+  const trial = formatRemaining(subscription?.effectiveEndDate);
+  const copy = buildCopyGate({
+    planCode: plan?.planCode,
+    planLevel: plan?.level,
+    quotaAllowed: quota.allowed,
+  });
+  const perms = permissions || getTenantPermissions(tenantUser?.role);
+  const modules = buildModules({
+    trialExpired: trial.expired,
+    canViewSimulation: simAccess.allowed && perms.canViewSimulation,
+    canUseSmartManufacturing: smAccess.allowed && perms.canUseSmartManufacturing,
+    canUseIntelligenceLayer: ilAccess.allowed && perms.canUseIntelligenceLayer,
+    grafanaReady: grafanaAccess.allowed && grafana.ready,
+    grafanaOpenUrl: grafana.openUrl,
+    startRoute: template?.defaultStartRoute || '/industry-explorer',
+    simulationSMID: null,
+  });
+
+  return {
+    accessLevel: plan?.planCode === PLAN_CODES.LEVEL_0 ? 'Level 1 trial envelope' : (plan?.planDisplayName || plan?.planCode || null),
+    planCode: plan?.planCode || null,
+    template,
+    selection: {
+      templateId: tenant.industryTemplateId || null,
+      areaOfInterest: tenant.industryAreaOfInterest || null,
+      areaOfInterestLabel: optionLabel(AREA_OF_INTEREST_OPTIONS, tenant.industryAreaOfInterest),
+      role: tenant.industryExplorerRole || null,
+      roleLabel: optionLabel(EXPLORER_ROLE_OPTIONS, tenant.industryExplorerRole),
+    },
+    provisioning: {
+      status: provisioningStatus,
+      userMessage: PROVISIONING_MESSAGES[provisioningStatus],
+      starterSimulationId: tenant.provisionedSimulationId || null,
+    },
+    trial: {
+      startsAt: subscription?.effectiveStartDate || subscription?.activatedAt || null,
+      endsAt: subscription?.effectiveEndDate || null,
+      ...trial,
+    },
+    modules,
+    copy,
+    upgrade: {
+      required: !copy.canCopyCustomize,
+      existingEndpoint: '/api/subscription/tenant/upgrade-request',
+    },
+    ...getDropdownCatalogExtras(),
+  };
+}
+
+async function checkCopyCustomize({ ctx, companyId, userEmail }) {
+  const quota = await checkSimulationQuota(String(ctx.tenant.companyId || companyId), userEmail);
+  const copy = buildCopyGate({
+    planCode: ctx.plan?.planCode,
+    planLevel: ctx.plan?.level,
+    quotaAllowed: quota.allowed,
+  });
+  return { allowed: copy.canCopyCustomize, ...copy };
+}
+
+module.exports = {
+  AREA_OF_INTEREST_OPTIONS,
+  EXPLORER_ROLE_OPTIONS,
+  COPY_LOCKED_MESSAGE,
+  PROVISIONING_MESSAGES,
+  formatRemaining,
+  buildCopyGate,
+  buildModules,
+  resolveProvisioningStatus,
+  getDropdownCatalogExtras,
+  getDropdownCatalog,
+  applySelectionFields,
+  selectTemplate,
+  buildExplorer,
+  checkCopyCustomize,
+};

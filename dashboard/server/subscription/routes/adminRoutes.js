@@ -660,4 +660,94 @@ router.post('/documents/:documentId/review', requireWriteAdmin, async (req, res)
   }
 });
 
+// --- Industry Explorer template registry (Tier 1 / Level 0) ---
+router.get('/industry-templates', async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const templates = await industryTemplateService.listTemplates({ status: req.query.status });
+    res.json({ status: true, templates });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/industry-templates/simulations', async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const result = await industryTemplateService.listMarkableSimulations({
+      companyId: req.query.companyId,
+      q: req.query.q,
+      page: req.query.page,
+      limit: req.query.limit,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/industry-templates/:id', async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const template = await industryTemplateService.getTemplateById(req.params.id);
+    res.json({ status: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 404).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/industry-templates', requireWriteAdmin, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const result = await industryTemplateService.markSimulation({
+      sourceSimulationId: req.body.sourceSimulationId,
+      templateId: req.body.templateId,
+      displayName: req.body.displayName,
+      version: req.body.version,
+      status: req.body.status,
+      summary: req.body.summary,
+      defaultStartRoute: req.body.defaultStartRoute,
+      sortOrder: req.body.sortOrder,
+      actorEmail: req.auth.email,
+      actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
+    });
+    res.status(result.created ? 201 : 200).json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+router.patch('/industry-templates/:id', requireWriteAdmin, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const template = await industryTemplateService.updateTemplate(req.params.id, {
+      templateId: req.body.templateId,
+      displayName: req.body.displayName,
+      version: req.body.version,
+      status: req.body.status,
+      summary: req.body.summary,
+      defaultStartRoute: req.body.defaultStartRoute,
+      sortOrder: req.body.sortOrder,
+      actorEmail: req.auth.email,
+      actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
+    });
+    res.json({ status: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/industry-templates/:id/unmark', requireWriteAdmin, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const template = await industryTemplateService.unmarkTemplate(req.params.id, {
+      actorEmail: req.auth.email,
+      actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
+    });
+    res.json({ status: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;

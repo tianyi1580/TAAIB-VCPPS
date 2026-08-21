@@ -20,6 +20,7 @@ export const publicApi = {
     axios.get(`${BASE}/public/invitation`, { params: { token } }).then((r) => r.data),
   acceptInvitation: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/public/accept-invitation`, body).then((r) => r.data),
+  getIndustryTemplates: () => axios.get(`${BASE}/public/industry-templates`).then((r) => r.data),
 };
 
 // ─── Admin ─────────────────────────────────────────────────────────────────
@@ -128,6 +129,18 @@ export const adminApi = {
     axios.post(`${BASE}/admin/legacy-users/revoke-bypass`, body, auth()).then((r) => r.data),
   activateInternalTenant: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/admin/legacy-users/activate-internal-tenant`, body, auth()).then((r) => r.data),
+  listIndustryTemplates: (status?: string) =>
+    axios.get(`${BASE}/admin/industry-templates`, { params: { status }, ...auth() }).then((r) => r.data),
+  listMarkableSimulations: (params?: Record<string, unknown>) =>
+    axios.get(`${BASE}/admin/industry-templates/simulations`, { params, ...auth() }).then((r) => r.data),
+  getIndustryTemplate: (id: string) =>
+    axios.get(`${BASE}/admin/industry-templates/${id}`, auth()).then((r) => r.data),
+  markIndustryTemplate: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/admin/industry-templates`, body, auth()).then((r) => r.data),
+  updateIndustryTemplate: (id: string, body: Record<string, unknown>) =>
+    axios.patch(`${BASE}/admin/industry-templates/${id}`, body, auth()).then((r) => r.data),
+  unmarkIndustryTemplate: (id: string) =>
+    axios.post(`${BASE}/admin/industry-templates/${id}/unmark`, {}, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────
@@ -154,6 +167,12 @@ export const tenantApi = {
     axios.get(`${BASE}/tenant/context`, { params: { companyId }, ...auth() }).then((r) => r.data),
   getGrafana: (companyId: string) =>
     axios.get(`${BASE}/tenant/grafana`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  getIndustryExplorer: (companyId: string) =>
+    axios.get(`${BASE}/tenant/industry-explorer`, { params: { companyId }, ...auth() }).then((r) => r.data),
+  selectIndustryTemplate: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/industry-explorer/select`, body, auth()).then((r) => r.data),
+  copyCustomizeIndustryStarter: (body: Record<string, unknown>) =>
+    axios.post(`${BASE}/tenant/industry-explorer/copy-customize`, body, auth()).then((r) => r.data),
   startCheckout: (companyId: string, successUrl: string, cancelUrl: string) =>
     axios.post(`${BASE}/tenant/checkout`, { companyId, successUrl, cancelUrl }, auth()).then((r) => r.data),
   getUsers: (companyId: string) =>

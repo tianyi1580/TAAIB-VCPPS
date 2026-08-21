@@ -135,6 +135,92 @@ router.get('/grafana', requireAuth, async (req, res) => {
   }
 });
 
+async function loadTenantForExplorer(req, companyId) {
+  if (!companyId) {
+    const err = new Error('companyId required');
+    err.statusCode = 400;
+    throw err;
+  }
+  const isolation = await assertCompanyAccess(req.auth, companyId);
+  if (!isolation.ok) {
+    const err = new Error(isolation.message);
+    err.statusCode = isolation.statusCode;
+    throw err;
+  }
+  const effectiveCompanyId = isolation.resolvedViaEmail ? isolation.companyId : companyId;
+  const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+  if (!ctx?.tenant) {
+    const err = new Error('No subscription tenant');
+    err.statusCode = 404;
+    throw err;
+  }
+  return { ctx, effectiveCompanyId };
+}
+
+// GET /api/subscription/tenant/industry-explorer?companyId=
+router.get('/industry-explorer', requireAuth, async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.query.companyId);
+    const explorer = await industryExplorerService.buildExplorer({
+      ctx,
+      companyId: effectiveCompanyId,
+      userEmail: req.auth.email,
+    });
+    res.json({ status: true, explorer });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/tenant/industry-explorer/select
+router.post('/industry-explorer/select', requireAuth, async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.body.companyId);
+    await industryExplorerService.selectTemplate({
+      tenant: ctx.tenant,
+      templateId: req.body.templateId || req.body.industryTemplateId,
+      areaOfInterest: req.body.areaOfInterest || req.body.industryAreaOfInterest,
+      explorerRole: req.body.role || req.body.industryExplorerRole,
+      actorEmail: req.auth.email,
+    });
+    const explorer = await industryExplorerService.buildExplorer({
+      ctx: await tenantService.getTenantContext(effectiveCompanyId, req.auth.email),
+      companyId: effectiveCompanyId,
+      userEmail: req.auth.email,
+    });
+    res.json({ status: true, explorer });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+// POST /api/subscription/tenant/industry-explorer/copy-customize
+router.post('/industry-explorer/copy-customize', requireAuth, async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.body.companyId);
+    const result = await industryExplorerService.checkCopyCustomize({
+      ctx,
+      companyId: effectiveCompanyId,
+      userEmail: req.auth.email,
+    });
+    if (!result.allowed) {
+      return res.status(403).json({
+        status: false,
+        allowed: false,
+        reason: result.reason,
+        message: result.message,
+        upgrade: { existingEndpoint: '/api/subscription/tenant/upgrade-request' },
+      });
+    }
+    res.json({ status: true, allowed: true });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/checkout — billing contact or tenant admin
 router.post('/checkout', requireAuth, requireTenantBilling, async (req, res) => {
   try {

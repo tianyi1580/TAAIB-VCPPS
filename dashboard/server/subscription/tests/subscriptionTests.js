@@ -306,5 +306,127 @@ test('failed payment grace days', () => {
   assert.strictEqual(failedPaymentGraceDays(FAILED_PAYMENT_POLICIES.GRACE_7_DAYS), 7);
 });
 
+console.log('\nIndustry Explorer template registry:');
+const {
+  normalizeTemplateId,
+  assertValidStatus,
+  buildTemplateFields,
+  filterActiveTemplates,
+  toPublicDto,
+  canManageIndustryTemplates,
+} = require('../services/industryTemplateService');
+
+test('normalizeTemplateId slugs display names', () => {
+  assert.strictEqual(normalizeTemplateId('Grain & Cereal Manufacturing'), 'tpl_grain_and_cereal_manufacturing');
+  assert.strictEqual(normalizeTemplateId('tpl_grain_cereal_v1'), 'tpl_grain_cereal_v1');
+});
+
+test('normalizeTemplateId rejects empty values', () => {
+  assert.throws(() => normalizeTemplateId('   '), /templateId is required/);
+});
+
+test('assertValidStatus accepts active/inactive only', () => {
+  assert.strictEqual(assertValidStatus('active'), 'active');
+  assert.strictEqual(assertValidStatus('inactive'), 'inactive');
+  assert.throws(() => assertValidStatus('validated'), /status must be one of/);
+});
+
+test('buildTemplateFields copies source simulation and rejects drafts', () => {
+  const sim = {
+    _id: 'sim-1',
+    companyID: 'co-tiemac',
+    simulationName: 'Grain & Cereal',
+    simulationDescription: 'Starter plant',
+    simulationSMID: 'smid-1',
+    isDraft: false,
+  };
+  const fields = buildTemplateFields(sim, { status: 'active' }, 'admin@tiemac.com');
+  assert.strictEqual(fields.templateId, 'tpl_grain_and_cereal');
+  assert.strictEqual(fields.sourceCompanyId, 'co-tiemac');
+  assert.strictEqual(fields.sourceSimulationId, 'sim-1');
+  assert.strictEqual(fields.displayName, 'Grain & Cereal');
+  assert.strictEqual(fields.markedBy, 'admin@tiemac.com');
+  assert.ok(fields.markedAt);
+  assert.throws(
+    () => buildTemplateFields({ ...sim, isDraft: true }, {}),
+    /Drafts cannot be marked/,
+  );
+});
+
+test('public dropdown hides inactive templates and omits source ids', () => {
+  const publicList = filterActiveTemplates([
+    { templateId: 'tpl_grain', displayName: 'Grain', status: 'active', version: '1.0', sourceSimulationId: 'secret' },
+    { templateId: 'tpl_tire', displayName: 'Tire', status: 'inactive', version: '1.0', sourceSimulationId: 'secret2' },
+  ]);
+  assert.strictEqual(publicList.length, 1);
+  assert.strictEqual(publicList[0].templateId, 'tpl_grain');
+  assert.strictEqual(publicList[0].sourceSimulationId, undefined);
+  const dto = toPublicDto({ templateId: 'tpl_x', displayName: 'X', status: 'active', sourceCompanyId: 'hidden' });
+  assert.strictEqual(dto.sourceCompanyId, undefined);
+});
+
+test('only write platform admins can mark industry templates', () => {
+  assert.strictEqual(canManageIndustryTemplates(['platform_super_admin']), true);
+  assert.strictEqual(canManageIndustryTemplates(['platform_subscription_admin']), true);
+  assert.strictEqual(canManageIndustryTemplates(['platform_support_admin']), false);
+  assert.strictEqual(canManageIndustryTemplates(['level0']), false);
+});
+
+console.log('\nIndustry Explorer dashboard payload:');
+const {
+  formatRemaining,
+  buildCopyGate,
+  buildModules,
+  resolveProvisioningStatus,
+  COPY_LOCKED_MESSAGE,
+} = require('../services/industryExplorerService');
+
+test('formatRemaining shows days and hours', () => {
+  const now = Date.parse('2026-08-21T00:00:00Z');
+  const r = formatRemaining('2026-08-23T12:00:00Z', now);
+  assert.strictEqual(r.expired, false);
+  assert.strictEqual(r.remainingLabel, '2d 12h');
+});
+
+test('formatRemaining marks expired trials', () => {
+  const r = formatRemaining('2020-01-01T00:00:00Z', Date.parse('2026-08-21T00:00:00Z'));
+  assert.strictEqual(r.expired, true);
+  assert.strictEqual(r.remainingLabel, 'Expired');
+});
+
+test('copy/customize is locked for Level 0 and Level 1', () => {
+  const l0 = buildCopyGate({ planCode: 'level0', planLevel: 0, quotaAllowed: true });
+  assert.strictEqual(l0.canCopyCustomize, false);
+  assert.strictEqual(l0.reason, 'upgrade_required');
+  assert.ok(l0.message.includes('Upgrade'));
+  const l1 = buildCopyGate({ planCode: 'level1', planLevel: 1, quotaAllowed: true });
+  assert.strictEqual(l1.canCopyCustomize, false);
+  const l2 = buildCopyGate({ planCode: 'level2', planLevel: 2, quotaAllowed: true });
+  assert.strictEqual(l2.canCopyCustomize, true);
+});
+
+test('modules point at existing routes, not new pages', () => {
+  const modules = buildModules({
+    trialExpired: false,
+    canViewSimulation: true,
+    canUseSmartManufacturing: true,
+    canUseIntelligenceLayer: true,
+    grafanaOpenUrl: 'https://grafana.tiemac.com/d/abc',
+    startRoute: '/industry-explorer',
+  });
+  const byKey = Object.fromEntries(modules.map((m) => [m.key, m]));
+  assert.strictEqual(byKey.simulation_front_end.href, '/view-simulation');
+  assert.strictEqual(byKey.smart_manufacturing.href, '/dashboard');
+  assert.strictEqual(byKey.intelligence_layer.href, 'https://intelligence.tiemac.com/');
+  assert.strictEqual(byKey.grafana.href, '/visualizations');
+  assert.strictEqual(COPY_LOCKED_MESSAGE.includes('1 simulation'), true);
+});
+
+test('provisioning status follows template selection', () => {
+  assert.strictEqual(resolveProvisioningStatus({}), 'not_selected');
+  assert.strictEqual(resolveProvisioningStatus({ industryTemplateId: 'tpl_grain' }), 'selected');
+  assert.strictEqual(resolveProvisioningStatus({ industryProvisioningStatus: 'ready', provisionedSimulationId: 'x' }), 'ready');
+});
+
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
 if (failed > 0) process.exitCode = 1;

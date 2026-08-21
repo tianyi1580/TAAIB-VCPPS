@@ -107,6 +107,17 @@ router.get('/plans', async (req, res) => {
   }
 });
 
+// GET /api/subscription/public/industry-templates — active Industry Explorer starters for the dropdown
+router.get('/industry-templates', async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const catalog = await industryExplorerService.getDropdownCatalog();
+    res.json({ status: true, ...catalog });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
 // GET /api/subscription/public/invitation?token= - get invitation details before accepting
 router.get('/invitation', async (req, res) => {
   try {

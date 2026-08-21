@@ -57,6 +57,16 @@ const subscriptionTenantSchema = new mongoose.Schema(
     // Subscription request
     requestedPlanCode: { type: String },
     intendedUseCase: { type: String },
+    /** Tier 1 Industry Explorer — selected golden template (templateId string, not Mongo _id). */
+    industryTemplateId: { type: String, default: '' },
+    industryAreaOfInterest: { type: String, default: '' },
+    industryExplorerRole: { type: String, default: '' },
+    industryProvisioningStatus: {
+      type: String,
+      enum: ['not_selected', 'selected', 'ready', 'failed'],
+      default: 'not_selected',
+    },
+    provisionedSimulationId: { type: String, default: '' },
     manufacturingUseCaseType: { type: String },
     expectedUserCount: { type: Number },
     expectedSimulationsPerMonth: { type: Number },

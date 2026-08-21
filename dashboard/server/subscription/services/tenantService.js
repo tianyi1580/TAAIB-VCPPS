@@ -69,6 +69,9 @@ async function registerTenant(fields) {
     exportControlConfirmed,
     taxId,
     isPublicSignup,
+    industryTemplateId,
+    industryAreaOfInterest,
+    industryExplorerRole,
   } = fields;
 
   const existing = await SubscriptionTenant.findOne({ primaryContactEmail });
@@ -125,6 +128,15 @@ async function registerTenant(fields) {
     emailVerificationExpiresAt: tokenExpiry,
     submittedAt: new Date(),
   };
+
+  if (industryTemplateId) {
+    const { getActiveTemplateByTemplateId } = require('./industryTemplateService');
+    const template = await getActiveTemplateByTemplateId(industryTemplateId);
+    tenantData.industryTemplateId = template.templateId;
+    tenantData.industryAreaOfInterest = industryAreaOfInterest || '';
+    tenantData.industryExplorerRole = industryExplorerRole || '';
+    tenantData.industryProvisioningStatus = 'selected';
+  }
 
   let tenant;
   if (existing) {
@@ -474,7 +486,7 @@ async function getTenantContext(companyId, userEmail) {
   const { refreshTenantUsageSnapshot } = require('./entitlementService');
   const { getTenantPermissions } = require('./tenantPermissions');
   const limitPlan = upgradePaymentPending && currentPlan ? currentPlan : approvedPlan;
-  const usage = await refreshTenantUsageSnapshot(tenant, limitPlan);
+    const usage = await refreshTenantUsageSnapshot(tenant, limitPlan);
   const permissions = tenantUser?.role ? getTenantPermissions(tenantUser.role) : null;
   const { buildSummaryForTenant } = require('./consultationHoursService');
   const consultationHours = await buildSummaryForTenant(tenant, limitPlan);
@@ -490,6 +502,10 @@ async function getTenantContext(companyId, userEmail) {
     usage,
     permissions,
     consultationHours,
+    industryExplorer: {
+      templateId: tenant.industryTemplateId || null,
+      provisioningStatus: tenant.industryProvisioningStatus || 'not_selected',
+    },
   };
 }
 
@@ -750,6 +766,10 @@ async function saveRegistrationDraft(fields) {
     exportControlConfirmed: !!fields.exportControlConfirmed,
     companyId: company?._id,
     lifecycleStatus: TENANT_LIFECYCLE.DRAFT,
+    industryTemplateId: fields.industryTemplateId || '',
+    industryAreaOfInterest: fields.industryAreaOfInterest || '',
+    industryExplorerRole: fields.industryExplorerRole || '',
+    industryProvisioningStatus: fields.industryTemplateId ? 'selected' : 'not_selected',
   };
 
   let tenant;
