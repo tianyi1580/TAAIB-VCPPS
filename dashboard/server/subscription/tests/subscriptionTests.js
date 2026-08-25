@@ -24,10 +24,21 @@ const { isJwtVerifyEnabled } = require('../services/jwtVerifyService');
 
 let passed = 0;
 let failed = 0;
+const pending = [];
 
 function test(name, fn) {
   try {
-    fn();
+    const result = fn();
+    if (result && typeof result.then === 'function') {
+      pending.push(result.then(() => {
+        passed++;
+        console.log(`  ✓ ${name}`);
+      }).catch((err) => {
+        failed++;
+        console.error(`  ✗ ${name}: ${err.message}`);
+      }));
+      return;
+    }
     passed++;
     console.log(`  ✓ ${name}`);
   } catch (err) {
@@ -443,11 +454,96 @@ test('modules point at existing routes, not new pages', () => {
   assert.strictEqual(COPY_LOCKED_MESSAGE.includes('1 simulation'), true);
 });
 
+test('modules include simulation SMID query when starter is copied', () => {
+  const modules = buildModules({
+    trialExpired: false,
+    canViewSimulation: true,
+    canUseSmartManufacturing: true,
+    canUseIntelligenceLayer: true,
+    startRoute: '/industry-explorer',
+    simulationSMID: 'https://tiemac.com/ids/sm/cloned-sim',
+  });
+  const sim = modules.find((m) => m.key === 'simulation_front_end');
+  assert.strictEqual(sim.query.smid, 'https://tiemac.com/ids/sm/cloned-sim');
+});
+
 test('provisioning status follows template selection', () => {
   assert.strictEqual(resolveProvisioningStatus({}), 'not_selected');
   assert.strictEqual(resolveProvisioningStatus({ industryTemplateId: 'tpl_grain' }), 'selected');
   assert.strictEqual(resolveProvisioningStatus({ industryProvisioningStatus: 'ready', provisionedSimulationId: 'x' }), 'ready');
 });
 
-console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exitCode = 1;
+console.log('\nIndustry starter copy:');
+const {
+  remapString,
+  remapDeep,
+  buildClonePayload,
+  tryProvisionIfActive,
+} = require('../services/industryStarterCopyService');
+
+test('remapString replaces company ids in SMID URIs', () => {
+  const from = '69b0024381090138e37b8376';
+  const to = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const uri = `https://tiemac.com/ids/sm/${from}/Sensors`;
+  assert.strictEqual(remapString(uri, [[from, to]]), `https://tiemac.com/ids/sm/${to}/Sensors`);
+});
+
+test('remapDeep remaps nested payload strings and leaves unrelated values', () => {
+  const from = 'src-company';
+  const to = 'dst-company';
+  const out = remapDeep({
+    companyID: from,
+    nested: { path: `/vcpps/${from}/A1` },
+    list: [from, 12, true],
+    keep: 'untouched',
+  }, [[from, to]]);
+  assert.strictEqual(out.companyID, to);
+  assert.strictEqual(out.nested.path, '/vcpps/dst-company/A1');
+  assert.strictEqual(out.list[0], to);
+  assert.strictEqual(out.list[1], 12);
+  assert.strictEqual(out.keep, 'untouched');
+});
+
+test('buildClonePayload strips identity, remaps company, and stamps provenance', () => {
+  const cloned = buildClonePayload({
+    _id: 'src-sim-id',
+    __v: 3,
+    createdAt: new Date('2020-01-01'),
+    payloadFileId: 'gridfs-id',
+    companyID: 'src-co',
+    userID: 'src-user',
+    simulationSMID: 'smid-src-co',
+    simulationName: 'Grain mill',
+    isDraft: true,
+    draftName: 'wip',
+    metadata: { plant: 'A', note: 'keep' },
+  }, {
+    targetCompanyId: 'dst-co',
+    targetUserId: 'dst-user',
+    templateId: 'tpl_grain',
+  });
+  assert.strictEqual(cloned._id, undefined);
+  assert.strictEqual(cloned.payloadFileId, undefined);
+  assert.strictEqual(cloned.companyID, 'dst-co');
+  assert.strictEqual(cloned.userID, 'dst-user');
+  assert.strictEqual(cloned.simulationSMID, 'smid-dst-co');
+  assert.strictEqual(cloned.isDraft, false);
+  assert.strictEqual(cloned.draftName, '');
+  assert.strictEqual(cloned.metadata.plant, 'A');
+  assert.strictEqual(cloned.metadata.industryExplorer.clonedFromTemplateId, 'tpl_grain');
+  assert.strictEqual(cloned.metadata.industryExplorer.clonedFromSimulationId, 'src-sim-id');
+});
+
+test('tryProvisionIfActive skips tenants that are not Active', async () => {
+  const result = await tryProvisionIfActive({
+    lifecycleStatus: 'Submitted',
+    industryTemplateId: 'tpl_grain',
+  }, 'dev@tiemac.com');
+  assert.strictEqual(result.skipped, true);
+  assert.strictEqual(result.reason, 'tenant_not_active');
+});
+
+Promise.all(pending).then(() => {
+  console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
+  if (failed > 0) process.exitCode = 1;
+});

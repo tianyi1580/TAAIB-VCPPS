@@ -173,7 +173,7 @@ async function getTemplateById(id) {
   return toAdminDto(doc);
 }
 
-async function getActiveTemplateByTemplateId(templateId) {
+async function getActiveTemplateRecord(templateId) {
   if (!templateId) {
     throw httpError(400, 'templateId is required');
   }
@@ -184,7 +184,11 @@ async function getActiveTemplateByTemplateId(templateId) {
   if (!doc) {
     throw httpError(400, 'This starter is temporarily unavailable.');
   }
-  return toPublicDto(doc);
+  return doc;
+}
+
+async function getActiveTemplateByTemplateId(templateId) {
+  return toPublicDto(await getActiveTemplateRecord(templateId));
 }
 
 async function listMarkableSimulations({ companyId, q, page = 1, limit = 50 } = {}) {
@@ -346,6 +350,7 @@ module.exports = {
   listTemplates,
   getTemplateById,
   getActiveTemplateByTemplateId,
+  getActiveTemplateRecord,
   listMarkableSimulations,
   markSimulation,
   updateTemplate,

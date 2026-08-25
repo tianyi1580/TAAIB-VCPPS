@@ -198,6 +198,24 @@ router.post('/industry-explorer/select', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/subscription/tenant/industry-explorer/provision — retry starter copy
+router.post('/industry-explorer/provision', requireAuth, async (req, res) => {
+  try {
+    const { tryProvisionStarterForTenant } = require('../services/industryStarterCopyService');
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.body.companyId);
+    const result = await tryProvisionStarterForTenant(ctx.tenant, req.auth.email);
+    const explorer = await industryExplorerService.buildExplorer({
+      ctx: await tenantService.getTenantContext(effectiveCompanyId, req.auth.email),
+      companyId: effectiveCompanyId,
+      userEmail: req.auth.email,
+    });
+    res.json({ status: true, result, explorer });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/industry-explorer/copy-customize
 router.post('/industry-explorer/copy-customize', requireAuth, async (req, res) => {
   try {

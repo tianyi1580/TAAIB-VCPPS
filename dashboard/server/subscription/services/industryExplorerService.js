@@ -1,6 +1,7 @@
 /**
  * Tier 1 Industry Explorer — payload for the new front-door dashboard.
- * Links point at existing SPA routes / existing apps. Does not copy vCPPS yet.
+ * Links point at existing SPA routes / existing apps.
+ * Starter copy clones SimulationHistory into the tenant (not live Vcpps/BaSyx).
  */
 const { KEYCLOAK_RESOURCES, PLAN_CODES } = require('../config');
 const { canAccess, checkSimulationQuota } = require('./entitlementService');
@@ -26,7 +27,7 @@ const COPY_LOCKED_MESSAGE =
 
 const PROVISIONING_MESSAGES = {
   not_selected: 'Choose an industry starter to continue.',
-  selected: 'Starter selected. Copy into your workspace is pending — existing modules stay available.',
+  selected: 'Starter selected. Copy into your workspace starts once the tenant is active.',
   ready: 'Starter vCPPS is ready.',
   failed: 'Provisioning issue—Tiemac has been notified.',
 };
@@ -186,6 +187,13 @@ function applySelectionFields(tenant, { templateId, areaOfInterest, explorerRole
 
 async function selectTemplate({ tenant, templateId, areaOfInterest, explorerRole, actorEmail }) {
   const template = await getActiveTemplateByTemplateId(templateId);
+  if (
+    tenant.provisionedSimulationId
+    && tenant.industryTemplateId
+    && tenant.industryTemplateId !== template.templateId
+  ) {
+    throw httpError(409, 'Starter already provisioned. Upgrade to copy and create additional simulations.');
+  }
   applySelectionFields(tenant, {
     templateId: template.templateId,
     areaOfInterest,
@@ -201,6 +209,8 @@ async function selectTemplate({ tenant, templateId, areaOfInterest, explorerRole
     summary: `Selected industry starter ${template.templateId}`,
     details: { templateId: template.templateId, areaOfInterest, explorerRole },
   });
+  const { tryProvisionIfActive } = require('./industryStarterCopyService');
+  await tryProvisionIfActive(tenant, actorEmail);
   return template;
 }
 
@@ -239,6 +249,20 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     quotaAllowed: quota.allowed,
   });
   const perms = permissions || getTenantPermissions(tenantUser?.role);
+
+  let starterSimulationSMID = null;
+  let starterSimulationName = null;
+  if (tenant.provisionedSimulationId) {
+    const SimulationHistory = require('../../models/SimulationHistory');
+    const starter = await SimulationHistory.findById(tenant.provisionedSimulationId)
+      .select('simulationSMID simulationName companyID')
+      .lean();
+    if (starter && String(starter.companyID) === companyIdStr) {
+      starterSimulationSMID = starter.simulationSMID || null;
+      starterSimulationName = starter.simulationName || null;
+    }
+  }
+
   const modules = buildModules({
     trialExpired: trial.expired,
     canViewSimulation: simAccess.allowed && perms.canViewSimulation,
@@ -247,7 +271,7 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     grafanaReady: grafanaAccess.allowed && grafana.ready,
     grafanaOpenUrl: grafana.openUrl,
     startRoute: template?.defaultStartRoute || '/industry-explorer',
-    simulationSMID: null,
+    simulationSMID: starterSimulationSMID,
   });
 
   return {
@@ -265,6 +289,8 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
       status: provisioningStatus,
       userMessage: PROVISIONING_MESSAGES[provisioningStatus],
       starterSimulationId: tenant.provisionedSimulationId || null,
+      starterSimulationSMID,
+      starterSimulationName,
     },
     trial: {
       startsAt: subscription?.effectiveStartDate || subscription?.activatedAt || null,
