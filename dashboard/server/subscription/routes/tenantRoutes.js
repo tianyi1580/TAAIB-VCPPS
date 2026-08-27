@@ -175,6 +175,21 @@ router.get('/industry-explorer', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/subscription/tenant/industry-explorer/prefill — golden plant for Create Simulation (no save)
+router.get('/industry-explorer/prefill', requireAuth, async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { ctx } = await loadTenantForExplorer(req, req.query.companyId);
+    const prefill = await industryExplorerService.getStarterPrefill({
+      tenant: ctx.tenant,
+      templateId: req.query.templateId || req.query.industryTemplate,
+    });
+    res.json({ status: true, prefill });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/industry-explorer/select
 router.post('/industry-explorer/select', requireAuth, async (req, res) => {
   try {

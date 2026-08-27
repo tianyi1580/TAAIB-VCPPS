@@ -1620,13 +1620,19 @@ const $toast = useToast();
 const route = useRoute();
 const router = useRouter();
 const smid = route.query.smid as string;
+const industryTemplate = (route.query.industryTemplate as string) || '';
 const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
 const useGatewayTestDefaults = ref(localStorage.getItem('createSim.useGatewayTestDefaults') === '1');
 // Loading overlay shown while an existing simulation (smid) or draft is fetched on mount.
 const initialLoading = ref(false);
-const initialLoadingLabel = computed(() => (smid ? ' (existing simulation)' : draftId.value ? ' (draft)' : ''));
+const initialLoadingLabel = computed(() => (
+  smid ? ' (existing simulation)'
+    : draftId.value ? ' (draft)'
+      : industryTemplate ? ' (industry starter)'
+        : ''
+));
 const gatewaySubmitting = ref(false);
 const gatewayJobPanel = ref<{
   jobId?: string;
@@ -1678,8 +1684,49 @@ function applyGatewayTestDefaults() {
 
 function persistGatewayTestDefaultsToggle() {
   localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
-  if (useGatewayTestDefaults.value && !draftId.value && !smid) {
+  if (useGatewayTestDefaults.value && !draftId.value && !smid && !industryTemplate) {
     applyGatewayTestDefaults();
+  }
+}
+
+function applyIndustryStarterRecord(record: any) {
+  formData.value.processName = record.simulationName || record.displayName || formData.value.processName;
+  const storedMultiplier = parseFloat(record.multiplier);
+  formData.value.multiplier = storedMultiplier > 0 && storedMultiplier < 1
+    ? String(1 / storedMultiplier)
+    : String(record.multiplier ?? formData.value.multiplier ?? '');
+  formData.value.productionTime = parseInt(record.productionTime ?? formData.value.productionTime ?? '0', 10);
+  formData.value.target = parseInt(record.target ?? formData.value.target ?? '0', 10);
+  formData.value.productionTarget = parseInt(record.productionTarget ?? formData.value.productionTarget ?? '0', 10);
+  skuTypes.value = Array.isArray(record.simulationData)
+    ? record.simulationData.map((item: any) => ({ ...item }))
+    : [];
+  plcs.value = Array.isArray(record.plcs) ? record.plcs : [];
+  rebuildStepsAndAreasFromSkuTypes();
+  currentStep.value = 0;
+  isDirty.value = false;
+}
+
+async function loadIndustryStarterPrefill() {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId || !industryTemplate) return false;
+  try {
+    const res = await tenantApi.getIndustryExplorerPrefill(companyId, industryTemplate);
+    const prefill = res?.prefill;
+    if (!prefill || !Array.isArray(prefill.simulationData) || !prefill.simulationData.length) {
+      $toast.error('Industry starter has no plant data to load.', { duration: 5000, dismissible: true });
+      return false;
+    }
+    applyIndustryStarterRecord(prefill);
+    $toast.info(`Loaded starter ${prefill.displayName || prefill.simulationName}. Finish the wizard and save to create your simulation.`, {
+      duration: 6000,
+      dismissible: true,
+    });
+    return true;
+  } catch (err) {
+    console.error('Error loading industry starter prefill:', err);
+    $toast.error('Unable to load industry starter.', { duration: 5000, dismissible: true });
+    return false;
   }
 }
 
@@ -2101,7 +2148,7 @@ const loadDraftById = async () => {
 
 onMounted(async () => {
   // Show the overlay only when we actually have to fetch an existing record.
-  if (draftId.value || smid) initialLoading.value = true;
+  if (draftId.value || smid || industryTemplate) initialLoading.value = true;
   try {
     if (draftId.value) {
       await loadDraftById();
@@ -2132,10 +2179,12 @@ onMounted(async () => {
       } catch (err) {
         console.error('Error fetching simulation data:', err);
       }
+    } else if (industryTemplate) {
+      await loadIndustryStarterPrefill();
     }
 
     // Always pre-load existing sim names for duplicate guard (silent, no UI change)
-    if (!draftId.value && !smid && useGatewayTestDefaults.value) {
+    if (!draftId.value && !smid && !industryTemplate && useGatewayTestDefaults.value) {
       applyGatewayTestDefaults();
     }
 

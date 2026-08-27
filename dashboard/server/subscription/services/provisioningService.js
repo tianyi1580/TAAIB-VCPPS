@@ -89,14 +89,6 @@ async function provisionTenant(tenantId, actorEmail) {
     && existingSub?.provisioningStatus === 'complete'
     && String(existingSub.planId || '') === String(tenant.approvedPlanId || '')
   ) {
-    if (tenant.industryTemplateId) {
-      try {
-        const { tryProvisionStarterForTenant } = require('./industryStarterCopyService');
-        await tryProvisionStarterForTenant(tenant, actorEmail);
-      } catch (err) {
-        console.warn('[provisioningService] Industry starter copy on already-provisioned tenant failed:', err.message);
-      }
-    }
     return {
       tenant,
       plan,
@@ -241,15 +233,6 @@ async function provisionTenant(tenantId, actorEmail) {
     await syncSubscriptionGovernanceSubmodel(tenantId);
   } catch (err) {
     console.warn('[provisioningService] Final BaSyx sync failed (non-blocking):', err.message);
-  }
-
-  if (tenant.industryTemplateId) {
-    try {
-      const { tryProvisionStarterForTenant } = require('./industryStarterCopyService');
-      await tryProvisionStarterForTenant(tenant, actorEmail);
-    } catch (err) {
-      console.warn('[provisioningService] Industry starter copy failed (non-blocking):', err.message);
-    }
   }
 
   return { tenant, plan, kcResult };

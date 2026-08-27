@@ -445,9 +445,11 @@ test('modules point at existing routes, not new pages', () => {
     canUseIntelligenceLayer: true,
     grafanaOpenUrl: 'https://grafana.tiemac.com/d/abc',
     startRoute: '/industry-explorer',
+    templateId: 'tpl_grain_milling',
   });
   const byKey = Object.fromEntries(modules.map((m) => [m.key, m]));
-  assert.strictEqual(byKey.simulation_front_end.href, '/view-simulation');
+  assert.strictEqual(byKey.simulation_front_end.href, '/create-simulation');
+  assert.strictEqual(byKey.simulation_front_end.query.industryTemplate, 'tpl_grain_milling');
   assert.strictEqual(byKey.smart_manufacturing.href, '/dashboard');
   assert.strictEqual(byKey.intelligence_layer.href, 'https://intelligence.tiemac.com/');
   assert.strictEqual(byKey.grafana.href, '/visualizations');

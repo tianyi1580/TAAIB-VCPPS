@@ -107,7 +107,7 @@ const routeFiles = {
     'POST /access-requests/:requestId/review', 'PATCH /tenant-profile', 'POST /tenant-profile/logo',
     'GET /documents', 'POST /documents',
     'POST /upgrade-request', 'POST /enforcement/can-access', 'POST /enforcement/simulation-quota',
-    'GET /industry-explorer', 'POST /industry-explorer/select', 'POST /industry-explorer/provision',
+    'GET /industry-explorer', 'GET /industry-explorer/prefill', 'POST /industry-explorer/select', 'POST /industry-explorer/provision',
     'POST /industry-explorer/copy-customize',
     'GET /industry-templates', 'GET /industry-templates/simulations', 'POST /industry-templates',
   ],
@@ -141,7 +141,7 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
     '/tenant/profile', '/tenant/access-requests', '/tenant/tenant-profile/logo',
     '/upgrade-requests',
     '/public/industry-templates', '/admin/industry-templates',
-    '/tenant/industry-explorer', '/tenant/industry-explorer/provision',
+    '/tenant/industry-explorer', '/tenant/industry-explorer/prefill', '/tenant/industry-explorer/provision',
   ];
   for (const ep of required) {
     assert.ok(src.includes(ep), `Client API missing: ${ep}`);

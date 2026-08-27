@@ -225,6 +225,29 @@ async function tryProvisionStarterForTenant(tenant, actorEmail = 'system') {
   }
 }
 
+async function loadStarterPrefill(templateId) {
+  const template = await getActiveTemplateRecord(templateId);
+  const source = await rehydrate(
+    await SimulationHistory.findById(template.sourceSimulationId).lean()
+  );
+  if (!source || source.isDraft) {
+    throw new Error('Golden starter simulation is missing or is a draft');
+  }
+  return {
+    templateId: template.templateId,
+    displayName: template.displayName,
+    simulationName: source.simulationName || template.displayName,
+    simulationDescription: source.simulationDescription || '',
+    simulationData: source.simulationData || [],
+    plcs: source.plcs || [],
+    metadata: source.metadata && typeof source.metadata === 'object' ? source.metadata : {},
+    multiplier: source.multiplier,
+    productionTime: source.productionTime,
+    target: source.target,
+    productionTarget: source.productionTarget,
+  };
+}
+
 async function tryProvisionIfActive(tenant, actorEmail) {
   if (!tenant || tenant.lifecycleStatus !== TENANT_LIFECYCLE.ACTIVE) {
     return { skipped: true, reason: 'tenant_not_active' };
@@ -237,6 +260,7 @@ module.exports = {
   remapString,
   remapDeep,
   buildClonePayload,
+  loadStarterPrefill,
   provisionStarterForTenant,
   tryProvisionStarterForTenant,
   tryProvisionIfActive,

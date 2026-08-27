@@ -1,7 +1,7 @@
 /**
  * Tier 1 Industry Explorer — payload for the new front-door dashboard.
  * Links point at existing SPA routes / existing apps.
- * Starter copy clones SimulationHistory into the tenant (not live Vcpps/BaSyx).
+ * Select remembers the starter. Create Simulation prefills it; save is the normal wizard.
  */
 const { KEYCLOAK_RESOURCES, PLAN_CODES } = require('../config');
 const { canAccess, checkSimulationQuota } = require('./entitlementService');
@@ -27,7 +27,7 @@ const COPY_LOCKED_MESSAGE =
 
 const PROVISIONING_MESSAGES = {
   not_selected: 'Choose an industry starter to continue.',
-  selected: 'Starter selected. Copy into your workspace starts once the tenant is active.',
+  selected: 'Starter selected. Open Create Simulation to load it — it is saved only after you finish the normal wizard.',
   ready: 'Starter vCPPS is ready.',
   failed: 'Provisioning issue—Tiemac has been notified.',
 };
@@ -84,8 +84,10 @@ function buildModules({
   grafanaOpenUrl,
   startRoute,
   simulationSMID,
+  templateId,
 } = {}) {
   const enabled = (flag) => Boolean(flag) && !trialExpired;
+  const createQuery = templateId ? { industryTemplate: templateId } : {};
   return [
     {
       key: 'start_here',
@@ -99,8 +101,8 @@ function buildModules({
       key: 'simulation_front_end',
       label: 'Simulation Front End',
       kind: 'spa',
-      href: '/view-simulation',
-      query: simulationSMID ? { smid: simulationSMID } : {},
+      href: '/create-simulation',
+      query: Object.keys(createQuery).length ? createQuery : (simulationSMID ? { smid: simulationSMID } : {}),
       enabled: enabled(canViewSimulation),
       lockedReason: trialExpired ? 'trial_expired' : (canViewSimulation ? null : 'not_entitled'),
     },
@@ -187,13 +189,6 @@ function applySelectionFields(tenant, { templateId, areaOfInterest, explorerRole
 
 async function selectTemplate({ tenant, templateId, areaOfInterest, explorerRole, actorEmail }) {
   const template = await getActiveTemplateByTemplateId(templateId);
-  if (
-    tenant.provisionedSimulationId
-    && tenant.industryTemplateId
-    && tenant.industryTemplateId !== template.templateId
-  ) {
-    throw httpError(409, 'Starter already provisioned. Upgrade to copy and create additional simulations.');
-  }
   applySelectionFields(tenant, {
     templateId: template.templateId,
     areaOfInterest,
@@ -209,9 +204,16 @@ async function selectTemplate({ tenant, templateId, areaOfInterest, explorerRole
     summary: `Selected industry starter ${template.templateId}`,
     details: { templateId: template.templateId, areaOfInterest, explorerRole },
   });
-  const { tryProvisionIfActive } = require('./industryStarterCopyService');
-  await tryProvisionIfActive(tenant, actorEmail);
   return template;
+}
+
+async function getStarterPrefill({ tenant, templateId }) {
+  const id = String(templateId || tenant?.industryTemplateId || '').trim();
+  if (!id) {
+    throw httpError(400, 'Select an industry starter first.');
+  }
+  const { loadStarterPrefill } = require('./industryStarterCopyService');
+  return loadStarterPrefill(id);
 }
 
 async function buildExplorer({ ctx, companyId, userEmail }) {
@@ -272,6 +274,7 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     grafanaOpenUrl: grafana.openUrl,
     startRoute: template?.defaultStartRoute || '/industry-explorer',
     simulationSMID: starterSimulationSMID,
+    templateId: tenant.industryTemplateId || template?.templateId || null,
   });
 
   return {
@@ -332,6 +335,7 @@ module.exports = {
   getDropdownCatalog,
   applySelectionFields,
   selectTemplate,
+  getStarterPrefill,
   buildExplorer,
   checkCopyCustomize,
 };
