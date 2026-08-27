@@ -376,6 +376,25 @@ router.post('/industry-templates/:id/unmark', requireAuth, async (req, res) => {
   }
 });
 
+router.post('/industry-templates/:id/delete', requireAuth, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const { ctx } = await loadTenantForExplorer(req, req.body.companyId || req.query.companyId);
+    assertCanMarkIndustryTemplates(ctx, req.auth);
+    const existing = await industryTemplateService.getTemplateById(req.params.id);
+    if (String(existing.sourceCompanyId) !== String(ctx.tenant.companyId)) {
+      return res.status(403).json({ status: false, message: 'Can only delete templates from your company' });
+    }
+    const template = await industryTemplateService.deleteTemplate(req.params.id, {
+      actorEmail: req.auth.email,
+      actorRole: 'tiemac_internal',
+    });
+    res.json({ status: true, deleted: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/checkout — billing contact or tenant admin
 router.post('/checkout', requireAuth, requireTenantBilling, async (req, res) => {
   try {

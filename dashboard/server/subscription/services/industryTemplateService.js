@@ -334,6 +334,29 @@ async function unmarkTemplate(id, { actorEmail, actorRole } = {}) {
   return updateTemplate(id, { actorEmail, actorRole, status: 'inactive' });
 }
 
+async function deleteTemplate(id, { actorEmail, actorRole } = {}) {
+  const doc = await IndustryUseCaseTemplate.findById(id);
+  if (!doc) {
+    throw httpError(404, 'Industry template not found');
+  }
+  const snapshot = toAdminDto(doc);
+  await IndustryUseCaseTemplate.deleteOne({ _id: doc._id });
+  await writeAudit({
+    actorEmail,
+    actorRole,
+    actionType: 'industry_template.deleted',
+    targetEntityType: 'industry_use_case_template',
+    targetEntityId: doc._id,
+    summary: `Deleted industry template ${doc.templateId}`,
+    details: {
+      templateId: doc.templateId,
+      sourceSimulationId: doc.sourceSimulationId,
+      sourceCompanyId: doc.sourceCompanyId,
+    },
+  });
+  return snapshot;
+}
+
 module.exports = {
   TEMPLATE_STATUSES,
   canManageIndustryTemplates,
@@ -355,4 +378,5 @@ module.exports = {
   markSimulation,
   updateTemplate,
   unmarkTemplate,
+  deleteTemplate,
 };

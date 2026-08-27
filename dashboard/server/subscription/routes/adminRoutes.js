@@ -750,4 +750,17 @@ router.post('/industry-templates/:id/unmark', requireWriteAdmin, async (req, res
   }
 });
 
+router.post('/industry-templates/:id/delete', requireWriteAdmin, async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const template = await industryTemplateService.deleteTemplate(req.params.id, {
+      actorEmail: req.auth.email,
+      actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
+    });
+    res.json({ status: true, deleted: true, template });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;

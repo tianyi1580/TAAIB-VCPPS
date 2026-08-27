@@ -141,6 +141,8 @@ export const adminApi = {
     axios.patch(`${BASE}/admin/industry-templates/${id}`, body, auth()).then((r) => r.data),
   unmarkIndustryTemplate: (id: string) =>
     axios.post(`${BASE}/admin/industry-templates/${id}/unmark`, {}, auth()).then((r) => r.data),
+  deleteIndustryTemplate: (id: string) =>
+    axios.post(`${BASE}/admin/industry-templates/${id}/delete`, {}, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────
@@ -187,6 +189,8 @@ export const tenantApi = {
     axios.patch(`${BASE}/tenant/industry-templates/${id}`, body, auth()).then((r) => r.data),
   unmarkTenantIndustryTemplate: (id: string, companyId: string) =>
     axios.post(`${BASE}/tenant/industry-templates/${id}/unmark`, { companyId }, auth()).then((r) => r.data),
+  deleteTenantIndustryTemplate: (id: string, companyId: string) =>
+    axios.post(`${BASE}/tenant/industry-templates/${id}/delete`, { companyId }, auth()).then((r) => r.data),
   startCheckout: (companyId: string, successUrl: string, cancelUrl: string) =>
     axios.post(`${BASE}/tenant/checkout`, { companyId, successUrl, cancelUrl }, auth()).then((r) => r.data),
   getUsers: (companyId: string) =>

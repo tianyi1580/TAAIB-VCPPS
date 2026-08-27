@@ -98,7 +98,7 @@ const routeFiles = {
     'PATCH /tenants/:tenantId/users/:userId/status', 'PATCH /tenants/:tenantId/users/:userId/role',
     'POST /tenants/:tenantId/users/:userId/resend-invitation', 'POST /tenants/:tenantId/users/invite',
     'GET /industry-templates', 'GET /industry-templates/simulations', 'POST /industry-templates',
-    'PATCH /industry-templates/:id', 'POST /industry-templates/:id/unmark',
+    'PATCH /industry-templates/:id', 'POST /industry-templates/:id/unmark', 'POST /industry-templates/:id/delete',
   ],
   tenantRoutes: [
     'GET /me', 'GET /context', 'POST /checkout', 'GET /users', 'POST /invite',
@@ -110,6 +110,7 @@ const routeFiles = {
     'GET /industry-explorer', 'GET /industry-explorer/prefill', 'POST /industry-explorer/select', 'POST /industry-explorer/provision',
     'POST /industry-explorer/copy-customize',
     'GET /industry-templates', 'GET /industry-templates/simulations', 'POST /industry-templates',
+    'POST /industry-templates/:id/unmark', 'POST /industry-templates/:id/delete',
   ],
   configRoutes: ['GET /', 'POST /bulk/stripe', 'POST /bulk/smtp'],
   webhookRoutes: ['POST /stripe'],

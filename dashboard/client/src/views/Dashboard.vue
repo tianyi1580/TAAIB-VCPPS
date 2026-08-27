@@ -428,13 +428,20 @@
                 <td>{{ tpl.displayName }}</td>
                 <td>{{ tpl.templateId }}</td>
                 <td>{{ tpl.status }}</td>
-                <td>
+                <td class="flex gap-2">
                   <button
                     class="px-2 py-1 text-xs rounded bg-gray-700 hover:bg-gray-600 text-white"
                     :disabled="markSaving"
                     @click="unmarkIndustryStarter(tpl.id)"
                   >
                     Unmark
+                  </button>
+                  <button
+                    class="px-2 py-1 text-xs rounded bg-red-800 hover:bg-red-700 text-white"
+                    :disabled="markSaving"
+                    @click="deleteIndustryStarter(tpl)"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>
@@ -968,6 +975,26 @@ async function unmarkIndustryStarter(id: string) {
   } catch (err: any) {
     markError.value = true;
     markMessage.value = err?.response?.data?.message || err?.message || 'Could not unmark starter.';
+  } finally {
+    markSaving.value = false;
+  }
+}
+
+async function deleteIndustryStarter(tpl: { id: string; templateId?: string; displayName?: string }) {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId || !tpl?.id) return;
+  const label = tpl.templateId || tpl.displayName || 'this starter';
+  if (!window.confirm(`Delete catalog entry ${label}? The simulation itself is not deleted.`)) return;
+  markSaving.value = true;
+  markMessage.value = '';
+  markError.value = false;
+  try {
+    await tenantApi.deleteTenantIndustryTemplate(tpl.id, companyId);
+    markMessage.value = `Deleted catalog entry ${label}.`;
+    await loadIndustryMarkPanel();
+  } catch (err: any) {
+    markError.value = true;
+    markMessage.value = err?.response?.data?.message || err?.message || 'Could not delete starter.';
   } finally {
     markSaving.value = false;
   }
