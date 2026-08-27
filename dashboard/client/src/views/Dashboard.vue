@@ -348,6 +348,102 @@
       </div>
     </div>
 
+    <div v-if="canMarkIndustryTemplates" class="card cards tableCards w-full">
+      <h2 class="text-xl font-semibold text-white mb-1">Industry starter</h2>
+      <p class="text-xs text-gray-400 mb-4">
+        Mark a saved simulation as the public dropdown starter. This does not copy it. Customers load it in Create Simulation.
+      </p>
+      <p v-if="markMessage" class="text-sm mb-3" :class="markError ? 'text-red-400' : 'text-green-400'">
+        {{ markMessage }}
+      </p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 text-sm">
+        <label class="flex flex-col gap-1 text-gray-300">
+          Simulation
+          <select
+            v-model="markForm.sourceSimulationId"
+            class="bg-gray-800 border border-gray-700 rounded px-2 py-2 text-gray-200"
+            @change="onMarkSimulationPicked"
+          >
+            <option value="">Select a simulation</option>
+            <option
+              v-for="item in markableSims"
+              :key="item.simulationId"
+              :value="item.simulationId"
+            >
+              {{ item.simulationName }}{{ item.alreadyMarked ? ' (marked)' : '' }}
+            </option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-gray-300">
+          Display name
+          <input
+            v-model="markForm.displayName"
+            class="bg-gray-800 border border-gray-700 rounded px-2 py-2 text-gray-200"
+            placeholder="Grain milling"
+          />
+        </label>
+        <label class="flex flex-col gap-1 text-gray-300">
+          Template id
+          <input
+            v-model="markForm.templateId"
+            class="bg-gray-800 border border-gray-700 rounded px-2 py-2 text-gray-200"
+            placeholder="tpl_grain_milling"
+          />
+        </label>
+        <label class="flex flex-col gap-1 text-gray-300">
+          Summary
+          <input
+            v-model="markForm.summary"
+            class="bg-gray-800 border border-gray-700 rounded px-2 py-2 text-gray-200"
+            placeholder="Starter for signup dropdown"
+          />
+        </label>
+      </div>
+      <label class="flex items-center gap-2 text-sm text-gray-300 mb-4 cursor-pointer select-none">
+        <input v-model="markForm.active" type="checkbox" class="rounded border-gray-600" />
+        Active in public dropdown
+      </label>
+      <button
+        class="px-3 py-1.5 rounded bg-[#eabd58] text-black hover:bg-yellow-400 text-xs font-medium disabled:opacity-60"
+        :disabled="markSaving || !markForm.sourceSimulationId || !markForm.displayName"
+        @click="saveIndustryStarter"
+      >
+        {{ markSaving ? 'Saving…' : 'Save as industry starter' }}
+      </button>
+
+      <div v-if="markedTemplates.length" class="mt-6">
+        <h3 class="text-sm font-semibold text-gray-300 mb-2">Currently marked</h3>
+        <div class="table-container">
+          <table class="table">
+            <thead>
+              <tr>
+                <th class="font-bold">Name</th>
+                <th class="font-bold">Template id</th>
+                <th class="font-bold">Status</th>
+                <th class="font-bold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="tpl in markedTemplates" :key="tpl.id">
+                <td>{{ tpl.displayName }}</td>
+                <td>{{ tpl.templateId }}</td>
+                <td>{{ tpl.status }}</td>
+                <td>
+                  <button
+                    class="px-2 py-1 text-xs rounded bg-gray-700 hover:bg-gray-600 text-white"
+                    :disabled="markSaving"
+                    @click="unmarkIndustryStarter(tpl.id)"
+                  >
+                    Unmark
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <div class="card cards tableCards w-full">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <h2 class="text-xl font-semibold text-white">Draft Simulations</h2>
@@ -516,6 +612,7 @@ import { useRouter } from 'vue-router';
 import UploadDocumentModal from '@/components/UploadDocumentModal.vue';
 import DocumentViewerModal from '@/components/DocumentViewerModal.vue';
 import { buildPreprocessingPortalUrl } from '@/utils/preprocessingPortal';
+import { tenantApi } from '@/api/subscriptionApi';
 
 const router = useRouter();
 
@@ -777,6 +874,105 @@ const isLoading = ref(true);
 const isDraftLoading = ref(true);
 const error = ref(null);
 
+const canMarkIndustryTemplates = ref(false);
+const markableSims = ref<any[]>([]);
+const markedTemplates = ref<any[]>([]);
+const markSaving = ref(false);
+const markMessage = ref('');
+const markError = ref(false);
+const markForm = ref({
+  sourceSimulationId: '',
+  displayName: '',
+  templateId: '',
+  summary: '',
+  active: true,
+});
+
+function slugTemplateId(value: string) {
+  const slug = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/_+/g, '_');
+  if (!slug) return '';
+  return slug.startsWith('tpl_') ? slug : `tpl_${slug}`;
+}
+
+function onMarkSimulationPicked() {
+  const item = markableSims.value.find((s) => s.simulationId === markForm.value.sourceSimulationId);
+  if (!item) return;
+  markForm.value.displayName = item.template?.displayName || item.simulationName || '';
+  markForm.value.templateId = item.template?.templateId || slugTemplateId(item.simulationName);
+  markForm.value.summary = item.simulationDescription || item.template?.summary || '';
+  markForm.value.active = item.template?.status ? item.template.status === 'active' : true;
+}
+
+async function loadIndustryMarkPanel() {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId) return;
+  try {
+    const data = await tenantApi.getContext(companyId);
+    canMarkIndustryTemplates.value = data?.context?.canMarkIndustryTemplates === true;
+    if (!canMarkIndustryTemplates.value) return;
+    const [sims, templates] = await Promise.all([
+      tenantApi.listTenantMarkableSimulations(companyId),
+      tenantApi.listTenantIndustryTemplates(companyId),
+    ]);
+    markableSims.value = sims?.items || [];
+    markedTemplates.value = templates?.templates || [];
+  } catch (err) {
+    console.warn('Industry starter mark panel unavailable', err);
+    canMarkIndustryTemplates.value = false;
+  }
+}
+
+async function saveIndustryStarter() {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId || !markForm.value.sourceSimulationId || !markForm.value.displayName) return;
+  markSaving.value = true;
+  markMessage.value = '';
+  markError.value = false;
+  try {
+    const res = await tenantApi.markTenantIndustryTemplate({
+      companyId,
+      sourceSimulationId: markForm.value.sourceSimulationId,
+      displayName: markForm.value.displayName,
+      templateId: markForm.value.templateId || undefined,
+      summary: markForm.value.summary,
+      status: markForm.value.active ? 'active' : 'inactive',
+    });
+    markMessage.value = res?.created
+      ? `Marked ${res.template?.templateId} as industry starter.`
+      : `Updated ${res.template?.templateId}.`;
+    await loadIndustryMarkPanel();
+  } catch (err: any) {
+    markError.value = true;
+    markMessage.value = err?.response?.data?.message || err?.message || 'Could not mark starter.';
+  } finally {
+    markSaving.value = false;
+  }
+}
+
+async function unmarkIndustryStarter(id: string) {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId || !id) return;
+  markSaving.value = true;
+  markMessage.value = '';
+  markError.value = false;
+  try {
+    await tenantApi.unmarkTenantIndustryTemplate(id, companyId);
+    markMessage.value = 'Starter unmarked.';
+    await loadIndustryMarkPanel();
+  } catch (err: any) {
+    markError.value = true;
+    markMessage.value = err?.response?.data?.message || err?.message || 'Could not unmark starter.';
+  } finally {
+    markSaving.value = false;
+  }
+}
+
 // API call
 const fetchSimulationHistory = async () => {
   try {
@@ -873,6 +1069,7 @@ const fetchSimulationHistory = async () => {
         // raw fields needed for AAS link computation
         simulationSMID: s.simulationSMID || '',
         simulationName: s.simulationName || s.userFriendlyName || '',
+        simulationId: s._id ? String(s._id) : '',
         companyID: s.companyID || s.companyId || '',
         machinarySMID: s.machinarySMID || '',
         isLegacy: s._isLegacy === true,
@@ -1026,6 +1223,7 @@ const getStatusIcon = (status: string) => {
 
 onMounted(() => {
   fetchSimulationHistory();
+  loadIndustryMarkPanel();
   document.addEventListener('click', () => { openAasMenu.value = null; });
   // Note: openAasGroup intentionally stays open on outside click (better UX for browsing shells)
 });
