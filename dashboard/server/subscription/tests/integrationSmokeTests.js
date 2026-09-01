@@ -154,7 +154,7 @@ console.log('\nClient views:');
 const views = [
   'PublicTenantRegistration.vue', 'VerifyEmail.vue', 'PlatformAdminSubscription.vue',
   'TenantDashboard.vue', 'TenantUserManagement.vue', 'TenantSubscriptionPlan.vue',
-  'TenantAccessSummary.vue', 'AcceptInvitation.vue',
+  'TenantAccessSummary.vue', 'AcceptInvitation.vue', 'IndustryExplorer.vue',
 ];
 for (const v of views) {
   test(`${v} exists`, () => {
@@ -170,7 +170,7 @@ test('router defines all subscription paths', () => {
   const paths = [
     '/subscription/register', '/subscription/verify-email', '/subscription/admin',
     '/subscription/dashboard', '/subscription/users', '/subscription/plan',
-    '/subscription/access', '/subscription/accept-invitation',
+    '/subscription/access', '/subscription/accept-invitation', '/industry-explorer',
   ];
   for (const p of paths) {
     assert.ok(routerSrc.includes(p), `Router missing: ${p}`);

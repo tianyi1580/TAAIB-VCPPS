@@ -6,7 +6,7 @@ import type { TenantLifecycle, TenantPermissions } from '../types/subscription';
 
 const ACTIVE: TenantLifecycle[] = ['Active', 'Provisioning', 'PaymentConfirmed'];
 const OPEN_PATHS = ['/subscription', '/logged-out', '/subscription/signup'];
-const TENANT_SUBSCRIPTION_PATHS = ['/subscription/tenant', '/subscription/dashboard', '/subscription/plan', '/subscription/users', '/subscription/access'];
+const TENANT_SUBSCRIPTION_PATHS = ['/subscription/tenant', '/subscription/dashboard', '/subscription/plan', '/subscription/users', '/subscription/access', '/industry-explorer'];
 
 let _cache: {
   companyId: string;

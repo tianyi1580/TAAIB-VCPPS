@@ -87,6 +87,11 @@ const router = createRouter({
       component: () => import('../views/subscription/AcceptInvitation.vue'),
       meta: { requiresAuth: false },
     },
+    {
+      path: '/industry-explorer',
+      name: 'Industry Explorer',
+      component: () => import('../views/subscription/IndustryExplorer.vue'),
+    },
   ],
 })
 

@@ -67,6 +67,8 @@ const subscriptionTenantSchema = new mongoose.Schema(
       default: 'not_selected',
     },
     provisionedSimulationId: { type: String, default: '' },
+    /** Set only by Activate internal tenant — never from public industrySector text. */
+    tiemacInternal: { type: Boolean, default: false, index: true },
     manufacturingUseCaseType: { type: String },
     expectedUserCount: { type: Number },
     expectedSimulationsPerMonth: { type: Number },

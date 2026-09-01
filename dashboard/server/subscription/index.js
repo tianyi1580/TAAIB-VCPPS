@@ -37,6 +37,19 @@ async function initSubscriptionModule() {
   }
 
   try {
+    const SubscriptionTenant = require('./models/SubscriptionTenant');
+    const backfill = await SubscriptionTenant.updateMany(
+      { tiemacInternal: { $ne: true }, notesToAdmin: /legacy_internal_access/i },
+      { $set: { tiemacInternal: true } }
+    );
+    if (backfill?.modifiedCount) {
+      console.log(`[subscription] backfilled tiemacInternal on ${backfill.modifiedCount} Activate-internal tenants`);
+    }
+  } catch (err) {
+    console.warn('[subscription] tiemacInternal backfill failed:', err.message);
+  }
+
+  try {
     const { startLifecycleCron } = require('./services/lifecycleCronService');
     startLifecycleCron();
   } catch (err) {

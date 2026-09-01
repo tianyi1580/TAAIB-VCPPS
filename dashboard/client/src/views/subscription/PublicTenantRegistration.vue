@@ -14,6 +14,9 @@ const TOTAL_STEPS = 5;
 
 const step = ref(1);
 const plans = ref<SubscriptionPlan[]>([]);
+const industryTemplates = ref<Array<{ templateId: string; displayName: string; summary?: string }>>([]);
+const areaOfInterestOptions = ref<Array<{ id: string; label: string }>>([]);
+const roleOptions = ref<Array<{ id: string; label: string }>>([]);
 const loading = ref(false);
 const error = ref('');
 const successMsg = ref('');
@@ -69,6 +72,9 @@ const form = ref({
   // Step 3 — Subscription request
   requestedPlanCode: '',
   intendedUseCase: '',
+  industryTemplateId: '',
+  industryAreaOfInterest: '',
+  industryExplorerRole: '',
   manufacturingUseCaseType: '',
   expectedUserCount: 1,
   expectedSimulationsPerMonth: 1,
@@ -95,6 +101,15 @@ const form = ref({
 const stepLabels = ['Organization', 'Contact', 'Subscription', 'Compliance', 'Submitted'];
 const progress = computed(() => Math.round(((step.value - 1) / (TOTAL_STEPS - 1)) * 100));
 const emailsMatch = computed(() => form.value.primaryContactEmail === form.value.primaryContactEmailConfirm);
+const selectedIndustryTemplate = computed(() =>
+  industryTemplates.value.find((t) => t.templateId === form.value.industryTemplateId) || null
+);
+const selectedAreaLabel = computed(() =>
+  areaOfInterestOptions.value.find((o) => o.id === form.value.industryAreaOfInterest)?.label || ''
+);
+const selectedRoleLabel = computed(() =>
+  roleOptions.value.find((o) => o.id === form.value.industryExplorerRole)?.label || ''
+);
 
 const canSubmit = computed(() =>
   form.value.acceptedTerms &&
@@ -332,6 +347,16 @@ onMounted(async () => {
   }
   const res = await publicApi.getPlans();
   plans.value = res.plans || [];
+  try {
+    const catalog = await publicApi.getIndustryTemplates();
+    industryTemplates.value = catalog.templates || [];
+    areaOfInterestOptions.value = catalog.areaOfInterestOptions || [];
+    roleOptions.value = catalog.roleOptions || [];
+  } catch {
+    industryTemplates.value = [];
+    areaOfInterestOptions.value = [];
+    roleOptions.value = [];
+  }
 });
 
 watch(step, async (value) => {
@@ -462,6 +487,49 @@ watch(step, async (value) => {
             {{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid — payment after approval)' : ' (free)' }}
           </option>
         </select>
+
+        <div class="rounded border border-gray-600 bg-gray-900/60 p-3 space-y-3">
+          <p class="text-sm font-medium text-[#ECBE41]">Industry starter vCPPS</p>
+          <p class="text-xs text-gray-400">
+            Select one prebuilt industry use case. After approval the platform provisions this starter — you do not configure a plant.
+          </p>
+          <p v-if="!industryTemplates.length" class="text-xs text-amber-300">
+            Tiemac has not published industry starters yet. You can continue without a selection and choose one after login.
+          </p>
+          <template v-else>
+            <div>
+              <label class="text-xs text-gray-400 block mb-1">Industry use case</label>
+              <select v-model="form.industryTemplateId" class="input">
+                <option value="">Select an industry starter (optional)</option>
+                <option v-for="t in industryTemplates" :key="t.templateId" :value="t.templateId">
+                  {{ t.displayName }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-400 block mb-1">Primary area of interest</label>
+              <select v-model="form.industryAreaOfInterest" class="input">
+                <option value="">Select area of interest (optional)</option>
+                <option v-for="o in areaOfInterestOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-400 block mb-1">Role</label>
+              <select v-model="form.industryExplorerRole" class="input">
+                <option value="">Select your role (optional)</option>
+                <option v-for="o in roleOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
+              </select>
+            </div>
+            <div v-if="selectedIndustryTemplate" class="text-xs text-gray-300 bg-gray-800 rounded p-3 space-y-1">
+              <p class="font-medium text-gray-100">{{ selectedIndustryTemplate.displayName }}</p>
+              <p v-if="selectedIndustryTemplate.summary">{{ selectedIndustryTemplate.summary }}</p>
+              <p v-else>This starter is a complete Simulation/vCPPS workspace. Area of interest only changes Start Here guidance — it does not rebuild the plant.</p>
+              <p v-if="selectedAreaLabel">Focus: {{ selectedAreaLabel }}</p>
+              <p v-if="selectedRoleLabel">Role: {{ selectedRoleLabel }}</p>
+            </div>
+          </template>
+        </div>
+
         <textarea v-model="form.intendedUseCase" placeholder="Intended use case * (brief description)" class="input h-20 resize-none" :class="{'border-red-500': !form.intendedUseCase.trim() && error}" />
         <select v-model="form.manufacturingUseCaseType" class="input">
           <option value="">Manufacturing use case type (recommended)</option>

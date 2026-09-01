@@ -29,6 +29,7 @@ import {
   type SessionKeepAliveController,
 } from './auth/sessionKeepAlive'
 import { isPublicNoLayoutPath } from './config/publicPaths'
+import { tenantApi } from './api/subscriptionApi'
 
 const router = useRouter()
 const route = useRoute()
@@ -102,11 +103,22 @@ onMounted(async () => {
   }
 
   // First-time Keycloak users (no Mongo / subscription record) go to org registration.
-  // Users who already have a companyID must not be forced through register again.
+  // Level 0/1 tenants land on Industry Explorer. Other plans keep the existing tenant dashboard.
   const flag = localStorage.getItem('firstLogin')
   if (flag === 'true' && !alreadyOnSubscriptionPath) {
     const companyId = localStorage.getItem('companyID')
-    router.push(companyId ? '/subscription/dashboard' : '/subscription/register')
+    if (!companyId) {
+      router.push('/subscription/register')
+      return
+    }
+    try {
+      const r = await tenantApi.getContext(companyId)
+      const planCode = String(r.context?.plan?.planCode || '')
+      const isTier1 = planCode === 'level0' || planCode === 'level1'
+      router.push(isTier1 ? '/industry-explorer' : '/subscription/dashboard')
+    } catch {
+      router.push('/industry-explorer')
+    }
   }
 })
 

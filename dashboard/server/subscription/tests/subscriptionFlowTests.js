@@ -261,6 +261,40 @@ async function run() {
     assert.ok(src.includes('saveProfile('));
   });
 
+  await test('registration form loads public industry templates and posts optional explorer fields', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PublicTenantRegistration.vue'), 'utf8');
+    assert.ok(src.includes('getIndustryTemplates'));
+    assert.ok(src.includes('industryTemplateId'));
+    assert.ok(src.includes('industryAreaOfInterest'));
+    assert.ok(src.includes('industryExplorerRole'));
+  });
+
+  await test('Industry Explorer page uses existing module routes and upgrade-request on 403', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/IndustryExplorer.vue'), 'utf8');
+    assert.ok(src.includes('getIndustryExplorer'));
+    assert.ok(src.includes('copyCustomizeIndustryStarter'));
+    assert.ok(src.includes('requestUpgrade'));
+    assert.ok(src.includes("reason === 'upgrade_required'"));
+    assert.ok(src.includes('start-here-guide'));
+    assert.ok(src.includes('provisionedHtml'));
+    assert.ok(!src.includes('/api/tier1/content'));
+  });
+
+  await test('first-login sends only Level 0/1 to Industry Explorer', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/App.vue'), 'utf8');
+    assert.ok(src.includes("planCode === 'level0'"));
+    assert.ok(src.includes("planCode === 'level1'"));
+    assert.ok(src.includes('/industry-explorer'));
+    assert.ok(src.includes('/subscription/dashboard'));
+  });
+
+  await test('router adds /industry-explorer without replacing existing menus', () => {
+    const routerSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/router/index.ts'), 'utf8');
+    const layoutSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/components/layout/Layout.vue'), 'utf8');
+    assert.ok(routerSrc.includes("path: '/industry-explorer'"));
+    assert.ok(!layoutSrc.includes('/industry-explorer'));
+  });
+
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
   if (failed > 0) process.exitCode = 1;
 }

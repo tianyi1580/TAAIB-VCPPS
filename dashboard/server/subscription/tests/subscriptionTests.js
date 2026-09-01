@@ -351,13 +351,15 @@ test('buildTemplateFields copies source simulation and rejects drafts', () => {
     simulationSMID: 'smid-1',
     isDraft: false,
   };
-  const fields = buildTemplateFields(sim, { status: 'active' }, 'admin@tiemac.com');
+  const fields = buildTemplateFields(sim, { status: 'active', provisionedHtml: '<p>Hi</p><script>alert(1)</script>' }, 'admin@tiemac.com');
   assert.strictEqual(fields.templateId, 'tpl_grain_and_cereal');
   assert.strictEqual(fields.sourceCompanyId, 'co-tiemac');
   assert.strictEqual(fields.sourceSimulationId, 'sim-1');
   assert.strictEqual(fields.displayName, 'Grain & Cereal');
   assert.strictEqual(fields.markedBy, 'admin@tiemac.com');
   assert.ok(fields.markedAt);
+  assert.ok(fields.provisionedHtml.includes('<p>Hi</p>'));
+  assert.ok(!fields.provisionedHtml.includes('<script>'));
   assert.throws(
     () => buildTemplateFields({ ...sim, isDraft: true }, {}),
     /Drafts cannot be marked/,
@@ -383,10 +385,10 @@ test('only write platform admins can mark industry templates via platform role',
   assert.strictEqual(canManageIndustryTemplates(['level0']), false);
 });
 
-test('isTiemac is independent of platform_super_admin', () => {
+test('isTiemac uses tiemacInternal flag, not free-text industrySector', () => {
   const { resolveIsTiemac } = require('../services/industryTemplateService');
   const internal = resolveIsTiemac({
-    tenant: { industrySector: 'internal' },
+    tenant: { tiemacInternal: true, industrySector: 'internal' },
     email: 'developer@tiemac.com',
     roles: ['tenant_admin'],
   });
@@ -395,6 +397,14 @@ test('isTiemac is independent of platform_super_admin', () => {
   assert.strictEqual(internal.via.internalTenant, true);
   assert.strictEqual(internal.via.platformAdmin, false);
 
+  const spoofed = resolveIsTiemac({
+    tenant: { tiemacInternal: false, industrySector: 'internal' },
+    email: 'bob@acme.com',
+    roles: ['tenant_admin'],
+  });
+  assert.strictEqual(spoofed.isTiemac, false);
+  assert.strictEqual(spoofed.canMarkIndustryTemplates, false);
+
   const customer = resolveIsTiemac({
     tenant: { industrySector: 'manufacturing' },
     email: 'bob@acme.com',
@@ -402,6 +412,14 @@ test('isTiemac is independent of platform_super_admin', () => {
   });
   assert.strictEqual(customer.isTiemac, false);
   assert.strictEqual(customer.canMarkIndustryTemplates, false);
+
+  const tiemacEmailOnly = resolveIsTiemac({
+    tenant: { industrySector: 'manufacturing' },
+    email: 'staff@tiemac.com',
+    roles: ['tenant_admin'],
+  });
+  assert.strictEqual(tiemacEmailOnly.isTiemac, true);
+  assert.strictEqual(tiemacEmailOnly.canMarkIndustryTemplates, false);
 });
 
 console.log('\nIndustry Explorer dashboard payload:');
@@ -534,6 +552,20 @@ test('buildClonePayload strips identity, remaps company, and stamps provenance',
   assert.strictEqual(cloned.metadata.plant, 'A');
   assert.strictEqual(cloned.metadata.industryExplorer.clonedFromTemplateId, 'tpl_grain');
   assert.strictEqual(cloned.metadata.industryExplorer.clonedFromSimulationId, 'src-sim-id');
+});
+
+test('toPublicDto includes optional presentation fields without source ids', () => {
+  const dto = toPublicDto({
+    templateId: 'tpl_x',
+    displayName: 'X',
+    status: 'active',
+    sourceCompanyId: 'hidden',
+    provisionedHtml: '<p>Ready</p><script>alert(1)</script>',
+    videoUrl: 'https://www.youtube.com/watch?v=abcdefghijk',
+  });
+  assert.strictEqual(dto.sourceCompanyId, undefined);
+  assert.ok(dto.provisionedHtml.includes('<p>Ready</p>'));
+  assert.strictEqual(dto.videoUrl.includes('youtube'), true);
 });
 
 test('tryProvisionIfActive skips tenants that are not Active', async () => {

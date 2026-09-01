@@ -27,13 +27,14 @@ function isTiemacEmail(email) {
 }
 
 function isInternalTiemacTenant(tenant) {
-  return String(tenant?.industrySector || '').toLowerCase() === 'internal';
+  return tenant?.tiemacInternal === true;
 }
 
 /**
- * isTiemac is independent of Keycloak platform_super_admin.
- * Internal tenants (industrySector=internal) and @tiemac.com emails count as Tiemac.
- * Marking: internal tenant or platform write-admin (not a random customer tenant_admin).
+ * isTiemac is independent of Keycloak platform_super_admin and of free-text industrySector.
+ * Internal tenants are flagged only by Activate internal tenant (tiemacInternal).
+ * @tiemac.com email still counts as Tiemac identity but does not grant mark rights by itself.
+ * Marking: internal tenant flag or platform write-admin (not a random customer tenant_admin).
  */
 function resolveIsTiemac({ tenant, email, roles } = {}) {
   const viaInternalTenant = isInternalTiemacTenant(tenant);
@@ -70,6 +71,14 @@ function assertValidStatus(status) {
   return status;
 }
 
+function sanitizePresentationHtml(value) {
+  return String(value || '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/\son\w+=/gi, ' ')
+    .replace(/javascript:/gi, '')
+    .slice(0, 20000);
+}
+
 function toPublicDto(doc) {
   return {
     templateId: doc.templateId,
@@ -79,6 +88,10 @@ function toPublicDto(doc) {
     summary: doc.summary || '',
     defaultStartRoute: doc.defaultStartRoute || '',
     sortOrder: doc.sortOrder || 0,
+    provisionedHtml: doc.provisionedHtml || '',
+    canDoHtml: doc.canDoHtml || '',
+    lockedHtml: doc.lockedHtml || '',
+    videoUrl: doc.videoUrl || '',
   };
 }
 
@@ -124,6 +137,10 @@ function buildTemplateFields(simulation, input = {}, actorEmail = '') {
     status,
     summary: String(input.summary || simulation.simulationDescription || '').trim(),
     defaultStartRoute: String(input.defaultStartRoute || '').trim(),
+    provisionedHtml: sanitizePresentationHtml(input.provisionedHtml),
+    canDoHtml: sanitizePresentationHtml(input.canDoHtml),
+    lockedHtml: sanitizePresentationHtml(input.lockedHtml),
+    videoUrl: String(input.videoUrl || '').trim().slice(0, 500),
     sortOrder: Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : 0,
   };
   if (actorEmail) {
@@ -312,6 +329,18 @@ async function updateTemplate(id, { actorEmail, actorRole, ...input }) {
   }
   if (input.defaultStartRoute != null) {
     doc.defaultStartRoute = String(input.defaultStartRoute).trim();
+  }
+  if (input.provisionedHtml != null) {
+    doc.provisionedHtml = sanitizePresentationHtml(input.provisionedHtml);
+  }
+  if (input.canDoHtml != null) {
+    doc.canDoHtml = sanitizePresentationHtml(input.canDoHtml);
+  }
+  if (input.lockedHtml != null) {
+    doc.lockedHtml = sanitizePresentationHtml(input.lockedHtml);
+  }
+  if (input.videoUrl != null) {
+    doc.videoUrl = String(input.videoUrl).trim().slice(0, 500);
   }
   if (input.sortOrder != null) {
     doc.sortOrder = Number.isFinite(Number(input.sortOrder)) ? Number(input.sortOrder) : doc.sortOrder;

@@ -208,4 +208,78 @@ export interface TenantContext {
   usage: UsageCounter | null;
   permissions?: TenantPermissions | null;
   consultationHours?: ConsultationHoursSummary | null;
+  isTiemac?: boolean;
+  canMarkIndustryTemplates?: boolean;
+  industryExplorer?: {
+    templateId?: string | null;
+    provisioningStatus?: 'not_selected' | 'selected' | 'ready' | 'failed' | string;
+  } | null;
+}
+
+export interface IndustryExplorerOption {
+  id: string;
+  label: string;
+}
+
+export interface IndustryExplorerTemplate {
+  templateId: string;
+  displayName: string;
+  version?: string;
+  status?: string;
+  summary?: string;
+  defaultStartRoute?: string;
+  provisionedHtml?: string;
+  canDoHtml?: string;
+  lockedHtml?: string;
+  videoUrl?: string;
+}
+
+export interface IndustryExplorerModule {
+  key: string;
+  label: string;
+  kind: 'spa' | 'external' | string;
+  href: string;
+  query?: Record<string, string>;
+  externalHref?: string;
+  enabled: boolean;
+  lockedReason?: string | null;
+}
+
+export interface IndustryExplorerPayload {
+  accessLevel?: string | null;
+  planCode?: string | null;
+  template?: IndustryExplorerTemplate | null;
+  selection?: {
+    templateId?: string | null;
+    areaOfInterest?: string | null;
+    areaOfInterestLabel?: string;
+    role?: string | null;
+    roleLabel?: string;
+  };
+  provisioning?: {
+    status: 'not_selected' | 'selected' | 'ready' | 'failed' | string;
+    userMessage?: string;
+    starterSimulationId?: string | null;
+    starterSimulationSMID?: string | null;
+    starterSimulationName?: string | null;
+  };
+  trial?: {
+    startsAt?: string | null;
+    endsAt?: string | null;
+    remainingMs?: number | null;
+    remainingLabel?: string | null;
+    expired?: boolean;
+  };
+  modules?: IndustryExplorerModule[];
+  copy?: {
+    canCopyCustomize?: boolean;
+    reason?: string | null;
+    message?: string | null;
+  };
+  upgrade?: {
+    required?: boolean;
+    existingEndpoint?: string;
+  };
+  areaOfInterestOptions?: IndustryExplorerOption[];
+  roleOptions?: IndustryExplorerOption[];
 }

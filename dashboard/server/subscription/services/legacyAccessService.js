@@ -341,12 +341,14 @@ async function activateInternalTenantForCompany({ companyId, performedBy, reason
       registrationSource: 'authenticated',
       fraudFlag: 'none',
       notesToAdmin: reason,
+      tiemacInternal: true,
     });
   } else {
     tenant.approvedPlanId = plan._id;
     tenant.lifecycleStatus = TENANT_LIFECYCLE.ACTIVE;
     tenant.approvedAt = tenant.approvedAt || new Date();
     tenant.approvedBy = tenant.approvedBy || performedBy;
+    tenant.tiemacInternal = true;
     await tenant.save();
   }
 
