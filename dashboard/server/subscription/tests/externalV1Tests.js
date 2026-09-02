@@ -16,6 +16,7 @@ const {
   companyIdFromReq,
   requireExternalAuth,
   requireStarterCatalogAccess,
+  requireStarterCatalogWriteAccess,
   externalV1Cors,
 } = require('../../external/v1/requireExternalAuth');
 const {
@@ -122,8 +123,9 @@ async function run() {
     assert.ok(src.includes("router.get('/clients/:companyId/vcpps/:simulationSMID/aas'"));
     assert.ok(src.includes("router.post('/clients/:companyId/vcpps/:simulationSMID/start'"));
     assert.ok(src.includes("router.post('/clients/:companyId/vcpps/:simulationSMID/stop'"));
-    assert.ok(src.includes("router.get('/industry-starters'"));
-    assert.ok(src.includes('requireStarterCatalogAccess'));
+    assert.ok(src.includes("router.get('/industry-starters', requireExternalAuth, async"));
+    assert.ok(!src.includes("router.get('/industry-starters', requireExternalAuth, requireStarterCatalogAccess"));
+    assert.ok(src.includes('requireStarterCatalogWriteAccess'));
     assert.ok(src.includes('externalV1Cors'));
     assert.ok(src.includes("router.post('/industry-starters/:templateId/start'"));
     assert.ok(src.includes("router.post('/industry-starters/:templateId/stop'"));
@@ -179,8 +181,24 @@ async function run() {
       forbidden,
       () => { nextUser = true; }
     );
-    assert.strictEqual(nextUser, false);
-    assert.strictEqual(forbidden.statusCode, 403);
+    const tiemacOk = { statusCode: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    let nextTiemac = false;
+    await requireStarterCatalogAccess(
+      { authViaApiKey: false, auth: { email: 'marek@tiemac.com', roles: [] }, headers: {}, query: {}, params: {} },
+      tiemacOk,
+      () => { nextTiemac = true; }
+    );
+    assert.strictEqual(nextTiemac, true);
+
+    const writeForbidden = { statusCode: null, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
+    let nextWrite = false;
+    await requireStarterCatalogWriteAccess(
+      { authViaApiKey: false, auth: { email: 'marek@tiemac.com', roles: [] }, headers: {}, query: {}, params: {} },
+      writeForbidden,
+      () => { nextWrite = true; }
+    );
+    assert.strictEqual(nextWrite, false);
+    assert.strictEqual(writeForbidden.statusCode, 403);
   });
 
   await test('CORS allows configured origin and answers OPTIONS', () => {

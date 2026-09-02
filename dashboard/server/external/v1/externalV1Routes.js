@@ -2,6 +2,7 @@ const express = require('express');
 const {
   requireExternalAuth,
   requireStarterCatalogAccess,
+  requireStarterCatalogWriteAccess,
   externalV1Cors,
 } = require('./requireExternalAuth');
 const service = require('./externalV1Service');
@@ -70,7 +71,7 @@ router.post('/clients/:companyId/vcpps/:simulationSMID/stop', requireExternalAut
   }
 });
 
-router.get('/industry-starters', requireExternalAuth, requireStarterCatalogAccess, async (req, res) => {
+router.get('/industry-starters', requireExternalAuth, async (req, res) => {
   try {
     const items = await service.listIndustryStarters({ status: req.query.status });
     res.json({ status: true, items });
@@ -79,7 +80,7 @@ router.get('/industry-starters', requireExternalAuth, requireStarterCatalogAcces
   }
 });
 
-router.post('/industry-starters/:templateId/start', requireExternalAuth, requireStarterCatalogAccess, async (req, res) => {
+router.post('/industry-starters/:templateId/start', requireExternalAuth, requireStarterCatalogWriteAccess, async (req, res) => {
   try {
     const result = await service.setStarterRuntimeStatus(req.params.templateId, 'running');
     res.json({ status: true, ...result });
@@ -88,7 +89,7 @@ router.post('/industry-starters/:templateId/start', requireExternalAuth, require
   }
 });
 
-router.post('/industry-starters/:templateId/stop', requireExternalAuth, requireStarterCatalogAccess, async (req, res) => {
+router.post('/industry-starters/:templateId/stop', requireExternalAuth, requireStarterCatalogWriteAccess, async (req, res) => {
   try {
     const result = await service.setStarterRuntimeStatus(req.params.templateId, 'stopped');
     res.json({ status: true, ...result });

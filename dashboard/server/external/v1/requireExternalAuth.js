@@ -92,7 +92,36 @@ function requireExternalAuth(req, res, next) {
   return res.status(401).json({ status: false, message: 'Authentication required' });
 }
 
-async function requireStarterCatalogAccess(req, res, next) {
+async function resolveCompanyIdForStarterAccess(req) {
+  const fromReq = companyIdFromReq(req) || req.auth?.companyId || null;
+  if (fromReq) return String(fromReq);
+  const email = req.auth?.email;
+  if (!email) return null;
+  const emailLc = String(email).toLowerCase();
+  try {
+    const Users = require('../../models/Users');
+    const user = await Users.findOne({
+      $or: [{ user_email: emailLc }, { user_email: email }],
+    })
+      .select('company_id')
+      .lean();
+    if (user?.company_id) return String(user.company_id);
+    const SubscriptionTenantUser = require('../../subscription/models/SubscriptionTenantUser');
+    const membership = await SubscriptionTenantUser.findOne({
+      $or: [{ userEmail: emailLc }, { userEmail: email }],
+      status: { $nin: ['Suspended', 'Deactivated', 'Locked'] },
+    })
+      .select('companyId')
+      .sort({ updatedAt: -1 })
+      .lean();
+    if (membership?.companyId) return String(membership.companyId);
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+async function starterCatalogGuard(req, res, next, { write = false } = {}) {
   if (req.authViaApiKey) return next();
   const {
     resolveIsTiemac,
@@ -100,7 +129,13 @@ async function requireStarterCatalogAccess(req, res, next) {
   } = require('../../subscription/services/industryTemplateService');
   if (canManageIndustryTemplates(req.auth?.roles || [])) return next();
 
-  const companyId = companyIdFromReq(req);
+  const emailFlags = resolveIsTiemac({
+    email: req.auth?.email,
+    roles: req.auth?.roles,
+  });
+  if (!write && emailFlags.isTiemac) return next();
+
+  const companyId = await resolveCompanyIdForStarterAccess(req);
   if (!companyId) {
     return res.status(403).json({
       status: false,
@@ -115,7 +150,8 @@ async function requireStarterCatalogAccess(req, res, next) {
       email: req.auth?.email,
       roles: req.auth?.roles,
     });
-    if (!flags.canMarkIndustryTemplates) {
+    const allowed = write ? flags.canMarkIndustryTemplates : flags.isTiemac;
+    if (!allowed) {
       return res.status(403).json({
         status: false,
         message: 'Industry starter catalog is restricted to Tiemac',
@@ -127,9 +163,18 @@ async function requireStarterCatalogAccess(req, res, next) {
   }
 }
 
+function requireStarterCatalogAccess(req, res, next) {
+  return starterCatalogGuard(req, res, next, { write: false });
+}
+
+function requireStarterCatalogWriteAccess(req, res, next) {
+  return starterCatalogGuard(req, res, next, { write: true });
+}
+
 module.exports = {
   requireExternalAuth,
   requireStarterCatalogAccess,
+  requireStarterCatalogWriteAccess,
   externalV1Cors,
   matchExternalApiKey,
   getConfiguredApiKey,

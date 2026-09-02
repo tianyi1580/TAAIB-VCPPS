@@ -1,0 +1,133 @@
+{
+  "info": {
+    "name": "TAAIB external v1",
+    "description": "ERP APIs on dashboard server. Set collection variable apiKey after import (Current + Initial). GET /clients and GET .../vcpps save companyId and simulationSMID automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "value", "value": "{{apiKey}}", "type": "string" },
+      { "key": "key", "value": "X-API-Key", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://client.tiemac.com/api/external/v1" },
+    { "key": "apiKey", "value": "" },
+    { "key": "companyId", "value": "" },
+    { "key": "simulationSMID", "value": "" },
+    { "key": "templateId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1 GET clients",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "const first = json.items && json.items[0];",
+              "if (first && first.companyId) {",
+              "  pm.collectionVariables.set('companyId', first.companyId);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/clients"
+      }
+    },
+    {
+      "name": "2 GET client vCPPS",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "const first = json.items && json.items[0];",
+              "if (first && first.simulationSMID) {",
+              "  pm.collectionVariables.set('simulationSMID', first.simulationSMID);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/clients/{{companyId}}/vcpps"
+      }
+    },
+    {
+      "name": "3 GET AAS",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/clients/{{companyId}}/vcpps/{{simulationSMID}}/aas"
+      }
+    },
+    {
+      "name": "4 POST start vCPPS",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/clients/{{companyId}}/vcpps/{{simulationSMID}}/start"
+      }
+    },
+    {
+      "name": "5 POST stop vCPPS",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/clients/{{companyId}}/vcpps/{{simulationSMID}}/stop"
+      }
+    },
+    {
+      "name": "6 GET industry starters",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "const first = json.items && json.items[0];",
+              "if (first && first.templateId) {",
+              "  pm.collectionVariables.set('templateId', first.templateId);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/industry-starters?status=active&companyId={{companyId}}"
+      }
+    },
+    {
+      "name": "7 POST start starter",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/industry-starters/{{templateId}}/start"
+      }
+    },
+    {
+      "name": "8 POST stop starter",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/industry-starters/{{templateId}}/stop"
+      }
+    }
+  ]
+}
