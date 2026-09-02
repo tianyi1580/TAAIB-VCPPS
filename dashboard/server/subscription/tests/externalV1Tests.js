@@ -20,6 +20,8 @@ const {
 } = require('../../external/v1/requireExternalAuth');
 const {
   toVcppsListDto,
+  toClientDto,
+  isPlatformClientScope,
   sanitizeString,
   buildProcessAreaShellId,
   buildMachineryShellId,
@@ -72,6 +74,21 @@ async function run() {
     assert.strictEqual(companyIdFromReq({ params: {}, query: { companyId: 'c2' } }), 'c2');
   });
 
+  await test('client DTO exposes companyId for the rest of the URLs', () => {
+    const dto = toClientDto({
+      companyId: 'abc123',
+      displayName: 'Acme Mill',
+      legalName: 'Acme Sp. z o.o.',
+      lifecycleStatus: 'Active',
+      tiemacInternal: true,
+    });
+    assert.strictEqual(dto.companyId, 'abc123');
+    assert.strictEqual(dto.displayName, 'Acme Mill');
+    assert.strictEqual(isPlatformClientScope(true, { roles: [] }), true);
+    assert.strictEqual(isPlatformClientScope(false, { roles: ['level0'] }), false);
+    assert.strictEqual(isPlatformClientScope(false, { roles: ['platform_support_admin'] }), true);
+  });
+
   await test('list DTO uses live status overlay and running flag', () => {
     const dto = toVcppsListDto(
       { simulationSMID: 'sm', simulationName: 'Plant', status: 'created', sensorSMID: 's' },
@@ -100,6 +117,7 @@ async function run() {
   await test('routes require external auth and expose list/AAS/start/stop/starters', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../external/v1/externalV1Routes.js'), 'utf8');
     assert.ok(src.includes('requireExternalAuth'));
+    assert.ok(src.includes("router.get('/clients'"));
     assert.ok(src.includes("router.get('/clients/:companyId/vcpps'"));
     assert.ok(src.includes("router.get('/clients/:companyId/vcpps/:simulationSMID/aas'"));
     assert.ok(src.includes("router.post('/clients/:companyId/vcpps/:simulationSMID/start'"));

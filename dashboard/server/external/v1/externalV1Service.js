@@ -1,5 +1,8 @@
+const mongoose = require('mongoose');
 const SimulationHistory = require('../../models/SimulationHistory');
 const Vcpps = require('../../models/Vcpps');
+const Users = require('../../models/Users');
+const Companies = require('../../models/Companies');
 const {
   buildSimulationHistoryFilter,
   buildLegacyVcppsFilter,
@@ -7,6 +10,9 @@ const {
 } = require('../../lib/simulationListHelpers');
 const { listTemplates } = require('../../subscription/services/industryTemplateService');
 const IndustryUseCaseTemplate = require('../../subscription/models/IndustryUseCaseTemplate');
+const SubscriptionTenant = require('../../subscription/models/SubscriptionTenant');
+const SubscriptionTenantUser = require('../../subscription/models/SubscriptionTenantUser');
+const { ALL_PLATFORM_ADMIN_ROLES } = require('../../subscription/config');
 const { getShell, getSubmodel, toUrlSafeB64 } = require('../../lib/basyxRead');
 
 const SMID_KEYS = [
@@ -26,6 +32,121 @@ function httpError(statusCode, message) {
 
 function sanitizeString(str) {
   return String(str || '').replace(/[^a-zA-Z0-9]/g, '');
+}
+
+function isValidObjectId(id) {
+  if (!id) return false;
+  const s = String(id);
+  return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s;
+}
+
+function isPlatformClientScope(authViaApiKey, auth) {
+  if (authViaApiKey) return true;
+  return Boolean(auth?.roles?.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r)));
+}
+
+function toClientDto(row = {}) {
+  return {
+    companyId: row.companyId ? String(row.companyId) : '',
+    displayName: row.displayName || row.companyName || '',
+    legalName: row.legalName || '',
+    lifecycleStatus: row.lifecycleStatus || null,
+    tiemacInternal: Boolean(row.tiemacInternal),
+  };
+}
+
+function upsertClient(map, row) {
+  const dto = toClientDto(row);
+  if (!dto.companyId) return;
+  const existing = map.get(dto.companyId);
+  if (!existing) {
+    map.set(dto.companyId, dto);
+    return;
+  }
+  if (!existing.displayName && dto.displayName) existing.displayName = dto.displayName;
+  if (!existing.legalName && dto.legalName) existing.legalName = dto.legalName;
+  if (!existing.lifecycleStatus && dto.lifecycleStatus) existing.lifecycleStatus = dto.lifecycleStatus;
+  if (dto.tiemacInternal) existing.tiemacInternal = true;
+}
+
+async function listAccessibleCompanyIds({ authViaApiKey, auth }) {
+  if (isPlatformClientScope(authViaApiKey, auth)) return null;
+  const email = auth?.email;
+  if (!email) throw httpError(401, 'Authentication required');
+  const emailLc = String(email).toLowerCase();
+  const blocked = ['Suspended', 'Deactivated', 'Locked'];
+  const [memberships, userRow, primaryTenants] = await Promise.all([
+    SubscriptionTenantUser.find({
+      $or: [{ userEmail: emailLc }, { userEmail: email }],
+      status: { $nin: blocked },
+    })
+      .select('companyId')
+      .lean(),
+    Users.findOne({ $or: [{ user_email: emailLc }, { user_email: email }] })
+      .select('company_id')
+      .lean(),
+    SubscriptionTenant.find({
+      $or: [{ primaryContactEmail: emailLc }, { primaryContactEmail: email }],
+    })
+      .select('companyId')
+      .lean(),
+  ]);
+  const ids = new Set();
+  for (const m of memberships) {
+    if (m.companyId) ids.add(String(m.companyId));
+  }
+  for (const t of primaryTenants) {
+    if (t.companyId) ids.add(String(t.companyId));
+  }
+  if (userRow?.company_id) ids.add(String(userRow.company_id));
+  return [...ids];
+}
+
+async function listClients({ authViaApiKey, auth } = {}) {
+  const allowedIds = await listAccessibleCompanyIds({ authViaApiKey, auth });
+  const map = new Map();
+
+  const tenantFilter = {};
+  if (allowedIds) {
+    if (!allowedIds.length) return [];
+    tenantFilter.companyId = { $in: allowedIds };
+  } else {
+    tenantFilter.companyId = { $ne: null };
+  }
+
+  const tenants = await SubscriptionTenant.find(tenantFilter)
+    .select('companyId displayName legalName lifecycleStatus tiemacInternal')
+    .sort({ displayName: 1 })
+    .lean();
+  for (const t of tenants) {
+    upsertClient(map, t);
+  }
+
+  const companyQuery = allowedIds
+    ? { _id: { $in: allowedIds.filter(isValidObjectId) } }
+    : {};
+  const companies = await Companies.find(companyQuery).select('company_name').lean();
+  for (const c of companies) {
+    upsertClient(map, {
+      companyId: String(c._id),
+      displayName: c.company_name || '',
+    });
+  }
+
+  if (allowedIds) {
+    for (const id of allowedIds) {
+      upsertClient(map, { companyId: id });
+    }
+  } else {
+    const plantCompanyIds = await SimulationHistory.distinct('companyID', { isDraft: { $ne: true } });
+    for (const id of plantCompanyIds) {
+      upsertClient(map, { companyId: id });
+    }
+  }
+
+  return [...map.values()].sort((a, b) =>
+    String(a.displayName).localeCompare(String(b.displayName), undefined, { sensitivity: 'base' })
+  );
 }
 
 function toVcppsListDto(row, liveStatus) {
@@ -232,8 +353,11 @@ module.exports = {
   SMID_KEYS,
   sanitizeString,
   toVcppsListDto,
+  toClientDto,
+  isPlatformClientScope,
   buildProcessAreaShellId,
   buildMachineryShellId,
+  listClients,
   listClientVcpps,
   listIndustryStarters,
   composeFullAas,

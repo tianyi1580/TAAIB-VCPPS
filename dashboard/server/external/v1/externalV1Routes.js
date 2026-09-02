@@ -14,6 +14,18 @@ function sendError(res, err) {
   return res.status(statusCode).json({ status: false, message: err.message || 'Request failed' });
 }
 
+router.get('/clients', requireExternalAuth, async (req, res) => {
+  try {
+    const items = await service.listClients({
+      authViaApiKey: req.authViaApiKey,
+      auth: req.auth,
+    });
+    res.json({ status: true, items });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
 router.get('/clients/:companyId/vcpps', requireExternalAuth, async (req, res) => {
   try {
     const items = await service.listClientVcpps(req.params.companyId);
