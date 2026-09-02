@@ -103,6 +103,11 @@ app.use(express.urlencoded({ limit: '200mb', extended: true }));
 app.use('/api/subscription', subscriptionRouter);
 app.use('/subscription', subscriptionRouter);
 
+// External ERP APIs (Bearer or X-API-Key). Dual mount for nginx /api strip.
+const externalV1Router = require('./external/v1/externalV1Routes');
+app.use('/api/external/v1', externalV1Router);
+app.use('/external/v1', externalV1Router);
+
 // Grafana Phase 1: first-vCPPS outbox hook (Node-RED -> dashboard server)
 const grafanaInternalRoutes = require('./subscription/routes/grafanaInternalRoutes');
 app.use('/api/internal/grafana', grafanaInternalRoutes);

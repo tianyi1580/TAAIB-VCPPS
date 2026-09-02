@@ -208,6 +208,8 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes("app.get('/aas-gateway/health', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual"));
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
+  assert.ok(idx.includes("app.use('/api/external/v1', externalV1Router)"));
+  assert.ok(idx.includes("app.use('/external/v1', externalV1Router)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
   assert.ok(idx.includes('webhookRoutes'));
   assert.ok(idx.includes('/aas-gateway/health'));

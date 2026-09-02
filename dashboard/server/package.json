@@ -4,7 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js && node subscription/tests/subscriptionFlowTests.js && node subscription/tests/partialGapsFlowTests.js && node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js",
+    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js && node subscription/tests/subscriptionFlowTests.js && node subscription/tests/partialGapsFlowTests.js && node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js && node subscription/tests/externalV1Tests.js",
     "test:smtp": "node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js"
   },
   "dependencies": {
