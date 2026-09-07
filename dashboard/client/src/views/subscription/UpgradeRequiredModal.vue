@@ -1,9 +1,15 @@
 <script setup lang="ts">
-defineProps<{
+import { computed, ref, watch } from 'vue';
+import { publicApi } from '../../api/subscriptionApi';
+import type { SubscriptionPlan } from '../../types/subscription';
+
+const props = defineProps<{
   show: boolean;
   title?: string;
   message: string;
   reason: string;
+  requestedPlanId: string;
+  currentPlanCode?: string | null;
   submitting?: boolean;
   submitted?: boolean;
   error?: string;
@@ -13,7 +19,37 @@ const emit = defineEmits<{
   close: [];
   submit: [];
   'update:reason': [value: string];
+  'update:requestedPlanId': [value: string];
 }>();
+
+const availablePlans = ref<SubscriptionPlan[]>([]);
+const plansLoading = ref(false);
+
+async function loadPlans() {
+  plansLoading.value = true;
+  try {
+    const r = await publicApi.getPlans();
+    const current = String(props.currentPlanCode || '').toLowerCase();
+    availablePlans.value = (r.plans || []).filter((p) => String(p.planCode || '').toLowerCase() !== current);
+  } catch {
+    availablePlans.value = [];
+  } finally {
+    plansLoading.value = false;
+  }
+}
+
+watch(
+  () => props.show,
+  (show) => {
+    if (show) loadPlans();
+  },
+);
+
+const canSubmit = computed(() => Boolean(props.reason.trim() && props.requestedPlanId));
+const selectedPlan = computed(() =>
+  availablePlans.value.find((p) => p._id === props.requestedPlanId) || null
+);
+const isPilotOrFsd = computed(() => ['pilot', 'full_scale'].includes(selectedPlan.value?.planCode || ''));
 </script>
 
 <template>
@@ -25,20 +61,42 @@ const emit = defineEmits<{
         Upgrade request submitted. A Platform Administrator will review it.
       </div>
       <div v-else class="space-y-3">
-        <label class="text-xs text-gray-400 block">Reason for upgrade *</label>
-        <textarea
-          :value="reason"
-          rows="3"
-          class="input resize-none"
-          @input="emit('update:reason', ($event.target as HTMLTextAreaElement).value)"
-        />
+        <div>
+          <label class="text-xs text-gray-400 block mb-1">Plan you want to upgrade to *</label>
+          <select
+            class="input"
+            :value="requestedPlanId"
+            :disabled="plansLoading"
+            @change="emit('update:requestedPlanId', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ plansLoading ? 'Loading plans…' : '— Select a plan —' }}</option>
+            <option v-for="p in availablePlans" :key="p._id" :value="p._id">
+              {{ p.planDisplayName }}
+              {{ p.requiresPayment ? ' (paid)' : ' (free)' }}
+              {{ p.maxUsers ? ` — up to ${p.unlimitedUsers ? 'unlimited' : p.maxUsers} users` : '' }}
+              {{ p.maxSimulationsPerMonth ? `, ${p.unlimitedSimulations ? 'unlimited' : p.maxSimulationsPerMonth} sims/month` : '' }}
+            </option>
+          </select>
+        </div>
+        <div v-if="isPilotOrFsd" class="p-3 bg-blue-900/30 border border-blue-700 rounded text-xs text-blue-300">
+          For Pilot and Full Scale Deployment upgrades, please contact the TAAIB Platform team directly. These plans involve custom contracts and pricing.
+        </div>
+        <div>
+          <label class="text-xs text-gray-400 block mb-1">Reason for upgrade *</label>
+          <textarea
+            :value="reason"
+            rows="3"
+            class="input resize-none"
+            @input="emit('update:reason', ($event.target as HTMLTextAreaElement).value)"
+          />
+        </div>
         <p v-if="error" class="text-xs text-red-400">{{ error }}</p>
         <div class="flex justify-end gap-2">
           <button type="button" class="px-3 py-1.5 bg-gray-700 rounded text-sm" @click="emit('close')">Close</button>
           <button
             type="button"
             class="px-3 py-1.5 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50"
-            :disabled="submitting || !reason.trim()"
+            :disabled="submitting || !canSubmit"
             @click="emit('submit')"
           >
             {{ submitting ? 'Submitting…' : 'Submit upgrade request' }}

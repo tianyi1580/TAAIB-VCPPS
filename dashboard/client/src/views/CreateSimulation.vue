@@ -1502,11 +1502,14 @@
     title="Upgrade to create another simulation"
     :message="upgradeMessage"
     :reason="upgradeReason"
+    :requested-plan-id="upgradeRequestedPlanId"
+    :current-plan-code="currentPlanCode"
     :submitting="upgradeSubmitting"
     :submitted="upgradeSubmitted"
     :error="upgradeError"
     @close="showUpgradeModal = false"
     @update:reason="upgradeReason = $event"
+    @update:requested-plan-id="upgradeRequestedPlanId = $event"
     @submit="submitUpgradeRequest"
   />
 
@@ -2954,6 +2957,8 @@ const STARTER_EDIT_UPGRADE_MESSAGE =
 const showUpgradeModal = ref(false);
 const upgradeMessage = ref(STARTER_EDIT_UPGRADE_MESSAGE);
 const upgradeReason = ref('');
+const upgradeRequestedPlanId = ref('');
+const currentPlanCode = ref(localStorage.getItem('user_role') || '');
 const upgradeSubmitting = ref(false);
 const upgradeSubmitted = ref(false);
 const upgradeError = ref('');
@@ -5507,6 +5512,7 @@ function markDirty() {
 function openUpgradeModal(message?: string) {
   upgradeMessage.value = message || STARTER_EDIT_UPGRADE_MESSAGE;
   upgradeReason.value = 'Create additional simulations / customize the industry starter.';
+  upgradeRequestedPlanId.value = '';
   upgradeSubmitted.value = false;
   upgradeError.value = '';
   showUpgradeModal.value = true;
@@ -5534,6 +5540,10 @@ async function blockIfTrialCreateUpgrade() {
 }
 
 async function submitUpgradeRequest() {
+  if (!upgradeRequestedPlanId.value) {
+    upgradeError.value = 'Please select the plan you want to upgrade to.';
+    return;
+  }
   if (!upgradeReason.value.trim()) {
     upgradeError.value = 'Please describe why you need to upgrade.';
     return;
@@ -5549,6 +5559,7 @@ async function submitUpgradeRequest() {
     await tenantApi.requestUpgrade({
       companyId: companyID,
       requestReason: upgradeReason.value,
+      requestedPlanId: upgradeRequestedPlanId.value,
     });
     upgradeSubmitted.value = true;
   } catch (e: unknown) {

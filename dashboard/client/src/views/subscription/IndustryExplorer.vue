@@ -33,6 +33,7 @@ const tenantName = ref(localStorage.getItem('companyName') || '');
 const showUpgradeModal = ref(false);
 const upgradeMessage = ref('');
 const upgradeReason = ref('');
+const upgradeRequestedPlanId = ref('');
 const upgradeSubmitting = ref(false);
 const upgradeSubmitted = ref(false);
 const upgradeError = ref('');
@@ -203,6 +204,7 @@ async function copyCustomize() {
     if (axiosErr.response?.status === 403 && data?.reason === 'upgrade_required') {
       upgradeMessage.value = data?.message || explorer.value?.copy?.message || FALLBACK_LOCKED;
       upgradeReason.value = 'Copy / customize the provisioned industry starter vCPPS.';
+      upgradeRequestedPlanId.value = '';
       upgradeSubmitted.value = false;
       showUpgradeModal.value = true;
       return;
@@ -212,6 +214,10 @@ async function copyCustomize() {
 }
 
 async function submitUpgrade() {
+  if (!upgradeRequestedPlanId.value) {
+    upgradeError.value = 'Please select the plan you want to upgrade to.';
+    return;
+  }
   if (!upgradeReason.value.trim()) {
     upgradeError.value = 'Please describe why you need to upgrade.';
     return;
@@ -222,6 +228,7 @@ async function submitUpgrade() {
     await tenantApi.requestUpgrade({
       companyId: getCompanyId(),
       requestReason: upgradeReason.value,
+      requestedPlanId: upgradeRequestedPlanId.value,
     });
     upgradeSubmitted.value = true;
   } catch (e: unknown) {
@@ -237,6 +244,7 @@ function openUpgradeFromQuery() {
   if (explorer.value?.copy?.canCopyCustomize) return;
   upgradeMessage.value = explorer.value?.copy?.message || FALLBACK_LOCKED;
   upgradeReason.value = 'Copy / customize the provisioned industry starter vCPPS.';
+  upgradeRequestedPlanId.value = '';
   upgradeSubmitted.value = false;
   upgradeError.value = '';
   showUpgradeModal.value = true;
@@ -456,11 +464,14 @@ watch(
       title="Upgrade to copy this starter"
       :message="upgradeMessage"
       :reason="upgradeReason"
+      :requested-plan-id="upgradeRequestedPlanId"
+      :current-plan-code="explorer?.planCode"
       :submitting="upgradeSubmitting"
       :submitted="upgradeSubmitted"
       :error="upgradeError"
       @close="showUpgradeModal = false"
       @update:reason="upgradeReason = $event"
+      @update:requested-plan-id="upgradeRequestedPlanId = $event"
       @submit="submitUpgrade"
     />
   </div>

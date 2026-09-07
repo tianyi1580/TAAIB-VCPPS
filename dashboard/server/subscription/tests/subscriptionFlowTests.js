@@ -281,6 +281,7 @@ async function run() {
     assert.ok(src.includes('id="copy-customize"'));
     assert.ok(src.includes("section === 'upgrade'"));
     assert.ok(src.includes('UpgradeRequiredModal'));
+    assert.ok(src.includes('requestedPlanId'));
     assert.ok(!src.includes('/api/tier1/content'));
     assert.ok(!src.includes('Starter workspace'));
   });
@@ -290,8 +291,16 @@ async function run() {
     assert.ok(src.includes('blockIfTrialCreateUpgrade'));
     assert.ok(src.includes("reason === 'upgrade_required'"));
     assert.ok(src.includes('requestUpgrade'));
+    assert.ok(src.includes('requestedPlanId'));
     assert.ok(src.includes('Industry starters are not updated in place'));
     assert.ok(src.includes('loadedFromExisting.value = true'));
+  });
+
+  await test('upgrade modal loads public plans and sends requestedPlanId', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/UpgradeRequiredModal.vue'), 'utf8');
+    assert.ok(src.includes('getPlans'));
+    assert.ok(src.includes('Plan you want to upgrade to'));
+    assert.ok(src.includes('requestedPlanId'));
   });
 
   await test('first-login sends only Level 0/1 to Industry Explorer', () => {
