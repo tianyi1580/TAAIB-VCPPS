@@ -28,9 +28,9 @@ const plansLoading = ref(false);
 async function loadPlans() {
   plansLoading.value = true;
   try {
-    const r = await publicApi.getPlans();
+    const r = await publicApi.getPlans() as { plans?: SubscriptionPlan[] };
     const current = String(props.currentPlanCode || '').toLowerCase();
-    availablePlans.value = (r.plans || []).filter((p) => String(p.planCode || '').toLowerCase() !== current);
+    availablePlans.value = (r.plans || []).filter((p: SubscriptionPlan) => String(p.planCode || '').toLowerCase() !== current);
   } catch {
     availablePlans.value = [];
   } finally {
