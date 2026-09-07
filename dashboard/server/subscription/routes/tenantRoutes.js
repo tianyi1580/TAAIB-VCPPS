@@ -8,6 +8,7 @@ const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const TenantUpgradeRequest = require('../models/TenantUpgradeRequest');
 const { createOrResendInvite } = require('../services/invitationService');
 const { canAccess, checkSimulationQuota } = require('../services/entitlementService');
+const { mapSimulationQuotaResult } = require('../services/industryExplorerService');
 const { assertCompanyAccess } = require('../services/tenantIsolation');
 const { TENANT_ROLES } = require('../config');
 
@@ -567,7 +568,7 @@ router.post('/enforcement/simulation-quota', requireAuth, async (req, res) => {
         reason: isolation.reason,
       });
     }
-    const result = await checkSimulationQuota(req.body.companyId);
+    const result = mapSimulationQuotaResult(await checkSimulationQuota(req.body.companyId));
     res.json({ status: true, ...result });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });

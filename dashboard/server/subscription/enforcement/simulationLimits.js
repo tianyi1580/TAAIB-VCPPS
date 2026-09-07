@@ -1,4 +1,5 @@
 const entitlementService = require('../services/entitlementService');
+const { simulationCreateQuotaBlock } = require('../services/industryExplorerService');
 
 async function enforceSimulationCreate(companyID) {
   if (!companyID) {
@@ -28,21 +29,7 @@ async function enforceSimulationCreate(companyID) {
   }
 
   const quota = await entitlementService.checkSimulationQuota(companyID);
-  if (!quota.allowed) {
-    return {
-      blocked: true,
-      statusCode: 403,
-      body: {
-        status: false,
-        message: `Monthly simulation limit reached (${quota.used || 0}/${quota.limit || 0}).`,
-        reason: quota.reason,
-        limit: quota.limit,
-        used: quota.used,
-      },
-    };
-  }
-
-  return null;
+  return simulationCreateQuotaBlock(quota, access.plan);
 }
 
 async function enforceSimulationRetrieval(companyID, simulation) {

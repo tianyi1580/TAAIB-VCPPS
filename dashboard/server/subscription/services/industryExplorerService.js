@@ -56,23 +56,75 @@ function formatRemaining(endsAt, now = Date.now()) {
   return { remainingMs, remainingLabel: `${days}d ${hours}h`, expired: false };
 }
 
-function buildCopyGate({ planCode, planLevel, quotaAllowed } = {}) {
+function isTier1Envelope({ planCode, planLevel } = {}) {
   const level = Number(planLevel);
-  const isTier1Envelope =
-    planCode === PLAN_CODES.LEVEL_0
+  return planCode === PLAN_CODES.LEVEL_0
     || planCode === PLAN_CODES.LEVEL_1
     || (!Number.isNaN(level) && level >= 0 && level < 2);
+}
 
+function buildCopyGate({ planCode, planLevel, quotaAllowed } = {}) {
   if (!planCode) {
     return { canCopyCustomize: false, reason: 'no_plan', message: COPY_LOCKED_MESSAGE };
   }
-  if (isTier1Envelope) {
+  if (isTier1Envelope({ planCode, planLevel })) {
     return { canCopyCustomize: false, reason: 'upgrade_required', message: COPY_LOCKED_MESSAGE };
   }
   if (quotaAllowed === false) {
     return { canCopyCustomize: false, reason: 'quota_exceeded', message: COPY_LOCKED_MESSAGE };
   }
   return { canCopyCustomize: true, reason: null, message: null };
+}
+
+/**
+ * Starters are not edited in place. A trial already used its 1 simulation,
+ * so another create (including save-after-edit) is an upgrade, not a monthly-cap toast.
+ */
+function mapSimulationQuotaResult(quota = {}, plan) {
+  if (!quota || quota.allowed) return quota;
+  const planCode = quota.planCode || plan?.planCode;
+  const planLevel = quota.planLevel ?? plan?.level;
+  if (quota.reason === 'quota_exceeded' && isTier1Envelope({ planCode, planLevel })) {
+    return {
+      ...quota,
+      planCode,
+      planLevel,
+      reason: 'upgrade_required',
+      message: COPY_LOCKED_MESSAGE,
+    };
+  }
+  return { ...quota, planCode, planLevel };
+}
+
+function simulationCreateQuotaBlock(quota, plan) {
+  if (!quota || quota.allowed) return null;
+  const mapped = mapSimulationQuotaResult(quota, plan);
+  if (mapped.reason === 'upgrade_required') {
+    return {
+      blocked: true,
+      statusCode: 403,
+      body: {
+        status: false,
+        message: mapped.message || COPY_LOCKED_MESSAGE,
+        reason: 'upgrade_required',
+        limit: mapped.limit,
+        used: mapped.used,
+      },
+    };
+  }
+  return {
+    blocked: true,
+    statusCode: 403,
+    body: {
+      status: false,
+      message: mapped.reason === 'quota_exceeded'
+        ? `Monthly simulation limit reached (${mapped.used || 0}/${mapped.limit || 0}).`
+        : 'Simulation creation not allowed for your current subscription status.',
+      reason: mapped.reason,
+      limit: mapped.limit,
+      used: mapped.used,
+    },
+  };
 }
 
 function buildModules({
@@ -137,6 +189,15 @@ function buildModules({
       kind: 'spa',
       href: '/industry-explorer',
       query: { section: 'trial' },
+      enabled: true,
+      lockedReason: null,
+    },
+    {
+      key: 'upgrade_plan',
+      label: 'Upgrade plan',
+      kind: 'spa',
+      href: '/industry-explorer',
+      query: { section: 'upgrade' },
       enabled: true,
       lockedReason: null,
     },
@@ -337,7 +398,10 @@ module.exports = {
   COPY_LOCKED_MESSAGE,
   PROVISIONING_MESSAGES,
   formatRemaining,
+  isTier1Envelope,
   buildCopyGate,
+  mapSimulationQuotaResult,
+  simulationCreateQuotaBlock,
   buildModules,
   resolveProvisioningStatus,
   getDropdownCatalogExtras,

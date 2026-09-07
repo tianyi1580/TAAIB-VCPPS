@@ -48,6 +48,7 @@
               <ChartBarIcon v-else-if="mod.key === 'smart_manufacturing'" class="h-5 w-5 mr-2"/>
               <CpuChipIcon v-else-if="mod.key === 'intelligence_layer'" class="h-5 w-5 mr-2"/>
               <ChartPieIcon v-else-if="mod.key === 'grafana'" class="h-5 w-5 mr-2"/>
+              <ArrowUpCircleIcon v-else-if="mod.key === 'upgrade_plan'" class="h-5 w-5 mr-2"/>
               <ClockIcon v-else class="h-5 w-5 mr-2"/>
               <span class="flex-1">
                 {{ mod.label }}
@@ -354,6 +355,7 @@ import {
 } from '@headlessui/vue'
 import {
   AdjustmentsHorizontalIcon,
+  ArrowUpCircleIcon,
   ArrowPathRoundedSquareIcon,
   BuildingOffice2Icon,
   ChartBarIcon,
@@ -408,16 +410,18 @@ const FALLBACK_EXPLORER_NAV: IndustryExplorerModule[] = [
   { key: 'intelligence_layer', label: 'Intelligence Layer', kind: 'external', href: 'https://intelligence.tiemac.com/', enabled: true },
   { key: 'grafana', label: 'Visualization (Grafana)', kind: 'spa', href: '/visualizations', enabled: true },
   { key: 'trial_status', label: 'Trial Status', kind: 'spa', href: '/industry-explorer', query: { section: 'trial' }, enabled: true },
+  { key: 'upgrade_plan', label: 'Upgrade plan', kind: 'spa', href: '/industry-explorer', query: { section: 'upgrade' }, enabled: true },
 ]
 
 const showIndustryExplorerNav = computed(() => !isPlatformAdmin && isIndustryExplorerPlan(planCode.value))
 const explorerNavItems = computed(() => {
   const modules = explorerPayload.value?.modules
-  if (Array.isArray(modules) && modules.length) {
-    const hasTrial = modules.some((m) => m.key === 'trial_status')
-    return hasTrial ? modules : [...modules, FALLBACK_EXPLORER_NAV[FALLBACK_EXPLORER_NAV.length - 1]]
-  }
-  return FALLBACK_EXPLORER_NAV
+  const list = Array.isArray(modules) && modules.length ? [...modules] : [...FALLBACK_EXPLORER_NAV]
+  const extras = FALLBACK_EXPLORER_NAV.filter((item) => (
+    (item.key === 'trial_status' || item.key === 'upgrade_plan')
+    && !list.some((m) => m.key === item.key)
+  ))
+  return extras.length ? [...list, ...extras] : list
 })
 const trialRemainingLabel = computed(() => {
   if (explorerPayload.value?.trial?.expired) return 'Expired'
@@ -425,16 +429,20 @@ const trialRemainingLabel = computed(() => {
 })
 
 function isExplorerNavEnabled(mod: IndustryExplorerModule) {
-  return mod.key === 'start_here' || mod.key === 'trial_status' || mod.enabled !== false
+  return mod.key === 'start_here' || mod.key === 'trial_status' || mod.key === 'upgrade_plan' || mod.enabled !== false
 }
 
 function isExplorerNavActive(mod: IndustryExplorerModule) {
   const path = route.path
+  const section = String(route.query.section || '')
   if (mod.key === 'trial_status') {
-    return path === '/industry-explorer' && String(route.query.section || '') === 'trial'
+    return path === '/industry-explorer' && section === 'trial'
+  }
+  if (mod.key === 'upgrade_plan') {
+    return path === '/industry-explorer' && section === 'upgrade'
   }
   if (mod.key === 'start_here') {
-    return path === '/industry-explorer' && String(route.query.section || '') !== 'trial'
+    return path === '/industry-explorer' && section !== 'trial' && section !== 'upgrade'
   }
   return path === mod.href
 }

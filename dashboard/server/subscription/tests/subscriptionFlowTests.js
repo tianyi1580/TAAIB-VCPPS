@@ -278,8 +278,20 @@ async function run() {
     assert.ok(src.includes('start-here-guide'));
     assert.ok(src.includes('provisionedHtml'));
     assert.ok(src.includes('id="trial-status"'));
+    assert.ok(src.includes('id="copy-customize"'));
+    assert.ok(src.includes("section === 'upgrade'"));
+    assert.ok(src.includes('UpgradeRequiredModal'));
     assert.ok(!src.includes('/api/tier1/content'));
     assert.ok(!src.includes('Starter workspace'));
+  });
+
+  await test('Create Simulation treats starter edits as a new simulation and uses upgrade-request', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/CreateSimulation.vue'), 'utf8');
+    assert.ok(src.includes('blockIfTrialCreateUpgrade'));
+    assert.ok(src.includes("reason === 'upgrade_required'"));
+    assert.ok(src.includes('requestUpgrade'));
+    assert.ok(src.includes('Industry starters are not updated in place'));
+    assert.ok(src.includes('loadedFromExisting.value = true'));
   });
 
   await test('first-login sends only Level 0/1 to Industry Explorer', () => {
@@ -301,6 +313,8 @@ async function run() {
     assert.ok(layoutSrc.includes('https://intelligence.tiemac.com/'));
     assert.ok(layoutSrc.includes("href: '/visualizations'"));
     assert.ok(layoutSrc.includes("label: 'Trial Status'"));
+    assert.ok(layoutSrc.includes("label: 'Upgrade plan'"));
+    assert.ok(layoutSrc.includes("section: 'upgrade'"));
     assert.ok(!layoutSrc.includes('Scenario Runner'));
     assert.ok(!layoutSrc.includes('path: \'/reports\''));
     assert.ok(layoutSrc.includes('to="/main-modules"'));

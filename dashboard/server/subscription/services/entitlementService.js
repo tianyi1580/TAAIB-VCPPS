@@ -231,15 +231,17 @@ async function checkSimulationQuota(companyId, userEmail) {
   const plan = await SubscriptionPlan.findById(effectivePlanId);
   if (!plan) return { allowed: false, reason: 'no_plan' };
 
-  if (plan.unlimitedSimulations) return { allowed: true, unlimited: true };
+  if (plan.unlimitedSimulations) return { allowed: true, unlimited: true, planCode: plan.planCode, planLevel: plan.level };
 
   const used = await countSimulationsThisPeriod(companyId);
   const limit = plan.maxSimulationsPerMonth;
 
   await refreshTenantUsageSnapshot(tenant, plan);
 
-  if (used >= limit) return { allowed: false, reason: 'quota_exceeded', used, limit, remaining: 0 };
-  return { allowed: true, used, limit, remaining: limit - used };
+  if (used >= limit) {
+    return { allowed: false, reason: 'quota_exceeded', used, limit, remaining: 0, planCode: plan.planCode, planLevel: plan.level };
+  }
+  return { allowed: true, used, limit, remaining: limit - used, planCode: plan.planCode, planLevel: plan.level };
 }
 
 async function checkLevel0Access(companyId, simulationCreatedAt) {

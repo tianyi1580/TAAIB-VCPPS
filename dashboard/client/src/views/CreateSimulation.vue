@@ -1497,6 +1497,19 @@
     </div>
   </div>
 
+  <UpgradeRequiredModal
+    :show="showUpgradeModal"
+    title="Upgrade to create another simulation"
+    :message="upgradeMessage"
+    :reason="upgradeReason"
+    :submitting="upgradeSubmitting"
+    :submitted="upgradeSubmitted"
+    :error="upgradeError"
+    @close="showUpgradeModal = false"
+    @update:reason="upgradeReason = $event"
+    @submit="submitUpgradeRequest"
+  />
+
   <!-- Unsaved work recovered after a lapsed session -->
   <div v-if="showRestorePrompt" class="fixed inset-0 z-[150] flex items-center justify-center bg-black bg-opacity-60">
     <div class="card-dark rounded-lg shadow-xl p-6 w-full max-w-md">
@@ -1604,7 +1617,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import {useVuelidate} from "@vuelidate/core";
 import {required} from "@vuelidate/validators";
-import {computed, inject, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch} from "vue";
+import {computed, inject, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch, nextTick} from "vue";
 import {useRoute, useRouter} from "vue-router";
 import {useToast} from "vue-toast-notification";
 import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
@@ -1613,6 +1626,8 @@ import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
 import { buildGatewayTestDefaults, isGatewayTestSimulationName } from "@/fixtures/gatewayTestDefaults";
 import { tenantApi } from "@/api/subscriptionApi";
 import { SESSION_ENDING_EVENT } from "@/auth/sessionKeepAlive";
+import { isIndustryExplorerPlan } from "@/config/subscriptionFeature";
+import UpgradeRequiredModal from "@/views/subscription/UpgradeRequiredModal.vue";
 
 const keycloak = inject("$keycloak") as any;
 const $toast = useToast();
@@ -2149,6 +2164,7 @@ const loadDraftById = async () => {
 onMounted(async () => {
   // Show the overlay only when we actually have to fetch an existing record.
   if (draftId.value || smid || industryTemplate) initialLoading.value = true;
+  hydratingPlant.value = true;
   try {
     if (draftId.value) {
       await loadDraftById();
@@ -2175,6 +2191,7 @@ onMounted(async () => {
           skuTypes.value = res.data[0].simulationData.map((item: any) => ({...item}));
           plcs.value = res.data[0].plcs || [];
           rebuildStepsAndAreasFromSkuTypes();
+          loadedFromExisting.value = true;
         }
       } catch (err) {
         console.error('Error fetching simulation data:', err);
@@ -2201,6 +2218,13 @@ onMounted(async () => {
       if (!smid) {
         simPickerList.value = records;
       }
+      if (industryTemplate && records.length > 0) {
+        loadedFromExisting.value = true;
+        $toast.info('Industry starters are not updated in place. Saving changes creates a new simulation. Trial plans allow 1 — upgrade to add another.', {
+          duration: 7000,
+          dismissible: true,
+        });
+      }
     } catch (e) {
       console.error('Failed to pre-load company simulations', e);
     }
@@ -2209,6 +2233,10 @@ onMounted(async () => {
     draftStateIsTrustworthy.value = true;
   } finally {
     initialLoading.value = false;
+    await nextTick();
+    hydratingPlant.value = false;
+    isDirty.value = false;
+    showEditWarningBanner.value = false;
   }
 });
 
@@ -2916,10 +2944,19 @@ const simPickerLoading = ref(false);
 
 // Loaded-from-existing state — for edit warnings
 const loadedFromExisting = ref(false);
+const hydratingPlant = ref(false);
 const isDirty = ref(false);
 const showEditWarningBanner = ref(false);
 const showEditConfirmDialog = ref(false);
 let pendingChangeCallback: (() => void) | null = null;
+const STARTER_EDIT_UPGRADE_MESSAGE =
+  'Your Tier 1 starter is protected. The provisioned use case counts against the 1 simulation allowed. Upgrade to copy and create additional simulations.';
+const showUpgradeModal = ref(false);
+const upgradeMessage = ref(STARTER_EDIT_UPGRADE_MESSAGE);
+const upgradeReason = ref('');
+const upgradeSubmitting = ref(false);
+const upgradeSubmitted = ref(false);
+const upgradeError = ref('');
 
 // Duplicate name guard
 const existingSimNames = ref<string[]>([]);
@@ -4104,6 +4141,7 @@ const handleSubmit = async (event) => {
       return;
     }
     if (loadedFromExisting.value && isDirty.value) {
+      if (await blockIfTrialCreateUpgrade()) return;
       showEditConfirmDialog.value = true;
       pendingChangeCallback = () => submitSimulation();
       return;
@@ -5188,8 +5226,13 @@ const handleSubmit = async (event) => {
     await axios.post('https://client.tiemac.com/api/savesimulation', content, {
       headers: { Authorization: `Bearer ${keycloak.token}` },
     }).catch((err: any) => {
-      const msg = err?.response?.data?.message;
+      const data = err?.response?.data;
+      const msg = data?.message;
       if (err?.response?.status === 403) {
+        if (data?.reason === 'upgrade_required' || (isIndustryExplorerPlan() && data?.reason === 'quota_exceeded')) {
+          openUpgradeModal(msg);
+          throw new Error(msg || STARTER_EDIT_UPGRADE_MESSAGE);
+        }
         throw new Error(msg || 'Simulation creation not allowed for your subscription plan.');
       }
       throw err;
@@ -5365,19 +5408,7 @@ const handleSubmit = async (event) => {
   // then save simulation history). The legacy "direct PUT to BaSyx from the browser"
   // path was removed — it could not handle large plants (16 MB BSON limit).
   try {
-    if (!loadedFromExisting.value) {
-      const companyID = localStorage.getItem('companyID');
-      if (companyID) {
-        const quota = await tenantApi.checkQuota(companyID);
-        if (!quota.allowed) {
-          $toast.error(
-            `Monthly simulation limit reached (${quota.used ?? 0}/${quota.limit ?? '—'}). Upgrade your plan to create more simulations.`,
-            { duration: 8000, dismissible: true },
-          );
-          return;
-        }
-      }
-    }
+    if (await blockIfTrialCreateUpgrade()) return;
 
     const userId = keycloak.tokenParsed?.sub;
     const content = {
@@ -5467,9 +5498,65 @@ function selectExistingSimulation(sim: any) {
 // ---- Edit warning ----
 
 function markDirty() {
+  if (hydratingPlant.value) return;
   if (!loadedFromExisting.value || isDirty.value) return;
   isDirty.value = true;
   showEditWarningBanner.value = true;
+}
+
+function openUpgradeModal(message?: string) {
+  upgradeMessage.value = message || STARTER_EDIT_UPGRADE_MESSAGE;
+  upgradeReason.value = 'Create additional simulations / customize the industry starter.';
+  upgradeSubmitted.value = false;
+  upgradeError.value = '';
+  showUpgradeModal.value = true;
+}
+
+async function blockIfTrialCreateUpgrade() {
+  const companyID = localStorage.getItem('companyID');
+  if (!companyID) return false;
+  try {
+    const quota = await tenantApi.checkQuota(companyID);
+    if (quota.allowed) return false;
+    if (quota.reason === 'upgrade_required' || (isIndustryExplorerPlan() && (quota.reason === 'quota_exceeded' || quota.reason === 'trial_expired'))) {
+      openUpgradeModal(quota.message);
+      return true;
+    }
+    $toast.error(
+      `Monthly simulation limit reached (${quota.used ?? 0}/${quota.limit ?? '—'}). Upgrade your plan to create more simulations.`,
+      { duration: 8000, dismissible: true },
+    );
+    return true;
+  } catch (e) {
+    console.error('Failed to check simulation quota', e);
+    return false;
+  }
+}
+
+async function submitUpgradeRequest() {
+  if (!upgradeReason.value.trim()) {
+    upgradeError.value = 'Please describe why you need to upgrade.';
+    return;
+  }
+  const companyID = localStorage.getItem('companyID');
+  if (!companyID) {
+    upgradeError.value = 'No company context found.';
+    return;
+  }
+  upgradeSubmitting.value = true;
+  upgradeError.value = '';
+  try {
+    await tenantApi.requestUpgrade({
+      companyId: companyID,
+      requestReason: upgradeReason.value,
+    });
+    upgradeSubmitted.value = true;
+  } catch (e: unknown) {
+    const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
+    upgradeError.value = axiosErr.response?.data?.message || axiosErr.message || 'Upgrade request failed';
+  } finally {
+    upgradeSubmitting.value = false;
+  }
 }
 
 function confirmEditChange(proceed: boolean) {

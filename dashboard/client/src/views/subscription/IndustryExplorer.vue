@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
+import UpgradeRequiredModal from './UpgradeRequiredModal.vue';
 import type {
   IndustryExplorerModule,
   IndustryExplorerOption,
@@ -231,20 +232,34 @@ async function submitUpgrade() {
   }
 }
 
+function openUpgradeFromQuery() {
+  window.document.getElementById('copy-customize')?.scrollIntoView({ behavior: 'smooth' });
+  if (explorer.value?.copy?.canCopyCustomize) return;
+  upgradeMessage.value = explorer.value?.copy?.message || FALLBACK_LOCKED;
+  upgradeReason.value = 'Copy / customize the provisioned industry starter vCPPS.';
+  upgradeSubmitted.value = false;
+  upgradeError.value = '';
+  showUpgradeModal.value = true;
+}
+
+function applySectionQuery(section: string) {
+  if (section === 'trial') {
+    window.document.getElementById('trial-status')?.scrollIntoView({ behavior: 'smooth' });
+    return;
+  }
+  if (section === 'upgrade') {
+    openUpgradeFromQuery();
+  }
+}
+
 onMounted(async () => {
   await Promise.all([loadExplorer(), loadCatalog()]);
-  if (String(route.query.section || '') === 'trial') {
-    window.document.getElementById('trial-status')?.scrollIntoView({ behavior: 'smooth' });
-  }
+  applySectionQuery(String(route.query.section || ''));
 });
 
 watch(
   () => route.query.section,
-  (section) => {
-    if (section === 'trial') {
-      window.document.getElementById('trial-status')?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }
+  (section) => applySectionQuery(String(section || '')),
 );
 </script>
 
@@ -422,6 +437,7 @@ watch(
 
           <div class="flex flex-wrap items-center gap-3">
             <button
+              id="copy-customize"
               type="button"
               class="px-4 py-2 bg-gray-700 rounded font-medium hover:bg-gray-600"
               @click="copyCustomize"
@@ -435,32 +451,18 @@ watch(
         </div>
       </div>
 
-    <div v-if="showUpgradeModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div class="w-full max-w-lg bg-gray-900 border border-gray-700 rounded-xl p-6 text-gray-100">
-        <h2 class="text-lg font-bold text-[#ECBE41] mb-2">Upgrade to copy this starter</h2>
-        <p class="text-sm text-gray-300 mb-4">{{ upgradeMessage }}</p>
-        <div v-if="upgradeSubmitted" class="text-sm text-green-300">
-          Upgrade request submitted. A Platform Administrator will review it.
-        </div>
-        <div v-else class="space-y-3">
-          <label class="text-xs text-gray-400 block">Reason for upgrade *</label>
-          <textarea v-model="upgradeReason" rows="3" class="input resize-none" />
-          <p v-if="upgradeError" class="text-xs text-red-400">{{ upgradeError }}</p>
-          <div class="flex justify-end gap-2">
-            <button type="button" class="px-3 py-1.5 bg-gray-700 rounded text-sm" @click="showUpgradeModal = false">Close</button>
-            <button
-              type="button"
-              class="px-3 py-1.5 bg-[#ECBE41] text-black rounded text-sm font-medium disabled:opacity-50"
-              :disabled="upgradeSubmitting || !upgradeReason.trim()"
-              @click="submitUpgrade"
-            >
-              {{ upgradeSubmitting ? 'Submitting…' : 'Submit upgrade request' }}
-            </button>
-          </div>
-        </div>
-        <button v-if="upgradeSubmitted" type="button" class="mt-4 px-3 py-1.5 bg-gray-700 rounded text-sm" @click="showUpgradeModal = false">Close</button>
-      </div>
-    </div>
+    <UpgradeRequiredModal
+      :show="showUpgradeModal"
+      title="Upgrade to copy this starter"
+      :message="upgradeMessage"
+      :reason="upgradeReason"
+      :submitting="upgradeSubmitting"
+      :submitted="upgradeSubmitted"
+      :error="upgradeError"
+      @close="showUpgradeModal = false"
+      @update:reason="upgradeReason = $event"
+      @submit="submitUpgrade"
+    />
   </div>
 </template>
 

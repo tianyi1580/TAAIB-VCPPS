@@ -429,6 +429,8 @@ const {
   buildModules,
   resolveProvisioningStatus,
   COPY_LOCKED_MESSAGE,
+  simulationCreateQuotaBlock,
+  mapSimulationQuotaResult,
 } = require('../services/industryExplorerService');
 
 test('formatRemaining shows days and hours', () => {
@@ -473,6 +475,9 @@ test('modules point at existing routes, not new pages', () => {
   assert.strictEqual(byKey.grafana.href, '/visualizations');
   assert.strictEqual(byKey.trial_status.href, '/industry-explorer');
   assert.strictEqual(byKey.trial_status.query.section, 'trial');
+  assert.strictEqual(byKey.upgrade_plan.href, '/industry-explorer');
+  assert.strictEqual(byKey.upgrade_plan.query.section, 'upgrade');
+  assert.strictEqual(byKey.upgrade_plan.label, 'Upgrade plan');
   assert.ok(!modules.some((m) => /scenario runner|reports/i.test(m.label)));
   assert.strictEqual(COPY_LOCKED_MESSAGE.includes('1 simulation'), true);
 });
@@ -494,6 +499,27 @@ test('provisioning status follows template selection', () => {
   assert.strictEqual(resolveProvisioningStatus({}), 'not_selected');
   assert.strictEqual(resolveProvisioningStatus({ industryTemplateId: 'tpl_grain' }), 'selected');
   assert.strictEqual(resolveProvisioningStatus({ industryProvisioningStatus: 'ready', provisionedSimulationId: 'x' }), 'ready');
+});
+
+test('trial extra simulation create is upgrade_required because starters are not edited in place', () => {
+  const l0 = simulationCreateQuotaBlock(
+    { allowed: false, reason: 'quota_exceeded', used: 1, limit: 1 },
+    { planCode: 'level0', level: 0 },
+  );
+  assert.ok(l0);
+  assert.strictEqual(l0.statusCode, 403);
+  assert.strictEqual(l0.body.reason, 'upgrade_required');
+  assert.ok(String(l0.body.message).includes('1 simulation'));
+  const mapped = mapSimulationQuotaResult(
+    { allowed: false, reason: 'quota_exceeded', used: 1, limit: 1, planCode: 'level1', planLevel: 1 },
+  );
+  assert.strictEqual(mapped.reason, 'upgrade_required');
+  const l2 = simulationCreateQuotaBlock(
+    { allowed: false, reason: 'quota_exceeded', used: 2, limit: 2 },
+    { planCode: 'level2', level: 2 },
+  );
+  assert.strictEqual(l2.body.reason, 'quota_exceeded');
+  assert.strictEqual(simulationCreateQuotaBlock({ allowed: true, used: 0, limit: 1 }), null);
 });
 
 console.log('\nIndustry starter copy:');
