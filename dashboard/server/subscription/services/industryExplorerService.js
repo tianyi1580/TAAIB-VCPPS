@@ -94,8 +94,8 @@ function buildModules({
       label: 'Start Here',
       kind: 'spa',
       href: startRoute || '/industry-explorer',
-      enabled: !trialExpired,
-      lockedReason: trialExpired ? 'trial_expired' : null,
+      enabled: true,
+      lockedReason: null,
     },
     {
       key: 'simulation_front_end',
@@ -130,6 +130,15 @@ function buildModules({
       externalHref: grafanaOpenUrl || 'https://grafana.tiemac.com',
       enabled: !trialExpired,
       lockedReason: trialExpired ? 'trial_expired' : null,
+    },
+    {
+      key: 'trial_status',
+      label: 'Trial Status',
+      kind: 'spa',
+      href: '/industry-explorer',
+      query: { section: 'trial' },
+      enabled: true,
+      lockedReason: null,
     },
   ];
 }

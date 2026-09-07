@@ -150,7 +150,7 @@ async function approveAccountRequest(id: string) {
     showFlash('Account approved — user can sign in');
     accountReviewNotes.value = '';
     await loadAccountRequests();
-  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+  } catch (e: unknown) { showFlash(apiErr(e, 'Approve failed'), 'err'); }
 }
 
 async function rejectAccountRequest(id: string) {
@@ -161,16 +161,25 @@ async function rejectAccountRequest(id: string) {
     showFlash('Account request rejected');
     accountReviewNotes.value = '';
     await loadAccountRequests();
-  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+  } catch (e: unknown) { showFlash(apiErr(e, 'Reject failed'), 'err'); }
 }
 
 async function deleteAccountRequest(id: string) {
-  if (!confirm('Delete this account request? This also removes the Keycloak login and related user data so lists stay consistent.')) return;
+  const row = accountRequests.value.find((r) => r._id === id);
+  const alreadyOnboarded = row?.status === 'Approved';
+  const warn = alreadyOnboarded
+    ? `Remove ${row?.email || 'this request'} from the list? Their organisation and Keycloak login are kept.`
+    : 'Delete this account request? This also removes the Keycloak login and related user data so lists stay consistent.';
+  if (!confirm(warn)) return;
   try {
-    await adminApi.deleteAccountRequest(id);
-    showFlash('Account request and related user data deleted');
+    const result = await adminApi.deleteAccountRequest(id) as { cleanup?: { tenantKept?: string } };
+    if (result?.cleanup?.tenantKept) {
+      showFlash(`Removed from the list. Tenant "${result.cleanup.tenantKept}" was not deleted.`);
+    } else {
+      showFlash('Account request and related user data deleted');
+    }
     await loadAccountRequests();
-  } catch (e: unknown) { showFlash(e instanceof Error ? e.message : 'Error', 'err'); }
+  } catch (e: unknown) { showFlash(apiErr(e, 'Delete failed'), 'err'); }
 }
 
 // ─── Tenants ────────────────────────────────────────────────────────────────
@@ -1036,7 +1045,7 @@ async function handleTabChange(tab: Tab) {
 
     <!-- Account Requests Tab -->
     <section v-show="activeTab === 'account_requests'">
-      <p class="text-sm text-gray-400 mb-3">Public sign-up requests. Approve to create a Keycloak login (visible in TAAIBRealm Users). Delete removes the request, Keycloak login, and related user data. You can also add a user directly in Keycloak when a client emails you.</p>
+      <p class="text-sm text-gray-400 mb-3">Public sign-up requests. Approve creates or attaches a Keycloak login (visible in TAAIBRealm Users). Delete on a pending request also removes that login. If they already have an organisation, Delete only removes the row from this list.</p>
       <div class="flex gap-2 mb-3">
         <select v-model="accountRequestFilter" class="input-sm" @change="loadAccountRequests">
           <option value="">All</option>

@@ -10,10 +10,53 @@ function isPlatformAdmin(auth) {
   return Boolean(auth?.roles?.some((r) => ALL_PLATFORM_ADMIN_ROLES.includes(r)));
 }
 
+const BLOCKED_MEMBER_STATUSES = ['Suspended', 'Deactivated', 'Locked'];
+
 function isValidObjectId(id) {
   if (!id) return false;
   const s = String(id);
   return mongoose.Types.ObjectId.isValid(s) && String(new mongoose.Types.ObjectId(s)) === s;
+}
+
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function isPrimaryContact(tenant, emailLc) {
+  return Boolean(tenant && normalizeEmail(tenant.primaryContactEmail) === emailLc);
+}
+
+async function findTenantMembership(tenantId, emailLc, emailRaw) {
+  if (!tenantId || !emailLc) return null;
+  const emails = [emailLc];
+  if (emailRaw && String(emailRaw) !== emailLc) emails.push(emailRaw);
+  return SubscriptionTenantUser.findOne({
+    tenantId,
+    userEmail: { $in: emails },
+    status: { $nin: BLOCKED_MEMBER_STATUSES },
+  });
+}
+
+async function resolveTenantByEmail(emailLc, emailRaw) {
+  const emails = [emailLc];
+  if (emailRaw && String(emailRaw) !== emailLc) emails.push(emailRaw);
+
+  const membership = await SubscriptionTenantUser.findOne({
+    userEmail: { $in: emails },
+    status: { $nin: BLOCKED_MEMBER_STATUSES },
+  }).sort({ updatedAt: -1 });
+
+  if (membership) {
+    const tenant = await SubscriptionTenant.findById(membership.tenantId);
+    if (tenant) return { tenant, membership, resolvedViaEmail: true };
+  }
+
+  const tenant = await SubscriptionTenant.findOne({
+    primaryContactEmail: { $in: emails },
+  }).sort({ updatedAt: -1 });
+  if (!tenant) return null;
+  const primaryMembership = await findTenantMembership(tenant._id, emailLc, emailRaw);
+  return { tenant, membership: primaryMembership, resolvedViaEmail: true };
 }
 
 /**
@@ -21,6 +64,9 @@ function isValidObjectId(id) {
  * Platform admins always pass.
  * Tenant members pass for any non-terminated membership (includes Invited /
  * PendingRegistration during onboarding before Active provisioning).
+ *
+ * Stale localStorage companyIDs (or two tenants sharing a Companies row) must
+ * resolve to the caller's own tenant instead of 403.
  */
 async function assertCompanyAccess(auth, companyId) {
   if (!auth?.email) {
@@ -34,41 +80,38 @@ async function assertCompanyAccess(auth, companyId) {
     return { ok: true, platformAdmin: true, companyId: String(companyId) };
   }
 
-  const blockedStatuses = ['Suspended', 'Deactivated', 'Locked'];
-  const emailLc = String(auth.email).toLowerCase();
+  const emailLc = normalizeEmail(auth.email);
   const companyIdStr = String(companyId);
 
   let tenant = null;
+  let membership = null;
   let resolvedViaEmail = false;
+
   try {
     if (isValidObjectId(companyIdStr)) {
-      tenant = await SubscriptionTenant.findOne({ companyId: companyIdStr });
+      const candidates = await SubscriptionTenant.find({ companyId: companyIdStr }).sort({ updatedAt: -1 });
+      for (const candidate of candidates) {
+        const candidateMembership = await findTenantMembership(candidate._id, emailLc, auth.email);
+        if (candidateMembership || isPrimaryContact(candidate, emailLc)) {
+          tenant = candidate;
+          membership = candidateMembership;
+          break;
+        }
+      }
     }
   } catch (err) {
     console.warn('[tenantIsolation] tenant lookup failed:', err.message);
     tenant = null;
+    membership = null;
   }
 
-  // Stale/wrong companyId in localStorage — resolve tenant by membership or primary contact
+  // Wrong/stale companyId, or companyId shared with another org — use the caller's tenant.
   if (!tenant) {
-    const membership = await SubscriptionTenantUser.findOne({
-      $or: [{ userEmail: emailLc }, { userEmail: auth.email }],
-      status: { $nin: blockedStatuses },
-    }).sort({ updatedAt: -1 });
-
-    if (membership) {
-      tenant = await SubscriptionTenant.findById(membership.tenantId);
-      resolvedViaEmail = Boolean(tenant);
-    }
-
-    if (!tenant) {
-      tenant = await SubscriptionTenant.findOne({
-        $or: [
-          { primaryContactEmail: emailLc },
-          { primaryContactEmail: auth.email },
-        ],
-      });
-      resolvedViaEmail = Boolean(tenant);
+    const byEmail = await resolveTenantByEmail(emailLc, auth.email);
+    if (byEmail) {
+      tenant = byEmail.tenant;
+      membership = byEmail.membership;
+      resolvedViaEmail = true;
     }
   }
 
@@ -79,10 +122,10 @@ async function assertCompanyAccess(auth, companyId) {
       const { hasAccessExemption } = require('./legacyAccessService');
       const { isLegacyBypassEnabled } = require('./entitlementService');
       const exemption = await hasAccessExemption({ companyId, userEmail: auth.email });
-      const membership = await Users.findOne({
+      const userRow = await Users.findOne({
         $or: [{ user_email: emailLc }, { user_email: auth.email }],
       }).lean();
-      const userCompanyId = membership?.company_id ? String(membership.company_id) : null;
+      const userCompanyId = userRow?.company_id ? String(userRow.company_id) : null;
 
       if (exemption.exempt && exemption.scope === 'user') {
         return {
@@ -128,24 +171,11 @@ async function assertCompanyAccess(auth, companyId) {
     return { ok: false, statusCode: 404, reason: 'tenant_not_found', message: 'Tenant not found' };
   }
 
-  let membership = await SubscriptionTenantUser.findOne({
-    tenantId: tenant._id,
-    userEmail: emailLc,
-    status: { $nin: blockedStatuses },
-  });
   if (!membership) {
-    membership = await SubscriptionTenantUser.findOne({
-      tenantId: tenant._id,
-      userEmail: auth.email,
-      status: { $nin: blockedStatuses },
-    });
+    membership = await findTenantMembership(tenant._id, emailLc, auth.email);
   }
 
-  // Primary contact may predate a membership status of Active
-  const isPrimary =
-    String(tenant.primaryContactEmail || '').toLowerCase() === emailLc;
-
-  if (!membership && !isPrimary) {
+  if (!membership && !isPrimaryContact(tenant, emailLc)) {
     return {
       ok: false,
       statusCode: 403,

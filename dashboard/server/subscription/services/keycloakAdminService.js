@@ -172,13 +172,19 @@ async function createUserWithPassword({ username, email, firstName, lastName, pa
 
   if (!userId) throw new Error('Failed to create Keycloak user');
 
+  await setUserPassword(userId, password, adminToken, { temporary });
+
+  return { userId };
+}
+
+async function setUserPassword(userId, password, adminToken, { temporary = false } = {}) {
+  if (!userId || !password || !adminToken) throw new Error('Missing Keycloak password reset arguments');
   await axios.put(
     `${KEYCLOAK_URL}/admin/realms/${KEYCLOAK_REALM}/users/${userId}/reset-password`,
     { type: 'password', value: password, temporary: Boolean(temporary) },
     { headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }, timeout: 10000 }
   );
-
-  return { userId };
+  return { set: true, userId };
 }
 
 async function assignRealmRole(keycloakUserId, roleName, adminToken) {
@@ -598,6 +604,7 @@ module.exports = {
   deleteKeycloakUserById,
   deleteKeycloakUser,
   createUserWithPassword,
+  setUserPassword,
   assignRealmRole,
   setRequiredActions,
   grafanaGroupPath,

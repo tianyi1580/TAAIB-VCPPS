@@ -471,6 +471,9 @@ test('modules point at existing routes, not new pages', () => {
   assert.strictEqual(byKey.smart_manufacturing.href, '/dashboard');
   assert.strictEqual(byKey.intelligence_layer.href, 'https://intelligence.tiemac.com/');
   assert.strictEqual(byKey.grafana.href, '/visualizations');
+  assert.strictEqual(byKey.trial_status.href, '/industry-explorer');
+  assert.strictEqual(byKey.trial_status.query.section, 'trial');
+  assert.ok(!modules.some((m) => /scenario runner|reports/i.test(m.label)));
   assert.strictEqual(COPY_LOCKED_MESSAGE.includes('1 simulation'), true);
 });
 

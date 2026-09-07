@@ -31,6 +31,16 @@ function getAllRoles(): string[] {
   return single ? [single] : [];
 }
 
+export function isIndustryExplorerPlan(planCode?: string | null): boolean {
+  const code = String(planCode || '').toLowerCase();
+  if (code === 'level0' || code === 'level1') return true;
+  if (code && code !== 'level0' && code !== 'level1') return false;
+  return getAllRoles().some((r) => {
+    const n = String(r).toLowerCase();
+    return n === 'level0' || n === 'level1';
+  });
+}
+
 export function isPlatformAdmin(): boolean {
   return getAllRoles().some((r) => PLATFORM_ADMIN_ROLE_NAMES.includes(r));
 }

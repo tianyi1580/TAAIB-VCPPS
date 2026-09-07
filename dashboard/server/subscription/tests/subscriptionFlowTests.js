@@ -277,7 +277,9 @@ async function run() {
     assert.ok(src.includes("reason === 'upgrade_required'"));
     assert.ok(src.includes('start-here-guide'));
     assert.ok(src.includes('provisionedHtml'));
+    assert.ok(src.includes('id="trial-status"'));
     assert.ok(!src.includes('/api/tier1/content'));
+    assert.ok(!src.includes('Starter workspace'));
   });
 
   await test('first-login sends only Level 0/1 to Industry Explorer', () => {
@@ -288,11 +290,66 @@ async function run() {
     assert.ok(src.includes('/subscription/dashboard'));
   });
 
-  await test('router adds /industry-explorer without replacing existing menus', () => {
+  await test('Level 0/1 sidebar uses Start Here rail linked to existing screens', () => {
     const routerSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/router/index.ts'), 'utf8');
     const layoutSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/components/layout/Layout.vue'), 'utf8');
     assert.ok(routerSrc.includes("path: '/industry-explorer'"));
-    assert.ok(!layoutSrc.includes('/industry-explorer'));
+    assert.ok(layoutSrc.includes('showIndustryExplorerNav'));
+    assert.ok(layoutSrc.includes("label: 'Start Here'"));
+    assert.ok(layoutSrc.includes("href: '/create-simulation'"));
+    assert.ok(layoutSrc.includes("href: '/dashboard'"));
+    assert.ok(layoutSrc.includes('https://intelligence.tiemac.com/'));
+    assert.ok(layoutSrc.includes("href: '/visualizations'"));
+    assert.ok(layoutSrc.includes("label: 'Trial Status'"));
+    assert.ok(!layoutSrc.includes('Scenario Runner'));
+    assert.ok(!layoutSrc.includes('path: \'/reports\''));
+    assert.ok(layoutSrc.includes('to="/main-modules"'));
+  });
+
+  await test('account request approve reuses an existing Keycloak user instead of 409', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../services/accountSignupService.js'), 'utf8');
+    assert.ok(src.includes('resolveSignupKeycloakUser'));
+    assert.ok(src.includes('findExistingKeycloakUser'));
+    assert.ok(src.includes('setUserPassword'));
+    assert.ok(src.includes('already exists'));
+    assert.ok(!src.includes("throw new Error('Username or email already exists in Keycloak')"));
+  });
+
+  await test('account request delete keeps an existing tenant and only removes the list row', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../services/accountSignupService.js'), 'utf8');
+    assert.ok(src.includes("reason: 'tenant_exists'"));
+    assert.ok(src.includes('tenantKept'));
+    assert.ok(!src.includes('This user already has an organization registration. Use Delete Tenant'));
+  });
+
+  await test('account request admin actions show the API error message, not Axios status text', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
+    assert.ok(src.includes("apiErr(e, 'Approve failed')"));
+    assert.ok(src.includes("apiErr(e, 'Reject failed')"));
+    assert.ok(src.includes("apiErr(e, 'Delete failed')"));
+  });
+
+  await test('tenant isolation falls back to the caller tenant when companyId is stale or shared', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../services/tenantIsolation.js'), 'utf8');
+    assert.ok(src.includes('resolveTenantByEmail'));
+    assert.ok(src.includes('findTenantMembership'));
+    assert.ok(src.includes('Stale localStorage companyIDs'));
+  });
+
+  await test('org registration does not reuse another tenant Companies row by display name', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../services/tenantService.js'), 'utf8');
+    assert.ok(src.includes("Never reuse another tenant's Companies row"));
+    assert.ok(!src.includes('Companies.findOne({ company_name: displayName })'));
+    assert.ok(src.includes('submittedByEmail'));
+  });
+
+  await test('My Plan shows API error text and public register returns companyId', () => {
+    const plan = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/TenantSubscriptionPlan.vue'), 'utf8');
+    const pub = fs.readFileSync(path.join(__dirname, '../routes/publicRoutes.js'), 'utf8');
+    const form = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PublicTenantRegistration.vue'), 'utf8');
+    assert.ok(plan.includes("apiErr(e, 'Failed to load subscription details')"));
+    assert.ok(pub.includes('companyId: result.tenant.companyId'));
+    assert.ok(form.includes("localStorage.setItem('companyID'"));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

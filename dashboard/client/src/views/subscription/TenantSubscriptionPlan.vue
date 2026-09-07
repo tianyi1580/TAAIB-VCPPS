@@ -16,6 +16,11 @@ const upgradeRequestedPlanId = ref('');
 const upgradeSubmitted = ref(false);
 const availablePlans = ref<SubscriptionPlan[]>([]);
 
+function apiErr(e: unknown, fallback: string) {
+  const ax = e as { response?: { data?: { message?: string } }; message?: string };
+  return ax?.response?.data?.message || (e instanceof Error ? e.message : '') || fallback;
+}
+
 async function load() {
   const storedCompanyId = getCompanyId();
   if (!storedCompanyId) return;
@@ -31,7 +36,7 @@ async function load() {
       localStorage.setItem('companyID', String(ctx.value.tenant.companyId));
     }
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Failed to load subscription details';
+    error.value = apiErr(e, 'Failed to load subscription details');
   } finally {
     loading.value = false;
   }

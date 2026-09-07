@@ -247,6 +247,9 @@ async function submit() {
     const payload = {
       ...form.value,
       isPublicSignup: isPublicSignup.value,
+      submittedByEmail: !isPublicSignup.value
+        ? (keycloak.tokenParsed?.email || form.value.primaryContactEmail)
+        : undefined,
       acceptedTermsAt: form.value.acceptedTerms ? now : undefined,
       acceptedTermsVersion: '1.0',
       acceptedTermsIp: '',
@@ -261,6 +264,9 @@ async function submit() {
     delete (payload as Record<string, unknown>).primaryContactEmailConfirm;
     const res = await publicApi.register(payload);
     clearDraft();
+    if (res.companyId) {
+      localStorage.setItem('companyID', String(res.companyId));
+    }
     if (!isPublicSignup.value) {
       // Mark firstLogin done so App.vue stops redirecting to register
       localStorage.setItem('firstLogin', 'false');

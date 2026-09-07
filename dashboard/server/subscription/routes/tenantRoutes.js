@@ -39,8 +39,9 @@ router.get('/me', requireAuth, async (req, res) => {
       });
     }
 
-    const effectiveCompanyId = isolation.resolvedViaEmail ? isolation.companyId : companyId;
-    const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email, {
+      tenantId: isolation.tenantId,
+    });
     if (!ctx?.tenantUser) {
       return res.status(404).json({ status: false, message: 'Tenant membership not found' });
     }
@@ -74,14 +75,15 @@ router.get('/context', requireAuth, async (req, res) => {
       });
     }
 
-    const effectiveCompanyId = isolation.resolvedViaEmail
-      ? isolation.companyId
-      : companyId;
-    const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email);
+    const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email, {
+      tenantId: isolation.tenantId,
+    });
+    const requestedId = String(companyId);
+    const resolvedId = isolation.companyId ? String(isolation.companyId) : requestedId;
     res.json({
       status: true,
       context: ctx,
-      resolvedCompanyId: isolation.resolvedViaEmail ? isolation.companyId : undefined,
+      resolvedCompanyId: resolvedId !== requestedId || isolation.resolvedViaEmail ? isolation.companyId : undefined,
     });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });

@@ -32,6 +32,32 @@
         </div>
         <!-- Navigation -->
         <nav class="flex-1 p-4 space-y-2">
+          <template v-if="showIndustryExplorerNav">
+            <p class="text-[11px] uppercase tracking-wide text-gray-500 px-2 pb-1">Tier 1 workspace</p>
+            <button
+              v-for="mod in explorerNavItems"
+              :key="mod.key"
+              type="button"
+              class="sidebar-link w-full text-left"
+              :class="{ active: isExplorerNavActive(mod), 'opacity-50 cursor-not-allowed': !isExplorerNavEnabled(mod) }"
+              :disabled="!isExplorerNavEnabled(mod)"
+              @click="openExplorerNav(mod)"
+            >
+              <FlagIcon v-if="mod.key === 'start_here'" class="h-5 w-5 mr-2"/>
+              <AdjustmentsHorizontalIcon v-else-if="mod.key === 'simulation_front_end'" class="h-5 w-5 mr-2"/>
+              <ChartBarIcon v-else-if="mod.key === 'smart_manufacturing'" class="h-5 w-5 mr-2"/>
+              <CpuChipIcon v-else-if="mod.key === 'intelligence_layer'" class="h-5 w-5 mr-2"/>
+              <ChartPieIcon v-else-if="mod.key === 'grafana'" class="h-5 w-5 mr-2"/>
+              <ClockIcon v-else class="h-5 w-5 mr-2"/>
+              <span class="flex-1">
+                {{ mod.label }}
+                <span v-if="mod.key === 'trial_status' && trialRemainingLabel" class="block text-[10px] font-normal text-gray-400">
+                  {{ trialRemainingLabel }}
+                </span>
+              </span>
+            </button>
+          </template>
+          <template v-else>
           <router-link
               to="/"
               class="sidebar-link"
@@ -232,6 +258,7 @@
             <ShieldCheckIcon class="h-5 w-5 mr-2"/>
             Admin Panel
           </router-link>
+          </template>
         </nav>
 
         <!-- Footer -->
@@ -333,6 +360,7 @@ import {
   ChartPieIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  ClockIcon,
   CpuChipIcon,
   CubeIcon,
   HomeIcon,
@@ -345,11 +373,13 @@ import {
   ShieldCheckIcon,
   UserGroupIcon,
   DocumentTextIcon,
+  FlagIcon,
 } from '@heroicons/vue/24/outline'
 import {computed, inject, ref, onMounted} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import { isPlatformAdmin as checkPlatformAdmin, getTenantPermissionsCache, setTenantPermissions } from '../../config/subscriptionFeature'
+import { isPlatformAdmin as checkPlatformAdmin, isIndustryExplorerPlan, getTenantPermissionsCache, setTenantPermissions } from '../../config/subscriptionFeature'
 import { tenantApi } from '../../api/subscriptionApi'
+import type { IndustryExplorerModule, IndustryExplorerPayload } from '../../types/subscription'
 import { startGlobalLogout } from '../../auth/logoutChain'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
@@ -367,7 +397,62 @@ const isDatabaseOpen = ref(false)
 const isSidebarVisible = ref(true)
 const isPlatformAdmin = checkPlatformAdmin()
 const tenantPerms = ref(getTenantPermissionsCache())
+const planCode = ref(localStorage.getItem('user_role') || '')
+const explorerPayload = ref<IndustryExplorerPayload | null>(null)
 const isLoggingOut = ref(false)
+
+const FALLBACK_EXPLORER_NAV: IndustryExplorerModule[] = [
+  { key: 'start_here', label: 'Start Here', kind: 'spa', href: '/industry-explorer', enabled: true },
+  { key: 'simulation_front_end', label: 'Simulation Front End', kind: 'spa', href: '/create-simulation', enabled: true },
+  { key: 'smart_manufacturing', label: 'Smart Manufacturing – vCPPS', kind: 'spa', href: '/dashboard', enabled: true },
+  { key: 'intelligence_layer', label: 'Intelligence Layer', kind: 'external', href: 'https://intelligence.tiemac.com/', enabled: true },
+  { key: 'grafana', label: 'Visualization (Grafana)', kind: 'spa', href: '/visualizations', enabled: true },
+  { key: 'trial_status', label: 'Trial Status', kind: 'spa', href: '/industry-explorer', query: { section: 'trial' }, enabled: true },
+]
+
+const showIndustryExplorerNav = computed(() => !isPlatformAdmin && isIndustryExplorerPlan(planCode.value))
+const explorerNavItems = computed(() => {
+  const modules = explorerPayload.value?.modules
+  if (Array.isArray(modules) && modules.length) {
+    const hasTrial = modules.some((m) => m.key === 'trial_status')
+    return hasTrial ? modules : [...modules, FALLBACK_EXPLORER_NAV[FALLBACK_EXPLORER_NAV.length - 1]]
+  }
+  return FALLBACK_EXPLORER_NAV
+})
+const trialRemainingLabel = computed(() => {
+  if (explorerPayload.value?.trial?.expired) return 'Expired'
+  return explorerPayload.value?.trial?.remainingLabel || ''
+})
+
+function isExplorerNavEnabled(mod: IndustryExplorerModule) {
+  return mod.key === 'start_here' || mod.key === 'trial_status' || mod.enabled !== false
+}
+
+function isExplorerNavActive(mod: IndustryExplorerModule) {
+  const path = route.path
+  if (mod.key === 'trial_status') {
+    return path === '/industry-explorer' && String(route.query.section || '') === 'trial'
+  }
+  if (mod.key === 'start_here') {
+    return path === '/industry-explorer' && String(route.query.section || '') !== 'trial'
+  }
+  return path === mod.href
+}
+
+function openExplorerNav(mod: IndustryExplorerModule) {
+  if (!isExplorerNavEnabled(mod)) return
+  handleNavClick()
+  if (mod.kind === 'external') {
+    window.open(mod.href, '_blank', 'noopener')
+    return
+  }
+  let query = { ...(mod.query || {}) }
+  if (mod.key === 'simulation_front_end' && explorerPayload.value?.provisioning?.status === 'ready') {
+    const smid = explorerPayload.value?.provisioning?.starterSimulationSMID
+    if (smid) query = { smid }
+  }
+  router.push({ path: mod.href, query })
+}
 const featureAccess = ref({
   influxdb_visual_access: false,
   mongodb_visual_access: false,
@@ -398,6 +483,7 @@ onMounted(async () => {
       setTenantPermissions(r.context.permissions)
       tenantPerms.value = r.context.permissions
     }
+    planCode.value = String(r.context?.plan?.planCode || r.context?.tenant?.requestedPlanCode || planCode.value)
     const entitlements = Array.isArray(r.context?.entitlements) ? r.context.entitlements : []
     const enabled = new Set(
       entitlements.filter((e: { enabled?: boolean; featureKey?: string }) => e.enabled && e.featureKey).map((e: { featureKey: string }) => e.featureKey),
@@ -409,6 +495,17 @@ onMounted(async () => {
       grafana_visual_access: enabled.has('grafana_visual_access'),
     }
   } catch { /* non-blocking */ }
+
+  if (isIndustryExplorerPlan(planCode.value)) {
+    try {
+      const cid = localStorage.getItem('companyID') || companyId
+      const res = await tenantApi.getIndustryExplorer(cid)
+      explorerPayload.value = res.explorer || res
+      if (!planCode.value && explorerPayload.value?.planCode) {
+        planCode.value = String(explorerPayload.value.planCode)
+      }
+    } catch { /* fallback nav still shows existing module routes */ }
+  }
 })
 
 const handleLogout = () => {

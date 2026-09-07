@@ -46,6 +46,7 @@ router.post('/register', registrationRateLimit, async (req, res) => {
     res.json({
       status: true,
       tenantId: result.tenant._id,
+      companyId: result.tenant.companyId,
       lifecycleStatus: result.tenant.lifecycleStatus,
       emailSent: result.emailResult?.sent === true,
       verificationLink: result.emailResult?.sent === false ? result.emailResult?.verifyUrl : undefined,

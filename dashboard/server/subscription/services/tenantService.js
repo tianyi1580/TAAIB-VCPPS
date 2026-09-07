@@ -53,7 +53,8 @@ async function registerTenant(fields) {
   const {
     legalName, displayName, tenantType, industrySector, country,
     addressLine1, addressLine2, city, state, postalCode,
-    primaryContactFirstName, primaryContactLastName, primaryContactEmail,
+    primaryContactFirstName, primaryContactLastName,
+    primaryContactEmail: primaryContactEmailRaw,
     primaryContactPhone, primaryContactPhoneCountryCode, primaryContactJobTitle,
     primaryContactDepartment, primaryContactCountry, primaryContactTimezone,
     keycloakUserId, requestedPlanCode, intendedUseCase, expectedUserCount,
@@ -74,12 +75,16 @@ async function registerTenant(fields) {
     industryExplorerRole,
   } = fields;
 
+  const primaryContactEmail = String(primaryContactEmailRaw || '').trim().toLowerCase();
+  const submitterEmail = String(fields.submittedByEmail || '').trim().toLowerCase();
+
   const existing = await SubscriptionTenant.findOne({ primaryContactEmail });
   if (existing && ![TENANT_LIFECYCLE.DRAFT, TENANT_LIFECYCLE.REJECTED].includes(existing.lifecycleStatus)) {
     throw new Error('A registration for this email is already in progress');
   }
 
-  let company = await Companies.findOne({ company_name: displayName });
+  // Never reuse another tenant's Companies row (two orgs named "Testing" used to share one id).
+  let company = existing?.companyId ? await Companies.findById(existing.companyId) : null;
   if (!company) {
     company = new Companies({ company_name: displayName });
     await company.save();
@@ -168,6 +173,27 @@ async function registerTenant(fields) {
     },
     { upsert: true, new: true }
   );
+
+  // Authenticated registration: the logged-in user must remain a member even if they
+  // entered a different primary-contact email on the form.
+  if (submitterEmail && submitterEmail !== primaryContactEmail) {
+    await SubscriptionTenantUser.findOneAndUpdate(
+      { tenantId: tenant._id, userEmail: submitterEmail },
+      {
+        tenantId: tenant._id,
+        companyId: company._id,
+        userEmail: submitterEmail,
+        keycloakUserId: keycloakUserId || undefined,
+        firstName: primaryContactFirstName,
+        lastName: primaryContactLastName,
+        role: TENANT_ROLES.SIMULATION_USER,
+        status: keycloakUserId ? 'Invited' : 'PendingRegistration',
+        isPrimaryContact: false,
+        mfaRequired: true,
+      },
+      { upsert: true, new: true }
+    );
+  }
 
   await TenantSubscription.findOneAndUpdate(
     { tenantId: tenant._id },
@@ -446,28 +472,54 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   return tenant;
 }
 
-async function getTenantContext(companyId, userEmail) {
-  // Primary lookup: by companyId (matches when subscription module created the company)
-  let tenant = companyId ? await SubscriptionTenant.findOne({ companyId }) : null;
+async function getTenantContext(companyId, userEmail, { tenantId } = {}) {
+  const emailLc = String(userEmail || '').trim().toLowerCase();
+  const emailRaw = userEmail || '';
+
+  let tenant = tenantId ? await SubscriptionTenant.findById(tenantId) : null;
+
+  // Among tenants sharing a Companies row, pick the one this user belongs to.
+  if (!tenant && companyId) {
+    const candidates = await SubscriptionTenant.find({ companyId }).sort({ updatedAt: -1 });
+    if (candidates.length === 1) {
+      tenant = candidates[0];
+    } else if (candidates.length > 1 && emailLc) {
+      tenant = candidates.find((c) => String(c.primaryContactEmail || '').toLowerCase() === emailLc) || null;
+      if (!tenant) {
+        const membership = await SubscriptionTenantUser.findOne({
+          tenantId: { $in: candidates.map((c) => c._id) },
+          userEmail: { $in: [emailLc, emailRaw] },
+        }).sort({ updatedAt: -1 });
+        if (membership) {
+          tenant = candidates.find((c) => String(c._id) === String(membership.tenantId)) || null;
+        }
+      }
+    }
+  }
 
   // Fallback: companyId from localStorage may differ from subscription tenant companyId
   // (legacy verifyuser creates company by email domain; registration creates by display name)
-  // So look up via the user's email in subscription_tenant_users
-  if (!tenant && userEmail) {
-    const userRecord = await SubscriptionTenantUser.findOne({ userEmail });
+  if (!tenant && emailLc) {
+    const userRecord = await SubscriptionTenantUser.findOne({
+      userEmail: { $in: [emailLc, emailRaw] },
+    }).sort({ updatedAt: -1 });
     if (userRecord) {
       tenant = await SubscriptionTenant.findById(userRecord.tenantId);
     }
   }
 
-  // Second fallback: look up by primaryContactEmail directly on tenant
-  if (!tenant && userEmail) {
-    tenant = await SubscriptionTenant.findOne({ primaryContactEmail: userEmail });
+  if (!tenant && emailLc) {
+    tenant = await SubscriptionTenant.findOne({
+      primaryContactEmail: { $in: [emailLc, emailRaw] },
+    }).sort({ updatedAt: -1 });
   }
 
   if (!tenant) return null;
 
-  const tenantUser = await SubscriptionTenantUser.findOne({ tenantId: tenant._id, userEmail });
+  const tenantUser = await SubscriptionTenantUser.findOne({
+    tenantId: tenant._id,
+    userEmail: { $in: [emailLc, emailRaw] },
+  });
   const subscription = await TenantSubscription.findOne({ tenantId: tenant._id });
   const approvedPlan = tenant.approvedPlanId ? await SubscriptionPlan.findById(tenant.approvedPlanId) : null;
   const currentPlan = tenant.pendingUpgradeFromPlanId

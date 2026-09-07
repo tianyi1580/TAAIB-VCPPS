@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const AccountSignupRequest = require('../models/AccountSignupRequest');
 const Users = require('../../models/Users');
 const { encrypt, decrypt } = require('../crypto/encryption');
@@ -10,6 +11,7 @@ const {
   createUserWithPassword,
   findExistingKeycloakUser,
   deleteKeycloakUser,
+  setUserPassword,
 } = require('./keycloakAdminService');
 const {
   sendAccountSignupReceivedEmail,
@@ -190,25 +192,100 @@ async function listSignupRequests({ status, page = 1, limit = 20 }) {
   return { requests, total, page, pages: Math.ceil(total / limit) };
 }
 
+function assertRequestId(requestId) {
+  if (!requestId || !mongoose.isValidObjectId(String(requestId))) {
+    throw new Error('Invalid account request id');
+  }
+}
+
+function tryDecryptStoredPassword(request) {
+  if (!request.passwordEncrypted?.ciphertext) return null;
+  try {
+    return decrypt(request.passwordEncrypted);
+  } catch (err) {
+    console.warn('[accountSignupService] stored password decrypt failed:', err.message);
+    return null;
+  }
+}
+
+function keycloakEmailConflictMessage(username, existingEmail) {
+  return `Username "${username}" is already used in Keycloak by ${existingEmail}. Ask the user to pick a different username, or delete/rename that Keycloak user first.`;
+}
+
+/**
+ * Create a Keycloak login, or attach an existing one when username/email already exists.
+ * Pending requests often 400 because a previous approve created the user, then failed before saving.
+ */
+async function resolveSignupKeycloakUser(request, adminToken) {
+  const existing = await findExistingKeycloakUser(
+    { username: request.username, email: request.email },
+    adminToken
+  );
+
+  if (existing) {
+    const existingEmail = String(existing.email || '').toLowerCase();
+    const requestEmail = String(request.email || '').toLowerCase();
+    if (existingEmail && existingEmail !== requestEmail) {
+      throw new Error(keycloakEmailConflictMessage(request.username, existing.email));
+    }
+    const password = tryDecryptStoredPassword(request);
+    if (password) {
+      try {
+        await setUserPassword(existing.id, password, adminToken, { temporary: false });
+      } catch (err) {
+        console.warn('[accountSignupService] could not reset password on existing Keycloak user:', err.message);
+      }
+    }
+    return existing.id;
+  }
+
+  const password = tryDecryptStoredPassword(request);
+  if (!password) {
+    throw new Error('Stored credentials missing — ask the user to submit the sign-up form again');
+  }
+
+  try {
+    const created = await createUserWithPassword(
+      {
+        username: request.username,
+        email: request.email,
+        firstName: request.firstName,
+        lastName: request.lastName,
+        password,
+        emailVerified: true,
+      },
+      adminToken
+    );
+    return created.userId;
+  } catch (err) {
+    if (!/already exists/i.test(err.message || '')) throw err;
+    const afterConflict = await findExistingKeycloakUser(
+      { username: request.username, email: request.email },
+      adminToken
+    );
+    if (!afterConflict) throw err;
+    const existingEmail = String(afterConflict.email || '').toLowerCase();
+    const requestEmail = String(request.email || '').toLowerCase();
+    if (existingEmail && existingEmail !== requestEmail) {
+      throw new Error(keycloakEmailConflictMessage(request.username, afterConflict.email));
+    }
+    try {
+      await setUserPassword(afterConflict.id, password, adminToken, { temporary: false });
+    } catch (resetErr) {
+      console.warn('[accountSignupService] could not reset password after Keycloak conflict:', resetErr.message);
+    }
+    return afterConflict.id;
+  }
+}
+
 async function approveSignupRequest(requestId, { performedBy, notes }) {
+  assertRequestId(requestId);
   const request = await AccountSignupRequest.findById(requestId);
   if (!request) throw new Error('Sign-up request not found');
   if (request.status !== 'PendingApproval') throw new Error('Request is not pending approval');
-  if (!request.passwordEncrypted?.ciphertext) throw new Error('Stored credentials missing — ask user to submit again');
 
-  const password = decrypt(request.passwordEncrypted);
   const adminToken = await getKeycloakAdminToken();
-  const { userId } = await createUserWithPassword(
-    {
-      username: request.username,
-      email: request.email,
-      firstName: request.firstName,
-      lastName: request.lastName,
-      password,
-      emailVerified: true,
-    },
-    adminToken
-  );
+  const userId = await resolveSignupKeycloakUser(request, adminToken);
 
   request.status = 'Approved';
   request.keycloakUserId = userId;
@@ -242,6 +319,7 @@ async function approveSignupRequest(requestId, { performedBy, notes }) {
 }
 
 async function rejectSignupRequest(requestId, { performedBy, notes }) {
+  assertRequestId(requestId);
   const request = await AccountSignupRequest.findById(requestId);
   if (!request) throw new Error('Sign-up request not found');
   if (request.status !== 'PendingApproval') throw new Error('Request is not pending approval');
@@ -276,6 +354,7 @@ async function rejectSignupRequest(requestId, { performedBy, notes }) {
 }
 
 async function deleteSignupRequest(requestId, performedBy) {
+  assertRequestId(requestId);
   const request = await AccountSignupRequest.findById(requestId);
   if (!request) throw new Error('Sign-up request not found');
 
@@ -287,19 +366,31 @@ async function deleteSignupRequest(requestId, performedBy) {
     tenantUsersRemoved: 0,
   };
 
-  // If this login already owns an org registration, force the full tenant delete path
-  // so we do not leave a broken half-deleted tenant in the Tenants tab.
+  // Approved leftover rows must be removable without wiping an already-created tenant.
   if (email) {
-    const SubscriptionTenant = require('../models/SubscriptionTenant');
-    const { TENANT_LIFECYCLE } = require('../config');
     const activeTenant = await SubscriptionTenant.findOne({
       primaryContactEmail: email,
       lifecycleStatus: { $nin: [TENANT_LIFECYCLE.DRAFT, TENANT_LIFECYCLE.REJECTED] },
     });
     if (activeTenant) {
-      throw new Error(
-        'This user already has an organization registration. Use Delete Tenant on the Tenants tab to remove Keycloak login and all related data together.'
-      );
+      await AccountSignupRequest.findByIdAndDelete(requestId);
+      const tenantKept = activeTenant.displayName || activeTenant.legalName || String(activeTenant._id);
+      await writeAudit({
+        actorEmail: performedBy,
+        actionType: 'account_signup.deleted',
+        targetEntityType: 'account_signup_request',
+        targetEntityId: String(requestId),
+        summary: `Removed signup list row for ${request.username}; tenant ${tenantKept} kept`,
+        details: { tenantKept: true, tenantId: String(activeTenant._id) },
+      });
+      return {
+        deleted: true,
+        requestId,
+        cleanup: {
+          keycloak: { skipped: true, reason: 'tenant_exists' },
+          tenantKept,
+        },
+      };
     }
   }
 

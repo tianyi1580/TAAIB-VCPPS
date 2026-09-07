@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
 import type {
   IndustryExplorerModule,
@@ -17,6 +17,7 @@ const FALLBACK_LOCKED =
   'No extra simulations and no copy/customize until a higher-tier subscription.';
 
 const router = useRouter();
+const route = useRoute();
 const companyId = ref(localStorage.getItem('companyID') || '');
 const loading = ref(false);
 const saving = ref(false);
@@ -232,31 +233,25 @@ async function submitUpgrade() {
 
 onMounted(async () => {
   await Promise.all([loadExplorer(), loadCatalog()]);
+  if (String(route.query.section || '') === 'trial') {
+    window.document.getElementById('trial-status')?.scrollIntoView({ behavior: 'smooth' });
+  }
 });
+
+watch(
+  () => route.query.section,
+  (section) => {
+    if (section === 'trial') {
+      window.document.getElementById('trial-status')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }
+);
 </script>
 
 <template>
   <div class="p-4 md:p-6 max-w-6xl mx-auto text-gray-100">
-    <div class="flex flex-col lg:flex-row gap-6">
-      <aside class="lg:w-56 shrink-0 bg-gray-900/90 rounded-xl p-3 space-y-1">
-        <p class="text-[11px] uppercase tracking-wide text-gray-500 px-2 py-1">Starter workspace</p>
-        <button
-          v-for="mod in modules"
-          :key="mod.key"
-          type="button"
-          class="w-full text-left px-3 py-2 rounded text-sm"
-          :class="moduleEnabled(mod) || mod.key === 'start_here'
-            ? 'hover:bg-gray-800 text-gray-100'
-            : 'text-gray-500 cursor-not-allowed'"
-          :disabled="mod.key !== 'start_here' && !moduleEnabled(mod)"
-          @click="openModule(mod)"
-        >
-          {{ mod.label }}
-        </button>
-      </aside>
-
       <div class="flex-1 bg-gray-900/90 rounded-xl shadow-2xl overflow-hidden">
-        <div class="p-6 md:p-8 border-b border-gray-800">
+        <div id="trial-status" class="p-6 md:p-8 border-b border-gray-800">
           <p class="text-xs uppercase tracking-wide text-teal-300 mb-2">Tier 1 Industry Explorer</p>
           <h1 class="text-2xl md:text-3xl font-bold text-[#ECBE41] mb-2">
             {{ template?.displayName || 'Choose your industry starter vCPPS' }}
@@ -439,7 +434,6 @@ onMounted(async () => {
           </div>
         </div>
       </div>
-    </div>
 
     <div v-if="showUpgradeModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div class="w-full max-w-lg bg-gray-900 border border-gray-700 rounded-xl p-6 text-gray-100">

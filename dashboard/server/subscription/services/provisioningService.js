@@ -176,9 +176,16 @@ async function provisionTenant(tenantId, actorEmail) {
     );
   }
 
-  // Grant Tenant Administrator only after prerequisites (approve + provision)
+  // Grant Tenant Administrator after approve + provision (primary contact and the
+  // authenticated user who submitted the registration, if they differ).
   await SubscriptionTenantUser.updateMany(
-    { tenantId, isPrimaryContact: true },
+    {
+      tenantId,
+      $or: [
+        { isPrimaryContact: true },
+        ...(tenant.keycloakUserId ? [{ keycloakUserId: tenant.keycloakUserId }] : []),
+      ],
+    },
     {
       status: USER_LIFECYCLE.ACTIVE,
       role: TENANT_ROLES.TENANT_ADMIN,
