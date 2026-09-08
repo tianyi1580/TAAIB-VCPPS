@@ -1,14 +1,15 @@
 import type { ProductionArea, SKU } from '../types/simulation';
 
-/** Fresh simulation name on each apply — avoids gateway save-lock on repeat tests. */
+/** Fresh simulation name on each apply — avoids gateway save-lock on repeat creates. */
 export function newGatewayTestProcessName(): string {
   const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(8, 14);
-  return `GWT_${stamp}`;
+  return `Tire_Line_${stamp}`;
 }
 
-/** Matches Create Simulation gateway-test fixture names (GWT_HHMMSS). */
+/** Tire-plant fixture names (Tire_Line_HHMMSS) plus legacy GWT_HHMMSS. */
 export function isGatewayTestSimulationName(name: unknown): boolean {
-  return /^GWT_\d{6}$/i.test(String(name || '').trim());
+  const n = String(name || '').trim();
+  return /^(Tire_Line_|GWT_)\d{6}$/i.test(n);
 }
 
 type SensorSpec = {
@@ -300,7 +301,7 @@ export function buildGatewayTestDefaults() {
   return {
     formData: {
       processName,
-      simulationDescription: 'Gateway test — summer/winter tire line (mixing, building, curing, inspection)',
+      simulationDescription: 'Passenger tire plant: mixing and building, then curing and inspection. SKUs are summer and winter tires.',
       skuType: '',
       target: productionTarget,
       productionTime: 1,

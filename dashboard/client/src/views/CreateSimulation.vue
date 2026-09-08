@@ -29,14 +29,17 @@
     <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
       <div class="flex justify-between items-center pb-8 flex-wrap gap-3">
         <h2 class="text-2xl font-bold text-white">New Simulation</h2>
-        <label class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none">
+        <label
+          v-if="showTirePlantPrefill"
+          class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"
+        >
           <input
             type="checkbox"
             v-model="useGatewayTestDefaults"
             @change="persistGatewayTestDefaultsToggle"
             class="rounded border-gray-600"
           />
-          <span>Prefill gateway test simulation</span>
+          <span>Prefill tire production line</span>
         </label>
       </div>
       <div
@@ -1642,7 +1645,8 @@ const industryTemplate = (route.query.industryTemplate as string) || '';
 const draftId = ref((route.query.draftId as string) || "");
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
-const useGatewayTestDefaults = ref(localStorage.getItem('createSim.useGatewayTestDefaults') === '1');
+const showTirePlantPrefill = ref(false);
+const useGatewayTestDefaults = ref(false);
 // Loading overlay shown while an existing simulation (smid) or draft is fetched on mount.
 const initialLoading = ref(false);
 const initialLoadingLabel = computed(() => (
@@ -1686,7 +1690,30 @@ const gatewayPercent = computed(() => {
   return 0;
 });
 
+async function loadTirePlantPrefillAccess() {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId) {
+    showTirePlantPrefill.value = false;
+    useGatewayTestDefaults.value = false;
+    return;
+  }
+  try {
+    const data = await tenantApi.getContext(companyId);
+    const ctx = data?.context;
+    showTirePlantPrefill.value = ctx?.canMarkIndustryTemplates === true || ctx?.isTiemac === true;
+  } catch (err) {
+    console.warn('Tire plant prefill access unavailable', err);
+    showTirePlantPrefill.value = false;
+  }
+  if (!showTirePlantPrefill.value) {
+    useGatewayTestDefaults.value = false;
+    return;
+  }
+  useGatewayTestDefaults.value = localStorage.getItem('createSim.useGatewayTestDefaults') === '1';
+}
+
 function applyGatewayTestDefaults() {
+  if (!showTirePlantPrefill.value) return;
   const defaults = buildGatewayTestDefaults();
   formData.value = { ...formData.value, ...defaults.formData };
   skuTypes.value = defaults.skuTypes;
@@ -1694,13 +1721,17 @@ function applyGatewayTestDefaults() {
   rebuildStepsAndAreasFromSkuTypes();
   currentStep.value = 0;
   isDirty.value = false;
-  $toast.info(`Gateway test defaults loaded (${defaults.formData.processName}).`, {
+  $toast.info(`Tire production line loaded (${defaults.formData.processName}).`, {
     duration: 5000,
     dismissible: true,
   });
 }
 
 function persistGatewayTestDefaultsToggle() {
+  if (!showTirePlantPrefill.value) {
+    useGatewayTestDefaults.value = false;
+    return;
+  }
   localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
   if (useGatewayTestDefaults.value && !draftId.value && !smid && !industryTemplate) {
     applyGatewayTestDefaults();
@@ -2169,6 +2200,7 @@ onMounted(async () => {
   if (draftId.value || smid || industryTemplate) initialLoading.value = true;
   hydratingPlant.value = true;
   try {
+    await loadTirePlantPrefillAccess();
     if (draftId.value) {
       await loadDraftById();
       return;

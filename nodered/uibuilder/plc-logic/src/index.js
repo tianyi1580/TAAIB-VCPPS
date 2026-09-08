@@ -186,7 +186,9 @@ const app = createApp({
                 ...(vcpps.simulationHistoryMetadata != null
                     ? { simulationHistoryMetadata: vcpps.simulationHistoryMetadata }
                     : {}),
-                aiControl: vcpps.aiControl != null && vcpps.aiControl !== '' ? vcpps.aiControl : 'no'
+                aiControl: vcpps.aiControl != null && vcpps.aiControl !== '' ? vcpps.aiControl : 'no',
+                tenantId: vcpps.tenantId || null,
+                influxDatabase: vcpps.influxDatabase || null,
             };
         };
 
@@ -777,6 +779,33 @@ const app = createApp({
         // - each next machine input from previous machine
         // - each machine output to itself (source buffer)
         // - last machine additionally outputs to Process End
+        const wireSequentialFlow = (areas) => {
+            const list = Array.isArray(areas) ? areas : [];
+            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+            const orderedProcessAreas = [...list].sort((a, b) =>
+                collator.compare(String(a.id || a.name || ''), String(b.id || b.name || ''))
+            );
+            const orderedMachineRefs = [];
+            orderedProcessAreas.forEach((pa) => {
+                const machines = [...(pa.machineries || [])].sort((a, b) =>
+                    collator.compare(String(a.id || a.name || ''), String(b.id || b.name || ''))
+                );
+                machines.forEach((machine) => {
+                    orderedMachineRefs.push({ processAreaName: pa.name, machine });
+                });
+            });
+            orderedMachineRefs.forEach((currentRef, index) => {
+                const prevRef = orderedMachineRefs[index - 1];
+                const isLastMachine = index === orderedMachineRefs.length - 1;
+                currentRef.machine.inputSources = prevRef
+                    ? [{ type: 'machine', name: prevRef.machine.name, processArea: prevRef.processAreaName }]
+                    : [{ type: 'wipBin', name: 'Process Start', processArea: 'System' }];
+                currentRef.machine.outputDestinations = isLastMachine
+                    ? [{ type: 'wipBin', name: 'Process End', processArea: 'System' }]
+                    : [{ type: 'machine', name: currentRef.machine.name, processArea: currentRef.processAreaName }];
+            });
+        };
+
         const applyDefaultSequentialFlow = () => {
             if (!Array.isArray(currentSkuAreas.value) || currentSkuAreas.value.length === 0) {
                 alert('No process areas available for this SKU.');
@@ -788,63 +817,15 @@ const app = createApp({
                 'This will replace current input/output mappings for all machines.'
             );
             if (!confirmed) return;
-
-            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-            const orderedProcessAreas = [...currentSkuAreas.value].sort((a, b) =>
-                collator.compare(String(a.id || a.name || ''), String(b.id || b.name || ''))
-            );
-
-            const orderedMachineRefs = [];
-            orderedProcessAreas.forEach(pa => {
-                const machines = [...(pa.machineries || [])].sort((a, b) =>
-                    collator.compare(String(a.id || a.name || ''), String(b.id || b.name || ''))
-                );
-                machines.forEach(machine => {
-                    orderedMachineRefs.push({
-                        processAreaName: pa.name,
-                        machine
-                    });
-                });
-            });
-
-            if (orderedMachineRefs.length === 0) {
+            const hasMachines = (currentSkuAreas.value || []).some((pa) => (pa.machineries || []).length);
+            if (!hasMachines) {
                 alert('No machines available to build default flow.');
                 return;
             }
-
-            orderedMachineRefs.forEach((currentRef, index) => {
-                const prevRef = orderedMachineRefs[index - 1];
-                const isLastMachine = index === orderedMachineRefs.length - 1;
-
-                currentRef.machine.inputSources = prevRef
-                    ? [{
-                        type: 'machine',
-                        name: prevRef.machine.name,
-                        processArea: prevRef.processAreaName
-                    }]
-                    : [{
-                        type: 'wipBin',
-                        name: 'Process Start',
-                        processArea: 'System'
-                    }];
-
-                const outputDestinations = isLastMachine
-                    ? [{
-                        type: 'wipBin',
-                        name: 'Process End',
-                        processArea: 'System'
-                    }]
-                    : [{
-                        type: 'machine',
-                        name: currentRef.machine.name,
-                        processArea: currentRef.processAreaName
-                    }];
-
-                currentRef.machine.outputDestinations = outputDestinations;
-            });
+            wireSequentialFlow(currentSkuAreas.value);
         };
 
-        const GATEWAY_TEST_SIMULATION_NAME_RE = /^GWT_\d{6}$/i;
+        const GATEWAY_TEST_SIMULATION_NAME_RE = /^(Tire_Line_|GWT_)\d{6}$/i;
 
         const GATEWAY_TEST_DEFAULT_RULE_TEMPLATES = [
             {
@@ -954,7 +935,7 @@ const app = createApp({
 
         const applyDefaultGatewayTestRules = () => {
             if (!showGatewayTestRuleDefaults.value) {
-                alert('Default gateway-test rules are only available for GWT_* tire-plant test simulations.');
+                alert('Default production rules are only available for the tire production line plant.');
                 return;
             }
 
@@ -965,7 +946,7 @@ const app = createApp({
             }
 
             const confirmed = confirm(
-                `Apply gateway test default production rules for ${skuName}?\n` +
+                `Apply default production rules for ${skuName}?\n` +
                 'This replaces existing PLC rules for this SKU only.',
             );
             if (!confirmed) return;
@@ -985,7 +966,7 @@ const app = createApp({
             });
 
             if (built.length === 0) {
-                alert('Could not build default rules — plant structure does not match the gateway test template.');
+                alert('Could not build default rules — plant structure does not match the tire production line.');
                 return;
             }
 
@@ -995,8 +976,480 @@ const app = createApp({
             executionLogs.value.push({
                 id: Date.now(),
                 timestamp: new Date().toISOString(),
-                message: `Applied ${built.length} gateway test default rule(s) for ${skuName}`,
+                message: `Applied ${built.length} default rule(s) for ${skuName}`,
             });
+        };
+
+        const smPackNum = (v, fallback = 0) => {
+            const n = parseFloat(v);
+            return Number.isFinite(n) ? n : fallback;
+        };
+
+        const rebuildMachineMbpConfig = (machine) => {
+            const sensors = {};
+            (machine.sensors || []).forEach((s, idx) => {
+                const key = s.id || s.name || `sensor_${idx}`;
+                sensors[key] = {
+                    name: s.name || '',
+                    behaviorType: s.behaviorType || 'random',
+                    linkParams: s.linkParams || { multiplier: 1, offset: 0 },
+                    timeParams: s.timeParams || {},
+                    faultParams: s.faultParams || {},
+                    enableFaults: !!s.enableFaults,
+                    faultProbability: s.faultProbability ?? 5,
+                    faultType: s.faultType || 'drift',
+                    constantValue: s.constantValue ?? null,
+                    from: s.from ?? 0,
+                    to: s.to ?? 100
+                };
+            });
+            const actuators = {};
+            (machine.actuators || []).forEach((a, idx) => {
+                const key = a.id || a.name || `actuator_${idx}`;
+                actuators[key] = {
+                    name: a.name || '',
+                    motionType: a.motionType || 'random',
+                    motionParams: a.motionParams || {},
+                    from: a.from ?? null,
+                    to: a.to ?? null
+                };
+            });
+            machine.mbpConfig = { type: '', sensors, actuators };
+        };
+
+        const applySmPackToLoadedPlant = (pack) => {
+            if (!pack || typeof pack !== 'object') {
+                throw new Error('Invalid Smart Manufacturing pack');
+            }
+            vcppsData.value.skuSwitchingMode = pack.skuSwitchingMode || 'total';
+            vcppsData.value.communicationProtocol = pack.communicationProtocol || 'MQTT';
+            if (!vcppsData.value.data) vcppsData.value.data = {};
+            vcppsData.value.data.communicationProtocol = pack.communicationProtocol || 'MQTT';
+
+            const skuProd = pack.skuProduction || {};
+            (allUniqueSkus.value || []).forEach((sku) => {
+                const row = skuProd[sku.name];
+                if (!row) return;
+                sku.minSimulationVolume = smPackNum(row.volume ?? row.minimumSimulationVolume, sku.minSimulationVolume);
+                sku.dailyMinSimulationVolume = smPackNum(row.dailyVolume ?? row.dailyMinimumVolume, sku.dailyMinSimulationVolume);
+            });
+
+            const liveAreas = vcppsData.value.skuAreas || {};
+            Object.entries(pack.processAreas || {}).forEach(([sku, packPas]) => {
+                const livePas = liveAreas[sku];
+                if (!Array.isArray(livePas) || !Array.isArray(packPas)) return;
+                packPas.forEach((ppa) => {
+                    const lpa = livePas.find((a) => a.id === ppa.id || a.name === ppa.name);
+                    if (!lpa) return;
+                    lpa.outputType = ppa.outputType || lpa.outputType || 'discrete';
+                    lpa.isContinuous = !!ppa.isContinuous;
+                    lpa.wipBinCapacity = smPackNum(ppa.wipBinCapacity, lpa.wipBinCapacity || 100);
+                    lpa.skuName = ppa.skuName || sku;
+                    if (ppa.skuDisplayName) lpa.skuDisplayName = ppa.skuDisplayName;
+                    if (Array.isArray(ppa.wipBins)) lpa.wipBins = JSON.parse(JSON.stringify(ppa.wipBins));
+                    if (ppa.skuData) lpa.skuData = { ...(lpa.skuData || {}), ...ppa.skuData };
+                    (ppa.machineries || []).forEach((pm) => {
+                        const lm = (lpa.machineries || []).find((m) => m.name === pm.name || m.id === pm.id);
+                        if (!lm) return;
+                        if (pm.capacity != null) lm.capacity = smPackNum(pm.capacity, lm.capacity);
+                        lm.isGrouped = !!pm.isGrouped;
+                        lm.groupWith = pm.groupWith || '';
+                        lm.batchSize = smPackNum(pm.batchSize, 1);
+                        if (Array.isArray(pm.inputSources)) lm.inputSources = JSON.parse(JSON.stringify(pm.inputSources));
+                        if (Array.isArray(pm.outputDestinations)) lm.outputDestinations = JSON.parse(JSON.stringify(pm.outputDestinations));
+                        if (pm.ambp) lm.ambp = JSON.parse(JSON.stringify(pm.ambp));
+                        (pm.sensors || []).forEach((ps) => {
+                            const ls = (lm.sensors || []).find((s) => s.name === ps.name || s.id === ps.id);
+                            if (!ls) return;
+                            const linked = ps.linkedActuator
+                                ? ((lm.actuators || []).find((a) => a.id === ps.linkedActuator || a.name === ps.linkedActuator))
+                                : null;
+                            Object.assign(ls, {
+                                behaviorType: ps.behaviorType || ls.behaviorType || 'random',
+                                linkedActuator: linked ? (linked.id || linked.name) : (ps.linkedActuator || ''),
+                                linkFunction: ps.linkFunction || 'direct',
+                                linkParams: ps.linkParams || { multiplier: 1, offset: 0 },
+                                timePattern: ps.timePattern || 'linear',
+                                timeParams: ps.timeParams || { rate: 1, min: smPackNum(ls.from), max: smPackNum(ls.to, 100) },
+                                constantValue: ps.constantValue ?? null,
+                                randomness: ps.randomness ?? ls.randomness ?? 5,
+                                errorRate: ps.errorRate ?? ls.errorRate ?? 0,
+                                enableFaults: false,
+                                faultProbability: 5,
+                                faultType: ps.faultType || 'drift',
+                                faultParams: ps.faultParams || { driftAmount: 5, stuckValue: 0, noiseLevel: 2 }
+                            });
+                        });
+                        (pm.actuators || []).forEach((pa) => {
+                            const la = (lm.actuators || []).find((a) => a.name === pa.name || a.id === pa.id);
+                            if (!la) return;
+                            la.motionType = pa.motionType || 'random';
+                            la.motionParams = pa.motionParams || {};
+                        });
+                        rebuildMachineMbpConfig(lm);
+                    });
+                });
+            });
+
+            if (Array.isArray(pack.plcLogic)) {
+                plcLogic.value = JSON.parse(JSON.stringify(pack.plcLogic));
+            }
+            skusConfigured.value = true;
+            processAreasConfigured.value = true;
+            rulesConfigured.value = (plcLogic.value || []).length > 0;
+            behaviorProfileConfigured.value = true;
+            ambpConfigured.value = true;
+            protocolConfigured.value = !!vcppsData.value.communicationProtocol;
+        };
+
+        const parseSmPackWorkbook = (wb) => {
+            if (typeof XLSX === 'undefined') {
+                throw new Error('XLSX parser is not loaded');
+            }
+            const sheetRows = (name) => XLSX.utils.sheet_to_json(wb.Sheets[name] || {}, { defval: '' });
+            const skuRows = sheetRows('SKUs');
+            const first = skuRows[0] || {};
+            const pack = {
+                skuSwitchingMode: first.skuSwitchingMode || 'total',
+                communicationProtocol: first.communicationProtocol || 'MQTT',
+                skuProduction: {},
+                plcLogic: [],
+                processAreas: {},
+                dropped: sheetRows('Dropped').map((r) => r.dropped).filter(Boolean)
+            };
+            skuRows.forEach((r) => {
+                if (!r.skuId) return;
+                pack.skuProduction[r.skuId] = {
+                    volume: smPackNum(r.volume),
+                    dailyVolume: smPackNum(r.dailyVolume),
+                    minimumSimulationVolume: smPackNum(r.minimumSimulationVolume || r.volume),
+                    dailyMinimumVolume: smPackNum(r.dailyMinimumVolume || r.dailyVolume),
+                    dailyTarget: smPackNum(r.dailyTarget || r.dailyVolume),
+                    maximumSimulationVolume: smPackNum(r.maximumSimulationVolume || r.volume),
+                    defaultPercentage: 50
+                };
+            });
+            const paMap = {};
+            sheetRows('ProcessAreas').forEach((r) => {
+                if (!r.skuId || !r.paId) return;
+                const key = `${r.skuId}::${r.paId}`;
+                if (!paMap[key]) {
+                    paMap[key] = {
+                        skuId: r.skuId,
+                        id: r.paId,
+                        name: r.paName,
+                        skuName: r.skuId,
+                        skuDisplayName: r.skuDisplayName,
+                        outputType: r.outputType || 'discrete',
+                        isContinuous: String(r.isContinuous).toLowerCase() === 'true',
+                        wipBinCapacity: smPackNum(r.wipBinCapacity, 100),
+                        wipBins: [],
+                        machineries: []
+                    };
+                }
+                if (r.wipBinName) {
+                    paMap[key].wipBins.push({
+                        name: r.wipBinName,
+                        type: r.wipBinType || 'intermediate',
+                        capacity: smPackNum(r.wipBinCap || r.wipBinCapacity, 100)
+                    });
+                }
+            });
+            const machineMap = {};
+            const ensureMachine = (r) => {
+                const key = `${r.skuId}::${r.paId}::${r.machineName}`;
+                if (!machineMap[key]) {
+                    machineMap[key] = {
+                        skuId: r.skuId,
+                        paId: r.paId,
+                        id: r.machineId || r.machineName,
+                        name: r.machineName,
+                        capacity: smPackNum(r.capacity, 0),
+                        isGrouped: false,
+                        groupWith: '',
+                        batchSize: 1,
+                        inputSources: [],
+                        outputDestinations: [],
+                        sensors: [],
+                        actuators: [],
+                        mbpConfig: { type: '', sensors: {}, actuators: {} },
+                        ambp: {
+                            mttf: { enabled: false, distribution: 'weibull', beta: 1.5, eta: 50000, lambda: 0.00002 },
+                            liquidFlow: { enabled: false, distribution: 'normal', mean: 100, stdDev: 5, shape: 2, scale: 50 },
+                            energy: { enabled: false, distribution: 'normal', mean: 500, stdDev: 20, shape: 3, scale: 100, lambda: 0.00001 },
+                            quality: { enabled: false, distribution: 'binomial', trials: 100, probability: 0.02, lambda: 0.005 },
+                            supplyChain: { enabled: false, distribution: 'exponential', lambda: 0.0001, mean: 100, stdDev: 10 }
+                        }
+                    };
+                }
+                return machineMap[key];
+            };
+            sheetRows('Flow').forEach((r) => {
+                if (!r.machineName) return;
+                const machine = ensureMachine(r);
+                const hop = { type: r.type, name: r.name, processArea: r.processArea };
+                if (r.direction === 'input') machine.inputSources.push(hop);
+                if (r.direction === 'output') machine.outputDestinations.push(hop);
+                if (r.capacity !== '') machine.capacity = smPackNum(r.capacity, machine.capacity);
+                if (r.machineId) machine.id = r.machineId;
+            });
+            sheetRows('Sensors').forEach((r) => {
+                if (!r.machineName || !r.sensorName) return;
+                const machine = ensureMachine(r);
+                const from = smPackNum(r.from, 0);
+                const to = smPackNum(r.to, 100);
+                machine.sensors.push({
+                    id: r.sensorId || r.sensorName,
+                    name: r.sensorName,
+                    from,
+                    to,
+                    unit: r.unit || '',
+                    randomness: smPackNum(r.randomness, 5),
+                    errorRate: 0,
+                    behaviorType: r.behaviorType || 'random',
+                    linkedActuator: r.linkedActuator || '',
+                    linkFunction: r.linkFunction || 'direct',
+                    linkParams: { multiplier: 1, offset: 0 },
+                    timePattern: r.timePattern || 'linear',
+                    timeParams: { rate: 1, min: from, max: to },
+                    constantValue: null,
+                    enableFaults: false,
+                    faultProbability: 5,
+                    faultType: 'drift',
+                    faultParams: { driftAmount: 5, stuckValue: 0, noiseLevel: 2 }
+                });
+            });
+            sheetRows('Actuators').forEach((r) => {
+                if (!r.machineName || !r.actuatorName) return;
+                const machine = ensureMachine(r);
+                let motionParams = {};
+                if (r.motionParamsJson) {
+                    try { motionParams = JSON.parse(r.motionParamsJson); } catch (_e) { motionParams = {}; }
+                }
+                machine.actuators.push({
+                    id: r.actuatorId || r.actuatorName,
+                    name: r.actuatorName,
+                    from: smPackNum(r.from, 0),
+                    to: smPackNum(r.to, 1),
+                    unit: r.unit || '',
+                    motionType: r.motionType || 'random',
+                    motionParams
+                });
+            });
+            sheetRows('AMBP').forEach((r) => {
+                if (!r.machineName || !r.family) return;
+                const machine = ensureMachine(r);
+                if (!machine.ambp[r.family]) return;
+                machine.ambp[r.family].enabled = String(r.enabled).toLowerCase() === 'true';
+                if (r.distribution) machine.ambp[r.family].distribution = r.distribution;
+            });
+            Object.values(machineMap).forEach((machine) => {
+                const paKey = `${machine.skuId}::${machine.paId}`;
+                if (!paMap[paKey]) return;
+                rebuildMachineMbpConfig(machine);
+                paMap[paKey].machineries.push(machine);
+            });
+            Object.values(paMap).forEach((pa) => {
+                if (!pack.processAreas[pa.skuId]) pack.processAreas[pa.skuId] = [];
+                pack.processAreas[pa.skuId].push(pa);
+            });
+            let ruleId = Date.now();
+            sheetRows('Rules').forEach((r) => {
+                if (!r.machineName || !r.sensorName || !r.actuatorName) return;
+                pack.plcLogic.push({
+                    id: ruleId++,
+                    groupLogic: r.groupLogic || 'AND',
+                    conditions: [{
+                        processArea: r.paId,
+                        machine: r.machineName,
+                        sensor: r.sensorName,
+                        comparison: r.comparison || 'gt',
+                        value: smPackNum(r.value),
+                        evaluationMode: 'real-time',
+                        duration: 0,
+                        hysteresis: 0,
+                        fuzzyThreshold: 0.1,
+                        spcRule: 'none'
+                    }],
+                    actions: [{
+                        processArea: r.paId,
+                        machine: r.machineName,
+                        actuator: r.actuatorName,
+                        command: String(r.command),
+                        pulseDuration: 0,
+                        safetyInterlock: 'none'
+                    }],
+                    sku: r.skuId,
+                    plc: '',
+                    priority: 1,
+                    comment: r.comment || '',
+                    isContinuous: false,
+                    wipBinCapacity: 100
+                });
+            });
+            return pack;
+        };
+
+        const applyGatewayTestSmPack = () => {
+            if (!showGatewayTestRuleDefaults.value) {
+                alert('Full SM pack is only available for the tire production line plant.');
+                return;
+            }
+            const confirmed = confirm(
+                'Load the Smart Manufacturing pack for this tire production line?\n' +
+                'This fills SKUs, sequential flow, WIP bins, complementary PLC rules, behavior profiles, AMBP and MQTT.'
+            );
+            if (!confirmed) return;
+            try {
+                const skuKeys = Object.keys(vcppsData.value.skuAreas || {});
+                skuKeys.forEach((skuName) => {
+                    const areas = vcppsData.value.skuAreas[skuName] || [];
+                    wireSequentialFlow(areas);
+                    const sku = (allUniqueSkus.value || []).find((s) => s.name === skuName);
+                    const volume = smPackNum(sku?.minSimulationVolume || sku?.volume, 1440);
+                    areas.forEach((pa, paIdx) => {
+                        pa.outputType = pa.outputType || 'discrete';
+                        pa.isContinuous = false;
+                        pa.wipBinCapacity = smPackNum(pa.wipBinCapacity, 100);
+                        pa.skuName = skuName;
+                        if (sku?.displayName) pa.skuDisplayName = sku.displayName;
+                        if (paIdx === 0) pa.wipBins = [{ name: 'Process Start', capacity: volume, type: 'input' }];
+                        else if (paIdx === areas.length - 1) pa.wipBins = [{ name: 'Process End', capacity: volume, type: 'finished' }];
+                        else pa.wipBins = [];
+                        (pa.machineries || []).forEach((machine) => {
+                            const firstAct = (machine.actuators || [])[0];
+                            const firstActId = firstAct?.id || firstAct?.name || '';
+                            (machine.sensors || []).forEach((s) => {
+                                const name = String(s.name || '');
+                                const from = smPackNum(s.from ?? s.minRange, 0);
+                                const to = smPackNum(s.to ?? s.maxRange, 100);
+                                s.from = s.from ?? from;
+                                s.to = s.to ?? to;
+                                s.linkFunction = 'direct';
+                                s.linkParams = s.linkParams || { multiplier: 1, offset: 0 };
+                                s.timeParams = { rate: 1, min: from, max: to };
+                                s.enableFaults = false;
+                                s.faultType = s.faultType || 'drift';
+                                s.faultParams = s.faultParams || { driftAmount: 5, stuckValue: 0, noiseLevel: 2 };
+                                if (/temperature|pressure|speed/i.test(name)) {
+                                    s.behaviorType = 'time-based';
+                                    s.timePattern = 'sinusoidal';
+                                    s.linkedActuator = '';
+                                } else if (/position|tension/i.test(name) && firstActId) {
+                                    s.behaviorType = 'linked';
+                                    s.linkedActuator = firstActId;
+                                    s.timePattern = 'linear';
+                                } else {
+                                    s.behaviorType = 'random';
+                                    s.linkedActuator = '';
+                                    s.timePattern = 'linear';
+                                }
+                            });
+                            (machine.actuators || []).forEach((a) => {
+                                const from = smPackNum(a.from ?? a.start, 0);
+                                const to = smPackNum(a.to ?? a.end, 1);
+                                if (/gate/i.test(a.name || '')) {
+                                    a.motionType = 'stepped';
+                                    a.motionParams = { stepSize: 1, stepsPerCycle: 4, min: from, max: to };
+                                } else {
+                                    a.motionType = 'linear';
+                                    a.motionParams = { start: from, end: to, step: Math.max(0.1, (to - from) / 10) };
+                                }
+                            });
+                            if (!machine.ambp) machine.ambp = {};
+                            ['mttf', 'liquidFlow', 'energy', 'quality', 'supplyChain'].forEach((family) => {
+                                if (!machine.ambp[family]) machine.ambp[family] = { enabled: false };
+                            });
+                            const mName = String(machine.name || '');
+                            machine.ambp.mttf.enabled = /mixer/i.test(mName);
+                            machine.ambp.energy.enabled = /curing|press/i.test(mName);
+                            machine.ambp.quality.enabled = /builder|inspection/i.test(mName);
+                            rebuildMachineMbpConfig(machine);
+                        });
+                    });
+                });
+
+                const inRange = (sensor, fallback) => {
+                    const from = smPackNum(sensor?.from ?? sensor?.minRange, fallback);
+                    const to = smPackNum(sensor?.to ?? sensor?.maxRange, fallback);
+                    if (fallback >= from && fallback <= to) return fallback;
+                    return Math.round((from + to) / 2);
+                };
+                const built = [];
+                let priority = 1;
+                skuKeys.forEach((skuName) => {
+                    const areas = vcppsData.value.skuAreas[skuName] || [];
+                    GATEWAY_TEST_DEFAULT_RULE_TEMPLATES.forEach((template) => {
+                        const pa = areas.find((a) => a.id === template.pa);
+                        const machine = pa?.machineries?.find((m) => m.name === template.machine);
+                        const sensor = (machine?.sensors || []).find((s) => s.name === template.sensor);
+                        const hasActuator = (machine?.actuators || []).some((a) => a.name === template.actuator);
+                        if (!pa || !machine || !sensor || !hasActuator) return;
+                        const value = inRange(sensor, template.value);
+                        ['gte', 'lt'].forEach((comparison) => {
+                            built.push(buildGatewayTestDefaultRule({
+                                ...template,
+                                comparison,
+                                value,
+                                command: comparison === 'gte' ? 'true' : 'false',
+                                comment: `${template.comment} (${comparison === 'gte' ? 'on' : 'off'})`
+                            }, skuName, priority));
+                            priority += 1;
+                        });
+                    });
+                });
+                if (built.length === 0) {
+                    alert('Could not build SM pack — plant names do not match the tire production line.');
+                    return;
+                }
+                plcLogic.value = built;
+                vcppsData.value.communicationProtocol = 'MQTT';
+                if (!vcppsData.value.data) vcppsData.value.data = {};
+                vcppsData.value.data.communicationProtocol = 'MQTT';
+                vcppsData.value.skuSwitchingMode = vcppsData.value.skuSwitchingMode || 'total';
+                skusConfigured.value = true;
+                processAreasConfigured.value = true;
+                rulesConfigured.value = true;
+                behaviorProfileConfigured.value = true;
+                ambpConfigured.value = true;
+                protocolConfigured.value = true;
+                executionLogs.value.push({
+                    id: Date.now(),
+                    timestamp: new Date().toISOString(),
+                    message: `Loaded tire production SM pack (${built.length} rules, MQTT, sequential flow, WIP bins, BP/AMBP)`
+                });
+                alert(`Loaded tire production SM pack: ${built.length} rules. Continue through the tabs or jump to Review.`);
+            } catch (err) {
+                console.error(err);
+                alert(`Failed to load SM pack: ${err.message || err}`);
+            }
+        };
+
+        const importSmPackFile = async (event) => {
+            const file = event?.target?.files?.[0];
+            if (!file) return;
+            try {
+                let pack;
+                if (/\.json$/i.test(file.name) || file.type === 'application/json') {
+                    pack = JSON.parse(await file.text());
+                } else {
+                    const buf = await file.arrayBuffer();
+                    const wb = XLSX.read(buf, { type: 'array' });
+                    pack = parseSmPackWorkbook(wb);
+                }
+                applySmPackToLoadedPlant(pack);
+                executionLogs.value.push({
+                    id: Date.now(),
+                    timestamp: new Date().toISOString(),
+                    message: `Imported SM pack from ${file.name} (${(pack.plcLogic || []).length} rules)`
+                });
+                alert(`Imported ${file.name}. ${ (pack.plcLogic || []).length } rules applied onto matching plant names.`);
+            } catch (err) {
+                console.error(err);
+                alert(`Could not import pack: ${err.message || err}`);
+            } finally {
+                event.target.value = '';
+            }
         };
 
         // Get available WIP BINs from any process area, including special process points
@@ -1673,6 +2126,8 @@ const app = createApp({
             return {
                 userId: userId.value,
                 companyId: companyId.value,
+                tenantId: vcppsData.value.tenantId || null,
+                influxDatabase: vcppsData.value.influxDatabase || null,
                 vcppsId: vcppsId.value,
                 userFriendlyName: opts.userFriendlyName || userFriendlyName.value || vcppsData.value.otherInformation?.userFriendlyName || '',
                 simulationSMID: simulationSMID.value,
@@ -2296,6 +2751,8 @@ const app = createApp({
             getAvailableWipBins,
             applyDefaultSequentialFlow,
             applyDefaultGatewayTestRules,
+            applyGatewayTestSmPack,
+            importSmPackFile,
             showGatewayTestRuleDefaults,
             isGatewayTestSimulation,
             updateMBPConfig,
