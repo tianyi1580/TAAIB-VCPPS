@@ -2,11 +2,12 @@
  * Industry Explorer auto-provision — same outcome as:
  *   Create Simulation (gateway + start-simulation + savesimulation)
  *   → preprocessing "create-vcpps" (Mongo vCPPS + Grafana outbox)
- *   → PLC Logic Prefill + Save Final
+ *   → PLC Logic Prefill + Save Final (status running, cyclic runtime)
  *
  * /start-simulation only caches BaSyx ids and returns HTTP 200. Node-RED
  * Create vCPPS runs later from the preprocessing UI. Provision inserts that
- * vCPPS here so Grafana's first-vCPPS outbox can fire without a UI click.
+ * vCPPS here so Grafana's first-vCPPS outbox can fire without a UI click,
+ * then marks it running so the plant ticks without Save Final.
  */
 const axios = require('axios');
 const SimulationHistory = require('../../models/SimulationHistory');

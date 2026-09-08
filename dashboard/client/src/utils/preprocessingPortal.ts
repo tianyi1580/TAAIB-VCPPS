@@ -14,7 +14,33 @@ export function buildPreprocessingPortalUrl(params: {
     companyid: params.companyID,
   });
   const base = `https://nodered.tiemac.com/preprocessing/?${query.toString()}`;
-  const token = params.accessToken?.trim();
+  return withAccessTokenHash(base, params.accessToken);
+}
+
+/**
+ * Live Node-RED dashboard for a running vCPPS (same destination as preprocessing → Dashboard).
+ */
+export function buildVcppsRuntimeDashboardUrl(params: {
+  userId: string;
+  simulationSMID: string;
+  companyID: string;
+  vcppsId: string;
+  processAreaSMID?: string | null;
+  accessToken?: string | null;
+}): string {
+  const query = new URLSearchParams({
+    userId: params.userId,
+    companyId: params.companyID,
+    simulationSMID: params.simulationSMID,
+    vcppsId: params.vcppsId,
+  });
+  if (params.processAreaSMID) query.set('processAreaSMID', params.processAreaSMID);
+  const base = `https://nodered.tiemac.com/dashboard/?${query.toString()}`;
+  return withAccessTokenHash(base, params.accessToken);
+}
+
+function withAccessTokenHash(base: string, accessToken?: string | null): string {
+  const token = accessToken?.trim();
   if (!token) return base;
   return `${base}#access_token=${encodeURIComponent(token)}`;
 }

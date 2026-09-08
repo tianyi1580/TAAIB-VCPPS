@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
+import {
+  buildPreprocessingPortalUrl,
+  buildVcppsRuntimeDashboardUrl,
+} from '../../utils/preprocessingPortal';
 import UpgradeRequiredModal from './UpgradeRequiredModal.vue';
 import type {
   IndustryExplorerModule,
@@ -19,9 +23,11 @@ const FALLBACK_LOCKED =
 
 const router = useRouter();
 const route = useRoute();
+const keycloak = inject('$keycloak') as any;
 const companyId = ref(localStorage.getItem('companyID') || '');
 const loading = ref(false);
 const saving = ref(false);
+const startingRuntime = ref(false);
 const error = ref('');
 const explorer = ref<IndustryExplorerPayload | null>(null);
 const catalogTemplates = ref<IndustryExplorerTemplate[]>([]);
@@ -157,6 +163,65 @@ function intelligenceModule() {
 
 function smartMfgModule() {
   return modules.value.find((m) => m.key === 'smart_manufacturing');
+}
+
+function canRunBaseline() {
+  if (provisioningStatus.value !== 'ready') return false;
+  const sm = smartMfgModule();
+  const sim = simulationModule();
+  return Boolean((sm && moduleEnabled(sm)) || (sim && moduleEnabled(sim)));
+}
+
+async function runBaselineVcpps() {
+  if (!canRunBaseline() || startingRuntime.value) return;
+  startingRuntime.value = true;
+  error.value = '';
+  try {
+    const res = await tenantApi.startIndustryStarterRuntime({ companyId: getCompanyId() });
+    explorer.value = res.explorer || explorer.value;
+    const runtime = (res.runtime || {}) as {
+      vcppsId?: string | null;
+      simulationSMID?: string | null;
+      userId?: string | null;
+      companyId?: string | null;
+      processAreaSMID?: string | null;
+    };
+    try {
+      await keycloak?.updateToken?.(30);
+    } catch (e) {
+      console.warn('[IndustryExplorer] token refresh before vCPPS run failed', e);
+    }
+    const userId = runtime.userId || keycloak?.tokenParsed?.sub || '';
+    const smid = runtime.simulationSMID || explorer.value?.provisioning?.starterSimulationSMID || '';
+    const company = String(runtime.companyId || getCompanyId() || '');
+    if (userId && smid && company) {
+      const liveUrl = runtime.vcppsId
+        ? buildVcppsRuntimeDashboardUrl({
+            userId,
+            simulationSMID: smid,
+            companyID: company,
+            vcppsId: String(runtime.vcppsId),
+            processAreaSMID: runtime.processAreaSMID,
+            accessToken: keycloak?.token,
+          })
+        : buildPreprocessingPortalUrl({
+            userId,
+            simulationSMID: smid,
+            companyID: company,
+            accessToken: keycloak?.token,
+          });
+      window.open(liveUrl, '_blank', 'noopener');
+    }
+    const sm = smartMfgModule();
+    if (sm && moduleEnabled(sm)) {
+      router.push({ path: sm.href });
+    }
+  } catch (e: unknown) {
+    const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
+    error.value = axiosErr.response?.data?.message || axiosErr.message || 'Could not start baseline vCPPS';
+  } finally {
+    startingRuntime.value = false;
+  }
 }
 
 async function loadExplorer(opts?: { silent?: boolean }) {
@@ -420,10 +485,10 @@ watch(
             <button
               type="button"
               class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium disabled:opacity-50"
-              :disabled="!simulationModule() || !moduleEnabled(simulationModule()!)"
-              @click="simulationModule() && openModule(simulationModule()!)"
+              :disabled="!canRunBaseline() || startingRuntime"
+              @click="runBaselineVcpps"
             >
-              Run baseline vCPPS
+              {{ startingRuntime ? 'Starting…' : 'Run baseline vCPPS' }}
             </button>
             <button
               type="button"
@@ -484,8 +549,8 @@ watch(
               </li>
               <li>
                 <p class="font-medium">2. Run the baseline</p>
-                <button type="button" class="text-[#ECBE41] underline disabled:text-gray-500" :disabled="!simulationModule() || !moduleEnabled(simulationModule()!)" @click="simulationModule() && openModule(simulationModule()!)">
-                  Open Simulation Front End
+                <button type="button" class="text-[#ECBE41] underline disabled:text-gray-500" :disabled="!canRunBaseline() || startingRuntime" @click="runBaselineVcpps">
+                  {{ startingRuntime ? 'Starting…' : 'Run baseline vCPPS' }}
                 </button>
               </li>
               <li>

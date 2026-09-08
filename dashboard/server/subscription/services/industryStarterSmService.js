@@ -2,10 +2,13 @@
  * After industry-starter Create Simulation (start-simulation), copy Smart
  * Manufacturing extras from the golden vCPPS onto the customer vCPPS.
  * Same outcome as Prefill + Save Final in PLC Logic, without the UI.
+ * Save Final also sets payload.status = running so Node-RED's cyclic
+ * inject (Filter Status Running) starts ticking without another click.
  *
  * Golden must already have submit-logic saved (non-empty plcLogic).
  */
 const Vcpps = require('../../models/Vcpps');
+const SimulationHistory = require('../../models/SimulationHistory');
 
 const SENSOR_SM_FIELDS = [
   'behaviorType',
@@ -228,6 +231,72 @@ function writePayload(doc, nextPayload) {
   doc.markModified('payload');
 }
 
+/**
+ * Handle Commit vCPPS sets status running and resets the clock.
+ * Already-running plants keep actualTime so a second Run click is idempotent.
+ */
+function markPayloadRunning(payload) {
+  if (!payload || typeof payload !== 'object') {
+    const err = new Error('Customer vCPPS payload missing');
+    err.code = 'CUSTOMER_VCPPS_MISSING';
+    throw err;
+  }
+  const current = String(payload.status || '').trim().toLowerCase();
+  const alreadyRunning = current === 'running';
+  if (!alreadyRunning) {
+    payload.status = 'running';
+    payload.actualTime = 0;
+    payload.updatedAt = new Date();
+  }
+  return { alreadyRunning, status: payload.status };
+}
+
+async function syncSimulationHistoryRunning(simulationSMID, companyId) {
+  const id = String(simulationSMID || '').trim();
+  if (!id) return { matched: 0 };
+  const filter = { simulationSMID: id };
+  if (companyId) filter.companyID = String(companyId);
+  const result = await SimulationHistory.updateMany(filter, { $set: { status: 'running' } });
+  return { matched: result.matchedCount || result.n || 0 };
+}
+
+/**
+ * Flip the starter vCPPS to running so the Node-RED 45s inject picks it up.
+ * Also mirrors status onto SimulationHistory (SPA dashboard list).
+ */
+async function startStarterVcppsRuntime({
+  simulationSMID,
+  companyId,
+  customerDoc,
+} = {}) {
+  const doc = customerDoc || await findLatestVcppsBySimulationSMID(simulationSMID);
+  const payload = unwrapVcppsPayload(doc);
+  if (!payload) {
+    const err = new Error(`Customer vCPPS not found for simulationSMID ${simulationSMID}`);
+    err.code = 'CUSTOMER_VCPPS_MISSING';
+    err.statusCode = 404;
+    throw err;
+  }
+  assertGoldenHasSmartManufacturing(payload);
+  const { alreadyRunning } = markPayloadRunning(payload);
+  if (!alreadyRunning) {
+    writePayload(doc, payload);
+    await doc.save();
+  }
+  const company = companyId || payload.companyId || payload.companyID || null;
+  await syncSimulationHistoryRunning(payload.simulationSMID || simulationSMID, company);
+  return {
+    started: !alreadyRunning,
+    alreadyRunning,
+    status: 'running',
+    vcppsId: payload.vcppsId || null,
+    simulationSMID: payload.simulationSMID || simulationSMID || null,
+    userId: payload.userId || payload.userID || null,
+    companyId: company,
+    processAreaSMID: payload.processAreaSMID || null,
+  };
+}
+
 async function applyStarterSmartManufacturing({
   sourceSimulationSMID,
   customerSimulationSMID,
@@ -249,11 +318,18 @@ async function applyStarterSmartManufacturing({
   writePayload(customerDoc, customerPayload);
   await customerDoc.save();
 
+  const runtime = await startStarterVcppsRuntime({
+    simulationSMID: customerSimulationSMID,
+    companyId: customerPayload.companyId || customerPayload.companyID,
+    customerDoc,
+  });
+
   return {
     applied: true,
     ruleCount: Array.isArray(customerPayload.plcLogic) ? customerPayload.plcLogic.length : 0,
     goldenVcppsId: goldenPayload.vcppsId || null,
     customerVcppsId: customerPayload.vcppsId || null,
+    runtime,
   };
 }
 
@@ -264,6 +340,8 @@ module.exports = {
   overlaySmartManufacturing,
   assertGoldenHasSmartManufacturing,
   applyStarterSmartManufacturing,
+  markPayloadRunning,
+  startStarterVcppsRuntime,
   smartManufacturingStatusFromPayload,
   getSmartManufacturingStatus,
   attachSmartManufacturingStatus,

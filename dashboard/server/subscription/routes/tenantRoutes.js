@@ -250,6 +250,53 @@ router.post('/industry-explorer/provision', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/subscription/tenant/industry-explorer/start-runtime — Run baseline: status running
+router.post('/industry-explorer/start-runtime', requireAuth, async (req, res) => {
+  try {
+    const industryExplorerService = require('../services/industryExplorerService');
+    const { startStarterVcppsRuntime } = require('../services/industryStarterSmService');
+    const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.body.companyId);
+    const tenant = ctx.tenant;
+    if (tenant.industryProvisioningStatus !== 'ready' || !tenant.provisionedSimulationId) {
+      const err = new Error('Starter plant is not ready yet. Create the starter plant first.');
+      err.statusCode = 409;
+      throw err;
+    }
+    const SimulationHistory = require('../../models/SimulationHistory');
+    const starter = await SimulationHistory.findById(tenant.provisionedSimulationId)
+      .select('simulationSMID companyID')
+      .lean();
+    if (!starter?.simulationSMID || String(starter.companyID) !== String(effectiveCompanyId)) {
+      const err = new Error('Starter simulation was not found for this tenant.');
+      err.statusCode = 404;
+      throw err;
+    }
+    const runtime = await startStarterVcppsRuntime({
+      simulationSMID: starter.simulationSMID,
+      companyId: effectiveCompanyId,
+    });
+    await writeAudit({
+      tenantId: tenant._id,
+      actorEmail: req.auth.email,
+      actionType: 'industry_explorer.starter_runtime_started',
+      targetEntityType: 'vcpps',
+      targetEntityId: runtime.vcppsId,
+      summary: runtime.alreadyRunning
+        ? `Starter vCPPS already running (${runtime.vcppsId})`
+        : `Started starter vCPPS runtime (${runtime.vcppsId})`,
+      details: runtime,
+    }).catch(() => {});
+    const explorer = await industryExplorerService.buildExplorer({
+      ctx: await tenantService.getTenantContext(effectiveCompanyId, req.auth.email),
+      companyId: effectiveCompanyId,
+      userEmail: req.auth.email,
+    });
+    res.json({ status: true, runtime, explorer });
+  } catch (err) {
+    res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
 // POST /api/subscription/tenant/industry-explorer/copy-customize
 router.post('/industry-explorer/copy-customize', requireAuth, async (req, res) => {
   try {

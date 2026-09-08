@@ -709,6 +709,7 @@ const {
   overlayProcessAreas,
   unwrapVcppsPayload,
   findLatestVcppsBySimulationSMID,
+  markPayloadRunning,
 } = require('../services/industryStarterSmService');
 
 test('findLatestVcppsBySimulationSMID is exported for starter vCPPS lookup', () => {
@@ -778,6 +779,18 @@ test('overlaySmartManufacturing rejects a golden plant with empty plcLogic', () 
     () => overlaySmartManufacturing({ data: {} }, { plcLogic: [] }),
     /no Smart Manufacturing config/,
   );
+});
+
+test('markPayloadRunning sets status running like Save Final / Handle Commit', () => {
+  const payload = { status: 'created', actualTime: 12, plcLogic: [{ id: 1 }] };
+  const first = markPayloadRunning(payload);
+  assert.strictEqual(first.alreadyRunning, false);
+  assert.strictEqual(payload.status, 'running');
+  assert.strictEqual(payload.actualTime, 0);
+  payload.actualTime = 40;
+  const second = markPayloadRunning(payload);
+  assert.strictEqual(second.alreadyRunning, true);
+  assert.strictEqual(payload.actualTime, 40);
 });
 
 test('unwrapVcppsPayload accepts nested Node-RED payload wrappers', () => {
