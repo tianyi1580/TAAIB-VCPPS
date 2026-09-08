@@ -708,7 +708,12 @@ const {
   overlaySmartManufacturing,
   overlayProcessAreas,
   unwrapVcppsPayload,
+  findLatestVcppsBySimulationSMID,
 } = require('../services/industryStarterSmService');
+
+test('findLatestVcppsBySimulationSMID is exported for starter vCPPS lookup', () => {
+  assert.strictEqual(typeof findLatestVcppsBySimulationSMID, 'function');
+});
 
 test('overlaySmartManufacturing copies plcLogic and process extras onto the customer vCPPS', () => {
   const customer = {

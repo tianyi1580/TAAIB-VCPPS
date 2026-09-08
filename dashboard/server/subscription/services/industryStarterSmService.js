@@ -267,4 +267,6 @@ module.exports = {
   smartManufacturingStatusFromPayload,
   getSmartManufacturingStatus,
   attachSmartManufacturingStatus,
+  findLatestVcppsBySimulationSMID,
+  waitForVcppsBySimulationSMID,
 };
