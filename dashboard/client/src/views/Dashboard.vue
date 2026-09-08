@@ -422,7 +422,8 @@
               <tr>
                 <th class="font-bold">Name</th>
                 <th class="font-bold">Template id</th>
-                <th class="font-bold">Status</th>
+                <th class="font-bold">Catalog</th>
+                <th class="font-bold">Node-RED</th>
                 <th class="font-bold">Actions</th>
               </tr>
             </thead>
@@ -431,13 +432,28 @@
                 <td>{{ tpl.displayName }}</td>
                 <td>{{ tpl.templateId }}</td>
                 <td>{{ tpl.status }}</td>
+                <td>
+                  <span :class="tpl.nodeRedConfigured ? 'text-green-400' : 'text-amber-300'">
+                    {{ tpl.nodeRedConfigured ? `ready (${tpl.nodeRedRuleCount || 0} rules)` : 'missing Save Final' }}
+                  </span>
+                </td>
                 <td class="flex gap-2">
                   <button
+                    v-if="tpl.status === 'active'"
                     class="px-2 py-1 text-xs rounded bg-gray-700 hover:bg-gray-600 text-white"
                     :disabled="markSaving"
                     @click="unmarkIndustryStarter(tpl.id)"
                   >
                     Unmark
+                  </button>
+                  <button
+                    v-else
+                    class="px-2 py-1 text-xs rounded bg-[#eabd58] hover:bg-yellow-400 text-black disabled:opacity-50"
+                    :disabled="markSaving || !tpl.nodeRedConfigured"
+                    :title="tpl.nodeRedConfigured ? '' : 'PLC Logic Save Final is required before this starter can go public'"
+                    @click="activateIndustryStarter(tpl.id)"
+                  >
+                    Activate
                   </button>
                   <button
                     class="px-2 py-1 text-xs rounded bg-red-800 hover:bg-red-700 text-white"
@@ -451,6 +467,9 @@
             </tbody>
           </table>
         </div>
+        <p class="text-xs text-gray-400 mt-3">
+          Node-RED ready means the source vCPPS has Save Final Configuration (plcLogic). Active starters without that stay hidden from the customer dropdown.
+        </p>
       </div>
     </div>
 
@@ -963,6 +982,24 @@ async function saveIndustryStarter() {
   } catch (err: any) {
     markError.value = true;
     markMessage.value = err?.response?.data?.message || err?.message || 'Could not mark starter.';
+  } finally {
+    markSaving.value = false;
+  }
+}
+
+async function activateIndustryStarter(id: string) {
+  const companyId = localStorage.getItem('companyID');
+  if (!companyId || !id) return;
+  markSaving.value = true;
+  markMessage.value = '';
+  markError.value = false;
+  try {
+    await tenantApi.updateTenantIndustryTemplate(id, { companyId, status: 'active' });
+    markMessage.value = 'Starter activated in the public dropdown.';
+    await loadIndustryMarkPanel();
+  } catch (err: any) {
+    markError.value = true;
+    markMessage.value = err?.response?.data?.message || err?.message || 'Could not activate starter.';
   } finally {
     markSaving.value = false;
   }

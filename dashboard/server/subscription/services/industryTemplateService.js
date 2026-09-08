@@ -92,6 +92,12 @@ function toPublicDto(doc) {
     canDoHtml: doc.canDoHtml || '',
     lockedHtml: doc.lockedHtml || '',
     videoUrl: doc.videoUrl || '',
+    ...(doc.nodeRedStatus
+      ? {
+          nodeRedConfigured: doc.nodeRedConfigured === true,
+          nodeRedStatus: doc.nodeRedStatus,
+        }
+      : {}),
   };
 }
 
@@ -167,7 +173,9 @@ async function listActiveTemplates() {
   const docs = await IndustryUseCaseTemplate.find({ status: 'active' })
     .sort({ sortOrder: 1, displayName: 1 })
     .lean();
-  return docs.map(toPublicDto);
+  const { attachSmartManufacturingStatus } = require('./industryStarterSmService');
+  const withSm = await attachSmartManufacturingStatus(docs.map(toAdminDto));
+  return withSm.filter((t) => t.nodeRedConfigured === true).map(toPublicDto);
 }
 
 async function listTemplates({ status } = {}) {
@@ -179,7 +187,8 @@ async function listTemplates({ status } = {}) {
   const docs = await IndustryUseCaseTemplate.find(filter)
     .sort({ sortOrder: 1, displayName: 1 })
     .lean();
-  return docs.map(toAdminDto);
+  const { attachSmartManufacturingStatus } = require('./industryStarterSmService');
+  return attachSmartManufacturingStatus(docs.map(toAdminDto));
 }
 
 async function getTemplateById(id) {
@@ -199,6 +208,11 @@ async function getActiveTemplateRecord(templateId) {
     status: 'active',
   }).lean();
   if (!doc) {
+    throw httpError(400, 'This starter is temporarily unavailable.');
+  }
+  const { getSmartManufacturingStatus } = require('./industryStarterSmService');
+  const sm = await getSmartManufacturingStatus(doc.sourceSimulationSMID);
+  if (!sm.nodeRedConfigured) {
     throw httpError(400, 'This starter is temporarily unavailable.');
   }
   return doc;

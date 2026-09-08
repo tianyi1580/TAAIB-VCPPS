@@ -29,6 +29,33 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function smartManufacturingStatusFromPayload(payload) {
+  const ruleCount = Array.isArray(payload?.plcLogic) ? payload.plcLogic.length : 0;
+  const configured = ruleCount > 0;
+  return {
+    nodeRedConfigured: configured,
+    nodeRedRuleCount: ruleCount,
+    nodeRedStatus: configured ? 'ready' : 'missing',
+  };
+}
+
+async function getSmartManufacturingStatus(simulationSMID) {
+  if (!String(simulationSMID || '').trim()) {
+    return smartManufacturingStatusFromPayload(null);
+  }
+  const doc = await findLatestVcppsBySimulationSMID(simulationSMID);
+  return smartManufacturingStatusFromPayload(unwrapVcppsPayload(doc));
+}
+
+async function attachSmartManufacturingStatus(templates = []) {
+  return Promise.all(
+    (templates || []).map(async (template) => ({
+      ...template,
+      ...(await getSmartManufacturingStatus(template.sourceSimulationSMID)),
+    }))
+  );
+}
+
 function unwrapVcppsPayload(doc) {
   if (!doc) return null;
   const p = doc.payload;
@@ -237,4 +264,7 @@ module.exports = {
   overlaySmartManufacturing,
   assertGoldenHasSmartManufacturing,
   applyStarterSmartManufacturing,
+  smartManufacturingStatusFromPayload,
+  getSmartManufacturingStatus,
+  attachSmartManufacturingStatus,
 };

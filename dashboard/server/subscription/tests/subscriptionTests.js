@@ -366,6 +366,13 @@ test('buildTemplateFields copies source simulation and rejects drafts', () => {
   );
 });
 
+test('smartManufacturingStatusFromPayload is ready only when plcLogic exists', () => {
+  const { smartManufacturingStatusFromPayload } = require('../services/industryStarterSmService');
+  assert.deepStrictEqual(smartManufacturingStatusFromPayload({ plcLogic: [{ id: 1 }] }).nodeRedStatus, 'ready');
+  assert.strictEqual(smartManufacturingStatusFromPayload({ plcLogic: [] }).nodeRedConfigured, false);
+  assert.strictEqual(smartManufacturingStatusFromPayload(null).nodeRedStatus, 'missing');
+});
+
 test('public dropdown hides inactive templates and omits source ids', () => {
   const publicList = filterActiveTemplates([
     { templateId: 'tpl_grain', displayName: 'Grain', status: 'active', version: '1.0', sourceSimulationId: 'secret' },
