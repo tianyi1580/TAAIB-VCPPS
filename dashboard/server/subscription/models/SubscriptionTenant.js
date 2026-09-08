@@ -63,7 +63,7 @@ const subscriptionTenantSchema = new mongoose.Schema(
     industryExplorerRole: { type: String, default: '' },
     industryProvisioningStatus: {
       type: String,
-      enum: ['not_selected', 'selected', 'ready', 'failed'],
+      enum: ['not_selected', 'selected', 'provisioning', 'ready', 'failed'],
       default: 'not_selected',
     },
     provisionedSimulationId: { type: String, default: '' },

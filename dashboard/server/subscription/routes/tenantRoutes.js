@@ -42,6 +42,7 @@ router.get('/me', requireAuth, async (req, res) => {
 
     const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email, {
       tenantId: isolation.tenantId,
+      roles: req.auth.roles,
     });
     if (!ctx?.tenantUser) {
       return res.status(404).json({ status: false, message: 'Tenant membership not found' });
@@ -78,6 +79,7 @@ router.get('/context', requireAuth, async (req, res) => {
 
     const ctx = await tenantService.getTenantContext(isolation.companyId, req.auth.email, {
       tenantId: isolation.tenantId,
+      roles: req.auth.roles,
     });
     const requestedId = String(companyId);
     const resolvedId = isolation.companyId ? String(isolation.companyId) : requestedId;
@@ -193,7 +195,7 @@ router.get('/industry-explorer/prefill', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/subscription/tenant/industry-explorer/select
+// POST /api/subscription/tenant/industry-explorer/select — remember starter only (no Create Simulation)
 router.post('/industry-explorer/select', requireAuth, async (req, res) => {
   try {
     const industryExplorerService = require('../services/industryExplorerService');
@@ -216,13 +218,27 @@ router.post('/industry-explorer/select', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/subscription/tenant/industry-explorer/provision — retry starter copy
+// POST /api/subscription/tenant/industry-explorer/provision — kick Create Simulation from golden
 router.post('/industry-explorer/provision', requireAuth, async (req, res) => {
   try {
-    const { tryProvisionStarterForTenant } = require('../services/industryStarterCopyService');
+    const { scheduleStarterCreateIfActive } = require('../services/industryStarterCopyService');
     const industryExplorerService = require('../services/industryExplorerService');
+    const { TENANT_LIFECYCLE } = require('../config');
     const { ctx, effectiveCompanyId } = await loadTenantForExplorer(req, req.body.companyId);
-    const result = await tryProvisionStarterForTenant(ctx.tenant, req.auth.email);
+    const tenant = ctx.tenant;
+    let result = { skipped: true, reason: 'no_template_selected' };
+    if (tenant.industryTemplateId) {
+      if (tenant.lifecycleStatus !== TENANT_LIFECYCLE.ACTIVE) {
+        result = { skipped: true, reason: 'tenant_not_active' };
+      } else if (tenant.industryProvisioningStatus === 'ready' && tenant.provisionedSimulationId) {
+        result = { skipped: true, reason: 'already_copied' };
+      } else {
+        tenant.industryProvisioningStatus = 'provisioning';
+        await tenant.save();
+        scheduleStarterCreateIfActive(tenant._id, req.auth.email);
+        result = { skipped: false, started: true, status: 'provisioning' };
+      }
+    }
     const explorer = await industryExplorerService.buildExplorer({
       ctx: await tenantService.getTenantContext(effectiveCompanyId, req.auth.email),
       companyId: effectiveCompanyId,

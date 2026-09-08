@@ -370,7 +370,7 @@
               :key="item.simulationId"
               :value="item.simulationId"
             >
-              {{ item.simulationName }}{{ item.alreadyMarked ? ' (marked)' : '' }}
+              {{ item.simulationName }}{{ item.isDraft ? ' (draft)' : '' }}{{ item.alreadyMarked ? ' (marked)' : '' }}
             </option>
           </select>
         </label>
@@ -403,9 +403,12 @@
         <input v-model="markForm.active" type="checkbox" class="rounded border-gray-600" />
         Active in public dropdown
       </label>
+      <p v-if="selectedMarkable?.isDraft" class="text-xs text-amber-300 mb-3">
+        Drafts are listed for visibility. Save/submit the simulation before marking it as a starter.
+      </p>
       <button
         class="px-3 py-1.5 rounded bg-[#eabd58] text-black hover:bg-yellow-400 text-xs font-medium disabled:opacity-60"
-        :disabled="markSaving || !markForm.sourceSimulationId || !markForm.displayName"
+        :disabled="markSaving || !markForm.sourceSimulationId || !markForm.displayName || selectedMarkable?.isDraft"
         @click="saveIndustryStarter"
       >
         {{ markSaving ? 'Saving…' : 'Save as industry starter' }}
@@ -894,6 +897,9 @@ const markForm = ref({
   summary: '',
   active: true,
 });
+const selectedMarkable = computed(() =>
+  markableSims.value.find((s) => s.simulationId === markForm.value.sourceSimulationId) || null
+);
 
 function slugTemplateId(value: string) {
   const slug = String(value || '')

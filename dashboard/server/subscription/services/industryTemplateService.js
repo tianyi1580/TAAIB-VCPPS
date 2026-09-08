@@ -211,7 +211,7 @@ async function getActiveTemplateByTemplateId(templateId) {
 async function listMarkableSimulations({ companyId, q, page = 1, limit = 50 } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
-  const filter = { isDraft: { $ne: true } };
+  const filter = {};
   if (companyId) {
     filter.companyID = String(companyId);
   }
@@ -242,7 +242,8 @@ async function listMarkableSimulations({ companyId, q, page = 1, limit = 50 } = 
       simulationSMID: sim.simulationSMID,
       createdAt: sim.createdAt,
       status: sim.status || 'created',
-      canMarkAsTemplate: true,
+      isDraft: sim.isDraft === true,
+      canMarkAsTemplate: sim.isDraft !== true,
       alreadyMarked: Boolean(marked),
       template: marked
         ? {

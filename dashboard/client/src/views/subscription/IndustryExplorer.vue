@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
 import UpgradeRequiredModal from './UpgradeRequiredModal.vue';
@@ -75,7 +75,14 @@ const selectedCatalog = computed(() =>
 );
 
 function moduleEnabled(mod: IndustryExplorerModule) {
-  return Boolean(mod?.enabled) && !trialExpired.value;
+  if (!Boolean(mod?.enabled) || trialExpired.value) return false;
+  if (
+    (mod.key === 'simulation_front_end' || mod.key === 'smart_manufacturing')
+    && provisioningStatus.value !== 'ready'
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function scrollToGuide() {
@@ -100,6 +107,46 @@ function openModule(mod: IndustryExplorerModule) {
   router.push({ path: mod.href, query });
 }
 
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let pollStartedAt = 0;
+
+function stopProvisionPoll() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function shouldPollProvisioning() {
+  return explorer.value?.provisioning?.status === 'provisioning';
+}
+
+async function pollExplorerOnce() {
+  await loadExplorer({ silent: true });
+  if (!shouldPollProvisioning()) {
+    stopProvisionPoll();
+    return;
+  }
+  const elapsed = Date.now() - pollStartedAt;
+  if (elapsed > 10 * 60 * 1000) {
+    stopProvisionPoll();
+    return;
+  }
+  const delay = elapsed > 2 * 60 * 1000 ? 10000 : 3000;
+  pollTimer = setTimeout(() => {
+    void pollExplorerOnce();
+  }, delay);
+}
+
+function startProvisionPoll() {
+  stopProvisionPoll();
+  if (!shouldPollProvisioning()) return;
+  pollStartedAt = Date.now();
+  pollTimer = setTimeout(() => {
+    void pollExplorerOnce();
+  }, 3000);
+}
+
 function simulationModule() {
   return modules.value.find((m) => m.key === 'simulation_front_end');
 }
@@ -112,13 +159,13 @@ function smartMfgModule() {
   return modules.value.find((m) => m.key === 'smart_manufacturing');
 }
 
-async function loadExplorer() {
+async function loadExplorer(opts?: { silent?: boolean }) {
   const cid = getCompanyId();
   if (!cid) {
     error.value = 'No company context found.';
     return;
   }
-  loading.value = true;
+  if (!opts?.silent) loading.value = true;
   error.value = '';
   try {
     const res = await tenantApi.getIndustryExplorer(cid);
@@ -184,6 +231,7 @@ async function retryProvision() {
   try {
     const res = await tenantApi.provisionIndustryStarter({ companyId: getCompanyId() });
     explorer.value = res.explorer || explorer.value;
+    startProvisionPoll();
   } catch (e: unknown) {
     const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
     error.value = axiosErr.response?.data?.message || axiosErr.message || 'Provisioning retry failed';
@@ -263,6 +311,11 @@ function applySectionQuery(section: string) {
 onMounted(async () => {
   await Promise.all([loadExplorer(), loadCatalog()]);
   applySectionQuery(String(route.query.section || ''));
+  startProvisionPoll();
+});
+
+onUnmounted(() => {
+  stopProvisionPoll();
 });
 
 watch(
@@ -302,13 +355,14 @@ watch(
             class="text-sm rounded p-3"
             :class="{
               'bg-amber-900/30 border border-amber-700 text-amber-200': provisioningStatus === 'not_selected' || provisioningStatus === 'selected',
+              'bg-blue-900/30 border border-blue-700 text-blue-200': provisioningStatus === 'provisioning',
               'bg-green-900/30 border border-green-700 text-green-300': provisioningStatus === 'ready',
               'bg-red-900/30 border border-red-700 text-red-300': provisioningStatus === 'failed',
             }"
           >
             {{ explorer.provisioning.userMessage }}
             <button
-              v-if="provisioningStatus === 'failed'"
+              v-if="provisioningStatus === 'failed' || provisioningStatus === 'provisioning'"
               type="button"
               class="ml-3 underline"
               :disabled="saving"
@@ -322,7 +376,7 @@ watch(
             This Tier 1 trial has expired. Execution is locked. You can still review the starter summary and request an upgrade.
           </div>
 
-          <div v-if="provisioningStatus === 'not_selected'" class="rounded border border-gray-700 p-4 space-y-3">
+          <div v-if="provisioningStatus === 'not_selected' || provisioningStatus === 'selected'" class="rounded border border-gray-700 p-4 space-y-3">
             <h2 class="font-semibold text-[#ECBE41]">Choose your industry starter</h2>
             <p v-if="!catalogTemplates.length" class="text-xs text-amber-300">
               Tiemac has not published industry starters yet.
@@ -341,14 +395,24 @@ watch(
                 <option v-for="o in roleOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
               </select>
               <p v-if="selectedCatalog?.summary" class="text-xs text-gray-400">{{ selectedCatalog.summary }}</p>
-              <button
-                type="button"
-                class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium disabled:opacity-50"
-                :disabled="saving || !selectForm.templateId"
-                @click="selectStarter"
-              >
-                {{ saving ? 'Saving…' : 'Use this starter' }}
-              </button>
+              <div class="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  class="px-4 py-2 bg-gray-700 rounded font-medium disabled:opacity-50"
+                  :disabled="saving || !selectForm.templateId"
+                  @click="selectStarter"
+                >
+                  {{ saving ? 'Saving…' : 'Save selection' }}
+                </button>
+                <button
+                  type="button"
+                  class="px-4 py-2 bg-[#ECBE41] text-black rounded font-medium disabled:opacity-50"
+                  :disabled="saving || provisioningStatus !== 'selected'"
+                  @click="retryProvision"
+                >
+                  {{ saving ? 'Starting…' : 'Create starter plant' }}
+                </button>
+              </div>
             </template>
           </div>
 

@@ -212,7 +212,7 @@ export interface TenantContext {
   canMarkIndustryTemplates?: boolean;
   industryExplorer?: {
     templateId?: string | null;
-    provisioningStatus?: 'not_selected' | 'selected' | 'ready' | 'failed' | string;
+    provisioningStatus?: 'not_selected' | 'selected' | 'provisioning' | 'ready' | 'failed' | string;
   } | null;
 }
 
@@ -257,7 +257,7 @@ export interface IndustryExplorerPayload {
     roleLabel?: string;
   };
   provisioning?: {
-    status: 'not_selected' | 'selected' | 'ready' | 'failed' | string;
+    status: 'not_selected' | 'selected' | 'provisioning' | 'ready' | 'failed' | string;
     userMessage?: string;
     starterSimulationId?: string | null;
     starterSimulationSMID?: string | null;

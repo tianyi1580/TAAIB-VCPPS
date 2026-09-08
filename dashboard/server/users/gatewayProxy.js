@@ -84,8 +84,25 @@ const proxyGatewayJobStatus = async (req, res) => {
     }
 };
 
+/** Server-side Create Simulation path (Industry Explorer provision). No HTTP session. */
+async function projectSimulationInternal(body, userId) {
+    const client = gatewayClient();
+    const upstream = await client.post('/api/aas-gateway/simulation/project', body, {
+        headers: userId ? { 'X-User-Id': userId } : {},
+    });
+    return { status: upstream.status, data: upstream.data };
+}
+
+async function getGatewayJobInternal(jobId) {
+    const client = gatewayClient();
+    const upstream = await client.get(`/api/aas-gateway/jobs/${encodeURIComponent(jobId)}`);
+    return { status: upstream.status, data: upstream.data };
+}
+
 module.exports = {
     proxyGatewayHealth,
     proxySimulationProject,
     proxyGatewayJobStatus,
+    projectSimulationInternal,
+    getGatewayJobInternal,
 };

@@ -1,17 +1,14 @@
 /**
- * Clone a golden SimulationHistory into a customer tenant.
- * Does not mutate the source. Does not copy live Vcpps runtime or BaSyx shells.
+ * Industry Explorer provision orchestration.
+ * Mongo-only clone helpers remain for remap tests and prefill. The live path
+ * loads the golden plant and runs Create Simulation (see industryStarterCreateService).
  */
 const SimulationHistory = require('../../models/SimulationHistory');
 const SubscriptionTenantUser = require('../models/SubscriptionTenantUser');
 const { TENANT_LIFECYCLE } = require('../config');
 const { writeAudit } = require('./auditService');
 const { getActiveTemplateRecord } = require('./industryTemplateService');
-const {
-  loadPayloadFromGridFS,
-  offloadHeavyFieldsIfNeeded,
-} = require('../../lib/simulationPayloadStore');
-const { recordSimulationCreated } = require('../enforcement/simulationLimits');
+const { loadPayloadFromGridFS } = require('../../lib/simulationPayloadStore');
 
 const SMID_KEYS = [
   'simulationSMID',
@@ -133,9 +130,12 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
   if (!tenant?.industryTemplateId) {
     return { skipped: true, reason: 'no_template_selected' };
   }
+  if (tenant.lifecycleStatus !== TENANT_LIFECYCLE.ACTIVE) {
+    return { skipped: true, reason: 'tenant_not_active' };
+  }
 
   const alreadyCopied = await findExistingClone(tenant);
-  if (alreadyCopied) {
+  if (alreadyCopied?.simulationSMID) {
     if (String(tenant.provisionedSimulationId) !== String(alreadyCopied._id)
       || tenant.industryProvisioningStatus !== 'ready') {
       tenant.provisionedSimulationId = String(alreadyCopied._id);
@@ -150,6 +150,9 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
     };
   }
 
+  tenant.industryProvisioningStatus = 'provisioning';
+  await tenant.save();
+
   const template = await getActiveTemplateRecord(tenant.industryTemplateId);
   const source = await rehydrate(
     await SimulationHistory.findById(template.sourceSimulationId).lean()
@@ -159,51 +162,59 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
   }
 
   const targetUserId = await resolveTargetUserId(tenant);
-  const payload = buildClonePayload(source, {
-    targetCompanyId: tenant.companyId,
-    targetUserId,
+  const { createSimulationFromGolden } = require('./industryStarterCreateService');
+  const created = await createSimulationFromGolden({
+    source,
+    tenant,
     templateId: template.templateId,
+    targetUserId,
   });
-  const explorerMeta = payload.metadata?.industryExplorer;
-  await offloadHeavyFieldsIfNeeded(payload, `explorer_${template.templateId}_${tenant.companyId}`);
-  if (explorerMeta) {
-    payload.metadata = { ...(payload.metadata || {}), industryExplorer: explorerMeta };
-  }
 
-  const saved = await SimulationHistory.create(payload);
-  await recordSimulationCreated(String(tenant.companyId));
-
-  tenant.provisionedSimulationId = String(saved._id);
+  tenant.provisionedSimulationId = created.simulationId;
   tenant.industryProvisioningStatus = 'ready';
   await tenant.save();
 
   await writeAudit({
     tenantId: tenant._id,
     actorEmail,
-    actionType: 'industry_explorer.starter_copied',
+    actionType: 'industry_explorer.starter_created',
     targetEntityType: 'simulation_history',
-    targetEntityId: saved._id,
-    summary: `Copied industry starter ${template.templateId} into tenant`,
+    targetEntityId: created.simulationId,
+    summary: `Created industry starter ${template.templateId} via Create Simulation API`,
     details: {
       templateId: template.templateId,
       sourceSimulationId: String(source._id),
-      simulationSMID: saved.simulationSMID,
+      simulationSMID: created.simulationSMID,
+      gatewayJobId: created.gatewayJob?.jobId || null,
+      nodered: created.nodered || null,
     },
   });
 
   return {
     skipped: false,
-    simulationId: String(saved._id),
-    simulationSMID: saved.simulationSMID,
+    simulationId: created.simulationId,
+    simulationSMID: created.simulationSMID,
     templateId: template.templateId,
+    gatewayJobId: created.gatewayJob?.jobId || null,
+    nodered: created.nodered || null,
   };
 }
 
+const inFlight = new Set();
+
 async function tryProvisionStarterForTenant(tenant, actorEmail = 'system') {
   if (!tenant?.industryTemplateId) return { skipped: true, reason: 'no_template_selected' };
+  const lockKey = String(tenant._id || tenant.companyId || '');
+  if (lockKey && inFlight.has(lockKey)) {
+    return { skipped: true, reason: 'in_progress' };
+  }
+  if (lockKey) inFlight.add(lockKey);
   try {
     return await provisionStarterForTenant(tenant, actorEmail);
   } catch (err) {
+    if (err.code === 'SAVE_LOCK_ACTIVE') {
+      return { skipped: true, reason: 'in_progress', activeJobId: err.activeJobId || null };
+    }
     console.warn('[industryStarterCopy] provision failed:', err.message);
     try {
       tenant.industryProvisioningStatus = 'failed';
@@ -214,14 +225,16 @@ async function tryProvisionStarterForTenant(tenant, actorEmail = 'system') {
     await writeAudit({
       tenantId: tenant._id,
       actorEmail,
-      actionType: 'industry_explorer.starter_copy_failed',
+      actionType: 'industry_explorer.starter_create_failed',
       targetEntityType: 'subscription_tenant',
       targetEntityId: tenant._id,
       eventOutcome: 'failure',
-      summary: `Industry starter copy failed: ${err.message}`,
+      summary: `Industry starter create failed: ${err.message}`,
       details: { templateId: tenant.industryTemplateId, error: err.message },
     }).catch(() => {});
     return { skipped: false, failed: true, error: err.message };
+  } finally {
+    if (lockKey) inFlight.delete(lockKey);
   }
 }
 
@@ -255,6 +268,20 @@ async function tryProvisionIfActive(tenant, actorEmail) {
   return tryProvisionStarterForTenant(tenant, actorEmail);
 }
 
+function scheduleStarterCreateIfActive(tenantId, actorEmail = 'system') {
+  if (!tenantId) return;
+  setImmediate(async () => {
+    try {
+      const SubscriptionTenant = require('../models/SubscriptionTenant');
+      const tenant = await SubscriptionTenant.findById(tenantId);
+      if (!tenant) return;
+      await tryProvisionIfActive(tenant, actorEmail);
+    } catch (err) {
+      console.warn('[industryStarter] background create failed:', err.message);
+    }
+  });
+}
+
 module.exports = {
   SMID_KEYS,
   remapString,
@@ -264,4 +291,5 @@ module.exports = {
   provisionStarterForTenant,
   tryProvisionStarterForTenant,
   tryProvisionIfActive,
+  scheduleStarterCreateIfActive,
 };

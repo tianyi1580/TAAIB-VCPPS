@@ -472,7 +472,7 @@ async function reviewTenant({ tenantId, action, performedBy, performedByRole, no
   return tenant;
 }
 
-async function getTenantContext(companyId, userEmail, { tenantId } = {}) {
+async function getTenantContext(companyId, userEmail, { tenantId, roles } = {}) {
   const emailLc = String(userEmail || '').trim().toLowerCase();
   const emailRaw = userEmail || '';
 
@@ -558,7 +558,7 @@ async function getTenantContext(companyId, userEmail, { tenantId } = {}) {
       templateId: tenant.industryTemplateId || null,
       provisioningStatus: tenant.industryProvisioningStatus || 'not_selected',
     },
-    ...require('./industryTemplateService').resolveIsTiemac({ tenant, email: userEmail }),
+    ...require('./industryTemplateService').resolveIsTiemac({ tenant, email: userEmail, roles }),
   };
 }
 

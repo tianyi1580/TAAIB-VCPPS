@@ -1,7 +1,7 @@
 /**
  * Tier 1 Industry Explorer — payload for the new front-door dashboard.
  * Links point at existing SPA routes / existing apps.
- * Select remembers the starter. Create Simulation prefills it; save is the normal wizard.
+ * Select remembers the starter. Provision runs Create Simulation from the golden plant.
  */
 const { KEYCLOAK_RESOURCES, PLAN_CODES } = require('../config');
 const { canAccess, checkSimulationQuota } = require('./entitlementService');
@@ -27,7 +27,8 @@ const COPY_LOCKED_MESSAGE =
 
 const PROVISIONING_MESSAGES = {
   not_selected: 'Choose an industry starter to continue.',
-  selected: 'Starter selected. Open Create Simulation to load it — it is saved only after you finish the normal wizard.',
+  selected: 'Starter selected. Create Simulation starts only when you provision — you can still change the profile.',
+  provisioning: 'Creating your starter plant (same path as Create Simulation). This can take a few minutes.',
   ready: 'Starter vCPPS is ready.',
   failed: 'Provisioning issue—Tiemac has been notified.',
 };
@@ -139,7 +140,9 @@ function buildModules({
   templateId,
 } = {}) {
   const enabled = (flag) => Boolean(flag) && !trialExpired;
-  const createQuery = templateId ? { industryTemplate: templateId } : {};
+  const createQuery = simulationSMID
+    ? { smid: simulationSMID }
+    : (templateId ? { industryTemplate: templateId } : {});
   return [
     {
       key: 'start_here',
@@ -154,7 +157,7 @@ function buildModules({
       label: 'Simulation Front End',
       kind: 'spa',
       href: '/create-simulation',
-      query: Object.keys(createQuery).length ? createQuery : (simulationSMID ? { smid: simulationSMID } : {}),
+      query: createQuery,
       enabled: enabled(canViewSimulation),
       lockedReason: trialExpired ? 'trial_expired' : (canViewSimulation ? null : 'not_entitled'),
     },
@@ -210,6 +213,9 @@ function resolveProvisioningStatus(tenant = {}) {
   }
   if (tenant.industryProvisioningStatus === 'failed') {
     return 'failed';
+  }
+  if (tenant.industryProvisioningStatus === 'provisioning') {
+    return 'provisioning';
   }
   if (tenant.industryTemplateId) {
     return 'selected';

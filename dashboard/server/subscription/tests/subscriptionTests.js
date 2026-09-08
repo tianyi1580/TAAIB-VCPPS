@@ -490,14 +490,17 @@ test('modules include simulation SMID query when starter is copied', () => {
     canUseIntelligenceLayer: true,
     startRoute: '/industry-explorer',
     simulationSMID: 'https://tiemac.com/ids/sm/cloned-sim',
+    templateId: 'tpl_grain_milling',
   });
   const sim = modules.find((m) => m.key === 'simulation_front_end');
   assert.strictEqual(sim.query.smid, 'https://tiemac.com/ids/sm/cloned-sim');
+  assert.strictEqual(sim.query.industryTemplate, undefined);
 });
 
 test('provisioning status follows template selection', () => {
   assert.strictEqual(resolveProvisioningStatus({}), 'not_selected');
   assert.strictEqual(resolveProvisioningStatus({ industryTemplateId: 'tpl_grain' }), 'selected');
+  assert.strictEqual(resolveProvisioningStatus({ industryProvisioningStatus: 'provisioning' }), 'provisioning');
   assert.strictEqual(resolveProvisioningStatus({ industryProvisioningStatus: 'ready', provisionedSimulationId: 'x' }), 'ready');
 });
 
@@ -604,6 +607,58 @@ test('tryProvisionIfActive skips tenants that are not Active', async () => {
   }, 'dev@tiemac.com');
   assert.strictEqual(result.skipped, true);
   assert.strictEqual(result.reason, 'tenant_not_active');
+});
+
+console.log('\nIndustry starter Create Simulation content:');
+const {
+  toUrlSafeB64Always,
+  buildSimulationIdUrls,
+  buildCreateSimulationContent,
+} = require('../services/industryStarterCreateService');
+
+test('buildCreateSimulationContent rebuilds encoded SMIDs for the customer tenant', () => {
+  const srcCompany = '69b0024381090138e37b8376';
+  const dstCompany = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+  const srcUser = 'src-user-1';
+  const dstUser = 'dst-user-1';
+  const name = 'Grain Mill';
+  const srcUrls = buildSimulationIdUrls(srcCompany, name, srcUser);
+  const dstUrls = buildSimulationIdUrls(dstCompany, name, dstUser);
+  const source = {
+    _id: 'golden-id',
+    isDraft: false,
+    companyID: srcCompany,
+    userID: srcUser,
+    simulationName: name,
+    simulationDescription: 'Golden grain',
+    simulationSMID: toUrlSafeB64Always(srcUrls.simulation),
+    sensorSMID: toUrlSafeB64Always(srcUrls.sensors),
+    metadata: {
+      assetAdministrationShells: [{ id: srcUrls.simulation, companyID: srcCompany }],
+      nested: { path: `/vcpps/${srcCompany}/A1` },
+    },
+    simulationData: [{ id: 'SKU1', companyID: srcCompany }],
+    plcs: [],
+  };
+  const content = buildCreateSimulationContent(source, {
+    targetCompanyId: dstCompany,
+    targetUserId: dstUser,
+    templateId: 'tpl_grain',
+  });
+  assert.strictEqual(content.companyID, dstCompany);
+  assert.strictEqual(content.userID, dstUser);
+  assert.strictEqual(content.simulationSMID, toUrlSafeB64Always(dstUrls.simulation));
+  assert.strictEqual(content.sensorSMID, toUrlSafeB64Always(dstUrls.sensors));
+  assert.notStrictEqual(
+    content.simulationSMID,
+    source.simulationSMID.split(srcCompany).join(dstCompany),
+  );
+  assert.strictEqual(content.metadata.assetAdministrationShells[0].id, dstUrls.simulation);
+  assert.strictEqual(content.metadata.nested.path, `/vcpps/${dstCompany}/A1`);
+  assert.ok(!JSON.stringify(content.metadata).includes(srcCompany));
+  assert.strictEqual(content.metadata.industryExplorer.clonedFromTemplateId, 'tpl_grain');
+  assert.strictEqual(content.metadata.industryExplorer.createdVia, 'create-simulation-api');
+  assert.strictEqual(content.simulationData[0].companyID, dstCompany);
 });
 
 Promise.all(pending).then(() => {
