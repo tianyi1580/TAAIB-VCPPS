@@ -135,24 +135,6 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
   }
 
   const alreadyCopied = await findExistingClone(tenant);
-  if (alreadyCopied?.simulationSMID) {
-    if (String(tenant.provisionedSimulationId) !== String(alreadyCopied._id)
-      || tenant.industryProvisioningStatus !== 'ready') {
-      tenant.provisionedSimulationId = String(alreadyCopied._id);
-      tenant.industryProvisioningStatus = 'ready';
-      await tenant.save();
-    }
-    return {
-      skipped: true,
-      reason: 'already_copied',
-      simulationId: String(alreadyCopied._id),
-      simulationSMID: alreadyCopied.simulationSMID,
-    };
-  }
-
-  tenant.industryProvisioningStatus = 'provisioning';
-  await tenant.save();
-
   const template = await getActiveTemplateRecord(tenant.industryTemplateId);
   const source = await rehydrate(
     await SimulationHistory.findById(template.sourceSimulationId).lean()
@@ -162,13 +144,36 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
   }
 
   const targetUserId = await resolveTargetUserId(tenant);
-  const { createSimulationFromGolden } = require('./industryStarterCreateService');
-  const created = await createSimulationFromGolden({
-    source,
-    tenant,
-    templateId: template.templateId,
-    targetUserId,
-  });
+  tenant.industryProvisioningStatus = 'provisioning';
+  await tenant.save();
+
+  const {
+    createSimulationFromGolden,
+    resumeStarterRuntime,
+  } = require('./industryStarterCreateService');
+
+  let created;
+  if (alreadyCopied?._id) {
+    const fullSaved = await rehydrate(
+      await SimulationHistory.findById(alreadyCopied._id).lean()
+    );
+    created = await resumeStarterRuntime({
+      source,
+      tenant,
+      saved: fullSaved,
+      targetUserId,
+      actorEmail,
+    });
+    created.resumed = true;
+  } else {
+    created = await createSimulationFromGolden({
+      source,
+      tenant,
+      templateId: template.templateId,
+      targetUserId,
+      actorEmail,
+    });
+  }
 
   tenant.provisionedSimulationId = created.simulationId;
   tenant.industryProvisioningStatus = 'ready';
@@ -188,6 +193,9 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
       gatewayJobId: created.gatewayJob?.jobId || null,
       nodered: created.nodered || null,
       smartManufacturing: created.smartManufacturing || null,
+      grafana: created.grafana || null,
+      vcppsId: created.vcppsId || null,
+      resumed: created.resumed === true,
     },
   });
 
@@ -199,6 +207,9 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
     gatewayJobId: created.gatewayJob?.jobId || null,
     nodered: created.nodered || null,
     smartManufacturing: created.smartManufacturing || null,
+    grafana: created.grafana || null,
+    vcppsId: created.vcppsId || null,
+    resumed: created.resumed === true,
   };
 }
 

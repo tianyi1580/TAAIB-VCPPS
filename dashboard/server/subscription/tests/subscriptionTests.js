@@ -668,6 +668,41 @@ test('buildCreateSimulationContent rebuilds encoded SMIDs for the customer tenan
   assert.strictEqual(content.simulationData[0].companyID, dstCompany);
 });
 
+test('buildCustomerVcppsPayload matches Node-RED Create vCPPS shape for Grafana', () => {
+  const { buildCustomerVcppsPayload } = require('../services/industryStarterCreateService');
+  const vcpps = buildCustomerVcppsPayload({
+    userID: 'user-1',
+    companyID: 'co-1',
+    simulationSMID: 'smid-1',
+    sensorSMID: 'sens-1',
+    simulationName: 'Tire_Line',
+    multiplier: 1,
+    productionTime: 3,
+    productionTarget: 100,
+    simulationData: [{
+      id: 'SKU1',
+      name: 'Summer',
+      volume: 1440,
+      time: 1,
+      productionAreas: [{
+        id: 'P1',
+        name: 'Mix',
+        sensors: [{ name: 'Temp', machine: 'Mixer' }],
+        actuators: [],
+        machineries: [{ id: 'M1', name: 'Mixer' }],
+      }],
+    }],
+    plcs: [{ protocol: 'MQTT' }],
+  });
+  assert.strictEqual(vcpps.companyId, 'co-1');
+  assert.strictEqual(vcpps.simulationSMID, 'smid-1');
+  assert.strictEqual(vcpps.userFriendlyName, 'Tire_Line');
+  assert.strictEqual(vcpps.status, 'created');
+  assert.ok(String(vcpps.vcppsId).startsWith('VCPPS-user-1-'));
+  assert.strictEqual(vcpps.data.processAreas.SKU1[0].machineries[0].sensors[0].name, 'Temp');
+  assert.deepStrictEqual(vcpps.plcLogic, []);
+});
+
 console.log('\nIndustry starter Smart Manufacturing overlay:');
 const {
   overlaySmartManufacturing,

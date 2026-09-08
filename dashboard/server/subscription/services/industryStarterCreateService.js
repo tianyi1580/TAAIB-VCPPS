@@ -1,17 +1,19 @@
 /**
- * Step 1 of Industry Explorer auto-provision:
- * load a submitted golden SimulationHistory and run the same Create Simulation
- * path the UI button uses (AAS gateway project + poll, Node-RED
- * start-simulation, savesimulation).
+ * Industry Explorer auto-provision — same outcome as:
+ *   Create Simulation (gateway + start-simulation + savesimulation)
+ *   → preprocessing "create-vcpps" (Mongo vCPPS + Grafana outbox)
+ *   → PLC Logic Prefill + Save Final
  *
- * Step 2: copy Smart Manufacturing from the golden vCPPS (submit-logic) onto
- * the customer vCPPS. Same outcome as PLC Logic Prefill + Save Final.
+ * /start-simulation only caches BaSyx ids and returns HTTP 200. Node-RED
+ * Create vCPPS runs later from the preprocessing UI. Provision inserts that
+ * vCPPS here so Grafana's first-vCPPS outbox can fire without a UI click.
  */
 const axios = require('axios');
 const SimulationHistory = require('../../models/SimulationHistory');
 const { remapDeep } = require('./industryStarterCopyService');
 const {
   offloadHeavyFieldsIfNeeded,
+  loadPayloadFromGridFS,
 } = require('../../lib/simulationPayloadStore');
 const { enforceSimulationCreate, recordSimulationCreated } = require('../enforcement/simulationLimits');
 
@@ -238,7 +240,200 @@ async function persistSimulationHistory(content) {
   return SimulationHistory.create(payload);
 }
 
-async function createSimulationFromGolden({ source, tenant, templateId, targetUserId }) {
+function historyToStartPayload(saved) {
+  const raw = saved && typeof saved.toObject === 'function' ? saved.toObject() : { ...(saved || {}) };
+  delete raw._id;
+  delete raw.__v;
+  delete raw.createdAt;
+  delete raw.updatedAt;
+  delete raw.payloadFileId;
+  return raw;
+}
+
+function componentBelongsToMachine(componentRef, machine) {
+  if (componentRef == null || componentRef === '') return true;
+  const ref = String(componentRef).trim().toLowerCase();
+  const keys = [machine?.id, machine?.name].filter(Boolean).map((v) => String(v).trim().toLowerCase());
+  return keys.includes(ref);
+}
+
+function attachComponentsToMachines(area) {
+  const machines = area.machineries || area.machinaries || [];
+  const areaSensors = area.sensors || [];
+  const areaActuators = area.actuators || [];
+  return machines.map((machine) => {
+    const hasEmbeddedSensors = Array.isArray(machine.sensors) && machine.sensors.length > 0;
+    const hasEmbeddedActuators = Array.isArray(machine.actuators) && machine.actuators.length > 0;
+    return {
+      ...machine,
+      sensors: hasEmbeddedSensors
+        ? machine.sensors
+        : areaSensors.filter((s) => componentBelongsToMachine(s.machine, machine)),
+      actuators: hasEmbeddedActuators
+        ? machine.actuators
+        : areaActuators.filter((a) => componentBelongsToMachine(a.machine, machine)),
+    };
+  });
+}
+
+function resolveSimulationSpeedMultiplier(raw) {
+  const n = parseFloat(raw);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  if (n < 1) return 1 / n;
+  return n;
+}
+
+/**
+ * Same document Node-RED "Create vCPPS" inserts. Grafana outbox keys off this row.
+ */
+function buildCustomerVcppsPayload(simulationData) {
+  if (!simulationData || typeof simulationData !== 'object') {
+    throw new Error('Cannot build customer vCPPS: simulation payload missing');
+  }
+  const skuProduction = {};
+  const processAreas = {};
+  const rows = Array.isArray(simulationData.simulationData) ? simulationData.simulationData : [];
+  rows.forEach((sku) => {
+    skuProduction[sku.id] = {
+      total: 0,
+      dailyTotal: 0,
+      lastDayChecked: 0,
+      name: sku.name,
+      volume: sku.volume || 0,
+      dailyVolume: sku.dailyVolume || Math.floor((sku.volume || 0) / (sku.time || 1)) || 0,
+      time: sku.time,
+      defaultPercentage: sku.defaultPercentage || 100,
+      maximumSimulationVolume: sku.maximumSimulationVolume || sku.volume || 0,
+    };
+    const areas = (sku.productionAreas || []).map((area) => {
+      const normalizedArea = { ...area };
+      if (normalizedArea.machinaries && !normalizedArea.machineries) {
+        normalizedArea.machineries = normalizedArea.machinaries;
+        delete normalizedArea.machinaries;
+      }
+      normalizedArea.machineries = attachComponentsToMachines(normalizedArea);
+      return normalizedArea;
+    });
+    processAreas[sku.id] = areas;
+  });
+
+  const speedMultiplier = resolveSimulationSpeedMultiplier(simulationData.multiplier || 1);
+  const productionTimeDays = parseInt(simulationData.productionTime, 10) || 1;
+  const totalTarget = parseInt(simulationData.productionTarget, 10) || 1000;
+  const userId = simulationData.userID || simulationData.userId || 'industry-explorer';
+  const firstSku = rows[0]?.id || 'SKU1';
+
+  return {
+    vcppsId: `VCPPS-${userId}-${Date.now()}`,
+    userId,
+    companyId: simulationData.companyID || simulationData.companyId,
+    ...(simulationData.metadata ? { simulationHistoryMetadata: simulationData.metadata } : {}),
+    simulationSMID: simulationData.simulationSMID,
+    sensorSMID: simulationData.sensorSMID || simulationData.sensorsSMID || null,
+    actuatorSMID: simulationData.actuatorSMID || simulationData.actuatorsSMID || null,
+    processAreaSMID: simulationData.processAreaSMID,
+    machinarySMID: simulationData.machinarySMID || simulationData.machinerySMID || null,
+    companySMID: simulationData.companySMID,
+    userFriendlyName: simulationData.simulationName,
+    simulationSpeedMultiplier: speedMultiplier,
+    productionTime: productionTimeDays,
+    totalProductionTarget: totalTarget,
+    communicationProtocol: simulationData.plcs?.[0]?.protocol || 'MQTT',
+    status: 'created',
+    aiControl: 'no',
+    activeSku: firstSku,
+    skuSwitchingMode: 'total',
+    actualTime: 0,
+    skuProduction,
+    data: {
+      processAreas,
+      plcs: simulationData.plcs || [],
+      cycleTimeSeconds: 5,
+      simulationSpeedMultiplier: speedMultiplier,
+      productionTime: productionTimeDays,
+      totalProductionTarget: totalTarget,
+    },
+    plcLogic: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    skuHistory: {
+      currentSku: firstSku,
+      timestamp: new Date().toISOString(),
+      dailyStats: { lastReset: 0, skuSwitches: {} },
+    },
+    verificationData: {
+      timestamp: new Date().toISOString(),
+      rulesProcessed: 0,
+      successfulRules: 0,
+      failedRules: 0,
+      performance: { executionTime: 0, lastChecked: new Date().toISOString() },
+    },
+    executionHistory: [],
+  };
+}
+
+async function notifyGrafanaForVcpps(vcppsData, actorEmail) {
+  const { onVcppsCreated } = require('./grafanaOutboxService');
+  return onVcppsCreated({
+    companyId: vcppsData.companyId || vcppsData.companyID,
+    vcppsId: vcppsData.vcppsId,
+    createdByUserId: vcppsData.userId || vcppsData.userID,
+    actorEmail,
+  });
+}
+
+async function ensureCustomerVcpps(content) {
+  const Vcpps = require('../../models/Vcpps');
+  const { findLatestVcppsBySimulationSMID, unwrapVcppsPayload } = require('./industryStarterSmService');
+  const existing = await findLatestVcppsBySimulationSMID(content.simulationSMID);
+  if (existing && unwrapVcppsPayload(existing)) {
+    return { doc: existing, payload: unwrapVcppsPayload(existing), created: false };
+  }
+  const vcppsData = buildCustomerVcppsPayload(content);
+  const doc = await Vcpps.create({
+    topic: 'vcpps',
+    payload: vcppsData,
+  });
+  return { doc, payload: vcppsData, created: true };
+}
+
+async function applySmartManufacturing(source, saved) {
+  const { applyStarterSmartManufacturing } = require('./industryStarterSmService');
+  return applyStarterSmartManufacturing({
+    sourceSimulationSMID: source.simulationSMID,
+    customerSimulationSMID: saved.simulationSMID,
+  });
+}
+
+/**
+ * start-simulation (Node-RED cache) → insert vCPPS → Grafana outbox → SM copy.
+ * SimulationHistory must already exist so later UI Fetch Simulation Data works.
+ */
+async function completeStarterRuntime({ source, tenant, saved, content, actorEmail }) {
+  const nodered = await startNodeRed(content);
+  const vcpps = await ensureCustomerVcpps(content);
+  let grafana = { skipped: true, reason: 'no_vcpps' };
+  try {
+    grafana = await notifyGrafanaForVcpps(vcpps.payload, actorEmail);
+  } catch (err) {
+    console.warn('[industryStarter] Grafana enqueue failed (non-blocking):', err.message);
+    grafana = { skipped: false, failed: true, error: err.message };
+  }
+  const smartManufacturing = await applySmartManufacturing(source, saved);
+  return {
+    nodered,
+    smartManufacturing,
+    grafana,
+    vcppsId: vcpps.payload?.vcppsId || null,
+    vcppsCreated: vcpps.created,
+    simulationSMID: saved.simulationSMID,
+    simulationId: String(saved._id),
+    saved,
+    content,
+  };
+}
+
+async function createSimulationFromGolden({ source, tenant, templateId, targetUserId, actorEmail }) {
   const companyId = String(tenant.companyId);
   const quota = await enforceSimulationCreate(companyId);
   if (quota?.blocked) {
@@ -255,28 +450,47 @@ async function createSimulationFromGolden({ source, tenant, templateId, targetUs
   });
 
   const gatewayJob = await projectAndWait(content, content.userID);
-  const nodered = await startNodeRed(content);
+  // Persist before start-simulation so Node-RED "Fetch Simulation Data" can find the row.
   const saved = await persistSimulationHistory(content);
   await recordSimulationCreated(companyId);
-
-  let smartManufacturing = { skipped: true, reason: 'nodered_skipped' };
-  if (!nodered?.skipped) {
-    const { applyStarterSmartManufacturing } = require('./industryStarterSmService');
-    smartManufacturing = await applyStarterSmartManufacturing({
-      sourceSimulationSMID: source.simulationSMID,
-      customerSimulationSMID: saved.simulationSMID,
-    });
-  }
-
-  return {
+  const runtime = await completeStarterRuntime({
+    source,
+    tenant,
     saved,
     content,
+    actorEmail,
+  });
+
+  return {
+    ...runtime,
     gatewayJob,
-    nodered,
-    smartManufacturing,
-    simulationSMID: saved.simulationSMID,
-    simulationId: String(saved._id),
   };
+}
+
+async function rehydrateHistory(record) {
+  if (!record) return null;
+  if (!record.payloadFileId) return record;
+  const bundle = await loadPayloadFromGridFS(record.payloadFileId);
+  return {
+    ...record,
+    metadata: bundle.metadata ?? record.metadata ?? null,
+    simulationData: bundle.simulationData ?? record.simulationData ?? [],
+    plcs: bundle.plcs ?? record.plcs ?? [],
+  };
+}
+
+async function resumeStarterRuntime({ source, tenant, saved, targetUserId, actorEmail }) {
+  const hydrated = await rehydrateHistory(saved);
+  const content = historyToStartPayload(hydrated);
+  if (!content.userID && targetUserId) content.userID = targetUserId;
+  if (!content.companyID && tenant?.companyId) content.companyID = String(tenant.companyId);
+  return completeStarterRuntime({
+    source,
+    tenant,
+    saved: hydrated,
+    content,
+    actorEmail,
+  });
 }
 
 module.exports = {
@@ -284,5 +498,8 @@ module.exports = {
   toUrlSafeB64Always,
   buildSimulationIdUrls,
   buildCreateSimulationContent,
+  buildCustomerVcppsPayload,
   createSimulationFromGolden,
+  resumeStarterRuntime,
+  ensureCustomerVcpps,
 };
