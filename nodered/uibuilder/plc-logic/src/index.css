@@ -300,6 +300,62 @@ body {
     margin-bottom: 20px;
 }
 
+.starter-prefill-banner {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin: 0 0 14px 0;
+    padding: 12px 14px;
+    border: 1px solid #e6c35c;
+    border-radius: 8px;
+    background: #fff8e1;
+    color: #1c2526;
+}
+
+.starter-prefill-title {
+    margin: 0 0 4px 0;
+    font-weight: 700;
+}
+
+.starter-prefill-copy p {
+    margin: 0;
+    font-size: 0.9em;
+    line-height: 1.4;
+}
+
+.starter-prefill-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+}
+
+.starter-prefill-btn {
+    background: #eabd58;
+    color: #1c2526;
+    border: none;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.starter-prefill-btn:hover {
+    background: #d4a846;
+}
+
+.starter-prefill-import {
+    font-size: 0.8em;
+    color: #555;
+}
+
+.starter-prefill-import input {
+    display: block;
+    margin-top: 4px;
+}
+
 .draft-action-bar {
     position: sticky;
     top: 0;

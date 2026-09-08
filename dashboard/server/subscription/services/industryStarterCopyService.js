@@ -187,6 +187,7 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
       simulationSMID: created.simulationSMID,
       gatewayJobId: created.gatewayJob?.jobId || null,
       nodered: created.nodered || null,
+      smartManufacturing: created.smartManufacturing || null,
     },
   });
 
@@ -197,6 +198,7 @@ async function provisionStarterForTenant(tenant, actorEmail = 'system') {
     templateId: template.templateId,
     gatewayJobId: created.gatewayJob?.jobId || null,
     nodered: created.nodered || null,
+    smartManufacturing: created.smartManufacturing || null,
   };
 }
 

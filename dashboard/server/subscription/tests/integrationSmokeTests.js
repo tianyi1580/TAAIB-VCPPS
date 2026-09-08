@@ -52,7 +52,7 @@ test('all service modules load', () => {
     'billingPolicyService', 'platformAdminPermissions', 'tenantPermissions', 'platformStaffService',
     'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService', 'captchaService',
     'featureProvisioningService', 'industryTemplateService', 'industryExplorerService',
-    'industryStarterCopyService', 'industryStarterCreateService',
+    'industryStarterCopyService', 'industryStarterCreateService', 'industryStarterSmService',
   ];
   for (const s of services) {
     require(`../services/${s}`);

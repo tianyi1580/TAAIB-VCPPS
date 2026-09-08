@@ -661,6 +661,98 @@ test('buildCreateSimulationContent rebuilds encoded SMIDs for the customer tenan
   assert.strictEqual(content.simulationData[0].companyID, dstCompany);
 });
 
+console.log('\nIndustry starter Smart Manufacturing overlay:');
+const {
+  overlaySmartManufacturing,
+  overlayProcessAreas,
+  unwrapVcppsPayload,
+} = require('../services/industryStarterSmService');
+
+test('overlaySmartManufacturing copies plcLogic and process extras onto the customer vCPPS', () => {
+  const customer = {
+    vcppsId: 'VCPPS-customer-1',
+    simulationSMID: 'cust-smid',
+    skuSwitchingMode: 'total',
+    skuProduction: { SKU1: { total: 0, volume: 10 } },
+    data: {
+      processAreas: {
+        SKU1: [{
+          id: 'P1',
+          name: 'Mixing & Building',
+          machineries: [{
+            name: 'Compound Mixer',
+            sensors: [{ name: 'Batch Temperature', from: 85, to: 105 }],
+            actuators: [{ name: 'Compound Feed Valve' }],
+          }],
+        }],
+      },
+    },
+    plcLogic: [],
+  };
+  const golden = {
+    vcppsId: 'VCPPS-golden-1',
+    skuSwitchingMode: 'total',
+    communicationProtocol: 'MQTT',
+    skuProduction: { SKU1: { volume: 1440, dailyVolume: 1440, defaultPercentage: 50 } },
+    data: {
+      communicationProtocol: 'MQTT',
+      processAreas: {
+        SKU1: [{
+          id: 'P1',
+          name: 'Mixing & Building',
+          wipBins: [{ name: 'Process Start', type: 'input', capacity: 1440 }],
+          machineries: [{
+            name: 'Compound Mixer',
+            inputSources: [{ type: 'wipBin', name: 'Process Start', processArea: 'System' }],
+            sensors: [{ name: 'Batch Temperature', behaviorType: 'time-based', timePattern: 'sinusoidal' }],
+            actuators: [{ name: 'Compound Feed Valve', motionType: 'linear' }],
+          }],
+        }],
+      },
+    },
+    plcLogic: [{
+      sku: 'SKU1',
+      conditions: [{ processArea: 'P1', machine: 'Compound Mixer', sensor: 'Batch Temperature' }],
+      actions: [{ processArea: 'P1', machine: 'Compound Mixer', actuator: 'Compound Feed Valve', command: 'true' }],
+    }],
+  };
+  overlaySmartManufacturing(customer, golden);
+  assert.strictEqual(customer.plcLogic.length, 1);
+  assert.strictEqual(customer.vcppsId, 'VCPPS-customer-1');
+  assert.strictEqual(customer.data.communicationProtocol, 'MQTT');
+  assert.strictEqual(customer.data.processAreas.SKU1[0].wipBins[0].name, 'Process Start');
+  assert.strictEqual(customer.data.processAreas.SKU1[0].machineries[0].sensors[0].behaviorType, 'time-based');
+  assert.strictEqual(customer.skuProduction.SKU1.volume, 1440);
+  assert.strictEqual(customer.skuProduction.SKU1.total, 0);
+});
+
+test('overlaySmartManufacturing rejects a golden plant with empty plcLogic', () => {
+  assert.throws(
+    () => overlaySmartManufacturing({ data: {} }, { plcLogic: [] }),
+    /no Smart Manufacturing config/,
+  );
+});
+
+test('unwrapVcppsPayload accepts nested Node-RED payload wrappers', () => {
+  const nested = unwrapVcppsPayload({ payload: { payload: { vcppsId: 'V1', plcLogic: [1] } } });
+  assert.strictEqual(nested.vcppsId, 'V1');
+  const flat = unwrapVcppsPayload({ payload: { vcppsId: 'V2', data: {} } });
+  assert.strictEqual(flat.vcppsId, 'V2');
+});
+
+test('overlayProcessAreas matches machines by name and leaves unknown SKUs alone', () => {
+  const live = {
+    SKU1: [{ id: 'P1', name: 'Mix', machineries: [{ name: 'Mixer', sensors: [] }] }],
+    SKU9: [{ id: 'P9', name: 'Other', machineries: [] }],
+  };
+  overlayProcessAreas(live, {
+    SKU1: [{ id: 'P1', wipBinCapacity: 50, machineries: [{ name: 'Mixer', batchSize: 2 }] }],
+  });
+  assert.strictEqual(live.SKU1[0].wipBinCapacity, 50);
+  assert.strictEqual(live.SKU1[0].machineries[0].batchSize, 2);
+  assert.strictEqual(live.SKU9[0].id, 'P9');
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);
   if (failed > 0) process.exitCode = 1;

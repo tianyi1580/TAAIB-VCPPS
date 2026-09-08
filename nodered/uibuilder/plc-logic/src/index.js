@@ -836,7 +836,7 @@ const app = createApp({
                 value: 80,
                 actuator: 'Compound Feed Valve',
                 command: 'true',
-                comment: 'Gateway test: enable mixer when batch is warm enough',
+                comment: 'Mixer feed when batch is in range',
             },
             {
                 pa: 'P1',
@@ -846,7 +846,7 @@ const app = createApp({
                 value: 80,
                 actuator: 'Bead Clamp',
                 command: 'true',
-                comment: 'Gateway test: clamp when ply tension is in working range',
+                comment: 'Bead clamp when ply tension is in range',
             },
             {
                 pa: 'P2',
@@ -856,7 +856,7 @@ const app = createApp({
                 value: 160,
                 actuator: 'Heat Zone',
                 command: 'true',
-                comment: 'Gateway test: heat zone on when mold is at cure temperature',
+                comment: 'Heat zone when mold is at cure temperature',
             },
             {
                 pa: 'P2',
@@ -866,7 +866,7 @@ const app = createApp({
                 value: 90,
                 actuator: 'Reject Gate',
                 command: 'true',
-                comment: 'Gateway test: allow flow when uniformity is acceptable',
+                comment: 'Allow flow when uniformity is acceptable',
             },
         ];
 
@@ -901,6 +901,40 @@ const app = createApp({
         const showGatewayTestRuleDefaults = computed(() => (
             isGatewayTestSimulation.value && matchesGatewayTestPlantStructure(currentSkuAreas.value)
         ));
+
+        const canPrefillTireStarter = computed(() => {
+            if (!isGatewayTestSimulation.value) return false;
+            const areas = vcppsData.value?.skuAreas || {};
+            return Object.values(areas).some((skuAreas) => matchesGatewayTestPlantStructure(skuAreas));
+        });
+
+        const starterPrefillApplied = ref(false);
+
+        const unlockStarterPrefillUi = () => {
+            const unlocked = {
+                skusConfigured: true,
+                processAreasConfigured: true,
+                behaviorProfileConfigured: true,
+                ambpConfigured: true,
+                rulesConfigured: true,
+                protocolConfigured: true,
+            };
+            skusConfigured.value = true;
+            processAreasConfigured.value = true;
+            behaviorProfileConfigured.value = true;
+            ambpConfigured.value = true;
+            rulesConfigured.value = true;
+            protocolConfigured.value = true;
+            (allUniqueSkus.value || []).forEach((sku) => {
+                skuConfigurationStates.value[sku.name] = { ...unlocked };
+            });
+            if (allUniqueSkus.value.length > 0) {
+                currentSkuIndex.value = allUniqueSkus.value.length - 1;
+                quickEditSku.value = getCurrentSku()?.name || quickEditSku.value;
+            }
+            starterPrefillApplied.value = true;
+            currentTab.value = 'review';
+        };
 
         const buildGatewayTestDefaultRule = (template, skuName, priority) => ({
             id: Date.now() + priority,
@@ -1094,12 +1128,7 @@ const app = createApp({
             if (Array.isArray(pack.plcLogic)) {
                 plcLogic.value = JSON.parse(JSON.stringify(pack.plcLogic));
             }
-            skusConfigured.value = true;
-            processAreasConfigured.value = true;
-            rulesConfigured.value = (plcLogic.value || []).length > 0;
-            behaviorProfileConfigured.value = true;
-            ambpConfigured.value = true;
-            protocolConfigured.value = !!vcppsData.value.communicationProtocol;
+            unlockStarterPrefillUi();
         };
 
         const parseSmPackWorkbook = (wb) => {
@@ -1291,15 +1320,10 @@ const app = createApp({
         };
 
         const applyGatewayTestSmPack = () => {
-            if (!showGatewayTestRuleDefaults.value) {
-                alert('Full SM pack is only available for the tire production line plant.');
+            if (!canPrefillTireStarter.value) {
+                alert('Prefill is only available for the tire production line plant.');
                 return;
             }
-            const confirmed = confirm(
-                'Load the Smart Manufacturing pack for this tire production line?\n' +
-                'This fills SKUs, sequential flow, WIP bins, complementary PLC rules, behavior profiles, AMBP and MQTT.'
-            );
-            if (!confirmed) return;
             try {
                 const skuKeys = Object.keys(vcppsData.value.skuAreas || {});
                 skuKeys.forEach((skuName) => {
@@ -1407,18 +1431,13 @@ const app = createApp({
                 if (!vcppsData.value.data) vcppsData.value.data = {};
                 vcppsData.value.data.communicationProtocol = 'MQTT';
                 vcppsData.value.skuSwitchingMode = vcppsData.value.skuSwitchingMode || 'total';
-                skusConfigured.value = true;
-                processAreasConfigured.value = true;
-                rulesConfigured.value = true;
-                behaviorProfileConfigured.value = true;
-                ambpConfigured.value = true;
-                protocolConfigured.value = true;
+                unlockStarterPrefillUi();
                 executionLogs.value.push({
                     id: Date.now(),
                     timestamp: new Date().toISOString(),
-                    message: `Loaded tire production SM pack (${built.length} rules, MQTT, sequential flow, WIP bins, BP/AMBP)`
+                    message: `Prefill Smart Manufacturing (${built.length} rules, MQTT, sequential flow, WIP bins, BP/AMBP)`
                 });
-                alert(`Loaded tire production SM pack: ${built.length} rules. Continue through the tabs or jump to Review.`);
+                alert('Prefill complete. Review the last SKU, then click Save Final Configuration.');
             } catch (err) {
                 console.error(err);
                 alert(`Failed to load SM pack: ${err.message || err}`);
@@ -1443,7 +1462,7 @@ const app = createApp({
                     timestamp: new Date().toISOString(),
                     message: `Imported SM pack from ${file.name} (${(pack.plcLogic || []).length} rules)`
                 });
-                alert(`Imported ${file.name}. ${ (pack.plcLogic || []).length } rules applied onto matching plant names.`);
+                alert(`Imported ${file.name}. Review, then click Save Final Configuration.`);
             } catch (err) {
                 console.error(err);
                 alert(`Could not import pack: ${err.message || err}`);
@@ -2753,6 +2772,8 @@ const app = createApp({
             applyDefaultGatewayTestRules,
             applyGatewayTestSmPack,
             importSmPackFile,
+            canPrefillTireStarter,
+            starterPrefillApplied,
             showGatewayTestRuleDefaults,
             isGatewayTestSimulation,
             updateMBPConfig,

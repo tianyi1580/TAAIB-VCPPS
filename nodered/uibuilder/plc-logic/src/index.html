@@ -120,6 +120,27 @@
             <!-- Right Panel: PLC Logic Editor -->
             <div class="right-panel">
                 <h2>PLC Logic Editor ({{ getCurrentSku()?.name || 'Loading SKU' }})</h2>
+                <div
+                    v-if="canPrefillTireStarter"
+                    class="starter-prefill-banner"
+                >
+                    <div class="starter-prefill-copy">
+                        <p class="starter-prefill-title">Prefill Smart Manufacturing</p>
+                        <p>
+                            One click fills SKUs, flow, PLC rules, behavior profiles, AMBP and MQTT for this tire line.
+                            Then click <strong>Save Final Configuration</strong>. Excel/JSON import is the same pack shape for other plants later.
+                        </p>
+                    </div>
+                    <div class="starter-prefill-actions">
+                        <button type="button" class="starter-prefill-btn" @click="applyGatewayTestSmPack">
+                            Prefill all tabs
+                        </button>
+                        <label class="starter-prefill-import">
+                            Import Excel/JSON
+                            <input type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="importSmPackFile($event)" />
+                        </label>
+                    </div>
+                </div>
                 <div class="rule-editor">
                     <!-- Tabs for Configuration Flow -->
                     <div class="tabs">
@@ -147,19 +168,6 @@
                     <div v-if="currentTab === 'skus'" class="tab-content">
                         <h3>Configure SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
 
-                        <div v-if="showGatewayTestRuleDefaults" class="mb-4" style="background:#f0f8ff; padding:12px; border-radius:6px;">
-                            <p style="margin:0 0 8px 0;"><strong>Tire production line</strong></p>
-                            <p style="margin:0 0 10px 0; font-size:0.9em; color:#555;">
-                                Load the Smart Manufacturing pack from the contract (flow, WIP bins, complementary rules, BP, AMBP, MQTT),
-                                or import <code>Smart_Manufacturing_Gateway_Test_Pack.xlsx</code> / <code>.json</code>.
-                            </p>
-                            <button type="button" @click="applyGatewayTestSmPack">Load Smart Manufacturing pack</button>
-                            <label style="margin-left:12px; font-size:0.9em;">
-                                Import xlsx/json
-                                <input type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="importSmPackFile($event)" />
-                            </label>
-                        </div>
-                        
                         <!-- SKU Switching Mode (only shown for first SKU) -->
                         <div v-if="isFirstSku" class="mb-4">
                             <h4>SKU Switching Mode</h4>
@@ -1108,7 +1116,8 @@
                         <h3>Review & Edit - SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
                         
                         <div class="review-notice mb-4">
-                            <p><strong>Note:</strong> You are reviewing configuration for <em>{{ getCurrentSku()?.name }}</em> only. {{ isLastSku ? 'This is the final SKU.' : 'After saving, you will configure the next SKU.' }}</p>
+                            <p v-if="starterPrefillApplied"><strong>Prefill applied.</strong> All SKUs, rules and protocol are filled. Click <em>Save Final Configuration</em>.</p>
+                            <p v-else><strong>Note:</strong> You are reviewing configuration for <em>{{ getCurrentSku()?.name }}</em> only. {{ isLastSku ? 'This is the final SKU.' : 'After saving, you will configure the next SKU.' }}</p>
                         </div>
                         
                         <h4>Current SKU Details</h4>

@@ -4,9 +4,8 @@
  * path the UI button uses (AAS gateway project + poll, Node-RED
  * start-simulation, savesimulation).
  *
- * Step 2 (not in this module): load a Node-RED *flow template* into the
- * customer runtime. That pipeline does not exist yet. start-simulation here is
- * only the existing button call, not a flow-template import.
+ * Step 2: copy Smart Manufacturing from the golden vCPPS (submit-logic) onto
+ * the customer vCPPS. Same outcome as PLC Logic Prefill + Save Final.
  */
 const axios = require('axios');
 const SimulationHistory = require('../../models/SimulationHistory');
@@ -260,11 +259,21 @@ async function createSimulationFromGolden({ source, tenant, templateId, targetUs
   const saved = await persistSimulationHistory(content);
   await recordSimulationCreated(companyId);
 
+  let smartManufacturing = { skipped: true, reason: 'nodered_skipped' };
+  if (!nodered?.skipped) {
+    const { applyStarterSmartManufacturing } = require('./industryStarterSmService');
+    smartManufacturing = await applyStarterSmartManufacturing({
+      sourceSimulationSMID: source.simulationSMID,
+      customerSimulationSMID: saved.simulationSMID,
+    });
+  }
+
   return {
     saved,
     content,
     gatewayJob,
     nodered,
+    smartManufacturing,
     simulationSMID: saved.simulationSMID,
     simulationId: String(saved._id),
   };
