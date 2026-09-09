@@ -230,8 +230,85 @@ async function onVcppsCreated({ companyId, vcppsId, createdByUserId, actorEmail 
   });
 }
 
+async function findLatestVcppsIdForCompany(companyId) {
+  const values = companyIdQueryValues(companyId);
+  if (!values.length) return null;
+  const doc = await Vcpps.findOne({
+    $or: [
+      { 'payload.companyId': { $in: values } },
+      { 'payload.companyID': { $in: values } },
+      { 'payload.payload.companyId': { $in: values } },
+      { 'payload.payload.companyID': { $in: values } },
+    ],
+  }).sort({ _id: -1 }).select('payload').lean();
+  const p = doc?.payload?.payload && typeof doc.payload.payload === 'object'
+    ? doc.payload.payload
+    : doc?.payload;
+  return p?.vcppsId ? String(p.vcppsId) : null;
+}
+
+function formatGrafanaStatus(state, grafanaBase) {
+  const base = String(grafanaBase || process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com')
+    .replace(/\/$/, '');
+  const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
+  const orgQ = state?.grafanaOrgId ? `orgId=${encodeURIComponent(String(state.grafanaOrgId))}` : '';
+  const openUrl = ready
+    ? (state.grafanaDashboardUid
+      ? `${base}/d/${encodeURIComponent(state.grafanaDashboardUid)}?${orgQ}`
+      : `${base}/?${orgQ}`)
+    : null;
+  return {
+    ready,
+    provisioningStatus: state?.status || 'NOT_PROVISIONED',
+    grafanaOrgId: state?.grafanaOrgId || null,
+    grafanaOrgName: state?.grafanaOrgName || null,
+    grafanaDashboardUid: state?.grafanaDashboardUid || null,
+    lastError: state?.lastError || null,
+    openUrl,
+    grafanaBaseUrl: base,
+  };
+}
+
+/**
+ * Status for Visualizations. Missing GrafanaTenantProvisioning must not 500.
+ * If the tenant already has a vCPPS but no org row, enqueue the same first-vCPPS outbox.
+ */
+async function getTenantGrafanaStatus({ tenant, companyId, createdByUserId, actorEmail } = {}) {
+  if (!tenant?._id) {
+    return formatGrafanaStatus(null);
+  }
+  let state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id }).lean();
+  const skip = ['QUEUED', 'PROVISIONING', 'READY'];
+  if (!state || !skip.includes(state.status)) {
+    const companyIdStr = normalizeCompanyId(companyId || tenant.companyId);
+    try {
+      const vcppsCount = await countVcppsForCompany(companyIdStr);
+      if (vcppsCount >= 1) {
+        const vcppsId = await findLatestVcppsIdForCompany(companyIdStr);
+        if (vcppsId) {
+          await enqueueGrafanaProvisioningIfNeeded({
+            tenant,
+            companyIdStr,
+            vcppsId,
+            vcppsCount,
+            createdByUserId,
+            actorEmail,
+          });
+          state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id }).lean();
+        }
+      }
+    } catch (err) {
+      console.warn('[grafanaOutboxService] Grafana status backfill failed (non-blocking):', err.message);
+    }
+  }
+  return formatGrafanaStatus(state);
+}
+
 module.exports = {
   onVcppsCreated,
   enqueueGrafanaProvisioningIfNeeded,
   countVcppsForCompany,
+  findLatestVcppsIdForCompany,
+  formatGrafanaStatus,
+  getTenantGrafanaStatus,
 };

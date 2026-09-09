@@ -24,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Dashboard from '../assets/dashboard.png';
 import Laser from '../assets/laser.png';
 import Process from '../assets/process.png';
@@ -48,25 +48,78 @@ function companyIdFromStorage(): string | null {
   }
 }
 
-onMounted(async () => {
+function applyGrafanaPayload(r: {
+  ready?: boolean;
+  openUrl?: string;
+  grafanaBaseUrl?: string;
+  grafanaOrgName?: string;
+  provisioningStatus?: string;
+  lastError?: string | null;
+}) {
+  grafanaReady.value = !!r?.ready;
+  if (r?.openUrl) grafanaOpenUrl.value = r.openUrl;
+  else if (r?.grafanaBaseUrl) grafanaOpenUrl.value = r.grafanaBaseUrl;
+  if (grafanaReady.value) {
+    grafanaSubtitle.value = r.grafanaOrgName ? `Org: ${r.grafanaOrgName}` : 'READY';
+    return;
+  }
+  if (r?.provisioningStatus === 'QUEUED' || r?.provisioningStatus === 'PROVISIONING') {
+    grafanaSubtitle.value = 'Provisioning…';
+    return;
+  }
+  if (r?.provisioningStatus === 'FAILED_RETRYABLE' && r?.lastError) {
+    grafanaSubtitle.value = r.lastError;
+    return;
+  }
+  grafanaSubtitle.value = r?.provisioningStatus === 'NOT_PROVISIONED'
+    ? 'Create a vCPPS first'
+    : (r?.provisioningStatus || 'Not ready');
+}
+
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopPoll() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+}
+
+async function refreshGrafanaStatus() {
   const companyId = companyIdFromStorage() || new URLSearchParams(window.location.search).get('companyId');
   if (!companyId) {
     grafanaSubtitle.value = 'Sign in required';
-    return;
+    return { keepPolling: false };
   }
   try {
     const r = await tenantApi.getGrafana(String(companyId));
-    grafanaReady.value = !!r?.ready;
-    if (r?.openUrl) grafanaOpenUrl.value = r.openUrl;
-    else if (r?.grafanaBaseUrl) grafanaOpenUrl.value = r.grafanaBaseUrl;
-    grafanaSubtitle.value = grafanaReady.value
-      ? (r.grafanaOrgName ? `Org: ${r.grafanaOrgName}` : 'READY')
-      : (r?.provisioningStatus === 'QUEUED' || r?.provisioningStatus === 'PROVISIONING'
-        ? 'Provisioning…'
-        : 'Create a vCPPS first');
-  } catch {
-    grafanaSubtitle.value = 'Status unavailable';
+    applyGrafanaPayload(r);
+    const status = String(r?.provisioningStatus || '');
+    return {
+      keepPolling: !r?.ready && (status === 'QUEUED' || status === 'PROVISIONING' || status === 'NOT_PROVISIONED'),
+    };
+  } catch (e: unknown) {
+    const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
+    grafanaSubtitle.value = axiosErr.response?.data?.message || axiosErr.message || 'Status unavailable';
+    return { keepPolling: true };
   }
+}
+
+function schedulePoll() {
+  stopPoll();
+  pollTimer = setTimeout(async () => {
+    const next = await refreshGrafanaStatus();
+    if (next.keepPolling) schedulePoll();
+  }, 4000);
+}
+
+onMounted(async () => {
+  const next = await refreshGrafanaStatus();
+  if (next.keepPolling) schedulePoll();
+});
+
+onUnmounted(() => {
+  stopPoll();
 });
 
 const menus = computed(() => [

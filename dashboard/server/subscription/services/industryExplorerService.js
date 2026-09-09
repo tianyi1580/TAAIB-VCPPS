@@ -236,17 +236,8 @@ async function getDropdownCatalog() {
 
 async function loadGrafana(tenant) {
   try {
-    const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
-    const state = await GrafanaTenantProvisioning.findOne({ tenantId: tenant._id }).lean();
-    const grafanaBase = (process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
-    const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
-    const orgQ = state?.grafanaOrgId ? `orgId=${encodeURIComponent(String(state.grafanaOrgId))}` : '';
-    const openUrl = ready
-      ? (state.grafanaDashboardUid
-        ? `${grafanaBase}/d/${encodeURIComponent(state.grafanaDashboardUid)}?${orgQ}`
-        : `${grafanaBase}/?${orgQ}`)
-      : grafanaBase;
-    return { ready, openUrl, provisioningStatus: state?.status || 'NOT_PROVISIONED' };
+    const { getTenantGrafanaStatus } = require('./grafanaOutboxService');
+    return getTenantGrafanaStatus({ tenant, companyId: tenant.companyId });
   } catch (err) {
     return { ready: false, openUrl: 'https://grafana.tiemac.com', provisioningStatus: 'UNKNOWN' };
   }

@@ -117,25 +117,30 @@ router.get('/grafana', requireAuth, async (req, res) => {
       return res.status(404).json({ status: false, message: 'No subscription tenant', ready: false });
     }
 
-    const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
-    const state = await GrafanaTenantProvisioning.findOne({ tenantId: ctx.tenant._id }).lean();
-    const grafanaBase = (process.env.GRAFANA_URL || process.env.GRAFANA_ROOT_URL || 'https://grafana.tiemac.com').replace(/\/$/, '');
-    const ready = state?.status === 'READY' && !!state?.grafanaOrgId;
-    const orgQ = `orgId=${encodeURIComponent(String(state.grafanaOrgId))}`;
-    const openUrl = ready
-      ? (state.grafanaDashboardUid
-        ? `${grafanaBase}/d/${encodeURIComponent(state.grafanaDashboardUid)}?${orgQ}`
-        : `${grafanaBase}/?${orgQ}`)
-      : null;
+    const { getTenantGrafanaStatus } = require('../services/grafanaOutboxService');
+    const grafana = await getTenantGrafanaStatus({
+      tenant: ctx.tenant,
+      companyId: effectiveCompanyId,
+      createdByUserId: req.auth.userId,
+      actorEmail: req.auth.email,
+    });
+
+    if (grafana.ready && ctx.tenantUser?._id) {
+      try {
+        const { syncTenantUserGrafanaAccessNonBlocking } = require('../services/grafanaService');
+        syncTenantUserGrafanaAccessNonBlocking({
+          tenantId: ctx.tenant._id,
+          userId: ctx.tenantUser._id,
+          reason: 'grafana_status_get',
+        });
+      } catch (syncErr) {
+        console.warn('[tenant/grafana] membership sync skipped:', syncErr.message);
+      }
+    }
 
     return res.json({
       status: true,
-      ready,
-      provisioningStatus: state?.status || 'NOT_PROVISIONED',
-      grafanaOrgId: state?.grafanaOrgId || null,
-      grafanaOrgName: state?.grafanaOrgName || null,
-      openUrl,
-      grafanaBaseUrl: grafanaBase,
+      ...grafana,
     });
   } catch (err) {
     return res.status(500).json({ status: false, message: err.message });

@@ -54,18 +54,15 @@ function registerKeycloakAxiosAuth() {
             if (keycloak?.authenticated && keycloak.token) {
                 await keycloak.updateToken(30);
                 config.headers = config.headers || {};
-                if (!config.headers.Authorization) {
-                    config.headers.Authorization = `Bearer ${keycloak.token}`;
-                }
+                // Always overwrite: tenantApi.auth() snapshots the token before refresh.
+                config.headers.Authorization = `Bearer ${keycloak.token}`;
             }
         } catch (err) {
             // Do not redirect to login here — that wipes unsaved create-simulation work.
             console.warn('[axios] token refresh failed', err);
             if (keycloak?.token) {
                 config.headers = config.headers || {};
-                if (!config.headers.Authorization) {
-                    config.headers.Authorization = `Bearer ${keycloak.token}`;
-                }
+                config.headers.Authorization = `Bearer ${keycloak.token}`;
             }
         }
         return config;

@@ -800,6 +800,22 @@ test('unwrapVcppsPayload accepts nested Node-RED payload wrappers', () => {
   assert.strictEqual(flat.vcppsId, 'V2');
 });
 
+test('formatGrafanaStatus does not throw when provisioning state is missing', () => {
+  const { formatGrafanaStatus } = require('../services/grafanaOutboxService');
+  const missing = formatGrafanaStatus(null, 'https://grafana.tiemac.com');
+  assert.strictEqual(missing.ready, false);
+  assert.strictEqual(missing.provisioningStatus, 'NOT_PROVISIONED');
+  assert.strictEqual(missing.openUrl, null);
+  const ready = formatGrafanaStatus({
+    status: 'READY',
+    grafanaOrgId: '12',
+    grafanaOrgName: 'Zain',
+    grafanaDashboardUid: 'taaib-zain',
+  }, 'https://grafana.tiemac.com');
+  assert.strictEqual(ready.ready, true);
+  assert.ok(ready.openUrl.includes('/d/taaib-zain?orgId=12'));
+});
+
 test('overlayProcessAreas matches machines by name and leaves unknown SKUs alone', () => {
   const live = {
     SKU1: [{ id: 'P1', name: 'Mix', machineries: [{ name: 'Mixer', sensors: [] }] }],
