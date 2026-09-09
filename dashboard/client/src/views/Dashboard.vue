@@ -607,7 +607,6 @@
       </div>
     </div>
   </div>
-  </div>
 
   <Teleport to="body">
     <div
