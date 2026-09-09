@@ -209,34 +209,25 @@
                   {{ simulation.status }}
                 </span>
               </td>
-              <!-- AAS Shell links — stop row click propagating so only the buttons fire -->
+              <!-- Actions — stop row click so only the buttons fire -->
               <td @click.stop>
-                <div class="flex items-center gap-2">
-                  <div class="relative inline-block" v-if="simulation.aasLinks">
-                    <button
-                      @click="toggleAasMenu(simulation.id)"
-                      class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
-                      title="Open related AAS shells in BaSyx"
-                    >
-                      AAS ▾
-                    </button>
-                    <div
-                      v-if="openAasMenu === simulation.id"
-                      class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
-                    >
-                      <a
-                        v-for="link in simulation.aasLinks"
-                        :key="link.label"
-                        :href="link.url"
-                        target="_blank"
-                        rel="noopener"
-                        class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
-                      >
-                        {{ link.label }}
-                      </a>
-                    </div>
-                  </div>
+                <div class="flex items-center gap-2 flex-nowrap">
                   <button
+                    v-if="simulation.aasLinks?.length"
+                    type="button"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECBE41] text-black hover:bg-[#f0c95a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ECBE41]/60"
+                    :aria-expanded="openAasMenu === simulation.id"
+                    aria-haspopup="menu"
+                    title="Open related AAS shells in BaSyx"
+                    @click="toggleAasMenu(simulation.id, simulation.aasLinks, $event, simulation.name)"
+                  >
+                    AAS
+                    <svg class="h-3 w-3 opacity-80" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
                     @click="openVcppsPortal(simulation.simulationSMID, simulation.companyID)"
                     class="px-2 py-1 text-xs font-medium rounded bg-blue-700 hover:bg-blue-600 text-white"
                     title="Open this simulation in vCPPS (Node-RED)"
@@ -245,6 +236,7 @@
                   </button>
                   <button
                     v-if="!simulation.isLegacy"
+                    type="button"
                     @click="openUploadModal(simulation)"
                     class="px-2 py-1 text-xs font-medium rounded bg-orange-600 text-white hover:bg-orange-700"
                     title="Upload document to this simulation"
@@ -253,6 +245,7 @@
                   </button>
                   <button
                     v-if="!simulation.isLegacy"
+                    type="button"
                     @click="openViewModal(simulation)"
                     class="px-2 py-1 text-xs font-medium rounded bg-gray-600 text-white hover:bg-gray-500"
                     title="View documents for this simulation"
@@ -261,6 +254,7 @@
                   </button>
                   <button
                     v-if="!simulation.isLegacy"
+                    type="button"
                     @click="openDeleteConfirm(simulation)"
                     class="px-2 py-1 text-xs font-medium rounded bg-red-800 text-white hover:bg-red-700 disabled:opacity-50"
                     :disabled="deletingSimulationSMID === simulation.simulationSMID"
@@ -299,33 +293,24 @@
                   {{ simulation.status }}
                 </span>
               </td>
-              <td>
+              <td @click.stop>
                 <div class="flex items-center gap-2 flex-wrap">
-                  <div class="relative inline-block" v-if="simulation.aasLinks">
-                    <button
-                      @click="toggleAasMenu(simulation.id)"
-                      class="px-2 py-1 text-xs font-medium rounded bg-[#eabd58] text-black hover:bg-yellow-400"
-                      title="Open related AAS shells in BaSyx"
-                    >
-                      AAS ▾
-                    </button>
-                    <div
-                      v-if="openAasMenu === simulation.id"
-                      class="absolute right-0 z-50 mt-1 w-52 rounded shadow-lg bg-gray-900 border border-gray-700 text-sm"
-                    >
-                      <a
-                        v-for="link in simulation.aasLinks"
-                        :key="link.label"
-                        :href="link.url"
-                        target="_blank"
-                        rel="noopener"
-                        class="block px-4 py-2 text-gray-200 hover:bg-gray-700 hover:text-white"
-                      >
-                        {{ link.label }}
-                      </a>
-                    </div>
-                  </div>
                   <button
+                    v-if="simulation.aasLinks?.length"
+                    type="button"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md bg-[#ECBE41] text-black hover:bg-[#f0c95a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ECBE41]/60"
+                    :aria-expanded="openAasMenu === simulation.id"
+                    aria-haspopup="menu"
+                    title="Open related AAS shells in BaSyx"
+                    @click="toggleAasMenu(simulation.id, simulation.aasLinks, $event, simulation.name)"
+                  >
+                    AAS
+                    <svg class="h-3 w-3 opacity-80" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
                     @click="openVcppsPortal(simulation.simulationSMID, simulation.companyID)"
                     class="px-2 py-1 text-xs font-medium rounded bg-blue-700 hover:bg-blue-600 text-white"
                     title="Open in vCPPS (Node-RED)"
@@ -333,6 +318,7 @@
                     vCPPS
                   </button>
                   <button
+                    type="button"
                     @click="openDeleteConfirm(simulation)"
                     class="px-2 py-1 text-xs font-medium rounded bg-red-800 text-white hover:bg-red-700 disabled:opacity-50"
                     :disabled="deletingSimulationSMID === simulation.simulationSMID"
@@ -621,10 +607,43 @@
       </div>
     </div>
   </div>
+  </div>
+
+  <Teleport to="body">
+    <div
+      v-if="openAasMenu != null"
+      class="fixed z-[9999] rounded-lg border border-[#9d6843]/70 bg-[#1a1614] shadow-2xl text-sm overflow-hidden"
+      :style="aasMenuStyle"
+      role="menu"
+      aria-label="AAS shell links"
+      @click.stop
+    >
+      <div class="px-3 py-2 border-b border-gray-700/80 bg-[#2B2623]">
+        <p class="text-[10px] uppercase tracking-wider text-[#ECBE41] font-semibold">AAS Shells</p>
+        <p v-if="aasMenuTitle" class="text-xs text-gray-400 truncate mt-0.5" :title="aasMenuTitle">{{ aasMenuTitle }}</p>
+      </div>
+      <a
+        v-for="link in openAasLinks"
+        :key="link.label"
+        :href="link.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        role="menuitem"
+        class="flex items-center gap-2.5 px-3 py-2.5 text-gray-200 hover:bg-[#9d6843]/35 hover:text-white transition-colors border-b border-gray-800/80 last:border-0"
+      >
+        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#ECBE41]/15 text-[9px] font-bold text-[#ECBE41]">AAS</span>
+        <span class="flex-1 leading-snug">{{ link.label }}</span>
+        <svg class="h-3.5 w-3.5 shrink-0 text-gray-500" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <path d="M5 5a1 1 0 011-1h4.5a.75.75 0 010 1.5H7.56l6.47 6.47a.75.75 0 11-1.06 1.06L6.5 6.56V10.5a.75.75 0 01-1.5 0V5z" />
+          <path d="M13.25 4.25A.75.75 0 0114 3.5h2.25a.75.75 0 01.75.75V6.5a.75.75 0 01-1.5 0V5.81l-5.47 5.47a.75.75 0 11-1.06-1.06L14.19 4.75H13.25a.75.75 0 01-.75-.75z" />
+        </svg>
+      </a>
+    </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import {ref, onMounted, inject, computed} from 'vue';
+import {ref, onMounted, onUnmounted, inject, computed} from 'vue';
 import axios from 'axios';
 import {DraftListItem} from "@/types/simulation";
 import {
@@ -649,11 +668,73 @@ const keycloak = inject("$keycloak") as any;
 
 // ---- AAS deep-link helpers ----
 
-const openAasMenu = ref<number | null>(null);
+type AasLink = { label: string; url: string };
+
+const openAasMenu = ref<string | number | null>(null);
+const openAasLinks = ref<AasLink[]>([]);
+const aasMenuTitle = ref('');
+const aasMenuStyle = ref<Record<string, string>>({ top: '0px', left: '0px', width: '240px' });
 const openAasGroup = ref<number | null>(null);
 
 function toggleAasGroup(id: number) {
   openAasGroup.value = openAasGroup.value === id ? null : id;
+}
+
+function closeAasMenu() {
+  openAasMenu.value = null;
+  openAasLinks.value = [];
+  aasMenuTitle.value = '';
+}
+
+function toggleAasMenu(
+  id: string | number,
+  links: AasLink[] | null | undefined,
+  event: MouseEvent,
+  title = '',
+) {
+  event.stopPropagation();
+  event.preventDefault();
+  if (openAasMenu.value === id) {
+    closeAasMenu();
+    return;
+  }
+  const items = Array.isArray(links) ? links : [];
+  if (!items.length) return;
+
+  const btn = event.currentTarget as HTMLElement | null;
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  const menuWidth = 240;
+  const estimatedHeight = 36 + items.length * 42 + 8;
+  let top = rect.bottom + 6;
+  let left = rect.left;
+  if (left + menuWidth > window.innerWidth - 8) {
+    left = Math.max(8, rect.right - menuWidth);
+  }
+  if (left < 8) left = 8;
+  if (top + estimatedHeight > window.innerHeight - 8) {
+    top = Math.max(8, rect.top - estimatedHeight - 6);
+  }
+  aasMenuStyle.value = {
+    top: `${Math.round(top)}px`,
+    left: `${Math.round(left)}px`,
+    width: `${menuWidth}px`,
+  };
+  openAasLinks.value = items;
+  aasMenuTitle.value = title;
+  openAasMenu.value = id;
+}
+
+function onDocumentClickCloseAas() {
+  closeAasMenu();
+}
+
+function onEscapeCloseAas(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeAasMenu();
+}
+
+function onViewportChangeCloseAas() {
+  if (openAasMenu.value != null) closeAasMenu();
 }
 
 // Company AAS and User AAS — one each, shown persistently in the dashboard header.
@@ -671,10 +752,6 @@ const userAasUrl = computed(() => {
   const id = `https://tiemaccorporation.com/ids/UsersAAS/${userId}`;
   return `https://aas.tiemac.com/?aasId=${b64urlEncode(id)}`;
 });
-
-function toggleAasMenu(id: number) {
-  openAasMenu.value = openAasMenu.value === id ? null : id;
-}
 
 // View Documents modal state
 const showViewModal = ref(false);
@@ -1294,8 +1371,18 @@ const getStatusIcon = (status: string) => {
 onMounted(() => {
   fetchSimulationHistory();
   loadIndustryMarkPanel();
-  document.addEventListener('click', () => { openAasMenu.value = null; });
+  document.addEventListener('click', onDocumentClickCloseAas);
+  document.addEventListener('keydown', onEscapeCloseAas);
+  window.addEventListener('resize', onViewportChangeCloseAas);
+  window.addEventListener('scroll', onViewportChangeCloseAas, true);
   // Note: openAasGroup intentionally stays open on outside click (better UX for browsing shells)
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', onDocumentClickCloseAas);
+  document.removeEventListener('keydown', onEscapeCloseAas);
+  window.removeEventListener('resize', onViewportChangeCloseAas);
+  window.removeEventListener('scroll', onViewportChangeCloseAas, true);
 });
 
 </script>
