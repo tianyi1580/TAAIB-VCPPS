@@ -258,19 +258,34 @@ async function loadTenants() {
 
 async function selectTenant(t: SubscriptionTenant) {
   selectedTenant.value = t;
-  reviewPlanId.value = '';
   reviewNotes.value = '';
   reviewRiskFlag.value = t.fraudFlag || 'none';
   const d = await adminApi.getTenant(t._id);
   selectedTenantDetail.value = d;
   tenantUserRoleDrafts.value = Object.fromEntries(((d?.tenantUsers || []) as Array<Record<string, unknown>>).map((u) => [String(u._id), String(u.role || '')]));
   if (d?.tenant) selectedTenant.value = d.tenant as SubscriptionTenant;
+  reviewPlanId.value = resolveReviewPlanId(selectedTenant.value);
   try {
     const docs = await adminApi.getTenantDocuments(t._id);
     tenantDocuments.value = docs.documents || [];
   } catch {
     tenantDocuments.value = [];
   }
+}
+
+function resolveReviewPlanId(tenant: SubscriptionTenant | null | undefined) {
+  if (!tenant) return '';
+  const approved = tenant.approvedPlanId as unknown;
+  if (approved) {
+    const id = typeof approved === 'object' && approved
+      ? String((approved as { _id?: string })._id || '')
+      : String(approved);
+    if (id && plans.value.some((p) => p._id === id)) return id;
+  }
+  const code = String(tenant.requestedPlanCode || '').trim();
+  if (!code) return '';
+  const match = plans.value.find((p) => p.planCode === code);
+  return match?._id || '';
 }
 
 async function adminSetTenantUserStatus(userId: string, status: string) {
@@ -1329,8 +1344,11 @@ async function handleTabChange(tab: Tab) {
         </div>
         <select v-model="reviewPlanId" class="input-sm w-full mb-2" :disabled="!perms?.canManageTenants">
           <option value="">Select plan to assign</option>
-          <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }}{{ p.requiresPayment ? ' (paid)' : '' }}</option>
+          <option v-for="p in plans" :key="p._id" :value="p._id">{{ p.planDisplayName }} ({{ p.planCode }}){{ p.requiresPayment ? ' — paid' : '' }}</option>
         </select>
+        <p v-if="selectedTenant?.requestedPlanCode && reviewPlanId" class="text-[11px] text-gray-500 mb-2">
+          Pre-filled from requested plan <span class="font-mono text-gray-300">{{ selectedTenant.requestedPlanCode }}</span>. Change only if you are assigning a different plan.
+        </p>
         <textarea v-model="reviewNotes" class="input-sm w-full mb-2 resize-none" rows="2" placeholder="Notes (required for rejection / request-info)" :disabled="!perms?.canManageTenants" />
         <select v-model="reviewRiskFlag" class="input-sm w-full mb-3" :disabled="!perms?.canManageTenants">
           <option value="none">Risk: None</option>

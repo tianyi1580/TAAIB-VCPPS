@@ -13,6 +13,7 @@ import type {
   IndustryExplorerPayload,
   IndustryExplorerTemplate,
 } from '../../types/subscription';
+import { setSharedExplorerPayload } from '../../utils/industryExplorerNav';
 
 const FALLBACK_PROVISIONED =
   'Complete starter Simulation/vCPPS with plant hierarchy, equipment, scenario data, KPIs, rules, sample telemetry, descriptive AI and RAG context.';
@@ -86,12 +87,22 @@ const selectedCatalog = computed(() =>
 function moduleEnabled(mod: IndustryExplorerModule) {
   if (!Boolean(mod?.enabled) || trialExpired.value) return false;
   if (
-    (mod.key === 'simulation_front_end' || mod.key === 'smart_manufacturing')
+    (
+      mod.key === 'simulation_front_end'
+      || mod.key === 'smart_manufacturing'
+      || mod.key === 'intelligence_layer'
+    )
     && provisioningStatus.value !== 'ready'
   ) {
     return false;
   }
   return true;
+}
+
+function applyExplorer(payload?: IndustryExplorerPayload | null) {
+  if (!payload) return;
+  explorer.value = payload;
+  setSharedExplorerPayload(payload);
 }
 
 function scrollToGuide() {
@@ -193,7 +204,7 @@ async function runBaselineVcpps() {
   error.value = '';
   try {
     const res = await tenantApi.startIndustryStarterRuntime({ companyId: getCompanyId() });
-    explorer.value = res.explorer || explorer.value;
+    applyExplorer(res.explorer || explorer.value);
     const runtime = (res.runtime || {}) as {
       vcppsId?: string | null;
       simulationSMID?: string | null;
@@ -249,7 +260,7 @@ async function loadExplorer(opts?: { silent?: boolean }) {
   error.value = '';
   try {
     const res = await tenantApi.getIndustryExplorer(cid);
-    explorer.value = res.explorer || res;
+    applyExplorer(res.explorer || res);
     areaOptions.value = explorer.value?.areaOfInterestOptions || areaOptions.value;
     roleOptions.value = explorer.value?.roleOptions || roleOptions.value;
     skipSelectWatch.value = true;
@@ -299,7 +310,7 @@ async function selectStarter() {
       areaOfInterest: selectForm.value.areaOfInterest,
       role: selectForm.value.role,
     });
-    explorer.value = res.explorer || explorer.value;
+    applyExplorer(res.explorer || explorer.value);
   } catch (e: unknown) {
     const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
     error.value = axiosErr.response?.data?.message || axiosErr.message || 'Could not save starter selection';
@@ -314,7 +325,7 @@ async function retryProvision() {
   error.value = '';
   try {
     const res = await tenantApi.provisionIndustryStarter({ companyId: getCompanyId() });
-    explorer.value = res.explorer || explorer.value;
+    applyExplorer(res.explorer || explorer.value);
     if (provisioningStatus.value === 'ready' && openStarterSimulationIfReady()) return;
     startProvisionPoll();
   } catch (e: unknown) {

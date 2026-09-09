@@ -253,6 +253,14 @@ async function run() {
     assert.ok(src.includes('canInvitePlatformStaff'));
   });
 
+  await test('tenant review pre-fills plan assign from requestedPlanCode', () => {
+    const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
+    assert.ok(src.includes('resolveReviewPlanId'));
+    assert.ok(src.includes('reviewPlanId.value = resolveReviewPlanId'));
+    assert.ok(src.includes('requestedPlanCode'));
+    assert.ok(src.includes("p.planCode === code"));
+  });
+
   await test('platform admin UI wires Industry Starters catalog tab', () => {
     const api = fs.readFileSync(path.join(__dirname, '../../../client/src/api/subscriptionApi.ts'), 'utf8');
     const admin = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
@@ -332,6 +340,8 @@ async function run() {
   await test('Level 0/1 sidebar uses Start Here rail linked to existing screens', () => {
     const routerSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/router/index.ts'), 'utf8');
     const layoutSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/components/layout/Layout.vue'), 'utf8');
+    const explorerSrc = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/IndustryExplorer.vue'), 'utf8');
+    const navUtil = fs.readFileSync(path.join(__dirname, '../../../client/src/utils/industryExplorerNav.ts'), 'utf8');
     assert.ok(routerSrc.includes("path: '/industry-explorer'"));
     assert.ok(layoutSrc.includes('showIndustryExplorerNav'));
     assert.ok(layoutSrc.includes("label: 'Start Here'"));
@@ -343,6 +353,11 @@ async function run() {
     assert.ok(layoutSrc.includes("label: 'Upgrade plan'"));
     assert.ok(layoutSrc.includes("section: 'upgrade'"));
     assert.ok(layoutSrc.includes("provisioning?.status === 'ready'"));
+    assert.ok(layoutSrc.includes('sharedExplorerPayload'));
+    assert.ok(layoutSrc.includes('EXPLORER_NAV_UPDATED_EVENT'));
+    assert.ok(explorerSrc.includes('setSharedExplorerPayload'));
+    assert.ok(explorerSrc.includes('applyExplorer'));
+    assert.ok(navUtil.includes('setSharedExplorerPayload'));
     assert.ok(!layoutSrc.includes('Scenario Runner'));
     assert.ok(!layoutSrc.includes('path: \'/reports\''));
     assert.ok(layoutSrc.includes('to="/main-modules"'));

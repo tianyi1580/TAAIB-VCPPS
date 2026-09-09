@@ -377,18 +377,24 @@ import {
   DocumentTextIcon,
   FlagIcon,
 } from '@heroicons/vue/24/outline'
-import {computed, inject, ref, onMounted} from 'vue'
+import {computed, inject, onMounted, onUnmounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import { isPlatformAdmin as checkPlatformAdmin, isIndustryExplorerPlan, getTenantPermissionsCache, setTenantPermissions } from '../../config/subscriptionFeature'
 import { tenantApi } from '../../api/subscriptionApi'
 import type { IndustryExplorerModule, IndustryExplorerPayload } from '../../types/subscription'
 import { startGlobalLogout } from '../../auth/logoutChain'
+import {
+  EXPLORER_NAV_UPDATED_EVENT,
+  setSharedExplorerPayload,
+  sharedExplorerPayload,
+} from '../../utils/industryExplorerNav'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;
 
 //const {logout} = msalService()
 const router = useRouter()
+const route = useRoute()
 
 
 
@@ -400,8 +406,23 @@ const isSidebarVisible = ref(true)
 const isPlatformAdmin = checkPlatformAdmin()
 const tenantPerms = ref(getTenantPermissionsCache())
 const planCode = ref(localStorage.getItem('user_role') || '')
-const explorerPayload = ref<IndustryExplorerPayload | null>(null)
+/** Prefer live shared payload so Start Here updates unlock the rail without a hard reload. */
+const explorerPayload = computed(() => sharedExplorerPayload.value)
 const isLoggingOut = ref(false)
+
+function applyExplorerPayload(payload: IndustryExplorerPayload | null | undefined) {
+  setSharedExplorerPayload(payload || null)
+  if (payload?.planCode) {
+    planCode.value = String(payload.planCode)
+  }
+}
+
+function onExplorerNavUpdated(event: Event) {
+  const detail = (event as CustomEvent<IndustryExplorerPayload | null>).detail
+  if (detail?.planCode) {
+    planCode.value = String(detail.planCode)
+  }
+}
 
 const FALLBACK_EXPLORER_NAV: IndustryExplorerModule[] = [
   { key: 'start_here', label: 'Start Here', kind: 'spa', href: '/industry-explorer', enabled: true },
@@ -430,7 +451,11 @@ const trialRemainingLabel = computed(() => {
 
 function isExplorerNavEnabled(mod: IndustryExplorerModule) {
   if (mod.key === 'start_here' || mod.key === 'trial_status' || mod.key === 'upgrade_plan') return true
-  if (mod.key === 'simulation_front_end' || mod.key === 'smart_manufacturing') {
+  if (
+    mod.key === 'simulation_front_end'
+    || mod.key === 'smart_manufacturing'
+    || mod.key === 'intelligence_layer'
+  ) {
     return explorerPayload.value?.provisioning?.status === 'ready' && mod.enabled !== false
   }
   return mod.enabled !== false
@@ -477,7 +502,20 @@ const canAccessMongo = computed(() => isPlatformAdmin || featureAccess.value.mon
 const canAccessBasyx = computed(() => isPlatformAdmin || featureAccess.value.basyx_visual_access)
 const canSeeDatabasesMenu = computed(() => canAccessInflux.value || canAccessMongo.value)
 
+async function refreshIndustryExplorerNav() {
+  if (isPlatformAdmin || !isIndustryExplorerPlan(planCode.value)) return
+  const cid = localStorage.getItem('companyID')
+  if (!cid) return
+  try {
+    const res = await tenantApi.getIndustryExplorer(cid)
+    applyExplorerPayload(res.explorer || res)
+  } catch { /* fallback nav still shows existing module routes */ }
+}
+
 onMounted(async () => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener(EXPLORER_NAV_UPDATED_EVENT, onExplorerNavUpdated as EventListener)
+  }
   if (isPlatformAdmin) {
     featureAccess.value = {
       influxdb_visual_access: true,
@@ -508,17 +546,23 @@ onMounted(async () => {
     }
   } catch { /* non-blocking */ }
 
-  if (isIndustryExplorerPlan(planCode.value)) {
-    try {
-      const cid = localStorage.getItem('companyID') || companyId
-      const res = await tenantApi.getIndustryExplorer(cid)
-      explorerPayload.value = res.explorer || res
-      if (!planCode.value && explorerPayload.value?.planCode) {
-        planCode.value = String(explorerPayload.value.planCode)
-      }
-    } catch { /* fallback nav still shows existing module routes */ }
+  await refreshIndustryExplorerNav()
+})
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener(EXPLORER_NAV_UPDATED_EVENT, onExplorerNavUpdated as EventListener)
   }
 })
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path === '/industry-explorer') {
+      void refreshIndustryExplorerNav()
+    }
+  },
+)
 
 const handleLogout = () => {
   if (isLoggingOut.value) return
@@ -570,8 +614,6 @@ const handleNavClick = () => {
   }
 }
 
-
-const route = useRoute()
 const currentPage = computed(() => route.name)
 
 </script>
