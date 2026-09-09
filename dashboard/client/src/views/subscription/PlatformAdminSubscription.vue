@@ -2,15 +2,18 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
+import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'platform_staff' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'platform_staff' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
+const industryStartersTab = ref<{ load: () => Promise<void> } | null>(null);
 const allTabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'account_requests', label: 'Account Requests' },
   { id: 'tenants', label: 'Tenants' },
   { id: 'legacy_users', label: 'Legacy Users' },
+  { id: 'industry_starters', label: 'Industry Starters' },
   { id: 'upgrades', label: 'Upgrade Requests' },
   { id: 'plans', label: 'Plans' },
   { id: 'stripe_mappings', label: 'Stripe Mappings' },
@@ -922,6 +925,7 @@ async function handleTabChange(tab: Tab) {
     await loadLegacyUsers();
     await loadLegacyKeycloakUsers();
   }
+  if (tab === 'industry_starters') await industryStartersTab.value?.load();
   if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
 }
@@ -1179,6 +1183,20 @@ async function handleTabChange(tab: Tab) {
               <span>Private cloud: {{ detailValue(selectedTenantDetail.tenant.needsPrivateCloud) }}</span>
               <span class="col-span-2">Notes: {{ detailValue(selectedTenantDetail.tenant.notesToAdmin) }}</span>
             </div>
+          </details>
+
+          <details open class="rounded border border-gray-700 bg-gray-900/40 p-3">
+            <summary class="cursor-pointer text-sm font-medium text-[#ECBE41] mb-2">Industry Starter</summary>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
+              <span>Template: {{ detailValue(selectedTenantDetail.tenant.industryTemplateId) }}</span>
+              <span>Provisioning: {{ detailValue(selectedTenantDetail.tenant.industryProvisioningStatus || 'not_selected') }}</span>
+              <span>Area of interest: {{ detailValue(selectedTenantDetail.tenant.industryAreaOfInterest) }}</span>
+              <span>Explorer role: {{ detailValue(selectedTenantDetail.tenant.industryExplorerRole) }}</span>
+              <span class="col-span-2">Provisioned simulation: {{ detailValue(selectedTenantDetail.tenant.provisionedSimulationId) }}</span>
+            </div>
+            <p class="text-[11px] text-gray-500 mt-2">
+              Catalog publish / unmark is on the Industry Starters tab. This block is what the tenant selected, not the golden master list.
+            </p>
           </details>
 
           <details v-if="selectedTenantDetail.tenantUsers?.length" class="rounded border border-gray-700 bg-gray-900/40 p-3">
@@ -1800,6 +1818,15 @@ async function handleTabChange(tab: Tab) {
           </tbody>
         </table>
       </div>
+    </section>
+
+    <!-- Industry Starters Tab -->
+    <section v-show="activeTab === 'industry_starters'">
+      <IndustryStartersAdminTab
+        ref="industryStartersTab"
+        :can-write="Boolean(perms?.canManageTenants)"
+        @flash="(e) => showFlash(e.message, e.type || 'ok')"
+      />
     </section>
 
     <!-- Platform Staff Tab (super admin only) -->

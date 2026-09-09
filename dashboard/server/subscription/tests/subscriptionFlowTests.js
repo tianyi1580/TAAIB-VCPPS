@@ -253,6 +253,20 @@ async function run() {
     assert.ok(src.includes('canInvitePlatformStaff'));
   });
 
+  await test('platform admin UI wires Industry Starters catalog tab', () => {
+    const api = fs.readFileSync(path.join(__dirname, '../../../client/src/api/subscriptionApi.ts'), 'utf8');
+    const admin = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
+    const tab = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/IndustryStartersAdminTab.vue'), 'utf8');
+    assert.ok(api.includes('listIndustryTemplates'));
+    assert.ok(api.includes('markIndustryTemplate'));
+    assert.ok(admin.includes('industry_starters'));
+    assert.ok(admin.includes('IndustryStartersAdminTab'));
+    assert.ok(admin.includes('industryTemplateId'));
+    assert.ok(tab.includes('adminApi.markIndustryTemplate'));
+    assert.ok(tab.includes('adminApi.unmarkIndustryTemplate'));
+    assert.ok(tab.includes('Save as industry starter'));
+  });
+
   await test('tenant user management exposes role change, resend invite, and access requests', () => {
     const src = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/TenantUserManagement.vue'), 'utf8');
     assert.ok(src.includes('saveRole('));

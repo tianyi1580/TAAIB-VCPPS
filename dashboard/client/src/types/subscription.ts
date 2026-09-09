@@ -34,6 +34,11 @@ export interface SubscriptionTenant {
   approvedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+  industryTemplateId?: string;
+  industryAreaOfInterest?: string;
+  industryExplorerRole?: string;
+  industryProvisioningStatus?: 'not_selected' | 'selected' | 'provisioning' | 'ready' | 'failed';
+  provisionedSimulationId?: string;
 }
 
 export interface SubscriptionPlan {
