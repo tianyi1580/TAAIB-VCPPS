@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
 import {
@@ -44,6 +44,9 @@ const upgradeSubmitting = ref(false);
 const upgradeSubmitted = ref(false);
 const upgradeError = ref('');
 const copyNotice = ref('');
+const openSimWhenReady = ref(false);
+const skipSelectWatch = ref(true);
+let selectDebounce: ReturnType<typeof setTimeout> | null = null;
 
 function getCompanyId() {
   return localStorage.getItem('companyID') || companyId.value;
@@ -127,8 +130,20 @@ function shouldPollProvisioning() {
   return explorer.value?.provisioning?.status === 'provisioning';
 }
 
+function openStarterSimulationIfReady() {
+  const smid = explorer.value?.provisioning?.starterSimulationSMID;
+  if (provisioningStatus.value !== 'ready' || !smid) return false;
+  router.push({ path: '/create-simulation', query: { smid } });
+  return true;
+}
+
 async function pollExplorerOnce() {
   await loadExplorer({ silent: true });
+  if (explorer.value?.provisioning?.status === 'ready') {
+    stopProvisionPoll();
+    if (openSimWhenReady.value) openStarterSimulationIfReady();
+    return;
+  }
   if (!shouldPollProvisioning()) {
     stopProvisionPoll();
     return;
@@ -237,6 +252,7 @@ async function loadExplorer(opts?: { silent?: boolean }) {
     explorer.value = res.explorer || res;
     areaOptions.value = explorer.value?.areaOfInterestOptions || areaOptions.value;
     roleOptions.value = explorer.value?.roleOptions || roleOptions.value;
+    skipSelectWatch.value = true;
     selectForm.value.templateId = explorer.value?.selection?.templateId || '';
     selectForm.value.areaOfInterest = explorer.value?.selection?.areaOfInterest || '';
     selectForm.value.role = explorer.value?.selection?.role || '';
@@ -253,6 +269,8 @@ async function loadExplorer(opts?: { silent?: boolean }) {
     error.value = axiosErr.response?.data?.message || axiosErr.message || 'Failed to load Industry Explorer';
   } finally {
     loading.value = false;
+    await nextTick();
+    skipSelectWatch.value = false;
   }
 }
 
@@ -291,11 +309,13 @@ async function selectStarter() {
 }
 
 async function retryProvision() {
+  openSimWhenReady.value = true;
   saving.value = true;
   error.value = '';
   try {
     const res = await tenantApi.provisionIndustryStarter({ companyId: getCompanyId() });
     explorer.value = res.explorer || explorer.value;
+    if (provisioningStatus.value === 'ready' && openStarterSimulationIfReady()) return;
     startProvisionPoll();
   } catch (e: unknown) {
     const axiosErr = e as { response?: { data?: { message?: string } }; message?: string };
@@ -381,11 +401,25 @@ onMounted(async () => {
 
 onUnmounted(() => {
   stopProvisionPoll();
+  if (selectDebounce) clearTimeout(selectDebounce);
 });
 
 watch(
   () => route.query.section,
   (section) => applySectionQuery(String(section || '')),
+);
+
+watch(
+  selectForm,
+  () => {
+    if (skipSelectWatch.value || !selectForm.value.templateId) return;
+    if (provisioningStatus.value !== 'not_selected' && provisioningStatus.value !== 'selected') return;
+    if (selectDebounce) clearTimeout(selectDebounce);
+    selectDebounce = setTimeout(() => {
+      void selectStarter();
+    }, 400);
+  },
+  { deep: true },
 );
 </script>
 

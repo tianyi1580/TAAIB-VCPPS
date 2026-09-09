@@ -429,7 +429,11 @@ const trialRemainingLabel = computed(() => {
 })
 
 function isExplorerNavEnabled(mod: IndustryExplorerModule) {
-  return mod.key === 'start_here' || mod.key === 'trial_status' || mod.key === 'upgrade_plan' || mod.enabled !== false
+  if (mod.key === 'start_here' || mod.key === 'trial_status' || mod.key === 'upgrade_plan') return true
+  if (mod.key === 'simulation_front_end' || mod.key === 'smart_manufacturing') {
+    return explorerPayload.value?.provisioning?.status === 'ready' && mod.enabled !== false
+  }
+  return mod.enabled !== false
 }
 
 function isExplorerNavActive(mod: IndustryExplorerModule) {

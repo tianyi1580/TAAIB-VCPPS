@@ -282,6 +282,10 @@ async function run() {
     assert.ok(src.includes("section === 'upgrade'"));
     assert.ok(src.includes('UpgradeRequiredModal'));
     assert.ok(src.includes('requestedPlanId'));
+    assert.ok(src.includes('provisionIndustryStarter'));
+    assert.ok(src.includes("path: '/create-simulation'"));
+    assert.ok(src.includes('starterSimulationSMID'));
+    assert.ok(!src.includes('getIndustryExplorerPrefill'));
     assert.ok(!src.includes('/api/tier1/content'));
     assert.ok(!src.includes('Starter workspace'));
   });
@@ -324,6 +328,7 @@ async function run() {
     assert.ok(layoutSrc.includes("label: 'Trial Status'"));
     assert.ok(layoutSrc.includes("label: 'Upgrade plan'"));
     assert.ok(layoutSrc.includes("section: 'upgrade'"));
+    assert.ok(layoutSrc.includes("provisioning?.status === 'ready'"));
     assert.ok(!layoutSrc.includes('Scenario Runner'));
     assert.ok(!layoutSrc.includes('path: \'/reports\''));
     assert.ok(layoutSrc.includes('to="/main-modules"'));

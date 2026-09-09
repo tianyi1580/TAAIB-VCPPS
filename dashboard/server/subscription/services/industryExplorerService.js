@@ -140,9 +140,8 @@ function buildModules({
   templateId,
 } = {}) {
   const enabled = (flag) => Boolean(flag) && !trialExpired;
-  const createQuery = simulationSMID
-    ? { smid: simulationSMID }
-    : (templateId ? { industryTemplate: templateId } : {});
+  // This flow opens the customer clone. Prefill (?industryTemplate=) is wizard-only.
+  const createQuery = simulationSMID ? { smid: simulationSMID } : {};
   return [
     {
       key: 'start_here',

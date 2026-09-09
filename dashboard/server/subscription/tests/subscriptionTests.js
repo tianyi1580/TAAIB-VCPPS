@@ -476,7 +476,7 @@ test('modules point at existing routes, not new pages', () => {
   });
   const byKey = Object.fromEntries(modules.map((m) => [m.key, m]));
   assert.strictEqual(byKey.simulation_front_end.href, '/create-simulation');
-  assert.strictEqual(byKey.simulation_front_end.query.industryTemplate, 'tpl_grain_milling');
+  assert.deepStrictEqual(byKey.simulation_front_end.query, {});
   assert.strictEqual(byKey.smart_manufacturing.href, '/dashboard');
   assert.strictEqual(byKey.intelligence_layer.href, 'https://intelligence.tiemac.com/');
   assert.strictEqual(byKey.grafana.href, '/visualizations');
