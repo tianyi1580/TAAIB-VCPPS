@@ -125,15 +125,18 @@
                     class="starter-prefill-banner"
                 >
                     <div class="starter-prefill-copy">
-                        <p class="starter-prefill-title">Prefill Smart Manufacturing</p>
+                        <p class="starter-prefill-title">Industry Starter Smart Manufacturing pack</p>
                         <p>
-                            This loaded plant is a marked Industry Starter source.
-                            Prefill or import Excel/JSON, then click <strong>Save Final Configuration</strong>.
+                            <strong>Export EMPTY</strong> builds a catalog Excel from this open plant (for AI fill of Flow / Rules / BP / AMBP).
+                            Then Import the filled file back and click <strong>Save Final Configuration</strong>.
                         </p>
                     </div>
                     <div class="starter-prefill-actions">
-                        <button type="button" class="starter-prefill-btn" @click="applyGatewayTestSmPack">
-                            Prefill all tabs
+                        <button type="button" class="starter-prefill-btn" @click="exportSmPackEmptyForAi">
+                            Export EMPTY for AI
+                        </button>
+                        <button type="button" class="starter-prefill-btn" @click="exportSmPackCurrent">
+                            Export current
                         </button>
                         <label class="starter-prefill-import">
                             Import Excel/JSON

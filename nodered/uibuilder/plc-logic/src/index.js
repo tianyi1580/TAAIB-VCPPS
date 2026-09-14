@@ -1476,6 +1476,311 @@ const app = createApp({
             }
         };
 
+        const sanitizeSmPackFilePart = (value) => {
+            const cleaned = String(value || 'plant')
+                .trim()
+                .replace(/[^a-zA-Z0-9_-]+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 60);
+            return cleaned || 'plant';
+        };
+
+        const defaultEmptyAmbp = () => ({
+            mttf: { enabled: false, distribution: 'weibull', beta: 1.5, eta: 50000, lambda: 0.00002 },
+            liquidFlow: { enabled: false, distribution: 'normal', mean: 100, stdDev: 5, shape: 2, scale: 50 },
+            energy: { enabled: false, distribution: 'normal', mean: 500, stdDev: 20, shape: 3, scale: 100, lambda: 0.00001 },
+            quality: { enabled: false, distribution: 'binomial', trials: 100, probability: 0.02, lambda: 0.005 },
+            supplyChain: { enabled: false, distribution: 'exponential', lambda: 0.0001, mean: 100, stdDev: 10 },
+        });
+
+        // Build pack from the loaded plant. emptyForAi keeps topology/catalog, clears rules + BP/AMBP for AI fill.
+        const buildSmPackFromLoadedPlant = ({ emptyForAi = false } = {}) => {
+            const skuProduction = {};
+            const processAreas = {};
+            (allUniqueSkus.value || []).forEach((sku) => {
+                const skuId = sku.name;
+                const saved = vcppsData.value.skuProduction?.[skuId] || {};
+                const volume = smPackNum(
+                    saved.volume ?? saved.minimumSimulationVolume ?? sku.minSimulationVolume,
+                    0
+                );
+                const dailyVolume = smPackNum(
+                    saved.dailyVolume ?? saved.dailyMinimumVolume ?? sku.dailyMinSimulationVolume,
+                    0
+                );
+                skuProduction[skuId] = {
+                    volume,
+                    dailyVolume,
+                    minimumSimulationVolume: smPackNum(saved.minimumSimulationVolume ?? volume, volume),
+                    dailyMinimumVolume: smPackNum(saved.dailyMinimumVolume ?? dailyVolume, dailyVolume),
+                    dailyTarget: smPackNum(saved.dailyTarget ?? dailyVolume, dailyVolume),
+                    maximumSimulationVolume: smPackNum(saved.maximumSimulationVolume ?? volume, volume),
+                    defaultPercentage: smPackNum(saved.defaultPercentage, 50),
+                };
+                const livePas = vcppsData.value.skuAreas?.[skuId] || [];
+                processAreas[skuId] = livePas.map((pa) => {
+                    const cloned = JSON.parse(JSON.stringify(pa));
+                    cloned.skuName = cloned.skuName || skuId;
+                    cloned.skuDisplayName = cloned.skuDisplayName || sku.displayName || skuId;
+                    (cloned.machineries || []).forEach((machine) => {
+                        if (emptyForAi) {
+                            // Catalog only: keep machines/sensors/actuators + ranges. Clear flow, BP, AMBP for AI.
+                            machine.inputSources = [];
+                            machine.outputDestinations = [];
+                            machine.ambp = {};
+                            machine.mbpConfig = { type: '', sensors: {}, actuators: {} };
+                            (machine.sensors || []).forEach((s) => {
+                                const from = smPackNum(s.from ?? s.minRange, 0);
+                                const to = smPackNum(s.to ?? s.maxRange, 100);
+                                s.from = from;
+                                s.to = to;
+                                s.behaviorType = '';
+                                s.linkedActuator = '';
+                                s.linkFunction = '';
+                                s.linkParams = {};
+                                s.timePattern = '';
+                                s.timeParams = {};
+                                s.constantValue = null;
+                                s.randomness = '';
+                                s.errorRate = '';
+                                s.enableFaults = false;
+                                s.faultProbability = '';
+                                s.faultType = '';
+                                s.faultParams = {};
+                            });
+                            (machine.actuators || []).forEach((a) => {
+                                a.motionType = '';
+                                a.motionParams = {};
+                            });
+                        }
+                    });
+                    return cloned;
+                });
+            });
+
+            return {
+                skuSwitchingMode: vcppsData.value.skuSwitchingMode || 'total',
+                communicationProtocol: vcppsData.value.communicationProtocol
+                    || vcppsData.value.data?.communicationProtocol
+                    || 'MQTT',
+                skuProduction,
+                processAreas,
+                plcLogic: emptyForAi ? [] : JSON.parse(JSON.stringify(plcLogic.value || [])),
+                dropped: emptyForAi
+                    ? [
+                        'EMPTY pack for AI: catalog only (SKUs, PAs, machines, sensor/actuator ids+ranges). Flow, Rules, BP and AMBP are blank — fill using Smart_Manufacturing_NodeRED_Config_Contract_for_AI.md. Do not rename machines/sensors.',
+                    ]
+                    : [],
+            };
+        };
+
+        const smPackToWorkbook = (pack, { emptyForAi = false } = {}) => {
+            if (typeof XLSX === 'undefined') {
+                throw new Error('XLSX library is not loaded');
+            }
+            const simLabel = userFriendlyName.value
+                || vcppsData.value?.otherInformation?.userFriendlyName
+                || 'Industry_Starter';
+            const readme = [
+                ['Smart Manufacturing pack for PLC Logic Import/Export'],
+                ['Simulation', simLabel],
+                ['Mode', emptyForAi ? 'EMPTY_FOR_AI (catalog only — Flow/Rules/BP/AMBP blank)' : 'CURRENT (full export)'],
+                ['Contract', 'industry-templates/Smart_Manufacturing_NodeRED_Config_Contract_for_AI.md'],
+                ['Import', 'PLC Logic → Import Excel/JSON on the marked Industry Starter source plant'],
+                [''],
+                ['Identity'],
+                ['Rules processArea', 'PA id (P1)'],
+                ['Rules machine / sensor / actuator', 'exact names from this workbook'],
+                ['Flow processArea', 'PA name, or System'],
+                ['command', 'strings true / false only'],
+                ['Do not emit', 'currentValue, OPEN/TRIP, BoundedNormal, MQTT topics, AAS paths'],
+            ];
+            const skus = [[
+                'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',
+                'dailyMinimumVolume', 'dailyTarget', 'maximumSimulationVolume',
+                'skuSwitchingMode', 'communicationProtocol',
+            ]];
+            Object.entries(pack.skuProduction || {}).forEach(([skuId, prod]) => {
+                const displayName = (pack.processAreas?.[skuId] || [])
+                    .map((pa) => pa.skuDisplayName)
+                    .find(Boolean) || skuId;
+                skus.push([
+                    skuId,
+                    displayName,
+                    prod.volume,
+                    prod.dailyVolume,
+                    prod.minimumSimulationVolume,
+                    prod.dailyMinimumVolume,
+                    prod.dailyTarget,
+                    prod.maximumSimulationVolume,
+                    pack.skuSwitchingMode,
+                    pack.communicationProtocol,
+                ]);
+            });
+            const pas = [[
+                'skuId', 'paId', 'paName', 'skuDisplayName', 'outputType', 'isContinuous',
+                'wipBinCapacity', 'wipBinName', 'wipBinType', 'wipBinCap',
+            ]];
+            const flow = [[
+                'skuId', 'paId', 'paName', 'machineId', 'machineName', 'capacity',
+                'direction', 'type', 'name', 'processArea',
+            ]];
+            const sensors = [[
+                'skuId', 'paId', 'machineName', 'sensorId', 'sensorName', 'from', 'to', 'unit',
+                'behaviorType', 'linkedActuator', 'linkFunction', 'timePattern', 'randomness',
+            ]];
+            const actuators = [[
+                'skuId', 'paId', 'machineName', 'actuatorId', 'actuatorName', 'from', 'to', 'unit',
+                'motionType', 'motionParamsJson',
+            ]];
+            const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution']];
+            const rules = [[
+                'skuId', 'paId', 'machineName', 'sensorName', 'comparison', 'value',
+                'actuatorName', 'command', 'groupLogic', 'comment',
+            ]];
+
+            Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
+                (areas || []).forEach((pa) => {
+                    if (Array.isArray(pa.wipBins) && pa.wipBins.length) {
+                        pa.wipBins.forEach((wb) => {
+                            pas.push([
+                                skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete',
+                                !!pa.isContinuous, smPackNum(pa.wipBinCapacity, 100),
+                                wb.name, wb.type || 'intermediate', smPackNum(wb.capacity, 100),
+                            ]);
+                        });
+                    } else {
+                        pas.push([
+                            skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete',
+                            !!pa.isContinuous, smPackNum(pa.wipBinCapacity, 100), '', '', '',
+                        ]);
+                    }
+                    (pa.machineries || []).forEach((m) => {
+                        if (!emptyForAi) {
+                            (m.inputSources || []).forEach((src) => {
+                                flow.push([
+                                    skuId, pa.id, pa.name, m.id, m.name, smPackNum(m.capacity, 0),
+                                    'input', src.type, src.name, src.processArea,
+                                ]);
+                            });
+                            (m.outputDestinations || []).forEach((dest) => {
+                                flow.push([
+                                    skuId, pa.id, pa.name, m.id, m.name, smPackNum(m.capacity, 0),
+                                    'output', dest.type, dest.name, dest.processArea,
+                                ]);
+                            });
+                        }
+                        (m.sensors || []).forEach((s) => {
+                            sensors.push([
+                                skuId, pa.id, m.name, s.id || s.name, s.name,
+                                smPackNum(s.from ?? s.minRange, 0), smPackNum(s.to ?? s.maxRange, 100),
+                                s.unit || '',
+                                emptyForAi ? '' : (s.behaviorType || 'random'),
+                                emptyForAi ? '' : (s.linkedActuator || ''),
+                                emptyForAi ? '' : (s.linkFunction || 'direct'),
+                                emptyForAi ? '' : (s.timePattern || 'linear'),
+                                emptyForAi ? '' : smPackNum(s.randomness, 5),
+                            ]);
+                        });
+                        (m.actuators || []).forEach((a) => {
+                            actuators.push([
+                                skuId, pa.id, m.name, a.id || a.name, a.name,
+                                smPackNum(a.from, 0), smPackNum(a.to, 1), a.unit || '',
+                                emptyForAi ? '' : (a.motionType || 'linear'),
+                                emptyForAi ? '' : JSON.stringify(a.motionParams || {}),
+                            ]);
+                        });
+                        if (!emptyForAi) {
+                            const ambpCfg = m.ambp || defaultEmptyAmbp();
+                            Object.entries(ambpCfg).forEach(([family, cfg]) => {
+                                ambp.push([
+                                    skuId, pa.id, m.name, family,
+                                    !!(cfg && cfg.enabled), (cfg && cfg.distribution) || '',
+                                ]);
+                            });
+                        }
+                    });
+                });
+            });
+
+            (pack.plcLogic || []).forEach((rule) => {
+                const c = rule.conditions?.[0];
+                const a = rule.actions?.[0];
+                if (!c || !a) return;
+                rules.push([
+                    rule.sku, c.processArea, c.machine, c.sensor, c.comparison, c.value,
+                    a.actuator, a.command, rule.groupLogic || 'AND', rule.comment || '',
+                ]);
+            });
+
+            const dropped = [['dropped'], ...((pack.dropped || []).map((d) => [d]))];
+            const wb = XLSX.utils.book_new();
+            const addSheet = (name, rows) => {
+                const ws = XLSX.utils.aoa_to_sheet(rows);
+                XLSX.utils.book_append_sheet(wb, ws, name);
+            };
+            addSheet('README', readme);
+            addSheet('SKUs', skus);
+            addSheet('ProcessAreas', pas);
+            addSheet('Flow', flow);
+            addSheet('Rules', rules);
+            addSheet('Sensors', sensors);
+            addSheet('Actuators', actuators);
+            addSheet('AMBP', ambp);
+            addSheet('Dropped', dropped);
+            return wb;
+        };
+
+        const downloadSmPackExport = ({ emptyForAi = false } = {}) => {
+            if (!canPrefillTireStarter.value) {
+                alert('Export is only available on a marked Industry Starter source plant.');
+                return;
+            }
+            try {
+                const pack = buildSmPackFromLoadedPlant({ emptyForAi });
+                const simLabel = sanitizeSmPackFilePart(
+                    userFriendlyName.value
+                    || vcppsData.value?.otherInformation?.userFriendlyName
+                    || 'Industry_Starter'
+                );
+                const baseName = emptyForAi
+                    ? `Smart_Manufacturing_${simLabel}_EMPTY`
+                    : `Smart_Manufacturing_${simLabel}`;
+                const wb = smPackToWorkbook(pack, { emptyForAi });
+                XLSX.writeFile(wb, `${baseName}.xlsx`);
+
+                // Delay second download — browsers often block simultaneous multi-file saves.
+                setTimeout(() => {
+                    const jsonBlob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+                    const jsonUrl = URL.createObjectURL(jsonBlob);
+                    const a = document.createElement('a');
+                    a.href = jsonUrl;
+                    a.download = `${baseName}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(jsonUrl);
+                }, 400);
+
+                executionLogs.value.push({
+                    id: Date.now(),
+                    timestamp: new Date().toISOString(),
+                    message: `Exported SM pack ${baseName} (${(pack.plcLogic || []).length} rules, emptyForAi=${emptyForAi})`,
+                });
+                alert(
+                    emptyForAi
+                        ? `Downloaded ${baseName}.xlsx (JSON follows). EMPTY = catalog only; Flow/Rules/BP/AMBP blank for AI. Allow multiple downloads if the browser asks.`
+                        : `Downloaded ${baseName}.xlsx (JSON follows) with the current configuration. Allow multiple downloads if asked.`
+                );
+            } catch (err) {
+                console.error(err);
+                alert(`Could not export pack: ${err.message || err}`);
+            }
+        };
+
+        const exportSmPackEmptyForAi = () => downloadSmPackExport({ emptyForAi: true });
+        const exportSmPackCurrent = () => downloadSmPackExport({ emptyForAi: false });
+
         // Get available WIP BINs from any process area, including special process points
         const getAvailableWipBins = (currentProcessArea, currentMachine) => {
             const wipBins = currentSkuAreas.value.map(pa => ({
@@ -2779,8 +3084,9 @@ const app = createApp({
             getAvailableWipBins,
             applyDefaultSequentialFlow,
             applyDefaultGatewayTestRules,
-            applyGatewayTestSmPack,
             importSmPackFile,
+            exportSmPackEmptyForAi,
+            exportSmPackCurrent,
             canPrefillTireStarter,
             showGatewayTestRuleDefaults,
             isIndustryStarterSource,
