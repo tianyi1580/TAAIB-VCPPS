@@ -21,6 +21,8 @@ export const publicApi = {
   acceptInvitation: (body: Record<string, unknown>) =>
     axios.post(`${BASE}/public/accept-invitation`, body).then((r) => r.data),
   getIndustryTemplates: () => axios.get(`${BASE}/public/industry-templates`).then((r) => r.data),
+  getIndustryTemplateSource: (simulationSMID: string) =>
+    axios.get(`${BASE}/public/industry-templates/source`, { params: { simulationSMID } }).then((r) => r.data),
 };
 
 // ─── Admin ─────────────────────────────────────────────────────────────────

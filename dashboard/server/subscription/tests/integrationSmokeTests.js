@@ -90,7 +90,7 @@ test('payment provider registry loads', () => {
 // Route coverage
 console.log('\nRoute coverage:');
 const routeFiles = {
-  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /runtime-config', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation', 'GET /industry-templates'],
+  publicRoutes: ['POST /register', 'POST /registration-draft', 'GET /runtime-config', 'GET /verify-email', 'GET /plans', 'GET /invitation', 'POST /accept-invitation', 'GET /industry-templates', 'GET /industry-templates/source'],
   adminRoutes: [
     'GET /me', 'GET /tenants', 'POST /tenants/:tenantId/review', 'GET /plans', 'PUT /plans/:planId',
     'GET /access-mappings', 'POST /access-mappings/sync', 'POST /seed', 'GET /analytics', 'GET /upgrade-requests',
@@ -142,7 +142,7 @@ test('subscriptionApi.ts exists and covers key endpoints', () => {
     '/config/bulk/stripe', '/tenant/me', '/tenant/context', '/tenant/invite', '/tenant/checkout',
     '/tenant/profile', '/tenant/access-requests', '/tenant/tenant-profile/logo',
     '/upgrade-requests',
-    '/public/industry-templates', '/admin/industry-templates',
+    '/public/industry-templates', '/public/industry-templates/source', '/admin/industry-templates',
     '/tenant/industry-explorer', '/tenant/industry-explorer/prefill', '/tenant/industry-explorer/provision',
     '/tenant/industry-explorer/start-runtime',
   ];

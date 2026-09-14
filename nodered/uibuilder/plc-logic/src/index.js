@@ -898,12 +898,37 @@ const app = createApp({
                 && p2Names.includes('Inspection Station');
         };
 
+        const isIndustryStarterSource = ref(false);
+        const INDUSTRY_STARTER_SOURCE_URL =
+            'https://client.tiemac.com/api/subscription/public/industry-templates/source';
+
+        const refreshIndustryStarterSource = async (smid) => {
+            const id = String(smid || '').trim();
+            if (!id || id === 'N/A') {
+                isIndustryStarterSource.value = false;
+                return;
+            }
+            try {
+                const res = await fetch(
+                    `${INDUSTRY_STARTER_SOURCE_URL}?simulationSMID=${encodeURIComponent(id)}`
+                );
+                const body = await res.json();
+                isIndustryStarterSource.value = body.isIndustryStarterSource === true;
+            } catch (_err) {
+                isIndustryStarterSource.value = false;
+            }
+        };
+
+        const canShowStarterPackUi = computed(() => (
+            isIndustryStarterSource.value || isGatewayTestSimulation.value
+        ));
+
         const showGatewayTestRuleDefaults = computed(() => (
-            isGatewayTestSimulation.value && matchesGatewayTestPlantStructure(currentSkuAreas.value)
+            canShowStarterPackUi.value && matchesGatewayTestPlantStructure(currentSkuAreas.value)
         ));
 
         const canPrefillTireStarter = computed(() => {
-            if (!isGatewayTestSimulation.value) return false;
+            if (!canShowStarterPackUi.value) return false;
             const areas = vcppsData.value?.skuAreas || {};
             return Object.values(areas).some((skuAreas) => matchesGatewayTestPlantStructure(skuAreas));
         });
@@ -1455,6 +1480,11 @@ const app = createApp({
                     const buf = await file.arrayBuffer();
                     const wb = XLSX.read(buf, { type: 'array' });
                     pack = parseSmPackWorkbook(wb);
+                }
+                if (pack?.schemaVersion === 'taaib.smart-manufacturing-seed/1.0') {
+                    throw new Error(
+                        'This file is an Addendum 2 seed DTO, not a PLC Logic pack. Import Smart_Manufacturing_* xlsx/json for now.'
+                    );
                 }
                 applySmPackToLoadedPlant(pack);
                 executionLogs.value.push({
@@ -2580,6 +2610,9 @@ const app = createApp({
                     userFriendlyName.value = processedData.otherInformation?.userFriendlyName || '';
                     simulationSMID.value = processedData.vcppsDetails?.simulationId || simulationSMID.value;
                     quickEditSku.value = getCurrentSku()?.name || quickEditSku.value;
+                    refreshIndustryStarterSource(
+                        processedData.vcppsDetails?.simulationId || src?.simulationSMID || simulationSMID.value
+                    );
                 
                 } 
                 else if (msg.topic === 'redirect-plc-logic') {
@@ -2773,7 +2806,6 @@ const app = createApp({
             applyGatewayTestSmPack,
             importSmPackFile,
             canPrefillTireStarter,
-            starterPrefillApplied,
             showGatewayTestRuleDefaults,
             isGatewayTestSimulation,
             updateMBPConfig,

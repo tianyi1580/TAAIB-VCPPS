@@ -155,6 +155,26 @@ router.get('/industry-templates', async (req, res) => {
   }
 });
 
+// Lookup: is this loaded simulation the source of a marked Industry Starter?
+// Public boolean only — Node-RED PLC Logic uses it after Load (no new Mongo field).
+router.get('/industry-templates/source', async (req, res) => {
+  try {
+    const industryTemplateService = require('../services/industryTemplateService');
+    const smid = String(req.query.simulationSMID || req.query.simulationId || '').trim();
+    const doc = await industryTemplateService.findTemplateBySourceSimulationSMID(smid);
+    res.json({
+      status: true,
+      isIndustryStarterSource: !!doc,
+    });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({
+      status: false,
+      isIndustryStarterSource: false,
+      message: err.message,
+    });
+  }
+});
+
 // GET /api/subscription/public/invitation?token= - get invitation details before accepting
 router.get('/invitation', async (req, res) => {
   try {

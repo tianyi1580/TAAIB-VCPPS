@@ -401,6 +401,17 @@ async function deleteTemplate(id, { actorEmail, actorRole } = {}) {
   return snapshot;
 }
 
+async function findTemplateBySourceSimulationSMID(simulationSMID) {
+  const id = String(simulationSMID || '').trim();
+  if (!id) return null;
+  return IndustryUseCaseTemplate.findOne({
+    $or: [
+      { sourceSimulationSMID: id },
+      { sourceSimulationId: id },
+    ],
+  }).select('templateId status sourceSimulationSMID sourceSimulationId').lean();
+}
+
 module.exports = {
   TEMPLATE_STATUSES,
   canManageIndustryTemplates,
@@ -423,4 +434,5 @@ module.exports = {
   updateTemplate,
   unmarkTemplate,
   deleteTemplate,
+  findTemplateBySourceSimulationSMID,
 };
