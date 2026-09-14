@@ -541,8 +541,9 @@ onMounted(load);
   color: rgb(156 163 175);
 }
 
-.cms-admin-host :deep(.admin-form-grid label),
+.cms-admin-host :deep(.admin-form-grid label:not(.admin-toggle-field)),
 .cms-admin-host :deep(.admin-field-block),
+.cms-admin-host :deep(.admin-field),
 .cms-admin-host :deep(.admin-repeat-row label),
 .cms-admin-host :deep(.admin-nav-child-row label),
 .cms-admin-host :deep(.admin-color-grid label) {
@@ -554,7 +555,10 @@ onMounted(load);
 .cms-admin-host :deep(.admin-form-grid input:not([type='checkbox']):not([type='color'])),
 .cms-admin-host :deep(.admin-form-grid select),
 .cms-admin-host :deep(.admin-form-grid textarea),
+.cms-admin-host :deep(.admin-field-block input:not([type='checkbox']):not([type='color'])),
 .cms-admin-host :deep(.admin-field-block textarea),
+.cms-admin-host :deep(.admin-field input:not([type='checkbox'])),
+.cms-admin-host :deep(.admin-field textarea),
 .cms-admin-host :deep(.admin-repeat-row input:not([type='checkbox'])),
 .cms-admin-host :deep(.admin-nav-child-row input:not([type='checkbox'])),
 .cms-admin-host :deep(.admin-nav-child-row select),
@@ -573,7 +577,8 @@ onMounted(load);
 }
 
 .cms-admin-host :deep(.admin-form-grid textarea),
-.cms-admin-host :deep(.admin-field-block textarea) {
+.cms-admin-host :deep(.admin-field-block textarea),
+.cms-admin-host :deep(.admin-field textarea) {
   min-height: 5.5rem;
   resize: vertical;
 }
@@ -595,7 +600,10 @@ onMounted(load);
 .cms-admin-host :deep(.admin-form-grid input:focus),
 .cms-admin-host :deep(.admin-form-grid textarea:focus),
 .cms-admin-host :deep(.admin-form-grid select:focus),
+.cms-admin-host :deep(.admin-field-block input:focus),
 .cms-admin-host :deep(.admin-field-block textarea:focus),
+.cms-admin-host :deep(.admin-field input:focus),
+.cms-admin-host :deep(.admin-field textarea:focus),
 .cms-admin-host :deep(.admin-repeat-row input:focus),
 .cms-admin-host :deep(.admin-nav-child-row input:focus),
 .cms-admin-host :deep(.admin-nav-child-row select:focus),
@@ -661,6 +669,7 @@ onMounted(load);
 
 .cms-admin-host :deep(.admin-form-grid label > span),
 .cms-admin-host :deep(.admin-field-block > span),
+.cms-admin-host :deep(.admin-field > span),
 .cms-admin-host :deep(.admin-repeat-row label > span),
 .cms-admin-host :deep(.admin-nav-child-row label > span),
 .cms-admin-host :deep(.admin-color-grid label > span) {
@@ -679,7 +688,41 @@ onMounted(load);
 }
 
 .cms-admin-host :deep(.admin-form-grid) {
+  display: grid;
   gap: 0.75rem;
+}
+
+.cms-admin-host :deep(.admin-form-grid.two-col) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cms-admin-host :deep(.admin-form-grid.three-col) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cms-admin-host :deep(.admin-form-grid .span-two) {
+  grid-column: 1 / -1;
+}
+
+.cms-admin-host :deep(.admin-explorer-step-list) {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.cms-admin-host :deep(.admin-explorer-step-title) {
+  margin: 0 0 0.75rem;
+  color: rgb(209 213 219);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.cms-admin-host :deep(.admin-form-grid label.admin-toggle-field) {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  align-self: end;
+  gap: 0.625rem;
 }
 
 .cms-admin-host :deep(.admin-toggle-row) {
