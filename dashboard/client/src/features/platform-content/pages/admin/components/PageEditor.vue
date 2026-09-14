@@ -236,6 +236,7 @@ function addCard() {
     id,
     title: 'New container',
     body: 'Describe the relevance of this capability to the vCPPS.',
+    iconSource: 'vector',
     iconKey: 'Box',
     iconAsset: '',
     tone: 'blue',

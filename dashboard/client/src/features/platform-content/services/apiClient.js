@@ -103,6 +103,14 @@ export const contentApi = {
       ...auth(),
     });
   },
+  revertNavigation(expectedDraftVersion) {
+    return request({
+      url: `${BASE}/admin/platform-content/navigation/revert`,
+      method: 'POST',
+      data: { expectedDraftVersion },
+      ...auth(),
+    });
+  },
   saveDraftIndustryExplorer(industryExplorer, expectedDraftVersion) {
     return request({
       url: `${BASE}/admin/platform-content/industry-explorer/draft`,

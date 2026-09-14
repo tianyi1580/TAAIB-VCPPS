@@ -915,6 +915,30 @@ router.post('/platform-content/navigation/publish', requireWriteAdmin, async (re
   }
 });
 
+router.post('/platform-content/navigation/revert', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.revertNavigationDraft(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      navigation: store.draft.navigation,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
 router.put('/platform-content/industry-explorer/draft', requireWriteAdmin, async (req, res) => {
   try {
     const parsed = parseOrThrow(industryExplorerUpdateSchema, req.body, 'Industry Explorer update validation failed');

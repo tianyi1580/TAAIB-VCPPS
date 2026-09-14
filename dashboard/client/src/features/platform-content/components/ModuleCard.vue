@@ -1,18 +1,18 @@
 <template>
   <article class="content-card" :class="`tone-${card.tone || 'neutral'}`">
     <div class="content-card-icon" aria-hidden="true">
+      <img
+        v-if="usesAssetIcon"
+        class="content-card-icon-asset"
+        :src="card.iconAsset"
+        alt=""
+      />
       <IconRenderer
-        v-if="card.iconKey"
+        v-else
         :icon-key="card.iconKey"
         :size="36"
         :stroke-width="1.75"
         class="content-card-vector-icon"
-      />
-      <img
-        v-else-if="card.iconAsset"
-        class="content-card-icon-asset"
-        :src="card.iconAsset"
-        alt=""
       />
     </div>
     <div class="content-card-copy">
@@ -23,9 +23,14 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
 import IconRenderer from './IconRenderer.vue';
 
-defineProps({
+const props = defineProps({
   card: { type: Object, required: true },
 });
+
+const usesAssetIcon = computed(() =>
+  props.card.iconSource === 'asset' && Boolean(props.card.iconAsset),
+);
 </script>

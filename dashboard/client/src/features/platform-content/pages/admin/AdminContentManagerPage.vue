@@ -117,6 +117,14 @@
           <button
             type="button"
             class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="revertNavigation"
+          >
+            Revert draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
             :disabled="!canWrite || busy || !navigationDirty"
             @click="saveNavigation"
           >
@@ -434,6 +442,22 @@ async function publishNavigation() {
   }
 }
 
+async function revertNavigation() {
+  if (!props.canWrite) return;
+  if (!window.confirm('Replace the navigation draft with the currently published copy?')) return;
+  try {
+    const result = await run(
+      () => contentApi.revertNavigation(draftVersion.value),
+      'Navigation draft restored from published content.',
+    );
+    bundle.value.draft.navigation = clone(result.navigation);
+    workingNavigation.value = clone(result.navigation);
+    savedNavigationSnapshot.value = JSON.stringify(workingNavigation.value);
+  } catch {
+    // Error already surfaced.
+  }
+}
+
 async function saveIndustryExplorer() {
   if (!props.canWrite) return null;
   try {
@@ -664,6 +688,13 @@ onMounted(load);
 
 .cms-admin-host :deep(.admin-card-preview-icon) {
   color: #ecbe41;
+  flex-shrink: 0;
+}
+
+.cms-admin-host :deep(.admin-card-preview-asset) {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
   flex-shrink: 0;
 }
 

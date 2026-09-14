@@ -1,7 +1,66 @@
 /**
- * Controlled defaults for Industry Explorer CMS copy and Smart Manufacturing CTA.
+ * Controlled defaults for Industry Explorer CMS copy and platform page CTAs.
  * Merged into platformContentSeed.json at initialization.
  */
+const PLATFORM_CTA_TARGETS = {
+  erp: process.env.PLATFORM_CONTENT_ERP_URL || 'https://erp.tiemac.com',
+  isg: process.env.PLATFORM_CONTENT_ISG_URL || 'https://isg.tiemac.com',
+  smartManufacturing: process.env.PLATFORM_CONTENT_SMART_MANUFACTURING_ROUTE || '/dashboard',
+};
+
+function normalizeCardIconSource(card) {
+  if (!card || typeof card !== 'object') return card;
+  return {
+    ...card,
+    iconSource: card.iconSource || (card.iconAsset ? 'asset' : 'vector'),
+    iconKey: card.iconKey || 'Box',
+    iconAsset: card.iconAsset || '',
+  };
+}
+
+function normalizePageIcons(page) {
+  if (!page || typeof page !== 'object') return page;
+  const next = { ...page };
+  if (Array.isArray(next.cards)) {
+    next.cards = next.cards.map((card) => normalizeCardIconSource(card));
+  }
+  if (next.summary) {
+    next.summary = {
+      ...next.summary,
+      iconSource: next.summary.iconSource || (next.summary.iconAsset ? 'asset' : 'vector'),
+      iconKey: next.summary.iconKey || 'Lightbulb',
+      iconAsset: next.summary.iconAsset || '',
+    };
+  }
+  return next;
+}
+
+function applyDeploymentCtaTargets(pages = {}) {
+  const next = structuredClone(pages);
+  if (next.erp?.cta) {
+    next.erp = normalizePageIcons(next.erp);
+    if (!next.erp.cta.target) {
+      next.erp.cta.target = PLATFORM_CTA_TARGETS.erp;
+      next.erp.cta.enabled = true;
+    }
+  }
+  if (next.isg?.cta) {
+    next.isg = normalizePageIcons(next.isg);
+    if (!next.isg.cta.target) {
+      next.isg.cta.target = PLATFORM_CTA_TARGETS.isg;
+      next.isg.cta.enabled = true;
+    }
+  }
+  if (next['smart-manufacturing']?.cta) {
+    next['smart-manufacturing'] = normalizePageIcons(next['smart-manufacturing']);
+    if (!next['smart-manufacturing'].cta.target) {
+      next['smart-manufacturing'].cta.target = PLATFORM_CTA_TARGETS.smartManufacturing;
+      next['smart-manufacturing'].cta.enabled = true;
+    }
+  }
+  return next;
+}
+
 const INDUSTRY_EXPLORER_DEFAULTS = {
   pageKicker: 'Tier 1 Industry Explorer',
   defaultTitle: 'Choose your industry starter vCPPS',
@@ -124,8 +183,8 @@ const INDUSTRY_EXPLORER_DEFAULTS = {
 
 function applySeedPatches(seed) {
   const next = structuredClone(seed);
-  if (next.pages?.['smart-manufacturing']?.cta) {
-    next.pages['smart-manufacturing'].cta.target = '/dashboard';
+  if (next.pages) {
+    next.pages = applyDeploymentCtaTargets(next.pages);
   }
   next.industryExplorer = {
     ...(next.industryExplorer || {}),
@@ -135,6 +194,10 @@ function applySeedPatches(seed) {
 }
 
 module.exports = {
+  PLATFORM_CTA_TARGETS,
   INDUSTRY_EXPLORER_DEFAULTS,
+  normalizeCardIconSource,
+  normalizePageIcons,
+  applyDeploymentCtaTargets,
   applySeedPatches,
 };

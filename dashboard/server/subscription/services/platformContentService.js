@@ -5,7 +5,7 @@ const PlatformContentBundle = require('../models/PlatformContentBundle');
 const PlatformContentRevision = require('../models/PlatformContentRevision');
 const { writeAudit } = require('./auditService');
 const { resolvePrimaryPlatformRole } = require('./platformAdminPermissions');
-const { applySeedPatches } = require('../seed/platformContentDefaults');
+const { applySeedPatches, normalizePageIcons, applyDeploymentCtaTargets } = require('../seed/platformContentDefaults');
 const {
   pageSchema,
   navigationSchema,
@@ -162,8 +162,10 @@ async function getPublicNavigation() {
 
 async function getPublishedPage(slug) {
   const store = await getBundleDoc();
-  const page = store.published.pages[slug];
-  if (!page) return null;
+  const rawPage = store.published.pages[slug];
+  if (!rawPage) return null;
+  const patchedPages = applyDeploymentCtaTargets({ [slug]: normalizePageIcons(rawPage) });
+  const page = patchedPages[slug];
   return {
     version: store.publishedVersion,
     brand: store.published.brand,
@@ -201,6 +203,16 @@ async function getAdminBundle() {
   const store = await getBundleDoc();
   const draft = clone(store.draft);
   const published = clone(store.published);
+  if (draft.pages) {
+    draft.pages = applyDeploymentCtaTargets(
+      Object.fromEntries(Object.entries(draft.pages).map(([slug, page]) => [slug, normalizePageIcons(page)])),
+    );
+  }
+  if (published.pages) {
+    published.pages = applyDeploymentCtaTargets(
+      Object.fromEntries(Object.entries(published.pages).map(([slug, page]) => [slug, normalizePageIcons(page)])),
+    );
+  }
   if (draft.industryExplorer) {
     draft.industryExplorer = normalizeIndustryExplorer(draft.industryExplorer);
   }
@@ -217,7 +229,11 @@ async function getAdminBundle() {
 }
 
 async function updateDraftPage(slug, pageInput, expectedDraftVersion, actor, meta = {}) {
-  const page = parseOrThrow(pageSchema, pageInput, 'Page validation failed');
+  const page = parseOrThrow(
+    pageSchema,
+    normalizePageIcons(pageInput),
+    'Page validation failed',
+  );
   if (page.slug !== slug) {
     const err = new Error('Slug in path and payload must match.');
     err.status = 400;
@@ -255,7 +271,7 @@ async function publishPage(slug, expectedDraftVersion, actor, meta = {}) {
     err.status = 404;
     throw err;
   }
-  const validated = parseOrThrow(pageSchema, page, 'Page validation failed');
+  const validated = parseOrThrow(pageSchema, normalizePageIcons(page), 'Page validation failed');
   const updated = await PlatformContentBundle.findOneAndUpdate(
     { bundleKey: BUNDLE_KEY, draftVersion: expectedDraftVersion },
     {
@@ -410,6 +426,32 @@ async function updateDraftIndustryExplorer(explorerInput, expectedDraftVersion, 
   return updated;
 }
 
+async function revertNavigationDraft(expectedDraftVersion, actor, meta = {}) {
+  const current = await getBundleDoc();
+  if (current.draftVersion !== expectedDraftVersion) {
+    throw conflictError('Draft version conflict. Reload before reverting.', current.draftVersion);
+  }
+  if (!Array.isArray(current.published.navigation) || !current.published.navigation.length) {
+    const err = new Error('Published navigation not found.');
+    err.status = 404;
+    throw err;
+  }
+  const { updated } = await mutateDraft((draft) => {
+    draft.navigation = clone(current.published.navigation);
+    return draft;
+  }, meta);
+  await auditContentAction({
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    actionType: 'platform_content.navigation.draft.reverted',
+    subject: 'navigation',
+    summary: 'Navigation draft restored from published content.',
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return updated;
+}
+
 async function publishIndustryExplorer(expectedDraftVersion, actor, meta = {}) {
   const current = await getBundleDoc();
   if (current.draftVersion !== expectedDraftVersion) {
@@ -517,6 +559,7 @@ module.exports = {
   revertPageDraft,
   updateDraftNavigation,
   publishNavigation,
+  revertNavigationDraft,
   updateDraftIndustryExplorer,
   publishIndustryExplorer,
   revertIndustryExplorerDraft,

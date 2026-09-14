@@ -412,6 +412,7 @@ async function run() {
   console.log('\nFlow 12 — Platform Content CMS:');
   await test('platform content seed validates with industry explorer defaults', () => {
     const { readControlledSeed } = require('../services/platformContentService');
+    const { PLATFORM_CTA_TARGETS } = require('../seed/platformContentDefaults');
     const seed = readControlledSeed();
     assert.strictEqual(seed.schemaVersion, 1);
     assert.ok(seed.pages.erp);
@@ -420,7 +421,10 @@ async function run() {
     assert.strictEqual(seed.pages.erp.cards.length, 16);
     assert.strictEqual(seed.pages.isg.cards.length, 16);
     assert.strictEqual(seed.pages['smart-manufacturing'].cards.length, 7);
-    assert.strictEqual(seed.pages['smart-manufacturing'].cta.target, '/dashboard');
+    assert.strictEqual(seed.pages.erp.cta.target, PLATFORM_CTA_TARGETS.erp);
+    assert.strictEqual(seed.pages.isg.cta.target, PLATFORM_CTA_TARGETS.isg);
+    assert.strictEqual(seed.pages['smart-manufacturing'].cta.target, PLATFORM_CTA_TARGETS.smartManufacturing);
+    assert.strictEqual(seed.pages.erp.cards[0].iconSource, 'asset');
     assert.ok(seed.industryExplorer?.guide?.steps?.length >= 5);
     assert.strictEqual(seed.industryExplorer?.summaryPanels?.length, 3);
     assert.strictEqual(seed.industryExplorer.summaryPanels[0].tone, 'teal');
@@ -488,6 +492,7 @@ async function run() {
     assert.ok(pub.includes('/platform-content/industry-explorer'));
     assert.ok(admin.includes("router.get('/platform-content'"));
     assert.ok(admin.includes('/platform-content/pages/:slug/publish'));
+    assert.ok(admin.includes('/platform-content/navigation/revert'));
     assert.ok(admin.includes('/platform-content/industry-explorer/publish'));
     assert.ok(admin.includes('canManageContent'));
   });
@@ -516,12 +521,14 @@ async function run() {
         id: 'x',
         title: 'X',
         body: 'Body',
+        iconSource: 'vector',
         iconKey: 'Box',
+        iconAsset: '',
         tone: 'blue',
         order: 1,
         enabled: true,
       }],
-      summary: { title: 'S', body: 'B', iconKey: 'Lightbulb' },
+      summary: { title: 'S', body: 'B', iconSource: 'vector', iconKey: 'Lightbulb', iconAsset: '' },
       cta: {
         label: 'Login',
         kind: 'external',
@@ -554,12 +561,14 @@ async function run() {
         id: 'x',
         title: 'X',
         body: 'Body',
+        iconSource: 'vector',
         iconKey: 'Box',
+        iconAsset: '',
         tone: 'blue',
         order: 1,
         enabled: true,
       }],
-      summary: { title: 'S', body: 'B', iconKey: 'Lightbulb' },
+      summary: { title: 'S', body: 'B', iconSource: 'vector', iconKey: 'Lightbulb', iconAsset: '' },
       cta: {
         label: 'Go',
         kind: 'internal',
@@ -588,11 +597,13 @@ async function run() {
   await test('Industry Explorer consumes CMS copy instead of template v-html', () => {
     const explorer = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/IndustryExplorer.vue'), 'utf8');
     const service = fs.readFileSync(path.join(__dirname, '../services/industryExplorerService.js'), 'utf8');
+    const moduleCard = fs.readFileSync(path.join(__dirname, '../../../client/src/features/platform-content/components/ModuleCard.vue'), 'utf8');
     assert.ok(explorer.includes('explorer.value?.content'));
     assert.ok(explorer.includes('provisionedText'));
     assert.ok(!explorer.includes('v-html'));
     assert.ok(service.includes('loadPublishedExplorerCopy'));
     assert.ok(service.includes('resolveTemplatePresentation'));
+    assert.ok(moduleCard.includes("card.iconSource === 'asset'"));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

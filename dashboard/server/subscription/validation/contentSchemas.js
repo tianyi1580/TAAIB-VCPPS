@@ -25,6 +25,7 @@ const cardSchema = z.object({
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(160),
   body: z.string().min(1).max(700),
+  iconSource: z.enum(['asset', 'vector']),
   iconKey,
   iconAsset: localAssetPath.optional().or(z.literal('')),
   tone: z.enum(['blue', 'teal', 'orange', 'neutral']),
@@ -81,6 +82,7 @@ const pageSchema = z.object({
   summary: z.object({
     title: z.string().min(1).max(180),
     body: z.string().min(1).max(1600),
+    iconSource: z.enum(['asset', 'vector']),
     iconKey,
     iconAsset: localAssetPath.optional().or(z.literal('')),
   }),
