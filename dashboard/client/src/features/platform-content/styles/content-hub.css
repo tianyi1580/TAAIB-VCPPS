@@ -179,8 +179,16 @@
   object-fit: contain;
   background: transparent;
   border-radius: 0;
-  mix-blend-mode: darken;
 }
+
+.content-card-vector-icon {
+  color: #ecbe41;
+}
+
+.content-card.tone-teal .content-card-vector-icon { color: #2dd4bf; }
+.content-card.tone-orange .content-card-vector-icon { color: #fb923c; }
+.content-card.tone-blue .content-card-vector-icon { color: #60a5fa; }
+.content-card.tone-neutral .content-card-vector-icon { color: #d1d5db; }
 
 .content-card-copy h3 {
   margin: 4px 0 7px;
@@ -220,12 +228,15 @@
   border-radius: 0;
 }
 
+.content-summary-vector-icon {
+  color: #ecbe41;
+}
+
 .content-summary-icon-asset {
   width: 58px;
   height: 58px;
   object-fit: contain;
   background: transparent;
-  mix-blend-mode: darken;
 }
 
 .content-summary-copy h2 {

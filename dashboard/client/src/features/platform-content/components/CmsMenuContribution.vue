@@ -8,7 +8,7 @@
       <template v-for="item in menuItems" :key="item.key">
         <div v-if="item.collapsible">
           <button class="submenu-button" type="button" @click="toggle(item.key)">
-            <IconRenderer :icon-key="item.iconKey" class="sidebar-menu-icon" />
+            <IconRenderer :icon-key="item.iconKey" :size="20" class="h-5 w-5 mr-2 shrink-0" />
             {{ item.label }}
             <span class="ml-auto">
               <ChevronDownIcon
@@ -30,7 +30,7 @@
               :to="child.to"
               @click="emitNavClick"
             >
-              <IconRenderer :icon-key="child.iconKey" class="sidebar-menu-icon" />
+              <IconRenderer :icon-key="child.iconKey" :size="20" class="h-5 w-5 mr-2 shrink-0" />
               {{ child.label }}
             </router-link>
           </div>
@@ -43,7 +43,7 @@
           :to="item.to"
           @click="emitNavClick"
         >
-          <IconRenderer :icon-key="item.iconKey" class="sidebar-menu-icon" />
+          <IconRenderer :icon-key="item.iconKey" :size="20" class="h-5 w-5 mr-2 shrink-0" />
           {{ item.label }}
         </router-link>
       </template>
@@ -131,12 +131,3 @@ function toggle(key) {
 
 onMounted(load);
 </script>
-
-<style scoped>
-.sidebar-menu-icon {
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-right: 0.5rem;
-  flex-shrink: 0;
-}
-</style>

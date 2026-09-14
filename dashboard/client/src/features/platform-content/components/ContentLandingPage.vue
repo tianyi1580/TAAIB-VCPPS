@@ -44,8 +44,14 @@
 
       <section class="content-summary-panel">
         <div class="content-summary-icon" aria-hidden="true">
-          <img v-if="page.summary.iconAsset" class="content-summary-icon-asset" :src="page.summary.iconAsset" alt="" />
-          <IconRenderer v-else :icon-key="page.summary.iconKey" :size="44" :stroke-width="1.8" />
+          <IconRenderer
+            v-if="page.summary.iconKey"
+            :icon-key="page.summary.iconKey"
+            :size="44"
+            :stroke-width="1.75"
+            class="content-summary-vector-icon"
+          />
+          <img v-else-if="page.summary.iconAsset" class="content-summary-icon-asset" :src="page.summary.iconAsset" alt="" />
         </div>
         <div class="content-summary-copy">
           <h2>{{ page.summary.title }}</h2>

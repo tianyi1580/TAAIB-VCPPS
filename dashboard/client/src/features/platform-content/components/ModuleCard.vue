@@ -1,8 +1,19 @@
 <template>
   <article class="content-card" :class="`tone-${card.tone || 'neutral'}`">
     <div class="content-card-icon" aria-hidden="true">
-      <img v-if="card.iconAsset" class="content-card-icon-asset" :src="card.iconAsset" alt="" />
-      <IconRenderer v-else :icon-key="card.iconKey" :size="34" :stroke-width="1.9" />
+      <IconRenderer
+        v-if="card.iconKey"
+        :icon-key="card.iconKey"
+        :size="36"
+        :stroke-width="1.75"
+        class="content-card-vector-icon"
+      />
+      <img
+        v-else-if="card.iconAsset"
+        class="content-card-icon-asset"
+        :src="card.iconAsset"
+        alt=""
+      />
     </div>
     <div class="content-card-copy">
       <h3>{{ card.title }}</h3>
