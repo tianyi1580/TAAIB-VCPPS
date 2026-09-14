@@ -1,5 +1,5 @@
 <template>
-  <section class="admin-content-page">
+  <section class="admin-content-page admin-content-page--host">
     <header class="admin-content-header">
       <div>
         <span class="admin-kicker">Admin Content Management</span>
@@ -173,7 +173,8 @@ const navigationDirty = computed(() => JSON.stringify(workingNavigation.value) !
 const explorerDirty = computed(() => workingExplorer.value && JSON.stringify(workingExplorer.value) !== savedExplorerSnapshot.value);
 
 function clone(value) {
-  return structuredClone(value);
+  // Plain JSON clone — structuredClone fails on Vue reactive proxies from the loaded bundle.
+  return JSON.parse(JSON.stringify(value ?? null));
 }
 
 function selectPage(slug) {

@@ -1,9 +1,9 @@
 <template>
-  <div class="flex h-screen body-bg">
+  <div class="flex h-screen body-bg overflow-hidden">
     <!-- Sidebar -->
     <aside
         v-if="isSidebarVisible"
-        class="w-64 bg-gray-800 border-r border-gray-700 sidebarPosition"
+        class="w-64 shrink-0 min-w-[16rem] bg-gray-800 border-r border-gray-700 sidebarPosition"
     >
       <div class="h-full flex flex-col overflowScroll">
         <!-- Logo -->
@@ -272,7 +272,7 @@
     </aside>
 
     <!-- Main Content -->
-    <div class="flex-1 flex flex-col">
+    <div class="flex-1 flex flex-col min-w-0">
       <!-- Header -->
       <header
           class="h-16 border-b border-gray-700 flex items-center justify-between px-6 header"

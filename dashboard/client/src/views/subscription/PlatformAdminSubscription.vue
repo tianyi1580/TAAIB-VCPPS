@@ -950,7 +950,7 @@ async function handleTabChange(tab: Tab) {
 </script>
 
 <template>
-  <div class="p-6 max-w-7xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
+  <div class="p-6 max-w-7xl mx-auto min-w-0 text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
     <div class="flex justify-between items-center mb-6">
       <div>
         <h1 class="text-2xl font-bold text-[#ECBE41]">Platform Admin — Subscription</h1>
