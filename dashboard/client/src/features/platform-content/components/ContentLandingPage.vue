@@ -1,59 +1,74 @@
 <template>
-  <div class="space-y-6 content-platform-page" :aria-labelledby="`${page.slug}-title`">
-    <div v-if="page.subtitle" class="card cards">
-      <h2 :id="`${page.slug}-title`" class="sr-only">{{ page.title }}</h2>
-      <p class="text-md font-semibold text-white">{{ page.subtitle }}</p>
-    </div>
+  <section
+    class="content-landing content-platform-page"
+    :style="pageStyle"
+    :aria-labelledby="`${page.slug}-title`"
+  >
+    <div class="content-landing-inner" :style="{ maxWidth: `${page.layout.maxWidthPx}px` }">
+      <header class="content-header">
+        <div class="content-brand-block">
+          <img v-if="brand?.logoUrl" class="content-brand-logo" :src="brand.logoUrl" :alt="brand.name || 'Tiemac'" />
+          <div v-else class="content-brand-fallback">{{ brand?.name || 'Tiemac' }}</div>
+        </div>
 
-    <div :class="gridClass">
-      <ModuleCard v-for="card in primaryCards" :key="card.id" :card="card" />
-    </div>
+        <div class="content-heading-block">
+          <h1 :id="`${page.slug}-title`">{{ page.title }}</h1>
+          <p>{{ page.subtitle }}</p>
+        </div>
 
-    <div v-if="centeredRemainder.length" class="flex flex-wrap justify-center gap-6">
-      <div
-        v-for="card in centeredRemainder"
-        :key="card.id"
-        class="w-full sm:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] max-w-sm"
-      >
-        <ModuleCard :card="card" />
+        <div class="content-slogan-block" aria-label="Product message">
+          <span v-for="line in page.headerSloganLines" :key="line">{{ line }}</span>
+        </div>
+      </header>
+
+      <div class="content-header-rule">
+        <span class="content-header-rule-main"></span>
+        <span class="content-header-rule-accent"></span>
       </div>
-    </div>
+      <p v-if="page.headerMicroSlogan" class="content-micro-slogan">{{ page.headerMicroSlogan }}</p>
 
-    <section class="card cards">
-      <div class="grid grid-cols-1 lg:grid-cols-[auto_1fr_auto] gap-6 items-center">
-        <div class="content-summary-icon" aria-hidden="true">
-          <img
-            v-if="page.summary.iconAsset"
-            class="content-summary-icon-asset"
-            :src="page.summary.iconAsset"
-            alt=""
+      <div class="content-card-layout">
+        <div class="content-card-grid" :style="gridStyle">
+          <ModuleCard v-for="card in primaryCards" :key="card.id" :card="card" />
+        </div>
+
+        <div v-if="centeredRemainder.length" class="content-card-centered-row">
+          <ModuleCard
+            v-for="card in centeredRemainder"
+            :key="card.id"
+            class="content-card-centered"
+            :card="card"
           />
-          <IconRenderer v-else :icon-key="page.summary.iconKey" class="h-12 w-12 text-[#ECBE41]" />
         </div>
-        <div class="min-w-0">
-          <h2 class="text-xl font-semibold text-[#ECBE41]">{{ page.summary.title }}</h2>
-          <p class="mt-2 text-sm text-gray-300 leading-relaxed">{{ page.summary.body }}</p>
+      </div>
+
+      <section class="content-summary-panel">
+        <div class="content-summary-icon" aria-hidden="true">
+          <img v-if="page.summary.iconAsset" class="content-summary-icon-asset" :src="page.summary.iconAsset" alt="" />
+          <IconRenderer v-else :icon-key="page.summary.iconKey" :size="44" :stroke-width="1.8" />
         </div>
-        <div class="flex flex-col items-stretch lg:items-end gap-2">
+        <div class="content-summary-copy">
+          <h2>{{ page.summary.title }}</h2>
+          <p>{{ page.summary.body }}</p>
+        </div>
+        <div class="content-summary-action">
           <ContentActionButton :action="page.cta" />
-          <p
-            v-if="page.cta.requiresSeparateLogin"
-            class="text-xs text-gray-400 text-center lg:text-right"
-          >
+          <p v-if="page.cta.requiresSeparateLogin" class="content-login-note">
             Separate login required at destination
           </p>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <footer class="content-platform-footer">
-      <span>{{ page.footer.ownerText }}</span>
-      <div class="content-platform-footer-right">
-        <span>{{ page.footer.versionText }}</span>
-        <strong>{{ page.footer.sloganText }}</strong>
-      </div>
-    </footer>
-  </div>
+      <footer class="content-footer">
+        <span>{{ page.footer.ownerText }}</span>
+        <div class="content-footer-right">
+          <span>{{ page.footer.versionText }}</span>
+          <i aria-hidden="true"></i>
+          <strong>{{ page.footer.sloganText }}</strong>
+        </div>
+      </footer>
+    </div>
+  </section>
 </template>
 
 <script setup>
@@ -67,6 +82,17 @@ const props = defineProps({
   brand: { type: Object, required: true },
 });
 
+const pageStyle = computed(() => ({
+  '--content-primary': props.page.theme.primary,
+  '--content-secondary': props.page.theme.secondary,
+  '--content-accent': props.page.theme.accent,
+  '--content-surface': props.page.theme.surface,
+  '--content-surface-alt': props.page.theme.surfaceAlt,
+  '--content-border': props.page.theme.border,
+  '--content-text': props.page.theme.text,
+  '--content-muted': props.page.theme.muted,
+}));
+
 const orderedCards = computed(() => [...props.page.cards].sort((a, b) => a.order - b.order));
 const remainderCount = computed(() => orderedCards.value.length % props.page.layout.columns);
 const shouldCenterRemainder = computed(() => props.page.layout.centerLastRow && remainderCount.value > 0);
@@ -77,13 +103,7 @@ const centeredRemainder = computed(() => (shouldCenterRemainder.value
   ? orderedCards.value.slice(-remainderCount.value)
   : []));
 
-const gridClass = computed(() => {
-  const cols = props.page.layout?.columns || 4;
-  const base = 'grid grid-cols-1 sm:grid-cols-2 gap-6';
-  if (cols >= 5) return `${base} md:grid-cols-4 lg:grid-cols-5`;
-  if (cols === 4) return `${base} md:grid-cols-3 lg:grid-cols-4`;
-  if (cols === 3) return `${base} md:grid-cols-3`;
-  if (cols === 2) return `${base} md:grid-cols-2`;
-  return `${base} md:grid-cols-3 lg:grid-cols-4`;
-});
+const gridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${props.page.layout.columns}, minmax(0, 1fr))`,
+}));
 </script>
