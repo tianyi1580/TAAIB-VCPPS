@@ -91,11 +91,28 @@
           <span>Summary title</span>
           <input v-model.trim="page.summary.title" type="text" maxlength="180" />
         </label>
-        <label class="span-two">
-          <span>Summary icon</span>
+        <label>
+          <span>Summary icon source</span>
+          <select v-model="page.summary.iconSource">
+            <option value="asset">Design guide PNG</option>
+            <option value="vector">Lucide vector</option>
+          </select>
+        </label>
+        <label v-if="page.summary.iconSource === 'vector'">
+          <span>Lucide icon</span>
           <select v-model="page.summary.iconKey">
             <option v-for="icon in iconOptions" :key="icon" :value="icon">{{ icon }}</option>
           </select>
+        </label>
+        <label v-else class="span-two">
+          <span>PNG asset path</span>
+          <input
+            v-model.trim="page.summary.iconAsset"
+            type="text"
+            maxlength="240"
+            placeholder="/content-icons/erp-summary.png"
+          />
+          <small>Seeded design-guide crops live under /content-icons/</small>
         </label>
         <label class="span-two">
           <span>Summary body</span>

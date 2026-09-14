@@ -777,6 +777,8 @@ const {
   pageUpdateSchema,
   navigationUpdateSchema,
   industryExplorerUpdateSchema,
+  brandUpdateSchema,
+  publishAllSchema,
   parseOrThrow,
 } = require('../validation/contentSchemas');
 const platformContentService = require('../services/platformContentService');
@@ -1000,6 +1002,103 @@ router.post('/platform-content/industry-explorer/revert', requireWriteAdmin, asy
       status: true,
       draftVersion: store.draftVersion,
       industryExplorer: store.draft.industryExplorer,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.put('/platform-content/brand/draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseOrThrow(brandUpdateSchema, req.body, 'Brand update validation failed');
+    const store = await platformContentService.updateDraftBrand(
+      parsed.brand,
+      parsed.expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      brand: store.draft.brand,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/brand/publish', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.publishBrand(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      publishedVersion: store.publishedVersion,
+      draftVersion: store.draftVersion,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/brand/revert', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.revertBrandDraft(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      brand: store.draft.brand,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/publish-all', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseOrThrow(publishAllSchema, req.body, 'Publish-all validation failed');
+    const store = await platformContentService.publishAllCoreContent(
+      parsed.expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      publishedVersion: store.publishedVersion,
+      draftVersion: store.draftVersion,
     });
   } catch (err) {
     const status = err.status || 500;

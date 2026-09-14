@@ -30,15 +30,26 @@
             {{ syncLabel }}
           </span>
         </div>
-        <button
-          v-if="canWrite"
-          type="button"
-          class="px-3 py-1 text-sm rounded border border-red-800 text-red-300 hover:bg-red-900/20 disabled:opacity-50"
-          :disabled="busy"
-          @click="resetAllDrafts"
-        >
-          Reset all drafts to seed
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-if="canWrite"
+            type="button"
+            class="px-3 py-1 text-sm bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400 disabled:opacity-50"
+            :disabled="busy"
+            @click="publishAll"
+          >
+            Publish all core content
+          </button>
+          <button
+            v-if="canWrite"
+            type="button"
+            class="px-3 py-1 text-sm rounded border border-red-800 text-red-300 hover:bg-red-900/20 disabled:opacity-50"
+            :disabled="busy"
+            @click="resetAllDrafts"
+          >
+            Reset all drafts to seed
+          </button>
+        </div>
       </div>
 
       <div class="flex flex-wrap gap-1 border-b border-gray-700 pb-3">
@@ -142,6 +153,42 @@
       </div>
 
       <div
+        v-else-if="mode === 'brand'"
+        class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-800/60 p-3"
+      >
+        <div>
+          <p class="font-medium text-gray-100">Global platform brand</p>
+          <p class="text-xs text-gray-400">Logo, name, tagline, and owner text shared across content landing pages.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="revertBrand"
+          >
+            Revert draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy || !brandDirty"
+            @click="saveBrand"
+          >
+            Save draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="publishBrand"
+          >
+            Publish
+          </button>
+        </div>
+      </div>
+
+      <div
         v-else-if="mode === 'industry_explorer'"
         class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-800/60 p-3"
       >
@@ -198,6 +245,10 @@
         <NavigationEditor v-model="workingNavigation" :disabled="!canWrite" />
       </div>
 
+      <div v-else-if="mode === 'brand'" class="rounded border border-gray-700 bg-gray-800/40 p-4">
+        <BrandEditor v-if="workingBrand" v-model="workingBrand" :disabled="!canWrite" />
+      </div>
+
       <div v-else-if="mode === 'industry_explorer'" class="rounded border border-gray-700 bg-gray-800/40 p-4">
         <IndustryExplorerEditor v-if="workingExplorer" v-model="workingExplorer" :disabled="!canWrite" />
       </div>
@@ -207,6 +258,7 @@
           <thead class="bg-gray-800 text-gray-400">
             <tr>
               <th class="p-2 text-left">Time</th>
+              <th class="p-2 text-left">Kind</th>
               <th class="p-2 text-left">Actor</th>
               <th class="p-2 text-left">Action</th>
               <th class="p-2 text-left">Subject</th>
@@ -216,13 +268,23 @@
           <tbody>
             <tr v-for="event in bundle.audit" :key="event.id" class="border-t border-gray-700">
               <td class="p-2 text-xs text-gray-400 whitespace-nowrap">{{ formatDate(event.at) }}</td>
+              <td class="p-2">
+                <span
+                  class="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wide"
+                  :class="event.kind === 'publish'
+                    ? 'bg-green-900/40 text-green-300 border border-green-800'
+                    : 'bg-gray-900/60 text-gray-300 border border-gray-700'"
+                >
+                  {{ event.kind === 'publish' ? 'Publish' : 'Activity' }}
+                </span>
+              </td>
               <td class="p-2">{{ event.actor }}</td>
               <td class="p-2 font-mono text-xs">{{ event.action }}</td>
               <td class="p-2">{{ event.subject }}</td>
               <td class="p-2 text-gray-400">{{ event.detail }}</td>
             </tr>
             <tr v-if="!bundle.audit.length">
-              <td colspan="5" class="p-3 text-sm text-gray-500">No content actions recorded yet.</td>
+              <td colspan="6" class="p-3 text-sm text-gray-500">No content actions recorded yet.</td>
             </tr>
           </tbody>
         </table>
@@ -236,6 +298,7 @@ import { computed, onMounted, ref } from 'vue';
 import ContentLandingPage from '../../components/ContentLandingPage.vue';
 import PageEditor from './components/PageEditor.vue';
 import NavigationEditor from './components/NavigationEditor.vue';
+import BrandEditor from './components/BrandEditor.vue';
 import IndustryExplorerEditor from './components/IndustryExplorerEditor.vue';
 import { contentApi } from '../../services/apiClient.js';
 
@@ -256,12 +319,15 @@ const workingPage = ref(null);
 const savedPageSnapshot = ref('');
 const workingNavigation = ref([]);
 const savedNavigationSnapshot = ref('');
+const workingBrand = ref(null);
+const savedBrandSnapshot = ref('');
 const workingExplorer = ref(null);
 const savedExplorerSnapshot = ref('');
 
 const modeTabs = [
   { id: 'pages', label: 'Page content' },
   { id: 'navigation', label: 'Navigation' },
+  { id: 'brand', label: 'Brand' },
   { id: 'industry_explorer', label: 'Industry Explorer' },
   { id: 'audit', label: 'Audit' },
 ];
@@ -274,6 +340,7 @@ const pageChoices = [
 
 const isDirty = computed(() => workingPage.value && JSON.stringify(workingPage.value) !== savedPageSnapshot.value);
 const navigationDirty = computed(() => JSON.stringify(workingNavigation.value) !== savedNavigationSnapshot.value);
+const brandDirty = computed(() => workingBrand.value && JSON.stringify(workingBrand.value) !== savedBrandSnapshot.value);
 const explorerDirty = computed(() => workingExplorer.value && JSON.stringify(workingExplorer.value) !== savedExplorerSnapshot.value);
 
 const syncLabel = computed(() => {
@@ -284,6 +351,10 @@ const syncLabel = computed(() => {
   if (mode.value === 'navigation') {
     if (navigationDirty.value) return 'Unsaved navigation changes';
     return 'Navigation draft synchronized';
+  }
+  if (mode.value === 'brand') {
+    if (brandDirty.value) return 'Unsaved brand changes';
+    return 'Brand draft synchronized';
   }
   if (mode.value === 'industry_explorer') {
     if (explorerDirty.value) return 'Unsaved explorer changes';
@@ -315,6 +386,11 @@ function syncNavigationFromBundle() {
   savedNavigationSnapshot.value = JSON.stringify(workingNavigation.value);
 }
 
+function syncBrandFromBundle() {
+  workingBrand.value = clone(bundle.value.draft.brand);
+  savedBrandSnapshot.value = JSON.stringify(workingBrand.value);
+}
+
 function syncExplorerFromBundle() {
   workingExplorer.value = clone(bundle.value.draft.industryExplorer);
   savedExplorerSnapshot.value = JSON.stringify(workingExplorer.value);
@@ -330,6 +406,7 @@ async function load() {
     selectedSlug.value = workingPage.value.slug;
     savedPageSnapshot.value = JSON.stringify(workingPage.value);
     syncNavigationFromBundle();
+    syncBrandFromBundle();
     syncExplorerFromBundle();
   } catch (error) {
     fatalError.value = error.message;
@@ -453,6 +530,80 @@ async function revertNavigation() {
     bundle.value.draft.navigation = clone(result.navigation);
     workingNavigation.value = clone(result.navigation);
     savedNavigationSnapshot.value = JSON.stringify(workingNavigation.value);
+  } catch {
+    // Error already surfaced.
+  }
+}
+
+async function saveBrand() {
+  if (!props.canWrite) return null;
+  try {
+    const result = await run(
+      () => contentApi.saveDraftBrand(workingBrand.value, draftVersion.value),
+      'Brand draft saved.',
+    );
+    bundle.value.draft.brand = clone(result.brand);
+    savedBrandSnapshot.value = JSON.stringify(workingBrand.value);
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+async function publishBrand() {
+  if (!props.canWrite) return;
+  try {
+    if (brandDirty.value) {
+      const saved = await saveBrand();
+      if (!saved) return;
+    }
+    await run(
+      () => contentApi.publishBrand(draftVersion.value),
+      'Brand published.',
+    );
+    await load();
+  } catch {
+    // Error already surfaced.
+  }
+}
+
+async function revertBrand() {
+  if (!props.canWrite) return;
+  if (!window.confirm('Replace the brand draft with the currently published copy?')) return;
+  try {
+    const result = await run(
+      () => contentApi.revertBrand(draftVersion.value),
+      'Brand draft restored from published content.',
+    );
+    bundle.value.draft.brand = clone(result.brand);
+    workingBrand.value = clone(result.brand);
+    savedBrandSnapshot.value = JSON.stringify(workingBrand.value);
+  } catch {
+    // Error already surfaced.
+  }
+}
+
+async function publishAll() {
+  if (!props.canWrite) return;
+  if (!window.confirm('Publish navigation, brand, ERP, ISG, and Smart Manufacturing from the current drafts?')) return;
+  try {
+    if (isDirty.value) {
+      const saved = await savePageDraft();
+      if (!saved) return;
+    }
+    if (navigationDirty.value) {
+      const saved = await saveNavigation();
+      if (!saved) return;
+    }
+    if (brandDirty.value) {
+      const saved = await saveBrand();
+      if (!saved) return;
+    }
+    await run(
+      () => contentApi.publishAll(draftVersion.value),
+      'Navigation, brand, and core pages published.',
+    );
+    await load();
   } catch {
     // Error already surfaced.
   }

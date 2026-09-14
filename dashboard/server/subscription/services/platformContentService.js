@@ -3,11 +3,13 @@ const path = require('path');
 const crypto = require('crypto');
 const PlatformContentBundle = require('../models/PlatformContentBundle');
 const PlatformContentRevision = require('../models/PlatformContentRevision');
+const AuditLog = require('../models/AuditLog');
 const { writeAudit } = require('./auditService');
 const { resolvePrimaryPlatformRole } = require('./platformAdminPermissions');
 const { applySeedPatches, normalizePageIcons, applyDeploymentCtaTargets } = require('../seed/platformContentDefaults');
 const {
   pageSchema,
+  brandSchema,
   navigationSchema,
   industryExplorerSchema,
   normalizeIndustryExplorer,
@@ -16,6 +18,7 @@ const {
 } = require('../validation/contentSchemas');
 
 const BUNDLE_KEY = 'default';
+const CORE_PAGE_SLUGS = ['erp', 'isg', 'smart-manufacturing'];
 const SEED_PATH = path.join(__dirname, '../seed/platformContentSeed.json');
 
 function clone(value) {
@@ -104,9 +107,53 @@ async function auditContentAction({
   });
 }
 
+async function syncPublishedDeploymentDefaults(existing) {
+  if (!existing?.published?.pages) return existing;
+
+  const needsPublishedPatch = CORE_PAGE_SLUGS.some((slug) => {
+    const page = existing.published.pages[slug];
+    return page?.cta && !page.cta.target;
+  });
+  if (!needsPublishedPatch) return existing;
+
+  const publishedPages = applyDeploymentCtaTargets({
+    ...existing.published.pages,
+  });
+  const draftPages = applyDeploymentCtaTargets({
+    ...(existing.draft?.pages || {}),
+  });
+
+  const updated = await PlatformContentBundle.findOneAndUpdate(
+    { bundleKey: BUNDLE_KEY },
+    {
+      $set: {
+        'published.pages': publishedPages,
+        'draft.pages': draftPages,
+      },
+      $inc: { publishedVersion: 1 },
+    },
+    { new: true },
+  ).lean();
+
+  if (updated) {
+    await auditContentAction({
+      actorEmail: 'system',
+      actorRole: 'system',
+      actionType: 'platform_content.deployment.cta.sync',
+      subject: 'content',
+      summary: `Persisted deployment CTA targets into published content (v${updated.publishedVersion}).`,
+    });
+  }
+
+  return updated || existing;
+}
+
 async function ensureInitialized() {
   const existing = await PlatformContentBundle.findOne({ bundleKey: BUNDLE_KEY }).lean();
-  if (existing) return existing;
+  if (existing) {
+    await syncPublishedDeploymentDefaults(existing);
+    return PlatformContentBundle.findOne({ bundleKey: BUNDLE_KEY }).lean();
+  }
   const seed = readControlledSeed();
   const doc = await PlatformContentBundle.create({
     bundleKey: BUNDLE_KEY,
@@ -185,18 +232,40 @@ async function getPublishedIndustryExplorer() {
 }
 
 async function getRecentAudit(limit = 100) {
-  const rows = await PlatformContentRevision.find({})
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
-  return rows.map((row) => ({
-    id: String(row._id),
-    at: row.createdAt,
-    actor: row.actorEmail,
-    action: row.subject,
-    subject: row.slug || row.subject,
-    detail: `Published version ${row.publishedVersion}`,
-  }));
+  const perSource = Math.max(limit, 50);
+  const [revisions, actions] = await Promise.all([
+    PlatformContentRevision.find({})
+      .sort({ createdAt: -1 })
+      .limit(perSource)
+      .lean(),
+    AuditLog.find({ targetEntityType: 'platform_content' })
+      .sort({ eventTimestamp: -1 })
+      .limit(perSource)
+      .lean(),
+  ]);
+
+  return [
+    ...revisions.map((row) => ({
+      id: `rev-${row._id}`,
+      at: row.createdAt,
+      actor: row.actorEmail,
+      action: row.subject,
+      subject: row.slug || row.subject,
+      detail: `Published snapshot · content v${row.publishedVersion}`,
+      kind: 'publish',
+    })),
+    ...actions.map((row) => ({
+      id: `audit-${row._id}`,
+      at: row.eventTimestamp,
+      actor: row.actorEmail,
+      action: row.actionType,
+      subject: row.targetEntityId || row.targetEntityType,
+      detail: row.summary || '',
+      kind: 'activity',
+    })),
+  ]
+    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .slice(0, limit);
 }
 
 async function getAdminBundle() {
@@ -514,6 +583,159 @@ async function revertIndustryExplorerDraft(expectedDraftVersion, actor, meta = {
   return updated;
 }
 
+async function updateDraftBrand(brandInput, expectedDraftVersion, actor, meta = {}) {
+  const brand = parseOrThrow(brandSchema, brandInput, 'Brand validation failed');
+  const current = await getBundleDoc();
+  if (current.draftVersion !== expectedDraftVersion) {
+    throw conflictError('Draft version conflict. Reload before saving brand.', current.draftVersion);
+  }
+  const { updated } = await mutateDraft((draft) => {
+    draft.brand = brand;
+    return draft;
+  }, meta);
+  await auditContentAction({
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    actionType: 'platform_content.brand.draft.saved',
+    subject: 'brand',
+    summary: `Brand draft saved as version ${updated.draftVersion}.`,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return updated;
+}
+
+async function publishBrand(expectedDraftVersion, actor, meta = {}) {
+  const current = await getBundleDoc();
+  if (current.draftVersion !== expectedDraftVersion) {
+    throw conflictError('Draft version conflict. Reload before publishing brand.', current.draftVersion);
+  }
+  const brand = parseOrThrow(brandSchema, current.draft.brand, 'Brand validation failed');
+  const updated = await PlatformContentBundle.findOneAndUpdate(
+    { bundleKey: BUNDLE_KEY, draftVersion: expectedDraftVersion },
+    {
+      $set: { 'published.brand': brand },
+      $inc: { publishedVersion: 1 },
+    },
+    { new: true },
+  ).lean();
+  if (!updated) {
+    const latest = await getBundleDoc();
+    throw conflictError('Draft version conflict. Reload before publishing brand.', latest?.draftVersion);
+  }
+  await recordRevision({
+    publishedVersion: updated.publishedVersion,
+    subject: 'brand.published',
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    snapshot: brand,
+  });
+  await auditContentAction({
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    actionType: 'platform_content.brand.published',
+    subject: 'brand',
+    summary: `Brand published as content version ${updated.publishedVersion}.`,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return updated;
+}
+
+async function revertBrandDraft(expectedDraftVersion, actor, meta = {}) {
+  const current = await getBundleDoc();
+  if (current.draftVersion !== expectedDraftVersion) {
+    throw conflictError('Draft version conflict. Reload before reverting brand.', current.draftVersion);
+  }
+  if (!current.published.brand) {
+    const err = new Error('Published brand not found.');
+    err.status = 404;
+    throw err;
+  }
+  const { updated } = await mutateDraft((draft) => {
+    draft.brand = clone(current.published.brand);
+    return draft;
+  }, meta);
+  await auditContentAction({
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    actionType: 'platform_content.brand.draft.reverted',
+    subject: 'brand',
+    summary: 'Brand draft restored from published content.',
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return updated;
+}
+
+async function publishAllCoreContent(expectedDraftVersion, actor, meta = {}) {
+  const current = await getBundleDoc();
+  if (current.draftVersion !== expectedDraftVersion) {
+    throw conflictError('Draft version conflict. Reload before publishing.', current.draftVersion);
+  }
+
+  const navigation = parseOrThrow(
+    navigationSchema,
+    current.draft.navigation,
+    'Navigation validation failed',
+  );
+  const brand = parseOrThrow(brandSchema, current.draft.brand, 'Brand validation failed');
+
+  const pages = { ...current.published.pages };
+  for (const slug of CORE_PAGE_SLUGS) {
+    const page = current.draft.pages[slug];
+    if (!page) {
+      const err = new Error(`Page not found: ${slug}`);
+      err.status = 404;
+      throw err;
+    }
+    pages[slug] = parseOrThrow(pageSchema, normalizePageIcons(page), `Page validation failed (${slug})`);
+  }
+  const patchedPages = applyDeploymentCtaTargets(pages);
+
+  const updated = await PlatformContentBundle.findOneAndUpdate(
+    { bundleKey: BUNDLE_KEY, draftVersion: expectedDraftVersion },
+    {
+      $set: {
+        'published.navigation': navigation,
+        'published.brand': brand,
+        'published.pages': patchedPages,
+      },
+      $inc: { publishedVersion: 1 },
+    },
+    { new: true },
+  ).lean();
+  if (!updated) {
+    const latest = await getBundleDoc();
+    throw conflictError('Draft version conflict. Reload before publishing.', latest?.draftVersion);
+  }
+
+  await recordRevision({
+    publishedVersion: updated.publishedVersion,
+    subject: 'bundle.core.published',
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    snapshot: {
+      navigation,
+      brand,
+      pages: CORE_PAGE_SLUGS.reduce((acc, slug) => {
+        acc[slug] = patchedPages[slug];
+        return acc;
+      }, {}),
+    },
+  });
+  await auditContentAction({
+    actorEmail: actor.email,
+    actorRole: actor.role,
+    actionType: 'platform_content.bundle.published',
+    subject: 'content',
+    summary: `Navigation, brand, and core pages published as content version ${updated.publishedVersion}.`,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+  });
+  return updated;
+}
+
 async function resetDraftToSeed(expectedDraftVersion, actor, meta = {}) {
   const seed = readControlledSeed();
   const current = await getBundleDoc();
@@ -563,6 +785,10 @@ module.exports = {
   updateDraftIndustryExplorer,
   publishIndustryExplorer,
   revertIndustryExplorerDraft,
+  updateDraftBrand,
+  publishBrand,
+  revertBrandDraft,
+  publishAllCoreContent,
   resetDraftToSeed,
   actorFromRequest,
   requestMeta,

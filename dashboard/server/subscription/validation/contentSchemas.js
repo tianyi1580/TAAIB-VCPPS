@@ -242,14 +242,16 @@ const industryExplorerSchema = z.object({
   }),
 });
 
+const brandSchema = z.object({
+  name: z.string().min(1).max(100),
+  tagline: z.string().max(160),
+  logoUrl: localAssetPath,
+  ownerText: z.string().min(1).max(140),
+});
+
 const contentSeedSchema = z.object({
   schemaVersion: z.number().int().positive(),
-  brand: z.object({
-    name: z.string().min(1).max(100),
-    tagline: z.string().max(160),
-    logoUrl: localAssetPath,
-    ownerText: z.string().min(1).max(140),
-  }),
+  brand: brandSchema,
   navigation: navigationSchema,
   pages: z.record(z.string(), pageSchema),
   industryExplorer: industryExplorerSchema,
@@ -270,6 +272,15 @@ const industryExplorerUpdateSchema = z.object({
   industryExplorer: industryExplorerSchema,
 });
 
+const brandUpdateSchema = z.object({
+  expectedDraftVersion: z.number().int().positive(),
+  brand: brandSchema,
+});
+
+const publishAllSchema = z.object({
+  expectedDraftVersion: z.number().int().positive(),
+});
+
 function parseOrThrow(schema, value, label) {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
@@ -282,6 +293,7 @@ function parseOrThrow(schema, value, label) {
 
 module.exports = {
   pageSchema,
+  brandSchema,
   navigationSchema,
   explorerPanelSchema,
   guideStepSchema,
@@ -291,5 +303,7 @@ module.exports = {
   pageUpdateSchema,
   navigationUpdateSchema,
   industryExplorerUpdateSchema,
+  brandUpdateSchema,
+  publishAllSchema,
   parseOrThrow,
 };

@@ -135,6 +135,38 @@ export const contentApi = {
       ...auth(),
     });
   },
+  saveDraftBrand(brand, expectedDraftVersion) {
+    return request({
+      url: `${BASE}/admin/platform-content/brand/draft`,
+      method: 'PUT',
+      data: { brand, expectedDraftVersion },
+      ...auth(),
+    });
+  },
+  publishBrand(expectedDraftVersion) {
+    return request({
+      url: `${BASE}/admin/platform-content/brand/publish`,
+      method: 'POST',
+      data: { expectedDraftVersion },
+      ...auth(),
+    });
+  },
+  revertBrand(expectedDraftVersion) {
+    return request({
+      url: `${BASE}/admin/platform-content/brand/revert`,
+      method: 'POST',
+      data: { expectedDraftVersion },
+      ...auth(),
+    });
+  },
+  publishAll(expectedDraftVersion) {
+    return request({
+      url: `${BASE}/admin/platform-content/publish-all`,
+      method: 'POST',
+      data: { expectedDraftVersion },
+      ...auth(),
+    });
+  },
   resetDraftToSeed(expectedDraftVersion) {
     return request({
       url: `${BASE}/admin/platform-content/draft/reset-to-seed`,
