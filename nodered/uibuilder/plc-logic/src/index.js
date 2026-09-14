@@ -870,7 +870,7 @@ const app = createApp({
 
         const isIndustryStarterSource = ref(false);
         const INDUSTRY_STARTER_SOURCE_URL =
-            'https://client.tiemac.com/api/subscription/public/industry-templates/source';
+            '/api/subscription/public/industry-templates/source';
 
         const refreshIndustryStarterSource = async (smid) => {
             const id = String(smid || '').trim();
