@@ -91,15 +91,11 @@
           <span>Summary title</span>
           <input v-model.trim="page.summary.title" type="text" maxlength="180" />
         </label>
-        <label>
+        <label class="span-two">
           <span>Summary icon</span>
           <select v-model="page.summary.iconKey">
             <option v-for="icon in iconOptions" :key="icon" :value="icon">{{ icon }}</option>
           </select>
-        </label>
-        <label>
-          <span>Seeded summary icon asset (optional)</span>
-          <input v-model.trim="page.summary.iconAsset" type="text" maxlength="240" placeholder="/content-icons/…" />
         </label>
         <label class="span-two">
           <span>Summary body</span>

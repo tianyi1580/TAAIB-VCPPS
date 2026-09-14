@@ -41,16 +41,6 @@
         <input v-model="card.enabled" type="checkbox" />
         <span>Visible</span>
       </label>
-      <label class="span-two admin-field-stack">
-        <span>Seeded icon asset (optional)</span>
-        <input
-          v-model.trim="card.iconAsset"
-          type="text"
-          maxlength="240"
-          placeholder="/content-icons/example.png"
-        />
-        <small>Optional PNG path from the design guide. Leave blank to use the vector icon above on the live page.</small>
-      </label>
     </div>
 
     <label class="admin-field-block">

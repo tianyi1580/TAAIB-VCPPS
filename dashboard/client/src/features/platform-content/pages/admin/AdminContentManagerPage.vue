@@ -541,22 +541,55 @@ onMounted(load);
   color: rgb(156 163 175);
 }
 
-.cms-admin-host :deep(.admin-form-grid input),
-.cms-admin-host :deep(.admin-form-grid textarea),
+.cms-admin-host :deep(.admin-form-grid label),
+.cms-admin-host :deep(.admin-field-block),
+.cms-admin-host :deep(.admin-repeat-row label),
+.cms-admin-host :deep(.admin-nav-child-row label),
+.cms-admin-host :deep(.admin-color-grid label) {
+  display: grid;
+  gap: 0.375rem;
+  align-content: start;
+}
+
+.cms-admin-host :deep(.admin-form-grid input:not([type='checkbox']):not([type='color'])),
 .cms-admin-host :deep(.admin-form-grid select),
+.cms-admin-host :deep(.admin-form-grid textarea),
 .cms-admin-host :deep(.admin-field-block textarea),
-.cms-admin-host :deep(.admin-repeat-row input),
-.cms-admin-host :deep(.admin-nav-child-row input),
+.cms-admin-host :deep(.admin-repeat-row input:not([type='checkbox'])),
+.cms-admin-host :deep(.admin-nav-child-row input:not([type='checkbox'])),
 .cms-admin-host :deep(.admin-nav-child-row select),
 .cms-admin-host :deep(.admin-color-control input[type='text']) {
   width: 100%;
-  padding: 0.375rem 0.75rem;
+  min-height: 2.375rem;
+  padding: 0.5rem 0.75rem;
   background: rgb(17 24 39);
   border: 1px solid rgb(75 85 99);
-  border-radius: 0.25rem;
+  border-radius: 0.375rem;
   font-size: 0.875rem;
+  line-height: 1.25;
   color: rgb(243 244 246);
   outline: none;
+  box-sizing: border-box;
+}
+
+.cms-admin-host :deep(.admin-form-grid textarea),
+.cms-admin-host :deep(.admin-field-block textarea) {
+  min-height: 5.5rem;
+  resize: vertical;
+}
+
+.cms-admin-host :deep(.admin-form-grid select),
+.cms-admin-host :deep(.admin-nav-child-row select) {
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, rgb(156 163 175) 50%),
+    linear-gradient(135deg, rgb(156 163 175) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1rem) calc(50% - 0.15rem),
+    calc(100% - 0.65rem) calc(50% - 0.15rem);
+  background-size: 0.35rem 0.35rem, 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  padding-right: 2rem;
 }
 
 .cms-admin-host :deep(.admin-form-grid input:focus),
@@ -565,8 +598,10 @@ onMounted(load);
 .cms-admin-host :deep(.admin-field-block textarea:focus),
 .cms-admin-host :deep(.admin-repeat-row input:focus),
 .cms-admin-host :deep(.admin-nav-child-row input:focus),
-.cms-admin-host :deep(.admin-nav-child-row select:focus) {
+.cms-admin-host :deep(.admin-nav-child-row select:focus),
+.cms-admin-host :deep(.admin-color-control input[type='text']:focus) {
   border-color: #ecbe41;
+  box-shadow: 0 0 0 1px rgb(236 190 65 / 0.25);
 }
 
 .cms-admin-host :deep(.admin-primary-button) {
@@ -624,20 +659,32 @@ onMounted(load);
   flex-shrink: 0;
 }
 
-.cms-admin-host :deep(.admin-field-stack) {
-  display: grid;
-  gap: 0.375rem;
+.cms-admin-host :deep(.admin-form-grid label > span),
+.cms-admin-host :deep(.admin-field-block > span),
+.cms-admin-host :deep(.admin-repeat-row label > span),
+.cms-admin-host :deep(.admin-nav-child-row label > span),
+.cms-admin-host :deep(.admin-color-grid label > span) {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
-.cms-admin-host :deep(.admin-field-stack small) {
-  color: rgb(107 114 128);
-  font-size: 0.75rem;
-  line-height: 1.4;
+.cms-admin-host :deep(.admin-color-control input[type='color']) {
+  width: 2.375rem;
+  height: 2.375rem;
+  padding: 0.125rem;
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.375rem;
+  background: rgb(17 24 39);
+}
+
+.cms-admin-host :deep(.admin-form-grid) {
+  gap: 0.75rem;
 }
 
 .cms-admin-host :deep(.admin-toggle-row) {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 0.75rem;
 }
 
@@ -645,13 +692,25 @@ onMounted(load);
   display: flex;
   align-items: center;
   gap: 0.625rem;
-  min-height: 2.25rem;
+  width: 100%;
+  min-height: 2.375rem;
   margin: 0;
   padding: 0.5rem 0.75rem;
   border: 1px solid rgb(75 85 99);
   border-radius: 0.375rem;
   background: rgb(17 24 39);
   cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cms-admin-host :deep(.admin-toggle-field:hover:not(.is-disabled)) {
+  border-color: rgb(157 104 67 / 0.85);
+}
+
+.cms-admin-host :deep(.admin-toggle-field:has(input:checked)) {
+  border-color: rgb(236 190 65 / 0.75);
+  background: rgb(55 48 43 / 0.55);
 }
 
 .cms-admin-host :deep(.admin-toggle-field.is-disabled) {
@@ -661,8 +720,10 @@ onMounted(load);
 
 .cms-admin-host :deep(.admin-toggle-field input[type='checkbox']) {
   width: 1rem !important;
-  height: 1rem;
+  height: 1rem !important;
+  min-height: 1rem;
   margin: 0;
+  padding: 0;
   accent-color: #ecbe41;
   flex-shrink: 0;
   cursor: inherit;
@@ -679,18 +740,32 @@ onMounted(load);
   display: flex !important;
   align-items: center;
   gap: 0.625rem !important;
-  min-height: 2.25rem;
+  width: 100%;
+  min-height: 2.375rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid rgb(75 85 99);
   border-radius: 0.375rem;
   background: rgb(17 24 39);
   cursor: pointer;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cms-admin-host :deep(.inline-check:hover) {
+  border-color: rgb(157 104 67 / 0.85);
+}
+
+.cms-admin-host :deep(.inline-check:has(input:checked)) {
+  border-color: rgb(236 190 65 / 0.75);
+  background: rgb(55 48 43 / 0.55);
 }
 
 .cms-admin-host :deep(.inline-check input[type='checkbox']) {
   width: 1rem !important;
-  height: 1rem;
+  height: 1rem !important;
+  min-height: 1rem;
   margin: 0;
+  padding: 0;
   accent-color: #ecbe41;
   flex-shrink: 0;
 }
@@ -699,6 +774,7 @@ onMounted(load);
   color: rgb(243 244 246);
   font-size: 0.875rem;
   font-weight: 500;
+  line-height: 1.25;
 }
 
 .cms-admin-host :deep(.admin-nav-editor-item) {
