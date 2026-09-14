@@ -92,27 +92,10 @@
           <input v-model.trim="page.summary.title" type="text" maxlength="180" />
         </label>
         <label>
-          <span>Summary icon source</span>
-          <select v-model="page.summary.iconSource">
-            <option value="asset">Design guide PNG</option>
-            <option value="vector">Lucide vector</option>
-          </select>
-        </label>
-        <label v-if="page.summary.iconSource === 'vector'">
           <span>Lucide icon</span>
           <select v-model="page.summary.iconKey">
             <option v-for="icon in iconOptions" :key="icon" :value="icon">{{ icon }}</option>
           </select>
-        </label>
-        <label v-else class="span-two">
-          <span>PNG asset path</span>
-          <input
-            v-model.trim="page.summary.iconAsset"
-            type="text"
-            maxlength="240"
-            placeholder="/content-icons/erp-summary.png"
-          />
-          <small>Seeded design-guide crops live under /content-icons/</small>
         </label>
         <label class="span-two">
           <span>Summary body</span>
@@ -213,6 +196,7 @@
 </template>
 
 <script setup>
+import { watch } from 'vue';
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { ICON_OPTIONS } from '../../../components/iconRegistry.js';
 import CardEditor from './CardEditor.vue';
@@ -224,6 +208,14 @@ defineProps({
 const page = defineModel({ type: Object, required: true });
 const iconOptions = ICON_OPTIONS;
 const themeKeys = ['primary', 'secondary', 'accent', 'surface', 'surfaceAlt', 'border', 'text', 'muted'];
+
+watch(
+  () => page.value.summary,
+  (summary) => {
+    if (summary) summary.iconSource = 'vector';
+  },
+  { immediate: true, deep: true },
+);
 
 function labelize(value) {
   return value.replace(/([A-Z])/g, ' $1').replace(/^./, (m) => m.toUpperCase());

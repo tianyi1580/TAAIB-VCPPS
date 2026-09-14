@@ -424,7 +424,7 @@ async function run() {
     assert.strictEqual(seed.pages.erp.cta.target, PLATFORM_CTA_TARGETS.erp);
     assert.strictEqual(seed.pages.isg.cta.target, PLATFORM_CTA_TARGETS.isg);
     assert.strictEqual(seed.pages['smart-manufacturing'].cta.target, PLATFORM_CTA_TARGETS.smartManufacturing);
-    assert.strictEqual(seed.pages.erp.cards[0].iconSource, 'asset');
+    assert.strictEqual(seed.pages.erp.cards[0].iconSource, 'vector');
     assert.ok(seed.industryExplorer?.guide?.steps?.length >= 5);
     assert.strictEqual(seed.industryExplorer?.summaryPanels?.length, 3);
     assert.strictEqual(seed.industryExplorer.summaryPanels[0].tone, 'teal');
@@ -603,7 +603,8 @@ async function run() {
     assert.ok(!explorer.includes('v-html'));
     assert.ok(service.includes('loadPublishedExplorerCopy'));
     assert.ok(service.includes('resolveTemplatePresentation'));
-    assert.ok(moduleCard.includes("card.iconSource === 'asset'"));
+    assert.ok(moduleCard.includes('IconRenderer'));
+    assert.ok(!moduleCard.includes('content-card-icon-asset'));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

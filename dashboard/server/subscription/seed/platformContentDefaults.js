@@ -12,7 +12,7 @@ function normalizeCardIconSource(card) {
   if (!card || typeof card !== 'object') return card;
   return {
     ...card,
-    iconSource: card.iconSource || (card.iconAsset ? 'asset' : 'vector'),
+    iconSource: 'vector',
     iconKey: card.iconKey || 'Box',
     iconAsset: card.iconAsset || '',
   };
@@ -27,7 +27,7 @@ function normalizePageIcons(page) {
   if (next.summary) {
     next.summary = {
       ...next.summary,
-      iconSource: next.summary.iconSource || (next.summary.iconAsset ? 'asset' : 'vector'),
+      iconSource: 'vector',
       iconKey: next.summary.iconKey || 'Lightbulb',
       iconAsset: next.summary.iconAsset || '',
     };
@@ -184,7 +184,11 @@ const INDUSTRY_EXPLORER_DEFAULTS = {
 function applySeedPatches(seed) {
   const next = structuredClone(seed);
   if (next.pages) {
-    next.pages = applyDeploymentCtaTargets(next.pages);
+    next.pages = applyDeploymentCtaTargets(
+      Object.fromEntries(
+        Object.entries(next.pages).map(([slug, page]) => [slug, normalizePageIcons(page)]),
+      ),
+    );
   }
   next.industryExplorer = {
     ...(next.industryExplorer || {}),

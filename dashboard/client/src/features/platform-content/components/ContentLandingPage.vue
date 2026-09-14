@@ -44,14 +44,7 @@
 
       <section class="content-summary-panel">
         <div class="content-summary-icon" aria-hidden="true">
-          <img
-            v-if="usesSummaryAssetIcon"
-            class="content-summary-icon-asset"
-            :src="page.summary.iconAsset"
-            alt=""
-          />
           <IconRenderer
-            v-else
             :icon-key="page.summary.iconKey"
             :size="44"
             :stroke-width="1.75"
@@ -117,7 +110,4 @@ const centeredRemainder = computed(() => (shouldCenterRemainder.value
 const gridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${props.page.layout.columns}, minmax(0, 1fr))`,
 }));
-const usesSummaryAssetIcon = computed(() =>
-  props.page.summary?.iconSource === 'asset' && Boolean(props.page.summary?.iconAsset),
-);
 </script>

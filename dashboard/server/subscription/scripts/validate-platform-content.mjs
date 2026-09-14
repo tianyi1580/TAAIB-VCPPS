@@ -66,23 +66,24 @@ for (const [slug, page] of Object.entries(seed.pages)) {
     ids.add(card.id);
     assert(card.title?.length > 0 && card.body?.length > 0, `${slug}/${card.id}: text missing`);
     assert(['asset', 'vector'].includes(card.iconSource), `${slug}/${card.id}: iconSource missing`);
-    if (card.iconSource === 'asset') {
-      assert(card.iconAsset?.startsWith('/content-icons/'), `${slug}/${card.id}: seeded icon asset missing`);
+    assert(card.iconSource === 'vector', `${slug}/${card.id}: public pages must use Lucide vector icons`);
+    if (card.iconAsset?.startsWith('/content-icons/')) {
       const iconFile = path.join(iconsRoot, card.iconAsset.replace(/^\//, ''));
-      assert(fs.existsSync(iconFile), `${slug}/${card.id}: icon file not found: ${iconFile}`);
-    } else {
-      assert(card.iconKey?.length > 0, `${slug}/${card.id}: iconKey missing`);
+      assert(fs.existsSync(iconFile), `${slug}/${card.id}: seeded icon archive file not found: ${iconFile}`);
     }
+    assert(card.iconKey?.length > 0, `${slug}/${card.id}: iconKey missing`);
   }
-  if (page.summary.iconSource === 'asset') {
+  assert(page.summary.iconSource === 'vector', `${slug}: summary must use Lucide vector icon`);
+  if (page.summary.iconAsset?.startsWith('/content-icons/')) {
     const summaryAsset = path.join(iconsRoot, page.summary.iconAsset.replace(/^\//, ''));
-    assert(fs.existsSync(summaryAsset), `${slug}: summary icon file not found`);
+    assert(fs.existsSync(summaryAsset), `${slug}: summary icon archive file not found`);
   }
 }
 
 const genericRenderer = fs.readFileSync(rendererPath, 'utf8');
 const moduleCard = fs.readFileSync(moduleCardPath, 'utf8');
-assert(moduleCard.includes("card.iconSource === 'asset'"), 'ModuleCard must honor iconSource asset rendering');
+assert(moduleCard.includes('IconRenderer'), 'ModuleCard must render Lucide vector icons');
+assert(!moduleCard.includes('content-card-icon-asset'), 'ModuleCard must not render PNG card icons');
 for (const page of Object.values(seed.pages)) {
   assert(!genericRenderer.includes(page.title), `Renderer must not hardcode page title: ${page.title}`);
   for (const card of page.cards.slice(0, 2)) {

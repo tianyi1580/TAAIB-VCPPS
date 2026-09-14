@@ -50,11 +50,8 @@
   align-self: stretch;
   display: flex;
   align-items: center;
-  padding: 8px 20px 8px 10px;
+  padding-right: 24px;
   border-right: 1px solid rgb(75 85 99 / 0.65);
-  border-radius: 12px;
-  background: rgb(24 20 18 / 0.72);
-  backdrop-filter: blur(8px);
 }
 
 .content-brand-logo {
@@ -63,7 +60,9 @@
   width: 100%;
   object-fit: contain;
   object-position: left center;
-  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.35));
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 12px;
 }
 
 .content-brand-fallback {
@@ -198,13 +197,6 @@
   color: #d1d5db;
 }
 
-.content-card-icon-asset {
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
-}
-
 .content-card-vector-icon {
   color: currentColor;
 }
@@ -254,13 +246,6 @@
 
 .content-summary-vector-icon {
   color: currentColor;
-}
-
-.content-summary-icon-asset {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
 .content-summary-copy h2 {
