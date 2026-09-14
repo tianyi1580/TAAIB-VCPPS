@@ -825,8 +825,6 @@ const app = createApp({
             wireSequentialFlow(currentSkuAreas.value);
         };
 
-        const GATEWAY_TEST_SIMULATION_NAME_RE = /^(Tire_Line_|GWT_)\d{6}$/i;
-
         const GATEWAY_TEST_DEFAULT_RULE_TEMPLATES = [
             {
                 pa: 'P1',
@@ -870,34 +868,6 @@ const app = createApp({
             },
         ];
 
-        const isGatewayTestSimulation = computed(() => {
-            const meta = vcppsData.value?.simulationHistoryMetadata;
-            if (meta?.isGatewayTestSimulation === true) return true;
-            const names = [
-                userFriendlyName.value,
-                meta?.simulationName,
-                vcppsData.value?.otherInformation?.userFriendlyName,
-            ].filter(Boolean);
-            return names.some((n) => GATEWAY_TEST_SIMULATION_NAME_RE.test(String(n).trim()));
-        });
-
-        const matchesGatewayTestPlantStructure = (skuAreas) => {
-            const areas = Array.isArray(skuAreas) ? skuAreas : [];
-            const findPa = (id, namePart) => areas.find(
-                (a) => a.id === id || String(a.name || '').toLowerCase().includes(namePart),
-            );
-            const p1 = findPa('P1', 'mixing');
-            const p2 = findPa('P2', 'curing');
-            if (!p1 || !p2) return false;
-            const machineNames = (pa) => (pa.machineries || []).map((m) => m.name);
-            const p1Names = machineNames(p1);
-            const p2Names = machineNames(p2);
-            return p1Names.includes('Compound Mixer')
-                && p1Names.includes('Tire Builder')
-                && p2Names.includes('Curing Press')
-                && p2Names.includes('Inspection Station');
-        };
-
         const isIndustryStarterSource = ref(false);
         const INDUSTRY_STARTER_SOURCE_URL =
             'https://client.tiemac.com/api/subscription/public/industry-templates/source';
@@ -913,25 +883,21 @@ const app = createApp({
                     `${INDUSTRY_STARTER_SOURCE_URL}?simulationSMID=${encodeURIComponent(id)}`
                 );
                 const body = await res.json();
-                isIndustryStarterSource.value = body.isIndustryStarterSource === true;
-            } catch (_err) {
+                const ok = res.ok && body.isIndustryStarterSource === true;
+                isIndustryStarterSource.value = ok;
+                console.log('[plc-logic] industry starter source', {
+                    simulationSMID: id,
+                    httpStatus: res.status,
+                    isIndustryStarterSource: ok,
+                });
+            } catch (err) {
                 isIndustryStarterSource.value = false;
+                console.warn('[plc-logic] industry starter source lookup failed', err);
             }
         };
 
-        const canShowStarterPackUi = computed(() => (
-            isIndustryStarterSource.value || isGatewayTestSimulation.value
-        ));
-
-        const showGatewayTestRuleDefaults = computed(() => (
-            canShowStarterPackUi.value && matchesGatewayTestPlantStructure(currentSkuAreas.value)
-        ));
-
-        const canPrefillTireStarter = computed(() => {
-            if (!canShowStarterPackUi.value) return false;
-            const areas = vcppsData.value?.skuAreas || {};
-            return Object.values(areas).some((skuAreas) => matchesGatewayTestPlantStructure(skuAreas));
-        });
+        const showGatewayTestRuleDefaults = computed(() => isIndustryStarterSource.value);
+        const canPrefillTireStarter = computed(() => isIndustryStarterSource.value);
 
         const starterPrefillApplied = ref(false);
 
@@ -994,7 +960,7 @@ const app = createApp({
 
         const applyDefaultGatewayTestRules = () => {
             if (!showGatewayTestRuleDefaults.value) {
-                alert('Default production rules are only available for the tire production line plant.');
+                alert('Default production rules are only available on a marked Industry Starter source plant.');
                 return;
             }
 
@@ -1346,7 +1312,7 @@ const app = createApp({
 
         const applyGatewayTestSmPack = () => {
             if (!canPrefillTireStarter.value) {
-                alert('Prefill is only available for the tire production line plant.');
+                alert('Prefill is only available on a marked Industry Starter source plant.');
                 return;
             }
             try {
@@ -2405,6 +2371,7 @@ const app = createApp({
                 urlParams.get('processareasmid') ||
                 'N/A';
             vcppsId.value = urlParams.get('vcppsId') || urlParams.get('vcppsid') || `${simulationSMID.value}-${userId.value}-${Date.now()}`;
+            refreshIndustryStarterSource(simulationSMID.value);
 
             const requestInitialData = () => {
                 if (initialFetchStarted.value) return;
@@ -2807,7 +2774,7 @@ const app = createApp({
             importSmPackFile,
             canPrefillTireStarter,
             showGatewayTestRuleDefaults,
-            isGatewayTestSimulation,
+            isIndustryStarterSource,
             updateMBPConfig,
             updateDetectionPoints,
             getMBPDescription,
