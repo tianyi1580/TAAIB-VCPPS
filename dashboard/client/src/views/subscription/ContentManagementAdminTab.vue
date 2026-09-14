@@ -1,9 +1,18 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import AdminContentManagerPage from '../../features/platform-content/pages/admin/AdminContentManagerPage.vue';
 
 defineProps<{
   canWrite: boolean;
 }>();
+
+const emit = defineEmits<{
+  flash: [payload: { message: string; type?: 'ok' | 'err' }];
+}>();
+
+const contentManager = ref<{ load: () => Promise<void> } | null>(null);
+
+defineExpose({ load: () => contentManager.value?.load() });
 </script>
 
 <template>
@@ -16,6 +25,10 @@ defineProps<{
     <p v-if="!canWrite" class="text-sm text-amber-300 mb-4">
       You have read-only access. A write administrator can edit, publish, and reset platform content drafts.
     </p>
-    <AdminContentManagerPage />
+    <AdminContentManagerPage
+      ref="contentManager"
+      :can-write="canWrite"
+      @flash="(e) => emit('flash', e)"
+    />
   </section>
 </template>

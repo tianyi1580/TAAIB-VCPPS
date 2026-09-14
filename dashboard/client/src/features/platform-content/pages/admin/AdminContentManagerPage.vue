@@ -1,156 +1,245 @@
 <template>
-  <section class="admin-content-page admin-content-page--host">
-    <header class="admin-content-header">
-      <div>
-        <span class="admin-kicker">Admin Content Management</span>
-        <h1>Business Operating Layer & Smart Manufacturing</h1>
-        <p>Edit seeded content without changing Vue templates. Draft changes remain private until explicitly published.</p>
-      </div>
-      <div class="admin-version-pills" v-if="bundle">
-        <span>Draft v{{ draftVersion }}</span>
-        <span>Published v{{ bundle.publishedVersion }}</span>
-      </div>
-    </header>
+  <div class="cms-admin-host min-w-0 space-y-4">
+    <div v-if="loading" class="text-sm text-gray-400">Loading content administration…</div>
 
-    <div v-if="loading" class="cms-state-panel">Loading content administration…</div>
-    <div v-else-if="fatalError" class="cms-state-panel cms-state-error">
-      <strong>Content administration could not be loaded.</strong>
-      <span>{{ fatalError }}</span>
-      <button type="button" @click="load">Retry</button>
+    <div
+      v-else-if="fatalError"
+      class="text-sm rounded p-3 bg-red-900/30 border border-red-700 text-red-300 space-y-2"
+    >
+      <p class="font-medium">Content administration could not be loaded.</p>
+      <p>{{ fatalError }}</p>
+      <button type="button" class="px-3 py-1 bg-gray-700 rounded text-sm hover:bg-gray-600" @click="load">
+        Retry
+      </button>
     </div>
 
     <template v-else-if="bundle">
-      <div v-if="message" class="admin-message" :class="message.type">{{ message.text }}</div>
-
-      <div class="admin-toolbar">
-        <div class="admin-tab-group">
-          <button type="button" :class="{ active: mode === 'pages' }" @click="mode = 'pages'">Page content</button>
-          <button type="button" :class="{ active: mode === 'navigation' }" @click="mode = 'navigation'">Navigation</button>
-          <button type="button" :class="{ active: mode === 'industry_explorer' }" @click="mode = 'industry_explorer'">Industry Explorer</button>
-          <button type="button" :class="{ active: mode === 'audit' }" @click="mode = 'audit'">Audit</button>
-        </div>
-        <button type="button" class="admin-secondary-button danger-outline" @click="resetAllDrafts"><RotateCcw :size="15" /> Reset all drafts to seed</button>
-      </div>
-
-      <div v-if="mode === 'pages'" class="admin-page-workspace">
-        <aside class="admin-page-list">
-          <span class="admin-kicker">Content pages</span>
-          <button
-            v-for="page in pageChoices"
-            :key="page.slug"
-            type="button"
-            :class="{ active: selectedSlug === page.slug }"
-            @click="selectPage(page.slug)"
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="px-2 py-1 rounded border border-gray-600 bg-gray-800 text-gray-300">
+            Draft v{{ draftVersion }}
+          </span>
+          <span class="px-2 py-1 rounded border border-gray-600 bg-gray-800 text-gray-300">
+            Published v{{ bundle.publishedVersion }}
+          </span>
+          <span
+            v-if="syncLabel"
+            class="px-2 py-1 rounded border"
+            :class="syncLabelClass"
           >
-            <IconRenderer :icon-key="page.iconKey" :size="18" />
-            <span>
-              <strong>{{ page.label }}</strong>
-              <small>{{ page.caption }}</small>
-            </span>
+            {{ syncLabel }}
+          </span>
+        </div>
+        <button
+          v-if="canWrite"
+          type="button"
+          class="px-3 py-1 text-sm rounded border border-red-800 text-red-300 hover:bg-red-900/20 disabled:opacity-50"
+          :disabled="busy"
+          @click="resetAllDrafts"
+        >
+          Reset all drafts to seed
+        </button>
+      </div>
+
+      <div class="flex flex-wrap gap-1 border-b border-gray-700 pb-3">
+        <button
+          v-for="tab in modeTabs"
+          :key="tab.id"
+          type="button"
+          class="px-4 py-1.5 rounded text-sm font-medium"
+          :class="mode === tab.id ? 'bg-[#ECBE41] text-black' : 'bg-gray-800 text-gray-300 hover:bg-gray-700'"
+          @click="mode = tab.id"
+        >
+          {{ tab.label }}
+        </button>
+      </div>
+
+      <div v-if="mode === 'pages'" class="flex flex-wrap gap-1">
+        <button
+          v-for="page in pageChoices"
+          :key="page.slug"
+          type="button"
+          class="px-3 py-1.5 rounded text-sm border"
+          :class="selectedSlug === page.slug
+            ? 'bg-[#ECBE41]/15 border-[#ECBE41]/60 text-[#ECBE41]'
+            : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700'"
+          @click="selectPage(page.slug)"
+        >
+          {{ page.label }}
+        </button>
+      </div>
+
+      <div
+        v-if="mode === 'pages' && workingPage"
+        class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-800/60 p-3"
+      >
+        <div class="min-w-0">
+          <p class="font-medium text-gray-100 truncate">{{ workingPage.title }}</p>
+          <p class="text-xs text-gray-400">{{ pageChoices.find((p) => p.slug === selectedSlug)?.caption }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2 justify-end">
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="revertPage"
+          >
+            Revert draft
           </button>
-        </aside>
-
-        <div class="admin-page-editor-pane" v-if="workingPage">
-          <div class="admin-action-bar">
-            <div>
-              <strong>{{ workingPage.title }}</strong>
-              <small v-if="isDirty">Unsaved browser changes</small>
-              <small v-else>Draft synchronized with server</small>
-            </div>
-            <div class="admin-action-buttons">
-              <button type="button" class="admin-secondary-button" :disabled="busy" @click="revertPage"><RotateCcw :size="15" /> Revert draft</button>
-              <button type="button" class="admin-secondary-button" :disabled="busy || !isDirty" @click="savePageDraft"><Save :size="15" /> Save draft</button>
-              <button type="button" class="admin-primary-button" :disabled="busy" @click="publishPage"><Upload :size="15" /> Publish</button>
-            </div>
-          </div>
-
-          <PageEditor v-model="workingPage" />
-
-          <section class="admin-preview-section">
-            <div class="admin-section-heading">
-              <div>
-                <span class="admin-kicker">Live preview</span>
-                <h2>Draft rendering</h2>
-                <p>The same generic renderer is used by the public page; no duplicate presentation logic is maintained here.</p>
-              </div>
-            </div>
-            <div class="admin-preview-frame">
-              <ContentLandingPage :page="workingPage" :brand="bundle.draft.brand" />
-            </div>
-          </section>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy || !isDirty"
+            @click="savePageDraft"
+          >
+            Save draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="publishPage"
+          >
+            Publish
+          </button>
         </div>
       </div>
 
-      <div v-else-if="mode === 'industry_explorer'" class="admin-single-pane">
-        <div class="admin-action-bar">
-          <div>
-            <strong>Industry Explorer global copy</strong>
-            <small>Start Here headings, fallback panels, guide steps, and status messages. Starter-specific content stays in Industry Starters.</small>
-          </div>
-          <div class="admin-action-buttons">
-            <button type="button" class="admin-secondary-button" :disabled="busy" @click="revertIndustryExplorer"><RotateCcw :size="15" /> Revert draft</button>
-            <button type="button" class="admin-secondary-button" :disabled="busy || !explorerDirty" @click="saveIndustryExplorer"><Save :size="15" /> Save draft</button>
-            <button type="button" class="admin-primary-button" :disabled="busy" @click="publishIndustryExplorer"><Upload :size="15" /> Publish</button>
-          </div>
+      <div
+        v-else-if="mode === 'navigation'"
+        class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-800/60 p-3"
+      >
+        <div>
+          <p class="font-medium text-gray-100">Sidebar navigation draft</p>
+          <p class="text-xs text-gray-400">Labels and order are CMS-managed; route IDs remain stable.</p>
         </div>
-        <IndustryExplorerEditor v-if="workingExplorer" v-model="workingExplorer" />
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy || !navigationDirty"
+            @click="saveNavigation"
+          >
+            Save draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="publishNavigation"
+          >
+            Publish
+          </button>
+        </div>
       </div>
 
-      <div v-else-if="mode === 'navigation'" class="admin-single-pane">
-        <div class="admin-action-bar">
-          <div>
-            <strong>Sidebar navigation draft</strong>
-            <small>Labels and order are CMS-managed; route IDs remain stable.</small>
-          </div>
-          <div class="admin-action-buttons">
-            <button type="button" class="admin-secondary-button" :disabled="busy || !navigationDirty" @click="saveNavigation"><Save :size="15" /> Save draft</button>
-            <button type="button" class="admin-primary-button" :disabled="busy" @click="publishNavigation"><Upload :size="15" /> Publish</button>
-          </div>
+      <div
+        v-else-if="mode === 'industry_explorer'"
+        class="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-800/60 p-3"
+      >
+        <div>
+          <p class="font-medium text-gray-100">Industry Explorer global copy</p>
+          <p class="text-xs text-gray-400">
+            Start Here headings, fallback panels, guide steps, and status messages. Starter-specific content stays in Industry Starters.
+          </p>
         </div>
-        <NavigationEditor v-model="workingNavigation" />
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="revertIndustryExplorer"
+          >
+            Revert draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-gray-700 rounded hover:bg-gray-600 disabled:opacity-50"
+            :disabled="!canWrite || busy || !explorerDirty"
+            @click="saveIndustryExplorer"
+          >
+            Save draft
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1 text-sm bg-[#ECBE41] text-black rounded font-medium hover:bg-yellow-400 disabled:opacity-50"
+            :disabled="!canWrite || busy"
+            @click="publishIndustryExplorer"
+          >
+            Publish
+          </button>
+        </div>
       </div>
 
-      <div v-else class="admin-single-pane">
-        <div class="admin-section-heading">
-          <div>
-            <span class="admin-kicker">Change evidence</span>
-            <h2>Recent content actions</h2>
-            <p>Recent publish and draft actions are recorded in the platform audit log and revision store.</p>
+      <div v-if="mode === 'pages' && workingPage" class="space-y-4">
+        <div class="rounded border border-gray-700 bg-gray-800/40 p-4">
+          <PageEditor v-model="workingPage" :disabled="!canWrite" />
+        </div>
+
+        <details class="rounded border border-gray-700 bg-gray-800/40 overflow-hidden">
+          <summary class="px-4 py-3 cursor-pointer text-sm font-medium text-[#ECBE41] hover:bg-gray-800/80">
+            Live preview — draft rendering
+          </summary>
+          <div class="border-t border-gray-700 overflow-auto max-h-[70vh] bg-[#f4f7fa]">
+            <ContentLandingPage :page="workingPage" :brand="bundle.draft.brand" />
           </div>
-        </div>
-        <div class="admin-audit-table-wrap">
-          <table class="admin-audit-table">
-            <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Subject</th><th>Detail</th></tr></thead>
-            <tbody>
-              <tr v-for="event in bundle.audit" :key="event.id">
-                <td>{{ formatDate(event.at) }}</td>
-                <td>{{ event.actor }}</td>
-                <td>{{ event.action }}</td>
-                <td>{{ event.subject }}</td>
-                <td>{{ event.detail }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        </details>
+      </div>
+
+      <div v-else-if="mode === 'navigation'" class="rounded border border-gray-700 bg-gray-800/40 p-4">
+        <NavigationEditor v-model="workingNavigation" :disabled="!canWrite" />
+      </div>
+
+      <div v-else-if="mode === 'industry_explorer'" class="rounded border border-gray-700 bg-gray-800/40 p-4">
+        <IndustryExplorerEditor v-if="workingExplorer" v-model="workingExplorer" :disabled="!canWrite" />
+      </div>
+
+      <div v-else class="overflow-x-auto rounded border border-gray-700">
+        <table class="w-full text-sm">
+          <thead class="bg-gray-800 text-gray-400">
+            <tr>
+              <th class="p-2 text-left">Time</th>
+              <th class="p-2 text-left">Actor</th>
+              <th class="p-2 text-left">Action</th>
+              <th class="p-2 text-left">Subject</th>
+              <th class="p-2 text-left">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="event in bundle.audit" :key="event.id" class="border-t border-gray-700">
+              <td class="p-2 text-xs text-gray-400 whitespace-nowrap">{{ formatDate(event.at) }}</td>
+              <td class="p-2">{{ event.actor }}</td>
+              <td class="p-2 font-mono text-xs">{{ event.action }}</td>
+              <td class="p-2">{{ event.subject }}</td>
+              <td class="p-2 text-gray-400">{{ event.detail }}</td>
+            </tr>
+            <tr v-if="!bundle.audit.length">
+              <td colspan="5" class="p-3 text-sm text-gray-500">No content actions recorded yet.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </template>
-  </section>
+  </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { RotateCcw, Save, Upload } from 'lucide-vue-next';
-import IconRenderer from '../../components/IconRenderer.vue';
 import ContentLandingPage from '../../components/ContentLandingPage.vue';
 import PageEditor from './components/PageEditor.vue';
 import NavigationEditor from './components/NavigationEditor.vue';
 import IndustryExplorerEditor from './components/IndustryExplorerEditor.vue';
 import { contentApi } from '../../services/apiClient.js';
 
+const props = defineProps({
+  canWrite: { type: Boolean, default: true },
+});
+
+const emit = defineEmits(['flash']);
+
 const loading = ref(true);
 const busy = ref(false);
 const fatalError = ref('');
-const message = ref(null);
 const bundle = ref(null);
 const draftVersion = ref(0);
 const mode = ref('pages');
@@ -162,18 +251,47 @@ const savedNavigationSnapshot = ref('');
 const workingExplorer = ref(null);
 const savedExplorerSnapshot = ref('');
 
+const modeTabs = [
+  { id: 'pages', label: 'Page content' },
+  { id: 'navigation', label: 'Navigation' },
+  { id: 'industry_explorer', label: 'Industry Explorer' },
+  { id: 'audit', label: 'Audit' },
+];
+
 const pageChoices = [
-  { slug: 'erp', label: 'ERP', caption: 'Business Operating Reality', iconKey: 'Landmark' },
-  { slug: 'isg', label: 'ISG', caption: 'Scenario planning', iconKey: 'FlaskConical' },
-  { slug: 'smart-manufacturing', label: 'Smart Manufacturing', caption: 'Plant Operating Reality', iconKey: 'Factory' }
+  { slug: 'erp', label: 'ERP', caption: 'Business Operating Reality' },
+  { slug: 'isg', label: 'ISG', caption: 'Scenario planning' },
+  { slug: 'smart-manufacturing', label: 'Smart Manufacturing', caption: 'Plant Operating Reality' },
 ];
 
 const isDirty = computed(() => workingPage.value && JSON.stringify(workingPage.value) !== savedPageSnapshot.value);
 const navigationDirty = computed(() => JSON.stringify(workingNavigation.value) !== savedNavigationSnapshot.value);
 const explorerDirty = computed(() => workingExplorer.value && JSON.stringify(workingExplorer.value) !== savedExplorerSnapshot.value);
 
+const syncLabel = computed(() => {
+  if (mode.value === 'pages') {
+    if (isDirty.value) return 'Unsaved page changes';
+    return 'Page draft synchronized';
+  }
+  if (mode.value === 'navigation') {
+    if (navigationDirty.value) return 'Unsaved navigation changes';
+    return 'Navigation draft synchronized';
+  }
+  if (mode.value === 'industry_explorer') {
+    if (explorerDirty.value) return 'Unsaved explorer changes';
+    return 'Explorer draft synchronized';
+  }
+  return '';
+});
+
+const syncLabelClass = computed(() => {
+  if (syncLabel.value.startsWith('Unsaved')) {
+    return 'border-amber-700 bg-amber-900/30 text-amber-200';
+  }
+  return 'border-green-800 bg-green-900/20 text-green-300';
+});
+
 function clone(value) {
-  // Plain JSON clone — structuredClone fails on Vue reactive proxies from the loaded bundle.
   return JSON.parse(JSON.stringify(value ?? null));
 }
 
@@ -213,10 +331,7 @@ async function load() {
 }
 
 function notify(type, text) {
-  message.value = { type, text };
-  window.setTimeout(() => {
-    if (message.value?.text === text) message.value = null;
-  }, 5000);
+  emit('flash', { message: text, type: type === 'success' ? 'ok' : 'err' });
 }
 
 async function run(operation, successText) {
@@ -228,7 +343,7 @@ async function run(operation, successText) {
     return result;
   } catch (error) {
     if (error.status === 409) {
-      notify('error', 'Another administrator changed the draft. The latest content will now be reloaded.');
+      notify('error', 'Another administrator changed the draft. Reloading the latest content.');
       await load();
     } else {
       notify('error', error.message || 'The content action failed.');
@@ -240,10 +355,11 @@ async function run(operation, successText) {
 }
 
 async function savePageDraft() {
+  if (!props.canWrite) return null;
   try {
     const result = await run(
       () => contentApi.saveDraftPage(selectedSlug.value, workingPage.value, draftVersion.value),
-      'Draft page saved.'
+      'Draft page saved.',
     );
     bundle.value.draft.pages[selectedSlug.value] = clone(result.page);
     savedPageSnapshot.value = JSON.stringify(workingPage.value);
@@ -254,6 +370,7 @@ async function savePageDraft() {
 }
 
 async function publishPage() {
+  if (!props.canWrite) return;
   try {
     if (isDirty.value) {
       const saved = await savePageDraft();
@@ -261,20 +378,21 @@ async function publishPage() {
     }
     await run(
       () => contentApi.publishPage(selectedSlug.value, draftVersion.value),
-      'Page published.'
+      'Page published.',
     );
     await load();
   } catch {
-    // Error already surfaced by run().
+    // Error already surfaced.
   }
 }
 
 async function revertPage() {
+  if (!props.canWrite) return;
   if (!window.confirm('Replace this draft with the currently published page?')) return;
   try {
     const result = await run(
       () => contentApi.revertPage(selectedSlug.value, draftVersion.value),
-      'Draft restored from published content.'
+      'Draft restored from published content.',
     );
     bundle.value.draft.pages[selectedSlug.value] = clone(result.page);
     workingPage.value = clone(result.page);
@@ -285,10 +403,11 @@ async function revertPage() {
 }
 
 async function saveNavigation() {
+  if (!props.canWrite) return null;
   try {
     const result = await run(
       () => contentApi.saveDraftNavigation(workingNavigation.value, draftVersion.value),
-      'Navigation draft saved.'
+      'Navigation draft saved.',
     );
     bundle.value.draft.navigation = clone(result.navigation);
     savedNavigationSnapshot.value = JSON.stringify(workingNavigation.value);
@@ -299,6 +418,7 @@ async function saveNavigation() {
 }
 
 async function publishNavigation() {
+  if (!props.canWrite) return;
   try {
     if (navigationDirty.value) {
       const saved = await saveNavigation();
@@ -306,7 +426,7 @@ async function publishNavigation() {
     }
     await run(
       () => contentApi.publishNavigation(draftVersion.value),
-      'Navigation published.'
+      'Navigation published.',
     );
     await load();
   } catch {
@@ -315,6 +435,7 @@ async function publishNavigation() {
 }
 
 async function saveIndustryExplorer() {
+  if (!props.canWrite) return null;
   try {
     const result = await run(
       () => contentApi.saveDraftIndustryExplorer(workingExplorer.value, draftVersion.value),
@@ -329,6 +450,7 @@ async function saveIndustryExplorer() {
 }
 
 async function publishIndustryExplorer() {
+  if (!props.canWrite) return;
   try {
     if (explorerDirty.value) {
       const saved = await saveIndustryExplorer();
@@ -345,6 +467,7 @@ async function publishIndustryExplorer() {
 }
 
 async function revertIndustryExplorer() {
+  if (!props.canWrite) return;
   if (!window.confirm('Replace the Industry Explorer draft with the currently published copy?')) return;
   try {
     const result = await run(
@@ -360,11 +483,12 @@ async function revertIndustryExplorer() {
 }
 
 async function resetAllDrafts() {
+  if (!props.canWrite) return;
   if (!window.confirm('Restore ALL draft pages and navigation to the controlled seed? Published content will not change.')) return;
   try {
     await run(
       () => contentApi.resetDraftToSeed(draftVersion.value),
-      'All drafts restored to the controlled seed.'
+      'All drafts restored to the controlled seed.',
     );
     await load();
   } catch {
@@ -376,5 +500,120 @@ function formatDate(value) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
 }
 
+defineExpose({ load });
+
 onMounted(load);
 </script>
+
+<style scoped>
+.cms-admin-host :deep(.admin-editor-section),
+.cms-admin-host :deep(.navigation-editor),
+.cms-admin-host :deep(.admin-explorer-editor),
+.cms-admin-host :deep(.admin-card-editor) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.cms-admin-host :deep(.admin-section-heading h2),
+.cms-admin-host :deep(.admin-subsection h3) {
+  color: #ecbe41;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.cms-admin-host :deep(.admin-kicker) {
+  color: rgb(94 234 212);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cms-admin-host :deep(.admin-section-heading p),
+.cms-admin-host :deep(.admin-form-grid label),
+.cms-admin-host :deep(.admin-field-block),
+.cms-admin-host :deep(.admin-field),
+.cms-admin-host :deep(.admin-repeat-row label),
+.cms-admin-host :deep(.admin-nav-child-row label),
+.cms-admin-host :deep(.admin-color-grid label),
+.cms-admin-host :deep(.admin-form-grid small) {
+  color: rgb(156 163 175);
+}
+
+.cms-admin-host :deep(.admin-form-grid input),
+.cms-admin-host :deep(.admin-form-grid textarea),
+.cms-admin-host :deep(.admin-form-grid select),
+.cms-admin-host :deep(.admin-field-block textarea),
+.cms-admin-host :deep(.admin-repeat-row input),
+.cms-admin-host :deep(.admin-nav-child-row input),
+.cms-admin-host :deep(.admin-nav-child-row select),
+.cms-admin-host :deep(.admin-color-control input[type='text']) {
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  background: rgb(17 24 39);
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  color: rgb(243 244 246);
+  outline: none;
+}
+
+.cms-admin-host :deep(.admin-form-grid input:focus),
+.cms-admin-host :deep(.admin-form-grid textarea:focus),
+.cms-admin-host :deep(.admin-form-grid select:focus),
+.cms-admin-host :deep(.admin-field-block textarea:focus),
+.cms-admin-host :deep(.admin-repeat-row input:focus),
+.cms-admin-host :deep(.admin-nav-child-row input:focus),
+.cms-admin-host :deep(.admin-nav-child-row select:focus) {
+  border-color: #ecbe41;
+}
+
+.cms-admin-host :deep(.admin-primary-button) {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: #ecbe41;
+  color: rgb(0 0 0);
+  border: 1px solid #ecbe41;
+}
+
+.cms-admin-host :deep(.admin-secondary-button) {
+  padding: 0.375rem 0.75rem;
+  border-radius: 0.25rem;
+  font-size: 0.875rem;
+  background: rgb(55 65 81);
+  color: rgb(243 244 246);
+  border: 1px solid rgb(75 85 99);
+}
+
+.cms-admin-host :deep(.admin-card-editor) {
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.5rem;
+  background: rgb(17 24 39 / 0.5);
+  padding: 0.75rem;
+}
+
+.cms-admin-host :deep(.admin-nav-editor-item) {
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.5rem;
+  background: rgb(17 24 39 / 0.5);
+  padding: 0.75rem;
+}
+
+.cms-admin-host :deep(.icon-only),
+.cms-admin-host :deep(.admin-card-actions button) {
+  background: rgb(55 65 81);
+  border: 1px solid rgb(75 85 99);
+  color: rgb(209 213 219);
+}
+
+.cms-admin-host :deep(input:disabled),
+.cms-admin-host :deep(textarea:disabled),
+.cms-admin-host :deep(select:disabled),
+.cms-admin-host :deep(button:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+</style>

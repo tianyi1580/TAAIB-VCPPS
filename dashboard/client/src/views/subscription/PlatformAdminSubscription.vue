@@ -9,6 +9,7 @@ type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' |
 
 const activeTab = ref<Tab>('dashboard');
 const industryStartersTab = ref<{ load: () => Promise<void> } | null>(null);
+const contentManagementTab = ref<{ load: () => Promise<void> } | null>(null);
 const allTabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'account_requests', label: 'Account Requests' },
@@ -944,6 +945,7 @@ async function handleTabChange(tab: Tab) {
     await loadLegacyKeycloakUsers();
   }
   if (tab === 'industry_starters') await industryStartersTab.value?.load();
+  if (tab === 'content_management') await contentManagementTab.value?.load();
   if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
 }
@@ -1852,7 +1854,11 @@ async function handleTabChange(tab: Tab) {
 
     <!-- Content Management Tab -->
     <section v-show="activeTab === 'content_management'">
-      <ContentManagementAdminTab :can-write="Boolean(perms?.canManageContent)" />
+      <ContentManagementAdminTab
+        ref="contentManagementTab"
+        :can-write="Boolean(perms?.canManageContent)"
+        @flash="(e) => showFlash(e.message, e.type || 'ok')"
+      />
     </section>
 
     <!-- Platform Staff Tab (super admin only) -->

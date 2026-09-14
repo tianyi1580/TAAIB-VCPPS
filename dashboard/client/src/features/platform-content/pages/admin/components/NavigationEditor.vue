@@ -1,5 +1,5 @@
 <template>
-  <div class="navigation-editor">
+  <fieldset :disabled="disabled" class="navigation-editor border-0 p-0 m-0 min-w-0">
     <div class="admin-section-heading">
       <div>
         <span class="admin-kicker">Sidebar contribution</span>
@@ -66,11 +66,15 @@
         </div>
       </div>
     </article>
-  </div>
+  </fieldset>
 </template>
 
 <script setup>
 import { ICON_OPTIONS } from '../../../components/iconRegistry.js';
+
+defineProps({
+  disabled: { type: Boolean, default: false },
+});
 
 const navigation = defineModel({ type: Array, required: true });
 const iconOptions = ICON_OPTIONS;

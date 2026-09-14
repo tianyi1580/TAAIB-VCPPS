@@ -1,5 +1,5 @@
 <template>
-  <div class="page-editor">
+  <fieldset :disabled="disabled" class="page-editor border-0 p-0 m-0 min-w-0">
     <section class="admin-editor-section">
       <div class="admin-section-heading">
         <div>
@@ -194,13 +194,17 @@
         </label>
       </div>
     </section>
-  </div>
+  </fieldset>
 </template>
 
 <script setup>
 import { Plus, Trash2 } from 'lucide-vue-next';
 import { ICON_OPTIONS } from '../../../components/iconRegistry.js';
 import CardEditor from './CardEditor.vue';
+
+defineProps({
+  disabled: { type: Boolean, default: false },
+});
 
 const page = defineModel({ type: Object, required: true });
 const iconOptions = ICON_OPTIONS;

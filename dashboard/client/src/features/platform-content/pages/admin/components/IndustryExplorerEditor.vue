@@ -1,5 +1,5 @@
 <template>
-  <div class="admin-explorer-editor space-y-4">
+  <fieldset :disabled="disabled" class="admin-explorer-editor space-y-4 border-0 p-0 m-0 min-w-0">
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <label class="admin-field-block">
         <span>Page kicker</span>
@@ -11,27 +11,27 @@
       </label>
     </div>
 
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>Fallback — what was provisioned</span>
       <textarea v-model="model.fallbackProvisioned" rows="3" />
     </label>
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>Fallback — what you can do</span>
       <textarea v-model="model.fallbackCanDo" rows="3" />
     </label>
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>Fallback — what is locked</span>
       <textarea v-model="model.fallbackLocked" rows="3" />
     </label>
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>Copy / customize locked message</span>
       <textarea v-model="model.copyLockedMessage" rows="3" />
     </label>
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>Trial expired message</span>
       <textarea v-model="model.trialExpiredMessage" rows="2" />
     </label>
-    <label class="admin-field">
+    <label class="admin-field-block">
       <span>No starters published message</span>
       <input v-model="model.noStartersMessage" type="text" />
     </label>
@@ -103,10 +103,14 @@
         </label>
       </div>
     </div>
-  </div>
+  </fieldset>
 </template>
 
 <script setup>
+defineProps({
+  disabled: { type: Boolean, default: false },
+});
+
 const model = defineModel({ type: Object, required: true });
 
 const provisioningKeys = ['not_selected', 'selected', 'provisioning', 'ready', 'failed'];
