@@ -13,6 +13,6 @@
 
 * { box-sizing: border-box; }
 html, body, #app { min-height: 100%; margin: 0; }
-body { font-family: var(--taaib-font-family); background: #f3f6f9; color: #183153; }
+body { font-family: var(--taaib-font-family); }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }

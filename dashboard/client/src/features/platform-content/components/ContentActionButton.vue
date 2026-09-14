@@ -1,7 +1,6 @@
 <template>
   <button
-    class="content-cta"
-    :class="{ 'is-disabled': !canNavigate }"
+    class="btn-primary text-white font-semibold py-2 px-4 rounded-lg transition-colors inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
     type="button"
     :disabled="!canNavigate"
     @click="activate"
@@ -17,7 +16,7 @@ import { useRouter } from 'vue-router';
 import { ExternalLink } from 'lucide-vue-next';
 
 const props = defineProps({
-  action: { type: Object, required: true }
+  action: { type: Object, required: true },
 });
 
 const router = useRouter();
@@ -31,8 +30,6 @@ function activate() {
     return;
   }
 
-  // The ERP/ISG destinations are intentionally treated as separate sites.
-  // No local credentials or tokens are forwarded. The destination handles its own login.
   if (props.action.openInNewTab) {
     window.open(props.action.target, '_blank', 'noopener,noreferrer');
   } else {
