@@ -55,7 +55,11 @@ function sortNavigation(navigation) {
 
 function readControlledSeed() {
   const raw = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
-  return parseOrThrow(contentSeedSchema, applySeedPatches(raw), 'Seed validation failed');
+  const patched = applySeedPatches(raw);
+  if (patched.industryExplorer) {
+    patched.industryExplorer = normalizeIndustryExplorer(patched.industryExplorer);
+  }
+  return parseOrThrow(contentSeedSchema, patched, 'Seed validation failed');
 }
 
 async function recordRevision({

@@ -84,24 +84,11 @@
     <section class="admin-editor-section">
       <div class="admin-section-heading">
         <div>
-          <span class="admin-kicker">Buttons and placeholders</span>
-          <h2>Action labels</h2>
-        </div>
-      </div>
-      <div class="admin-form-grid two-col">
-        <label v-for="key in actionKeys" :key="key" class="admin-field-block">
-          <span>{{ actionLabels[key] }}</span>
-          <input v-model="model.actions[key]" type="text" />
-        </label>
-      </div>
-    </section>
-
-    <section class="admin-editor-section">
-      <div class="admin-section-heading">
-        <div>
           <span class="admin-kicker">Onboarding</span>
           <h2>Start Here guide</h2>
+          <p>Ordered steps shown in the Start Here section on Industry Explorer. Add text-only steps or wire a step to an existing platform action.</p>
         </div>
+        <button type="button" class="admin-primary-button" @click="addGuideStep"><Plus :size="16" /> Add step</button>
       </div>
       <div class="admin-form-grid two-col">
         <label class="admin-field-block span-two">
@@ -118,24 +105,17 @@
         </label>
       </div>
 
-      <div class="admin-explorer-step-list">
-        <article v-for="(step, index) in model.guide.steps" :key="index" class="admin-card-block">
-          <p class="admin-explorer-step-title">Step {{ index + 1 }}</p>
-          <div class="admin-form-grid two-col">
-            <label class="admin-field-block span-two">
-              <span>Step title</span>
-              <input v-model="step.title" type="text" />
-            </label>
-            <label class="admin-field-block span-two">
-              <span>Step body</span>
-              <textarea v-model="step.body" rows="2" />
-            </label>
-            <label class="admin-field-block span-two">
-              <span>Action label (optional)</span>
-              <input v-model="step.actionLabel" type="text" />
-            </label>
-          </div>
-        </article>
+      <div class="admin-card-editor-list">
+        <GuideStepEditor
+          v-for="(step, index) in model.guide.steps"
+          :key="step.id || index"
+          v-model="model.guide.steps[index]"
+          :index="index"
+          :count="model.guide.steps.length"
+          @move-up="moveGuideStep(index, -1)"
+          @move-down="moveGuideStep(index, 1)"
+          @delete="removeGuideStep(index)"
+        />
       </div>
     </section>
   </fieldset>
@@ -144,6 +124,7 @@
 <script setup>
 import { Plus } from 'lucide-vue-next';
 import ExplorerPanelEditor from './ExplorerPanelEditor.vue';
+import GuideStepEditor from './GuideStepEditor.vue';
 
 defineProps({
   disabled: { type: Boolean, default: false },
@@ -158,38 +139,6 @@ const provisioningLabels = {
   provisioning: 'Provisioning',
   ready: 'Ready',
   failed: 'Failed',
-};
-
-const actionKeys = [
-  'saveSelection',
-  'createStarterPlant',
-  'runBaseline',
-  'openIntelligence',
-  'viewGuide',
-  'copyCustomize',
-  'copyHintActive',
-  'copyHintExpired',
-  'retry',
-  'selectPlaceholder',
-  'areaPlaceholder',
-  'rolePlaceholder',
-  'chooseStarterHeading',
-];
-
-const actionLabels = {
-  saveSelection: 'Save selection',
-  createStarterPlant: 'Create starter plant',
-  runBaseline: 'Run baseline vCPPS',
-  openIntelligence: 'Open Intelligence Layer',
-  viewGuide: 'View Start Here guide',
-  copyCustomize: 'Copy / customize this use case',
-  copyHintActive: 'Copy hint (active trial)',
-  copyHintExpired: 'Copy hint (expired trial)',
-  retry: 'Retry',
-  selectPlaceholder: 'Select placeholder',
-  areaPlaceholder: 'Area of interest placeholder',
-  rolePlaceholder: 'Role placeholder',
-  chooseStarterHeading: 'Choose starter heading',
 };
 
 function ensureSummaryPanels() {
@@ -235,6 +184,42 @@ function addPanel() {
     tone: 'blue',
     order: model.value.summaryPanels.length + 1,
     enabled: true,
+  });
+}
+
+function ensureGuideSteps() {
+  if (!model.value.guide) {
+    model.value.guide = { title: 'Start Here', subtitle: '', upgradeHint: '', steps: [] };
+  }
+  if (!Array.isArray(model.value.guide.steps)) {
+    model.value.guide.steps = [];
+  }
+}
+
+function moveGuideStep(index, delta) {
+  ensureGuideSteps();
+  const target = index + delta;
+  if (target < 0 || target >= model.value.guide.steps.length) return;
+  const [step] = model.value.guide.steps.splice(index, 1);
+  model.value.guide.steps.splice(target, 0, step);
+}
+
+function removeGuideStep(index) {
+  ensureGuideSteps();
+  if (model.value.guide.steps.length <= 1) {
+    window.alert('The Start Here guide must keep at least one step.');
+    return;
+  }
+  if (!window.confirm('Delete this guide step from the draft?')) return;
+  model.value.guide.steps.splice(index, 1);
+}
+
+function addGuideStep() {
+  ensureGuideSteps();
+  model.value.guide.steps.push({
+    id: `guide-step-${crypto.randomUUID().slice(0, 8)}`,
+    title: `${model.value.guide.steps.length + 1}. New guide step`,
+    body: 'Describe what the tenant should do at this point.',
   });
 }
 </script>

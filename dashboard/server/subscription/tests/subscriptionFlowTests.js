@@ -476,6 +476,7 @@ async function run() {
     assert.strictEqual(normalized.summaryPanels.length, 3);
     assert.strictEqual(normalized.summaryPanels[0].title, 'Provisioned heading');
     assert.strictEqual(normalized.fallbackProvisioned, 'Provisioned body');
+    assert.ok(normalized.guide.steps.every((step) => step.id));
     industryExplorerSchema.parse(normalized);
   });
 

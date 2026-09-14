@@ -625,7 +625,7 @@ watch(
             <h2 class="font-semibold text-[#ECBE41]">{{ label('guide.title', 'Start Here') }}</h2>
             <p class="text-xs text-gray-400">{{ label('guide.subtitle', 'A short path through the existing platform — no new modules.') }}</p>
             <ol class="space-y-3 text-sm">
-              <li v-for="(step, index) in cms?.guide?.steps || []" :key="index">
+              <li v-for="step in cms?.guide?.steps || []" :key="step.id || step.title">
                 <p class="font-medium">{{ step.title }}</p>
                 <p v-if="step.body" class="text-gray-400">{{ step.body }}</p>
                 <button

@@ -174,8 +174,24 @@ function normalizeIndustryExplorer(input = {}) {
     lockedHeading: byId.locked?.title || explorer.panels?.lockedHeading || 'What is locked',
   };
 
+  if (explorer.guide?.steps?.length) {
+    explorer.guide.steps = explorer.guide.steps.map((step, index) => ({
+      ...step,
+      id: step.id || `guide-step-${index + 1}`,
+      body: step.body || '',
+    }));
+  }
+
   return explorer;
 }
+
+const guideStepSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().min(1).max(160),
+  body: z.string().max(800),
+  actionLabel: z.string().max(120).optional(),
+  actionKey: z.enum(['run_baseline', 'open_intelligence', 'open_smart_manufacturing']).optional(),
+});
 
 const industryExplorerSchema = z.object({
   pageKicker: z.string().min(1).max(120),
@@ -204,12 +220,7 @@ const industryExplorerSchema = z.object({
   guide: z.object({
     title: z.string().min(1).max(120),
     subtitle: z.string().min(1).max(400),
-    steps: z.array(z.object({
-      title: z.string().min(1).max(160),
-      body: z.string().max(800),
-      actionLabel: z.string().max(120).optional(),
-      actionKey: z.enum(['run_baseline', 'open_intelligence', 'open_smart_manufacturing']).optional(),
-    })).min(1).max(12),
+    steps: z.array(guideStepSchema).min(1).max(12),
     upgradeHint: z.string().min(1).max(400),
   }),
   actions: z.object({
@@ -271,6 +282,7 @@ module.exports = {
   pageSchema,
   navigationSchema,
   explorerPanelSchema,
+  guideStepSchema,
   industryExplorerSchema,
   normalizeIndustryExplorer,
   contentSeedSchema,

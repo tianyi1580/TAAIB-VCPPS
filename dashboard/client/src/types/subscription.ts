@@ -256,10 +256,11 @@ export interface IndustryExplorerContent {
     subtitle?: string;
     upgradeHint?: string;
     steps?: Array<{
+      id?: string;
       title?: string;
       body?: string;
       actionLabel?: string;
-      actionKey?: string;
+      actionKey?: 'run_baseline' | 'open_intelligence' | 'open_smart_manufacturing' | string;
     }>;
   };
   actions?: Record<string, string>;

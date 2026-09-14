@@ -72,28 +72,33 @@ const INDUSTRY_EXPLORER_DEFAULTS = {
     subtitle: 'A short path through the existing platform — no new modules.',
     steps: [
       {
+        id: 'guide-step-understand',
         title: '1. Understand the starter',
         body: 'Read the provisioned use-case summary above.',
       },
       {
+        id: 'guide-step-baseline',
         title: '2. Run the baseline',
         body: '',
         actionLabel: 'Run baseline vCPPS',
         actionKey: 'run_baseline',
       },
       {
+        id: 'guide-step-intelligence',
         title: '3. Ask the Intelligence Layer',
         body: '',
         actionLabel: 'Open Intelligence Layer',
         actionKey: 'open_intelligence',
       },
       {
+        id: 'guide-step-smart-manufacturing',
         title: '4. Run a vCPPS what-if',
         body: '',
         actionLabel: 'Open Smart Manufacturing',
         actionKey: 'open_smart_manufacturing',
       },
       {
+        id: 'guide-step-upgrade',
         title: '5. See the upgrade path',
         body: 'Attempt copy/customize to understand the higher-tier transition.',
       },
