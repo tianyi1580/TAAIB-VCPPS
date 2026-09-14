@@ -226,6 +226,37 @@ export interface IndustryExplorerOption {
   label: string;
 }
 
+export interface IndustryExplorerContent {
+  pageKicker?: string;
+  defaultTitle?: string;
+  fallbackProvisioned?: string;
+  fallbackCanDo?: string;
+  fallbackLocked?: string;
+  copyLockedMessage?: string;
+  trialExpiredMessage?: string;
+  noStartersMessage?: string;
+  provisioningMessages?: Record<string, string>;
+  panels?: {
+    provisionedHeading?: string;
+    canDoHeading?: string;
+    lockedHeading?: string;
+  };
+  guide?: {
+    title?: string;
+    subtitle?: string;
+    upgradeHint?: string;
+    steps?: Array<{
+      title?: string;
+      body?: string;
+      actionLabel?: string;
+      actionKey?: string;
+    }>;
+  };
+  actions?: Record<string, string>;
+  areaOfInterestOptions?: IndustryExplorerOption[];
+  roleOptions?: IndustryExplorerOption[];
+}
+
 export interface IndustryExplorerTemplate {
   templateId: string;
   displayName: string;
@@ -236,7 +267,11 @@ export interface IndustryExplorerTemplate {
   provisionedHtml?: string;
   canDoHtml?: string;
   lockedHtml?: string;
+  provisionedText?: string;
+  canDoText?: string;
+  lockedText?: string;
   videoUrl?: string;
+  sortOrder?: number;
 }
 
 export interface IndustryExplorerModule {
@@ -253,6 +288,7 @@ export interface IndustryExplorerModule {
 export interface IndustryExplorerPayload {
   accessLevel?: string | null;
   planCode?: string | null;
+  content?: IndustryExplorerContent | null;
   template?: IndustryExplorerTemplate | null;
   selection?: {
     templateId?: string | null;

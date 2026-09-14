@@ -16,6 +16,12 @@ interface IndustryTemplate {
   displayName: string;
   status: string;
   summary?: string;
+  defaultStartRoute?: string;
+  provisionedHtml?: string;
+  canDoHtml?: string;
+  lockedHtml?: string;
+  videoUrl?: string;
+  sortOrder?: number;
   sourceCompanyId?: string;
   sourceSimulationId?: string;
   sourceSimulationSMID?: string;
@@ -51,6 +57,16 @@ const markForm = ref({
   templateId: '',
   summary: '',
   active: true,
+});
+const editingTemplateId = ref('');
+const presentationForm = ref({
+  summary: '',
+  defaultStartRoute: '',
+  provisionedHtml: '',
+  canDoHtml: '',
+  lockedHtml: '',
+  videoUrl: '',
+  sortOrder: 0,
 });
 
 const selectedMarkable = computed(
@@ -173,6 +189,42 @@ async function unmarkIndustryStarter(id: string) {
   }
 }
 
+function startPresentationEdit(tpl: IndustryTemplate) {
+  editingTemplateId.value = tpl.id;
+  presentationForm.value = {
+    summary: tpl.summary || '',
+    defaultStartRoute: tpl.defaultStartRoute || '',
+    provisionedHtml: tpl.provisionedHtml || '',
+    canDoHtml: tpl.canDoHtml || '',
+    lockedHtml: tpl.lockedHtml || '',
+    videoUrl: tpl.videoUrl || '',
+    sortOrder: tpl.sortOrder || 0,
+  };
+}
+
+async function savePresentation() {
+  if (!props.canWrite || !editingTemplateId.value) return;
+  saving.value = true;
+  try {
+    await adminApi.updateIndustryTemplate(editingTemplateId.value, {
+      summary: presentationForm.value.summary,
+      defaultStartRoute: presentationForm.value.defaultStartRoute,
+      provisionedHtml: presentationForm.value.provisionedHtml,
+      canDoHtml: presentationForm.value.canDoHtml,
+      lockedHtml: presentationForm.value.lockedHtml,
+      videoUrl: presentationForm.value.videoUrl,
+      sortOrder: presentationForm.value.sortOrder,
+    });
+    flash('Starter presentation updated.');
+    editingTemplateId.value = '';
+    await loadTemplates();
+  } catch (e: unknown) {
+    flash(apiErr(e, 'Could not update starter presentation'), 'err');
+  } finally {
+    saving.value = false;
+  }
+}
+
 async function deleteIndustryStarter(tpl: IndustryTemplate) {
   if (!props.canWrite || !tpl?.id) return;
   const label = tpl.templateId || tpl.displayName || 'this starter';
@@ -267,6 +319,12 @@ defineExpose({ load });
               >Activate</button>
               <button
                 v-if="canWrite"
+                class="text-teal-300 hover:underline"
+                :disabled="saving"
+                @click="startPresentationEdit(tpl)"
+              >Edit presentation</button>
+              <button
+                v-if="canWrite"
                 class="text-red-300 hover:underline"
                 :disabled="saving"
                 @click="deleteIndustryStarter(tpl)"
@@ -280,6 +338,51 @@ defineExpose({ load });
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <div v-if="editingTemplateId" class="mb-8 rounded border border-teal-700/60 bg-gray-900/60 p-4 space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <h3 class="font-semibold text-[#ECBE41]">Edit starter presentation</h3>
+        <button class="text-xs text-gray-400 hover:text-gray-200" type="button" @click="editingTemplateId = ''">Close</button>
+      </div>
+      <p class="text-xs text-gray-400">Customer-facing summary, provisioned/can-do/locked copy, video URL, route, and sort order. Plain text is rendered safely on Industry Explorer.</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <label class="flex flex-col gap-1 text-xs text-gray-400 md:col-span-2">
+          Summary
+          <textarea v-model="presentationForm.summary" class="input-sm min-h-[72px]" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400">
+          Default start route
+          <input v-model="presentationForm.defaultStartRoute" class="input-sm" placeholder="/industry-explorer" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400">
+          Sort order
+          <input v-model.number="presentationForm.sortOrder" type="number" class="input-sm" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400 md:col-span-2">
+          What was provisioned
+          <textarea v-model="presentationForm.provisionedHtml" class="input-sm min-h-[96px]" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400 md:col-span-2">
+          What you can do
+          <textarea v-model="presentationForm.canDoHtml" class="input-sm min-h-[96px]" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400 md:col-span-2">
+          What is locked
+          <textarea v-model="presentationForm.lockedHtml" class="input-sm min-h-[96px]" :disabled="!canWrite" />
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-gray-400 md:col-span-2">
+          Overview video URL
+          <input v-model="presentationForm.videoUrl" class="input-sm" placeholder="https://www.youtube.com/watch?v=..." :disabled="!canWrite" />
+        </label>
+      </div>
+      <button
+        class="px-3 py-1.5 rounded bg-[#ECBE41] text-black hover:bg-yellow-400 text-sm font-medium disabled:opacity-60"
+        :disabled="!canWrite || saving"
+        @click="savePresentation"
+      >
+        {{ saving ? 'Saving…' : 'Save presentation' }}
+      </button>
     </div>
 
     <h3 class="font-semibold mb-2 text-[#ECBE41]">Mark a simulation as starter</h3>

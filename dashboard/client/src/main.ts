@@ -2,6 +2,8 @@ import { createApp } from 'vue'
 import ToastPlugin from 'vue-toast-notification'
 import 'vue-toast-notification/dist/theme-bootstrap.css';
 import './style.css'
+import './features/platform-content/styles/tokens.css'
+import './features/platform-content/styles/content-hub.css'
 import App from './App.vue'
 import router from './router'
 import keycloak from './auth/keycloak.ts';

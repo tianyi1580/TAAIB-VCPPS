@@ -15,12 +15,7 @@ import type {
 } from '../../types/subscription';
 import { setSharedExplorerPayload } from '../../utils/industryExplorerNav';
 
-const FALLBACK_PROVISIONED =
-  'Complete starter Simulation/vCPPS with plant hierarchy, equipment, scenario data, KPIs, rules, sample telemetry, descriptive AI and RAG context.';
-const FALLBACK_CAN_DO =
-  'Explore modules, run the baseline, ask Intelligence Layer questions, execute approved what-if scenarios and view Operational Reality summaries.';
-const FALLBACK_LOCKED =
-  'No extra simulations and no copy/customize until a higher-tier subscription.';
+type ExplorerContent = NonNullable<IndustryExplorerPayload['content']>;
 
 const router = useRouter();
 const route = useRoute();
@@ -53,12 +48,16 @@ function getCompanyId() {
   return localStorage.getItem('companyID') || companyId.value;
 }
 
-function sanitizeHtml(value?: string | null) {
-  if (!value) return '';
-  return String(value)
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/\son\w+=/gi, ' ')
-    .replace(/javascript:/gi, '');
+const cms = computed<ExplorerContent | null>(() => explorer.value?.content || null);
+
+function label(path: string, fallback: string) {
+  const parts = path.split('.');
+  let cursor: unknown = cms.value;
+  for (const part of parts) {
+    if (!cursor || typeof cursor !== 'object') return fallback;
+    cursor = (cursor as Record<string, unknown>)[part];
+  }
+  return typeof cursor === 'string' && cursor.trim() ? cursor : fallback;
 }
 
 function youtubeEmbed(url?: string | null) {
@@ -71,9 +70,17 @@ const provisioningStatus = computed(() => explorer.value?.provisioning?.status |
 const trialExpired = computed(() => explorer.value?.trial?.expired === true);
 const template = computed(() => explorer.value?.template || null);
 const modules = computed(() => explorer.value?.modules || []);
-const provisionedHtml = computed(() => sanitizeHtml(template.value?.provisionedHtml));
-const canDoHtml = computed(() => sanitizeHtml(template.value?.canDoHtml));
-const lockedHtml = computed(() => sanitizeHtml(template.value?.lockedHtml));
+const provisionedText = computed(() =>
+  template.value?.provisionedText
+  || template.value?.summary
+  || label('fallbackProvisioned', ''),
+);
+const canDoText = computed(() => template.value?.canDoText || label('fallbackCanDo', ''));
+const lockedText = computed(() =>
+  template.value?.lockedText
+  || explorer.value?.copy?.message
+  || label('fallbackLocked', ''),
+);
 const embedUrl = computed(() => youtubeEmbed(template.value?.videoUrl));
 const remainingLabel = computed(() => {
   if (trialExpired.value) return 'Expired';
@@ -346,7 +353,7 @@ async function copyCustomize() {
     const axiosErr = e as { response?: { status?: number; data?: { reason?: string; message?: string } } };
     const data = axiosErr.response?.data;
     if (axiosErr.response?.status === 403 && data?.reason === 'upgrade_required') {
-      upgradeMessage.value = data?.message || explorer.value?.copy?.message || FALLBACK_LOCKED;
+      upgradeMessage.value = data?.message || explorer.value?.copy?.message || label('fallbackLocked', '');
       upgradeReason.value = 'Copy / customize the provisioned industry starter vCPPS.';
       upgradeRequestedPlanId.value = '';
       upgradeSubmitted.value = false;
@@ -386,7 +393,7 @@ async function submitUpgrade() {
 function openUpgradeFromQuery() {
   window.document.getElementById('copy-customize')?.scrollIntoView({ behavior: 'smooth' });
   if (explorer.value?.copy?.canCopyCustomize) return;
-  upgradeMessage.value = explorer.value?.copy?.message || FALLBACK_LOCKED;
+  upgradeMessage.value = explorer.value?.copy?.message || label('fallbackLocked', '');
   upgradeReason.value = 'Copy / customize the provisioned industry starter vCPPS.';
   upgradeRequestedPlanId.value = '';
   upgradeSubmitted.value = false;
@@ -438,9 +445,9 @@ watch(
   <div class="p-4 md:p-6 max-w-6xl mx-auto text-gray-100">
       <div class="flex-1 bg-gray-900/90 rounded-xl shadow-2xl overflow-hidden">
         <div id="trial-status" class="p-6 md:p-8 border-b border-gray-800">
-          <p class="text-xs uppercase tracking-wide text-teal-300 mb-2">Tier 1 Industry Explorer</p>
+          <p class="text-xs uppercase tracking-wide text-teal-300 mb-2">{{ label('pageKicker', 'Tier 1 Industry Explorer') }}</p>
           <h1 class="text-2xl md:text-3xl font-bold text-[#ECBE41] mb-2">
-            {{ template?.displayName || 'Choose your industry starter vCPPS' }}
+            {{ template?.displayName || label('defaultTitle', 'Choose your industry starter vCPPS') }}
           </h1>
           <p class="text-sm text-gray-400">
             Provisioned for: {{ tenantName || 'Your organization' }}
@@ -478,30 +485,30 @@ watch(
               :disabled="saving"
               @click="retryProvision"
             >
-              Retry
+              {{ label('actions.retry', 'Retry') }}
             </button>
           </div>
 
           <div v-if="trialExpired" class="text-sm rounded p-3 bg-gray-800 border border-gray-600 text-gray-300">
-            This Tier 1 trial has expired. Execution is locked. You can still review the starter summary and request an upgrade.
+            {{ label('trialExpiredMessage', 'This Tier 1 trial has expired. Execution is locked.') }}
           </div>
 
           <div v-if="provisioningStatus === 'not_selected' || provisioningStatus === 'selected'" class="rounded border border-gray-700 p-4 space-y-3">
-            <h2 class="font-semibold text-[#ECBE41]">Choose your industry starter</h2>
+            <h2 class="font-semibold text-[#ECBE41]">{{ label('actions.chooseStarterHeading', 'Choose your industry starter') }}</h2>
             <p v-if="!catalogTemplates.length" class="text-xs text-amber-300">
-              Tiemac has not published industry starters yet.
+              {{ label('noStartersMessage', 'Tiemac has not published industry starters yet.') }}
             </p>
             <template v-else>
               <select v-model="selectForm.templateId" class="input">
-                <option value="">Select an industry use case</option>
+                <option value="">{{ label('actions.selectPlaceholder', 'Select an industry use case') }}</option>
                 <option v-for="t in catalogTemplates" :key="t.templateId" :value="t.templateId">{{ t.displayName }}</option>
               </select>
               <select v-model="selectForm.areaOfInterest" class="input">
-                <option value="">Primary area of interest</option>
+                <option value="">{{ label('actions.areaPlaceholder', 'Primary area of interest') }}</option>
                 <option v-for="o in areaOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
               </select>
               <select v-model="selectForm.role" class="input">
-                <option value="">Role</option>
+                <option value="">{{ label('actions.rolePlaceholder', 'Role') }}</option>
                 <option v-for="o in roleOptions" :key="o.id" :value="o.id">{{ o.label }}</option>
               </select>
               <p v-if="selectedCatalog?.summary" class="text-xs text-gray-400">{{ selectedCatalog.summary }}</p>
@@ -512,7 +519,7 @@ watch(
                   :disabled="saving || !selectForm.templateId"
                   @click="selectStarter"
                 >
-                  {{ saving ? 'Saving…' : 'Save selection' }}
+                  {{ saving ? 'Saving…' : label('actions.saveSelection', 'Save selection') }}
                 </button>
                 <button
                   type="button"
@@ -520,7 +527,7 @@ watch(
                   :disabled="saving || provisioningStatus !== 'selected'"
                   @click="retryProvision"
                 >
-                  {{ saving ? 'Starting…' : 'Create starter plant' }}
+                  {{ saving ? 'Starting…' : label('actions.createStarterPlant', 'Create starter plant') }}
                 </button>
               </div>
             </template>
@@ -533,7 +540,7 @@ watch(
               :disabled="!canRunBaseline() || startingRuntime"
               @click="runBaselineVcpps"
             >
-              {{ startingRuntime ? 'Starting…' : 'Run baseline vCPPS' }}
+              {{ startingRuntime ? 'Starting…' : label('actions.runBaseline', 'Run baseline vCPPS') }}
             </button>
             <button
               type="button"
@@ -541,14 +548,14 @@ watch(
               :disabled="!intelligenceModule() || !moduleEnabled(intelligenceModule()!)"
               @click="intelligenceModule() && openModule(intelligenceModule()!)"
             >
-              Open Intelligence Layer
+              {{ label('actions.openIntelligence', 'Open Intelligence Layer') }}
             </button>
             <button
               type="button"
               class="px-4 py-2 bg-gray-700 rounded font-medium"
               @click="scrollToGuide"
             >
-              View Start Here guide
+              {{ label('actions.viewGuide', 'View Start Here guide') }}
             </button>
           </div>
 
@@ -564,55 +571,53 @@ watch(
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-teal-600">
-              <h3 class="font-bold mb-2">What was provisioned</h3>
-              <div v-if="provisionedHtml" class="text-sm text-gray-300 html-render" v-html="provisionedHtml" />
-              <p v-else class="text-sm text-gray-300">
-                {{ template?.summary || FALLBACK_PROVISIONED }}
-              </p>
+              <h3 class="font-bold mb-2">{{ label('panels.provisionedHeading', 'What was provisioned') }}</h3>
+              <p class="text-sm text-gray-300 whitespace-pre-line">{{ provisionedText }}</p>
             </div>
             <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-blue-600">
-              <h3 class="font-bold mb-2">What you can do</h3>
-              <div v-if="canDoHtml" class="text-sm text-gray-300 html-render" v-html="canDoHtml" />
-              <p v-else class="text-sm text-gray-300">{{ FALLBACK_CAN_DO }}</p>
+              <h3 class="font-bold mb-2">{{ label('panels.canDoHeading', 'What you can do') }}</h3>
+              <p class="text-sm text-gray-300 whitespace-pre-line">{{ canDoText }}</p>
             </div>
             <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-gray-500">
-              <h3 class="font-bold mb-2">What is locked</h3>
-              <div v-if="lockedHtml" class="text-sm text-gray-300 html-render" v-html="lockedHtml" />
-              <p v-else class="text-sm text-gray-300">
-                {{ explorer?.copy?.message || FALLBACK_LOCKED }}
-              </p>
+              <h3 class="font-bold mb-2">{{ label('panels.lockedHeading', 'What is locked') }}</h3>
+              <p class="text-sm text-gray-300 whitespace-pre-line">{{ lockedText }}</p>
             </div>
           </div>
 
           <section id="start-here-guide" class="rounded border border-gray-700 p-5 space-y-3">
-            <h2 class="font-semibold text-[#ECBE41]">Start Here</h2>
-            <p class="text-xs text-gray-400">A short path through the existing platform — no new modules.</p>
+            <h2 class="font-semibold text-[#ECBE41]">{{ label('guide.title', 'Start Here') }}</h2>
+            <p class="text-xs text-gray-400">{{ label('guide.subtitle', 'A short path through the existing platform — no new modules.') }}</p>
             <ol class="space-y-3 text-sm">
-              <li>
-                <p class="font-medium">1. Understand the starter</p>
-                <p class="text-gray-400">{{ template?.summary || 'Read the provisioned use-case summary above.' }}</p>
-              </li>
-              <li>
-                <p class="font-medium">2. Run the baseline</p>
-                <button type="button" class="text-[#ECBE41] underline disabled:text-gray-500" :disabled="!canRunBaseline() || startingRuntime" @click="runBaselineVcpps">
-                  {{ startingRuntime ? 'Starting…' : 'Run baseline vCPPS' }}
+              <li v-for="(step, index) in cms?.guide?.steps || []" :key="index">
+                <p class="font-medium">{{ step.title }}</p>
+                <p v-if="step.body" class="text-gray-400">{{ step.body }}</p>
+                <button
+                  v-if="step.actionKey === 'run_baseline'"
+                  type="button"
+                  class="text-[#ECBE41] underline disabled:text-gray-500"
+                  :disabled="!canRunBaseline() || startingRuntime"
+                  @click="runBaselineVcpps"
+                >
+                  {{ startingRuntime ? 'Starting…' : (step.actionLabel || label('actions.runBaseline', 'Run baseline vCPPS')) }}
                 </button>
-              </li>
-              <li>
-                <p class="font-medium">3. Ask the Intelligence Layer</p>
-                <button type="button" class="text-[#ECBE41] underline disabled:text-gray-500" :disabled="!intelligenceModule() || !moduleEnabled(intelligenceModule()!)" @click="intelligenceModule() && openModule(intelligenceModule()!)">
-                  Open Intelligence Layer
+                <button
+                  v-else-if="step.actionKey === 'open_intelligence'"
+                  type="button"
+                  class="text-[#ECBE41] underline disabled:text-gray-500"
+                  :disabled="!intelligenceModule() || !moduleEnabled(intelligenceModule()!)"
+                  @click="intelligenceModule() && openModule(intelligenceModule()!)"
+                >
+                  {{ step.actionLabel || label('actions.openIntelligence', 'Open Intelligence Layer') }}
                 </button>
-              </li>
-              <li>
-                <p class="font-medium">4. Run a vCPPS what-if</p>
-                <button type="button" class="text-[#ECBE41] underline disabled:text-gray-500" :disabled="!smartMfgModule() || !moduleEnabled(smartMfgModule()!)" @click="smartMfgModule() && openModule(smartMfgModule()!)">
-                  Open Smart Manufacturing
+                <button
+                  v-else-if="step.actionKey === 'open_smart_manufacturing'"
+                  type="button"
+                  class="text-[#ECBE41] underline disabled:text-gray-500"
+                  :disabled="!smartMfgModule() || !moduleEnabled(smartMfgModule()!)"
+                  @click="smartMfgModule() && openModule(smartMfgModule()!)"
+                >
+                  {{ step.actionLabel || 'Open Smart Manufacturing' }}
                 </button>
-              </li>
-              <li>
-                <p class="font-medium">5. See the upgrade path</p>
-                <p class="text-gray-400">Attempt copy/customize to understand the higher-tier transition.</p>
               </li>
             </ol>
           </section>
@@ -624,10 +629,10 @@ watch(
               class="px-4 py-2 bg-gray-700 rounded font-medium hover:bg-gray-600"
               @click="copyCustomize"
             >
-              Copy / customize this use case
+              {{ label('actions.copyCustomize', 'Copy / customize this use case') }}
             </button>
             <p class="text-xs text-gray-500">
-              {{ trialExpired ? 'Trial expired — upgrade to continue.' : 'Level 0/1 starters stay protected until you upgrade.' }}
+              {{ trialExpired ? label('actions.copyHintExpired', 'Trial expired — upgrade to continue.') : label('actions.copyHintActive', label('guide.upgradeHint', 'Level 0/1 starters stay protected until you upgrade.')) }}
             </p>
           </div>
         </div>
@@ -665,8 +670,4 @@ watch(
 .input:focus {
   border-color: #ecbe41;
 }
-.html-render :deep(p) { margin-bottom: 0.5rem; }
-.html-render :deep(ul) { list-style: disc; padding-left: 1.25rem; }
-.html-render :deep(ol) { list-style: decimal; padding-left: 1.25rem; }
-.html-render :deep(a) { color: #ecbe41; text-decoration: underline; }
 </style>

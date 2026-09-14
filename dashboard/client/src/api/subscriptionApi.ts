@@ -36,6 +36,7 @@ export interface PlatformAdminPermissions {
   canStartCheckout: boolean;
   canDeleteTenants: boolean;
   canRunSeed: boolean;
+  canManageContent: boolean;
   canManageSmtp: boolean;
   canInvitePlatformStaff: boolean;
   supportOnly: boolean;

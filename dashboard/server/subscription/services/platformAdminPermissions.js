@@ -90,6 +90,7 @@ function getPlatformAdminPermissions(roles = []) {
     canStartCheckout: write || billing,
     canDeleteTenants: write,
     canRunSeed: write,
+    canManageContent: write,
     canManageSmtp: write,
     canInvitePlatformStaff: full,
     supportOnly,

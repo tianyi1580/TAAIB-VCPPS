@@ -10,6 +10,7 @@ import AdvancedSimulations from '../views/AdvancedSimulations.vue'
 import Visulizations from '../views/Visulizations.vue'
 import Simulations from '../views/Simulations.vue'
 import { subscriptionGuard } from '../guards/subscriptionGuard'
+import { platformContentRoutes } from '../features/platform-content/integration/platformContentRoutes'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -30,6 +31,7 @@ const router = createRouter({
     { path: '/advanced-simulations', name: 'Advanced Simulations', component: AdvancedSimulations },
     { path: '/visualizations', name: 'Visulizations', component: Visulizations },
     { path: '/simulations', name: 'Simulations', component: Simulations },
+    ...platformContentRoutes,
 
     // ─── Subscription Module ────────────────────────────────────────────────
     {

@@ -77,6 +77,7 @@
             <CubeIcon class="h-5 w-5 mr-2"/>
             Main Modules
           </router-link>
+          <CmsMenuContribution @nav-click="handleNavClick" />
           <router-link
               to="/processes"
               class="sidebar-link"
@@ -388,6 +389,7 @@ import {
   setSharedExplorerPayload,
   sharedExplorerPayload,
 } from '../../utils/industryExplorerNav'
+import CmsMenuContribution from '../../features/platform-content/components/CmsMenuContribution.vue'
 //import {state} from "../../config/msalConfig.ts";
 //import {msalService} from "@/config/useAuth.ts";
 const keycloak = inject("$keycloak") as any;

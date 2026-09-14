@@ -298,7 +298,7 @@ async function run() {
     assert.ok(src.includes('requestUpgrade'));
     assert.ok(src.includes("reason === 'upgrade_required'"));
     assert.ok(src.includes('start-here-guide'));
-    assert.ok(src.includes('provisionedHtml'));
+    assert.ok(src.includes('provisionedText'));
     assert.ok(src.includes('id="trial-status"'));
     assert.ok(src.includes('id="copy-customize"'));
     assert.ok(src.includes("section === 'upgrade'"));
@@ -407,6 +407,136 @@ async function run() {
     assert.ok(plan.includes("apiErr(e, 'Failed to load subscription details')"));
     assert.ok(pub.includes('companyId: result.tenant.companyId'));
     assert.ok(form.includes("localStorage.setItem('companyID'"));
+  });
+
+  console.log('\nFlow 12 — Platform Content CMS:');
+  await test('platform content seed validates with industry explorer defaults', () => {
+    const { readControlledSeed } = require('../services/platformContentService');
+    const seed = readControlledSeed();
+    assert.strictEqual(seed.schemaVersion, 1);
+    assert.ok(seed.pages.erp);
+    assert.ok(seed.pages.isg);
+    assert.ok(seed.pages['smart-manufacturing']);
+    assert.strictEqual(seed.pages.erp.cards.length, 16);
+    assert.strictEqual(seed.pages.isg.cards.length, 16);
+    assert.strictEqual(seed.pages['smart-manufacturing'].cards.length, 7);
+    assert.strictEqual(seed.pages['smart-manufacturing'].cta.target, '/dashboard');
+    assert.ok(seed.industryExplorer?.guide?.steps?.length >= 5);
+  });
+
+  await test('platform content public and admin routes are wired', () => {
+    const pub = fs.readFileSync(path.join(__dirname, '../routes/publicRoutes.js'), 'utf8');
+    const admin = fs.readFileSync(path.join(__dirname, '../routes/adminRoutes.js'), 'utf8');
+    assert.ok(pub.includes('/platform-content/navigation'));
+    assert.ok(pub.includes('/platform-content/pages/:slug'));
+    assert.ok(pub.includes('/platform-content/industry-explorer'));
+    assert.ok(admin.includes("router.get('/platform-content'"));
+    assert.ok(admin.includes('/platform-content/pages/:slug/publish'));
+    assert.ok(admin.includes('/platform-content/industry-explorer/publish'));
+    assert.ok(admin.includes('canManageContent'));
+  });
+
+  await test('external CTA validation requires HTTPS and internal routes stay local', () => {
+    const { pageSchema } = require('../validation/contentSchemas');
+    assert.throws(() => pageSchema.parse({
+      id: 'erp',
+      slug: 'erp',
+      title: 'ERP',
+      subtitle: 'Sub',
+      headerSloganLines: ['A'],
+      headerMicroSlogan: '',
+      layout: { columns: 4, centerLastRow: false, maxWidthPx: 1680 },
+      theme: {
+        primary: '#0B2A5B',
+        secondary: '#2F6DB2',
+        accent: '#F59E0B',
+        surface: '#FFFFFF',
+        surfaceAlt: '#F3F9FD',
+        border: '#CDE4F5',
+        text: '#183153',
+        muted: '#5E7089',
+      },
+      cards: [{
+        id: 'x',
+        title: 'X',
+        body: 'Body',
+        iconKey: 'Box',
+        tone: 'blue',
+        order: 1,
+        enabled: true,
+      }],
+      summary: { title: 'S', body: 'B', iconKey: 'Lightbulb' },
+      cta: {
+        label: 'Login',
+        kind: 'external',
+        target: 'http://insecure.example.com',
+        openInNewTab: true,
+        enabled: true,
+        requiresSeparateLogin: true,
+      },
+      footer: { ownerText: 'T', versionText: '1', sloganText: 'S' },
+    }));
+    assert.doesNotThrow(() => pageSchema.parse({
+      id: 'smart-manufacturing',
+      slug: 'smart-manufacturing',
+      title: 'Smart',
+      subtitle: 'Sub',
+      headerSloganLines: ['A'],
+      headerMicroSlogan: '',
+      layout: { columns: 4, centerLastRow: true, maxWidthPx: 1680 },
+      theme: {
+        primary: '#0B2A5B',
+        secondary: '#2F6DB2',
+        accent: '#F59E0B',
+        surface: '#FFFFFF',
+        surfaceAlt: '#F3F9FD',
+        border: '#CDE4F5',
+        text: '#183153',
+        muted: '#5E7089',
+      },
+      cards: [{
+        id: 'x',
+        title: 'X',
+        body: 'Body',
+        iconKey: 'Box',
+        tone: 'blue',
+        order: 1,
+        enabled: true,
+      }],
+      summary: { title: 'S', body: 'B', iconKey: 'Lightbulb' },
+      cta: {
+        label: 'Go',
+        kind: 'internal',
+        target: '/dashboard',
+        openInNewTab: false,
+        enabled: true,
+        requiresSeparateLogin: false,
+      },
+      footer: { ownerText: 'T', versionText: '1', sloganText: 'S' },
+    }));
+  });
+
+  await test('sidebar and router expose CMS overview routes after Main Modules', () => {
+    const layout = fs.readFileSync(path.join(__dirname, '../../../client/src/components/layout/Layout.vue'), 'utf8');
+    const routes = fs.readFileSync(path.join(__dirname, '../../../client/src/features/platform-content/integration/platformContentRoutes.ts'), 'utf8');
+    const router = fs.readFileSync(path.join(__dirname, '../../../client/src/router/index.ts'), 'utf8');
+    const adminUi = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/PlatformAdminSubscription.vue'), 'utf8');
+    assert.ok(layout.includes('CmsMenuContribution'));
+    assert.ok(routes.includes('/business-operating-layer/erp'));
+    assert.ok(routes.includes('/smart-manufacturing'));
+    assert.ok(router.includes('platformContentRoutes'));
+    assert.ok(adminUi.includes('content_management'));
+    assert.ok(adminUi.includes('ContentManagementAdminTab'));
+  });
+
+  await test('Industry Explorer consumes CMS copy instead of template v-html', () => {
+    const explorer = fs.readFileSync(path.join(__dirname, '../../../client/src/views/subscription/IndustryExplorer.vue'), 'utf8');
+    const service = fs.readFileSync(path.join(__dirname, '../services/industryExplorerService.js'), 'utf8');
+    assert.ok(explorer.includes('explorer.value?.content'));
+    assert.ok(explorer.includes('provisionedText'));
+    assert.ok(!explorer.includes('v-html'));
+    assert.ok(service.includes('loadPublishedExplorerCopy'));
+    assert.ok(service.includes('resolveTemplatePresentation'));
   });
 
   console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

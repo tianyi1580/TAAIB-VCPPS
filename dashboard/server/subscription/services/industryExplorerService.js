@@ -9,29 +9,59 @@ const { getTenantPermissions } = require('./tenantPermissions');
 const { getActiveTemplateByTemplateId, listActiveTemplates } = require('./industryTemplateService');
 const { writeAudit } = require('./auditService');
 
-const AREA_OF_INTEREST_OPTIONS = [
-  { id: 'throughput_bottleneck', label: 'Throughput / bottleneck analysis' },
-  { id: 'quality_yield', label: 'Quality / yield' },
-  { id: 'energy_constraints', label: 'Energy / constraints' },
-  { id: 'maintenance_availability', label: 'Maintenance / availability' },
-];
+const { INDUSTRY_EXPLORER_DEFAULTS } = require('../seed/platformContentDefaults');
 
-const EXPLORER_ROLE_OPTIONS = [
-  { id: 'operations_leadership', label: 'Operations / plant leadership' },
-  { id: 'process_engineer', label: 'Process engineer' },
-  { id: 'executive', label: 'Executive / sponsor' },
-];
+const AREA_OF_INTEREST_OPTIONS = INDUSTRY_EXPLORER_DEFAULTS.areaOfInterestOptions;
+const EXPLORER_ROLE_OPTIONS = INDUSTRY_EXPLORER_DEFAULTS.roleOptions;
+const COPY_LOCKED_MESSAGE = INDUSTRY_EXPLORER_DEFAULTS.copyLockedMessage;
+const PROVISIONING_MESSAGES = INDUSTRY_EXPLORER_DEFAULTS.provisioningMessages;
 
-const COPY_LOCKED_MESSAGE =
-  'Your Tier 1 starter is protected. The provisioned use case counts against the 1 simulation allowed. Upgrade to copy and create additional simulations.';
+let cachedExplorerCopy = null;
+let cachedExplorerCopyAt = 0;
+const EXPLORER_COPY_TTL_MS = 30_000;
 
-const PROVISIONING_MESSAGES = {
-  not_selected: 'Choose an industry starter to continue.',
-  selected: 'Starter selected. Create Simulation starts only when you provision — you can still change the profile.',
-  provisioning: 'Creating your starter plant (same path as Create Simulation). This can take a few minutes.',
-  ready: 'Starter vCPPS is ready.',
-  failed: 'Provisioning issue—Tiemac has been notified.',
-};
+async function loadPublishedExplorerCopy(force = false) {
+  const now = Date.now();
+  if (!force && cachedExplorerCopy && now - cachedExplorerCopyAt < EXPLORER_COPY_TTL_MS) {
+    return cachedExplorerCopy;
+  }
+  try {
+    const platformContentService = require('./platformContentService');
+    const result = await platformContentService.getPublishedIndustryExplorer();
+    cachedExplorerCopy = result.industryExplorer || INDUSTRY_EXPLORER_DEFAULTS;
+    cachedExplorerCopyAt = now;
+    return cachedExplorerCopy;
+  } catch {
+    cachedExplorerCopy = INDUSTRY_EXPLORER_DEFAULTS;
+    cachedExplorerCopyAt = now;
+    return cachedExplorerCopy;
+  }
+}
+
+function htmlToPlainText(value) {
+  if (!value) return '';
+  return String(value)
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<li>/gi, '• ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function resolveTemplatePresentation(template, copy) {
+  if (!template) return template;
+  return {
+    ...template,
+    provisionedText: htmlToPlainText(template.provisionedHtml) || template.summary || copy.fallbackProvisioned,
+    canDoText: htmlToPlainText(template.canDoHtml) || copy.fallbackCanDo,
+    lockedText: htmlToPlainText(template.lockedHtml) || copy.fallbackLocked,
+  };
+}
 
 function httpError(statusCode, message) {
   const err = new Error(message);
@@ -222,16 +252,19 @@ function resolveProvisioningStatus(tenant = {}) {
   return 'not_selected';
 }
 
-function getDropdownCatalogExtras() {
+async function getDropdownCatalogExtras() {
+  const copy = await loadPublishedExplorerCopy();
   return {
-    areaOfInterestOptions: AREA_OF_INTEREST_OPTIONS,
-    roleOptions: EXPLORER_ROLE_OPTIONS,
+    areaOfInterestOptions: copy.areaOfInterestOptions || AREA_OF_INTEREST_OPTIONS,
+    roleOptions: copy.roleOptions || EXPLORER_ROLE_OPTIONS,
+    content: copy,
   };
 }
 
 async function getDropdownCatalog() {
   const templates = await listActiveTemplates();
-  return { templates, ...getDropdownCatalogExtras() };
+  const extras = await getDropdownCatalogExtras();
+  return { templates, ...extras };
 }
 
 async function loadGrafana(tenant) {
@@ -284,6 +317,7 @@ async function getStarterPrefill({ tenant, templateId }) {
 
 async function buildExplorer({ ctx, companyId, userEmail }) {
   const { tenant, tenantUser, subscription, plan, permissions } = ctx;
+  const explorerCopy = await loadPublishedExplorerCopy();
   const provisioningStatus = resolveProvisioningStatus(tenant);
   let template = null;
   if (tenant.industryTemplateId) {
@@ -316,6 +350,9 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     planLevel: plan?.level,
     quotaAllowed: quota.allowed,
   });
+  if (!copy.canCopyCustomize && copy.message == null) {
+    copy.message = explorerCopy.copyLockedMessage || COPY_LOCKED_MESSAGE;
+  }
   const perms = permissions || getTenantPermissions(tenantUser?.role);
 
   let starterSimulationSMID = null;
@@ -346,7 +383,8 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
   return {
     accessLevel: plan?.planCode === PLAN_CODES.LEVEL_0 ? 'Level 1 trial envelope' : (plan?.planDisplayName || plan?.planCode || null),
     planCode: plan?.planCode || null,
-    template,
+    content: explorerCopy,
+    template: resolveTemplatePresentation(template, explorerCopy),
     selection: {
       templateId: tenant.industryTemplateId || null,
       areaOfInterest: tenant.industryAreaOfInterest || null,
@@ -356,7 +394,8 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
     },
     provisioning: {
       status: provisioningStatus,
-      userMessage: PROVISIONING_MESSAGES[provisioningStatus],
+      userMessage: explorerCopy.provisioningMessages?.[provisioningStatus]
+        || PROVISIONING_MESSAGES[provisioningStatus],
       starterSimulationId: tenant.provisionedSimulationId || null,
       starterSimulationSMID,
       starterSimulationName,
@@ -374,7 +413,8 @@ async function buildExplorer({ ctx, companyId, userEmail }) {
       required: !copy.canCopyCustomize,
       existingEndpoint: '/api/subscription/tenant/upgrade-request',
     },
-    ...getDropdownCatalogExtras(),
+    areaOfInterestOptions: explorerCopy.areaOfInterestOptions || AREA_OF_INTEREST_OPTIONS,
+    roleOptions: explorerCopy.roleOptions || EXPLORER_ROLE_OPTIONS,
   };
 }
 
@@ -393,6 +433,9 @@ module.exports = {
   EXPLORER_ROLE_OPTIONS,
   COPY_LOCKED_MESSAGE,
   PROVISIONING_MESSAGES,
+  loadPublishedExplorerCopy,
+  htmlToPlainText,
+  resolveTemplatePresentation,
   formatRemaining,
   isTier1Envelope,
   buildCopyGate,

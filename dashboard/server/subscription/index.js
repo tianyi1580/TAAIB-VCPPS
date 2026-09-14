@@ -62,6 +62,13 @@ async function initSubscriptionModule() {
   } catch (err) {
     console.warn('[subscription] grafana worker start failed:', err.message);
   }
+
+  try {
+    const { ensureInitialized } = require('./services/platformContentService');
+    await ensureInitialized();
+  } catch (err) {
+    console.warn('[subscription] platform content seed initialization failed:', err.message);
+  }
 }
 
 module.exports = { subscriptionRouter, initSubscriptionModule };

@@ -44,6 +44,7 @@ router.get('/me', (req, res) => {
       canStartCheckout: perms.canStartCheckout,
       canDeleteTenants: perms.canDeleteTenants,
       canRunSeed: perms.canRunSeed,
+      canManageContent: perms.canManageContent,
       canManageSmtp: perms.canManageSmtp,
       canInvitePlatformStaff: perms.canInvitePlatformStaff,
       supportOnly: perms.supportOnly,
@@ -707,6 +708,10 @@ router.post('/industry-templates', requireWriteAdmin, async (req, res) => {
       status: req.body.status,
       summary: req.body.summary,
       defaultStartRoute: req.body.defaultStartRoute,
+      provisionedHtml: req.body.provisionedHtml,
+      canDoHtml: req.body.canDoHtml,
+      lockedHtml: req.body.lockedHtml,
+      videoUrl: req.body.videoUrl,
       sortOrder: req.body.sortOrder,
       actorEmail: req.auth.email,
       actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
@@ -727,6 +732,10 @@ router.patch('/industry-templates/:id', requireWriteAdmin, async (req, res) => {
       status: req.body.status,
       summary: req.body.summary,
       defaultStartRoute: req.body.defaultStartRoute,
+      provisionedHtml: req.body.provisionedHtml,
+      canDoHtml: req.body.canDoHtml,
+      lockedHtml: req.body.lockedHtml,
+      videoUrl: req.body.videoUrl,
       sortOrder: req.body.sortOrder,
       actorEmail: req.auth.email,
       actorRole: resolvePrimaryPlatformRole(req.auth.roles) || 'platform_admin',
@@ -760,6 +769,242 @@ router.post('/industry-templates/:id/delete', requireWriteAdmin, async (req, res
     res.json({ status: true, deleted: true, template });
   } catch (err) {
     res.status(err.statusCode || 400).json({ status: false, message: err.message });
+  }
+});
+
+// --- Platform Content CMS ---
+const {
+  pageUpdateSchema,
+  navigationUpdateSchema,
+  industryExplorerUpdateSchema,
+  parseOrThrow,
+} = require('../validation/contentSchemas');
+const platformContentService = require('../services/platformContentService');
+
+router.get('/platform-content', async (req, res) => {
+  try {
+    const bundle = await platformContentService.getAdminBundle();
+    res.json({ status: true, ...bundle });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.put('/platform-content/pages/:slug/draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseOrThrow(pageUpdateSchema, req.body, 'Page update validation failed');
+    const store = await platformContentService.updateDraftPage(
+      req.params.slug,
+      parsed.page,
+      parsed.expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      page: store.draft.pages[req.params.slug],
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/pages/:slug/publish', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.publishPage(
+      req.params.slug,
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      publishedVersion: store.publishedVersion,
+      draftVersion: store.draftVersion,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/pages/:slug/revert', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.revertPageDraft(
+      req.params.slug,
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      page: store.draft.pages[req.params.slug],
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.put('/platform-content/navigation/draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseOrThrow(navigationUpdateSchema, req.body, 'Navigation update validation failed');
+    const store = await platformContentService.updateDraftNavigation(
+      parsed.navigation,
+      parsed.expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      navigation: store.draft.navigation,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/navigation/publish', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.publishNavigation(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      publishedVersion: store.publishedVersion,
+      draftVersion: store.draftVersion,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.put('/platform-content/industry-explorer/draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseOrThrow(industryExplorerUpdateSchema, req.body, 'Industry Explorer update validation failed');
+    const store = await platformContentService.updateDraftIndustryExplorer(
+      parsed.industryExplorer,
+      parsed.expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      industryExplorer: store.draft.industryExplorer,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/industry-explorer/publish', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.publishIndustryExplorer(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      publishedVersion: store.publishedVersion,
+      draftVersion: store.draftVersion,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/industry-explorer/revert', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.revertIndustryExplorerDraft(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({
+      status: true,
+      draftVersion: store.draftVersion,
+      industryExplorer: store.draft.industryExplorer,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
+  }
+});
+
+router.post('/platform-content/draft/reset-to-seed', requireWriteAdmin, async (req, res) => {
+  try {
+    const expectedDraftVersion = Number(req.body?.expectedDraftVersion);
+    const store = await platformContentService.resetDraftToSeed(
+      expectedDraftVersion,
+      platformContentService.actorFromRequest(req),
+      platformContentService.requestMeta(req),
+    );
+    res.json({ status: true, draftVersion: store.draftVersion });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentDraftVersion: err.currentDraftVersion,
+    });
   }
 });
 

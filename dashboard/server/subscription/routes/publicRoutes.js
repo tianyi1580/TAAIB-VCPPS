@@ -108,6 +108,42 @@ router.get('/plans', async (req, res) => {
   }
 });
 
+// GET /api/subscription/public/platform-content/navigation
+router.get('/platform-content/navigation', async (req, res) => {
+  try {
+    const platformContentService = require('../services/platformContentService');
+    const navigation = await platformContentService.getPublicNavigation();
+    res.json({ status: true, ...navigation });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/public/platform-content/pages/:slug
+router.get('/platform-content/pages/:slug', async (req, res) => {
+  try {
+    const platformContentService = require('../services/platformContentService');
+    const result = await platformContentService.getPublishedPage(req.params.slug);
+    if (!result) {
+      return res.status(404).json({ status: false, error: 'NOT_FOUND', message: 'Content page not found.' });
+    }
+    return res.json({ status: true, ...result });
+  } catch (err) {
+    return res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+// GET /api/subscription/public/platform-content/industry-explorer
+router.get('/platform-content/industry-explorer', async (req, res) => {
+  try {
+    const platformContentService = require('../services/platformContentService');
+    const result = await platformContentService.getPublishedIndustryExplorer();
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
 // GET /api/subscription/public/industry-templates — active Industry Explorer starters for the dropdown
 router.get('/industry-templates', async (req, res) => {
   try {

@@ -3,8 +3,9 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
+import ContentManagementAdminTab from './ContentManagementAdminTab.vue';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'platform_staff' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'content_management' | 'platform_staff' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
 const industryStartersTab = ref<{ load: () => Promise<void> } | null>(null);
@@ -14,6 +15,7 @@ const allTabs: { id: Tab; label: string }[] = [
   { id: 'tenants', label: 'Tenants' },
   { id: 'legacy_users', label: 'Legacy Users' },
   { id: 'industry_starters', label: 'Industry Starters' },
+  { id: 'content_management', label: 'Content Management' },
   { id: 'upgrades', label: 'Upgrade Requests' },
   { id: 'plans', label: 'Plans' },
   { id: 'stripe_mappings', label: 'Stripe Mappings' },
@@ -29,6 +31,7 @@ const tabs = computed(() => {
   let list = allTabs;
   if (!perms.value?.canInvitePlatformStaff) list = list.filter((t) => t.id !== 'platform_staff');
   if (!perms.value?.canManageTenants) list = list.filter((t) => t.id !== 'legacy_users');
+  if (!perms.value?.canManageContent) list = list.filter((t) => t.id !== 'content_management');
   return list;
 });
 
@@ -1845,6 +1848,11 @@ async function handleTabChange(tab: Tab) {
         :can-write="Boolean(perms?.canManageTenants)"
         @flash="(e) => showFlash(e.message, e.type || 'ok')"
       />
+    </section>
+
+    <!-- Content Management Tab -->
+    <section v-show="activeTab === 'content_management'">
+      <ContentManagementAdminTab :can-write="Boolean(perms?.canManageContent)" />
     </section>
 
     <!-- Platform Staff Tab (super admin only) -->

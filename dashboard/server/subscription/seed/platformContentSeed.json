@@ -1,0 +1,589 @@
+{
+  "schemaVersion": 1,
+  "brand": {
+    "name": "Tiemac",
+    "tagline": "INDUSTRIAL AI REALIZED™",
+    "logoUrl": "/branding/tiemac-header-logo.png",
+    "ownerText": "TCOMT Corporation, dba Tiemac"
+  },
+  "navigation": [
+    {
+      "id": "business-operating-layer",
+      "type": "group",
+      "label": "Business Operating Layer",
+      "iconKey": "BriefcaseBusiness",
+      "order": 25,
+      "enabled": true,
+      "defaultExpanded": false,
+      "children": [
+        {
+          "id": "business-operating-layer-erp",
+          "type": "item",
+          "label": "ERP",
+          "iconKey": "Landmark",
+          "route": "/business-operating-layer/erp",
+          "order": 1,
+          "enabled": true
+        },
+        {
+          "id": "business-operating-layer-isg",
+          "type": "item",
+          "label": "ISG",
+          "iconKey": "FlaskConical",
+          "route": "/business-operating-layer/isg",
+          "order": 2,
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "smart-manufacturing",
+      "type": "item",
+      "label": "Smart Manufacturing",
+      "iconKey": "Factory",
+      "route": "/smart-manufacturing",
+      "order": 26,
+      "enabled": true
+    }
+  ],
+  "pages": {
+    "erp": {
+      "id": "erp",
+      "slug": "erp",
+      "title": "TAAIB - vCPPS Platform ERP",
+      "subtitle": "Enterprise modules that connect Business Operating Reality to industrial execution",
+      "headerSloganLines": [
+        "PEOPLE",
+        "PLATFORM",
+        "PLANTS",
+        "A MORE PRODUCTIVE TOMORROW"
+      ],
+      "headerMicroSlogan": "FROM DATA TO REAL-WORLD IMPACT",
+      "layout": {
+        "columns": 4,
+        "centerLastRow": false,
+        "maxWidthPx": 1680
+      },
+      "theme": {
+        "primary": "#0B2A5B",
+        "secondary": "#2F6DB2",
+        "accent": "#F59E0B",
+        "surface": "#FFFFFF",
+        "surfaceAlt": "#F3F9FD",
+        "border": "#CDE4F5",
+        "text": "#183153",
+        "muted": "#5E7089"
+      },
+      "cards": [
+        {
+          "id": "enterprise-operations-dashboard",
+          "title": "Enterprise Operations Dashboard",
+          "body": "Provides a governed cross-module view of commercial, financial, project, subscription, and knowledge performance.",
+          "iconKey": "BarChart3",
+          "tone": "blue",
+          "order": 1,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-enterprise-operations-dashboard.png"
+        },
+        {
+          "id": "platform-operator-control",
+          "title": "Platform Operator Control",
+          "body": "Gives central oversight of enterprise operations, release controls, and platform-level coordination across tenants and modules.",
+          "iconKey": "Settings",
+          "tone": "teal",
+          "order": 2,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-platform-operator-control.png"
+        },
+        {
+          "id": "access-effective-permissions",
+          "title": "Access & Effective Permissions (AEP)",
+          "body": "Ensures users see and do only what their operational role, governance rights, and control boundaries allow.",
+          "iconKey": "ShieldUser",
+          "tone": "orange",
+          "order": 3,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-access-effective-permissions.png"
+        },
+        {
+          "id": "tenant-administration",
+          "title": "Tenant Administration",
+          "body": "Manages customer and internal tenant setup, identity context, and governed multi-tenant operating boundaries.",
+          "iconKey": "UsersRound",
+          "tone": "blue",
+          "order": 4,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-tenant-administration.png"
+        },
+        {
+          "id": "reference-data-console",
+          "title": "Reference Data Console (RDC)",
+          "body": "Maintains the controlled master values, lists, and classifications that keep ERP and vCPPS decisions consistent.",
+          "iconKey": "Database",
+          "tone": "teal",
+          "order": 5,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-reference-data-console.png"
+        },
+        {
+          "id": "erp-setup-console",
+          "title": "ERP Setup Console (ESC)",
+          "body": "Configures companies, fiscal structures, rules, and foundational settings required for governed business operations.",
+          "iconKey": "SlidersHorizontal",
+          "tone": "orange",
+          "order": 6,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-erp-setup-console.png"
+        },
+        {
+          "id": "financial-operational-integrity",
+          "title": "Financial & Operational Integrity",
+          "body": "Protects the trustworthiness of transactions, reconciliations, approvals, and control evidence that AI-driven action depends on.",
+          "iconKey": "FileShield2",
+          "tone": "blue",
+          "order": 7,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-financial-operational-integrity.png"
+        },
+        {
+          "id": "functional-certification",
+          "title": "Functional Certification (FC)",
+          "body": "Validates that controlled processes, workflows, and configuration states are operating correctly before scale or change.",
+          "iconKey": "BadgeCheck",
+          "tone": "teal",
+          "order": 8,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-functional-certification.png"
+        },
+        {
+          "id": "crm-sales",
+          "title": "CRM & Sales (CRM)",
+          "body": "Captures market demand, account context, pipeline signals, and customer commitments that anchor the business side of the vCPPS.",
+          "iconKey": "Handshake",
+          "tone": "orange",
+          "order": 9,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-crm-sales.png"
+        },
+        {
+          "id": "project-to-profit",
+          "title": "Project-to-Profit (P2P)",
+          "body": "Connects delivery work, costs, billing, and margins so industrial initiatives can be governed from execution to profitability.",
+          "iconKey": "Network",
+          "tone": "blue",
+          "order": 10,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-project-to-profit.png"
+        },
+        {
+          "id": "subscription-to-cash",
+          "title": "Subscription-to-Cash (S2C)",
+          "body": "Manages recurring commercial models, billing events, and revenue realization for platform-based industrial services.",
+          "iconKey": "CircleDollarSign",
+          "tone": "teal",
+          "order": 11,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-subscription-to-cash.png"
+        },
+        {
+          "id": "document-knowledge",
+          "title": "Document & Knowledge (D&K)",
+          "body": "Controls governed content, procedures, evidence, and reusable knowledge that support informed plant and business decisions.",
+          "iconKey": "FileText",
+          "tone": "orange",
+          "order": 12,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-document-knowledge.png"
+        },
+        {
+          "id": "vcpps-asset-business-integration",
+          "title": "vCPPS Asset & Business Integration",
+          "body": "Creates the business-to-plant bridge by aligning ERP context with vCPPS assets, facilities, and operating reality.",
+          "iconKey": "Factory",
+          "tone": "blue",
+          "order": 13,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-vcpps-asset-business-integration.png"
+        },
+        {
+          "id": "help-guidance",
+          "title": "Help & Guidance",
+          "body": "Delivers contextual how-to support, runbooks, and guided assistance so users can operate complex workflows with confidence.",
+          "iconKey": "CircleHelp",
+          "tone": "teal",
+          "order": 14,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-help-guidance.png"
+        },
+        {
+          "id": "reporting-analytics",
+          "title": "Reporting & Analytics",
+          "body": "Turns governed ERP data into insight for performance review, planning, exception management, and executive decision support.",
+          "iconKey": "ChartNoAxesCombined",
+          "tone": "orange",
+          "order": 15,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-reporting-analytics.png"
+        },
+        {
+          "id": "audit-control-exceptions",
+          "title": "Audit & Control Exceptions",
+          "body": "Surfaces traceability, anomalies, and exception evidence needed to govern AI-enabled industrial operations responsibly.",
+          "iconKey": "TriangleAlert",
+          "tone": "blue",
+          "order": 16,
+          "enabled": true,
+          "iconAsset": "/content-icons/erp-audit-control-exceptions.png"
+        }
+      ],
+      "summary": {
+        "title": "Why the ERP matters for industrial AI adoption",
+        "body": "The TAAIB - vCPPS Platform ERP provides the Business Operating Reality that industrial AI needs in order to be trusted, economically relevant, and operationally governable. By connecting customers, commercial commitments, finance, projects, subscriptions, knowledge, controls, and plant integration, it creates the business context required to turn machine and process intelligence into accountable enterprise action. In practical terms, it helps industrial plants adopt AI not as isolated analytics, but as governed operational and financial improvement.",
+        "iconKey": "Lightbulb",
+        "iconAsset": "/content-icons/erp-summary.png"
+      },
+      "cta": {
+        "label": "Login into ERP",
+        "kind": "external",
+        "target": "",
+        "openInNewTab": true,
+        "enabled": true,
+        "requiresSeparateLogin": true
+      },
+      "footer": {
+        "ownerText": "TCOMT Corporation, dba Tiemac",
+        "versionText": "ERP Version 8.4.8",
+        "sloganText": "REAL OPERATIONS. HIGHER POSSIBILITIES."
+      }
+    },
+    "isg": {
+      "id": "isg",
+      "slug": "isg",
+      "title": "TAAIB - vCPPS Platform ISG",
+      "subtitle": "Scenario planning modules that connect plant operating reality to governed industrial decisions",
+      "headerSloganLines": [
+        "PLAN",
+        "SIMULATE",
+        "DECIDE",
+        "A MORE RESILIENT INDUSTRIAL FUTURE"
+      ],
+      "headerMicroSlogan": "",
+      "layout": {
+        "columns": 4,
+        "centerLastRow": false,
+        "maxWidthPx": 1680
+      },
+      "theme": {
+        "primary": "#0B2A5B",
+        "secondary": "#2F6DB2",
+        "accent": "#F59E0B",
+        "surface": "#FFFFFF",
+        "surfaceAlt": "#F3F9FD",
+        "border": "#CDE4F5",
+        "text": "#183153",
+        "muted": "#5E7089"
+      },
+      "cards": [
+        {
+          "id": "planning-dashboard",
+          "title": "Planning Dashboard",
+          "body": "Provides a governed view of planning health, source readiness, timing pressure, and the actions required before scenario work begins.",
+          "iconKey": "BarChart3",
+          "tone": "blue",
+          "order": 1,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-planning-dashboard.png"
+        },
+        {
+          "id": "source-readiness",
+          "title": "Source Readiness",
+          "body": "Shows whether ERP, plant, asset, and AAS evidence are sufficient so planning decisions are grounded in trusted operational reality.",
+          "iconKey": "Database",
+          "tone": "teal",
+          "order": 2,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-source-readiness.png"
+        },
+        {
+          "id": "planning-calendar",
+          "title": "Planning Calendar",
+          "body": "Visualizes the planning horizon, timing conflicts, outages, campaigns, and pressure points that shape feasible operating choices.",
+          "iconKey": "CalendarDays",
+          "tone": "orange",
+          "order": 3,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-planning-calendar.png"
+        },
+        {
+          "id": "plant-context-selection",
+          "title": "Plant Context Selection",
+          "body": "Lets the user choose the tenant, plant, operating environment, and horizon that define the governed scenario boundary.",
+          "iconKey": "Factory",
+          "tone": "blue",
+          "order": 4,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-plant-context-selection.png"
+        },
+        {
+          "id": "scenario-portfolio",
+          "title": "Scenario Portfolio",
+          "body": "Organizes alternatives, baselines, and in-flight studies so the team can compare options within a controlled planning pipeline.",
+          "iconKey": "Layers3",
+          "tone": "orange",
+          "order": 5,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-scenario-portfolio.png"
+        },
+        {
+          "id": "high-scale-planning",
+          "title": "High-Scale Planning",
+          "body": "Supports large SKU and high-volume planning analysis with governed bulk operations, paging, and scalable evaluation workflows.",
+          "iconKey": "Network",
+          "tone": "blue",
+          "order": 6,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-high-scale-planning.png"
+        },
+        {
+          "id": "new-scenario-workbench",
+          "title": "New Scenario Workbench",
+          "body": "Guides users through creating a new scenario with assumptions, constraints, drivers, and optimization intent.",
+          "iconKey": "FilePlus2",
+          "tone": "teal",
+          "order": 7,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-new-scenario-workbench.png"
+        },
+        {
+          "id": "experiment-sets",
+          "title": "Experiment Sets",
+          "body": "Allows planners to test structured parameter variations and sensitivity ranges across multiple governed scenario runs.",
+          "iconKey": "FlaskConical",
+          "tone": "orange",
+          "order": 8,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-experiment-sets.png"
+        },
+        {
+          "id": "assumptions-constraints",
+          "title": "Assumptions & Constraints",
+          "body": "Captures demand, capacity, labor, material, energy, and policy assumptions that bound each scenario logically and operationally.",
+          "iconKey": "SlidersHorizontal",
+          "tone": "blue",
+          "order": 9,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-assumptions-constraints.png"
+        },
+        {
+          "id": "outcome-comparison",
+          "title": "Outcome Comparison",
+          "body": "Compares operational, service, financial, and risk outcomes so the best scenario can be judged on more than one metric.",
+          "iconKey": "ChartNoAxesCombined",
+          "tone": "orange",
+          "order": 10,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-outcome-comparison.png"
+        },
+        {
+          "id": "collaboration-decisions",
+          "title": "Collaboration & Decisions",
+          "body": "Supports cross-functional review, commentary, recommendations, and traceable planning decisions across the organization.",
+          "iconKey": "UsersRound",
+          "tone": "blue",
+          "order": 11,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-collaboration-decisions.png"
+        },
+        {
+          "id": "decision-register-planning-brief",
+          "title": "Decision Register & Planning Brief",
+          "body": "Records rationale, trade-offs, and the final planning brief so scenario choices become auditable business decisions.",
+          "iconKey": "FileText",
+          "tone": "teal",
+          "order": 12,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-decision-register-planning-brief.png"
+        },
+        {
+          "id": "approval-scenario-commitment",
+          "title": "Approval & Scenario Commitment",
+          "body": "Governs the approval path from analysis to commitment so only reviewed and authorized scenarios drive execution.",
+          "iconKey": "ShieldCheck",
+          "tone": "orange",
+          "order": 13,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-approval-scenario-commitment.png"
+        },
+        {
+          "id": "erp-vcpps-integration",
+          "title": "ERP / vCPPS Integration",
+          "body": "Connects business-operating reality from ERP with plant-operating reality from the vCPPS to keep scenarios relevant and actionable.",
+          "iconKey": "Workflow",
+          "tone": "blue",
+          "order": 14,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-erp-vcpps-integration.png"
+        },
+        {
+          "id": "subscription-usage",
+          "title": "Subscription & Usage",
+          "body": "Manages entitlement, commercial access, quotas, and consumption visibility for governed enterprise use of the ISG.",
+          "iconKey": "BarChart3",
+          "tone": "teal",
+          "order": 15,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-subscription-usage.png"
+        },
+        {
+          "id": "help-runbook",
+          "title": "Help & Runbook",
+          "body": "Provides contextual guidance, readiness help, recovery support, and operating runbooks so teams can use the ISG with confidence.",
+          "iconKey": "CircleHelp",
+          "tone": "blue",
+          "order": 16,
+          "enabled": true,
+          "iconAsset": "/content-icons/isg-help-runbook.png"
+        }
+      ],
+      "summary": {
+        "title": "Why the ISG matters for industrial AI adoption",
+        "body": "The TAAIB - vCPPS Platform ISG gives industrial teams a governed way to explore alternatives before they commit plant actions. By combining business context, plant operating reality, assumptions, constraints, and comparative outcome analysis, it turns AI-assisted planning into transparent, cross-functional, and execution-ready decisions. In practical terms, it helps plants adopt AI not as isolated experimentation, but as a disciplined pathway to safer, more profitable, and more resilient operations.",
+        "iconKey": "Lightbulb",
+        "iconAsset": "/content-icons/isg-summary.png"
+      },
+      "cta": {
+        "label": "Login into ISG",
+        "kind": "external",
+        "target": "",
+        "openInNewTab": true,
+        "enabled": true,
+        "requiresSeparateLogin": true
+      },
+      "footer": {
+        "ownerText": "TCOMT Corporation, dba Tiemac",
+        "versionText": "ISG Version 1.4.8",
+        "sloganText": "PLANNING CLARITY. BETTER OUTCOMES."
+      }
+    },
+    "smart-manufacturing": {
+      "id": "smart-manufacturing",
+      "slug": "smart-manufacturing",
+      "title": "TAAIB - vCPPS Platform Smart Manufacturing",
+      "subtitle": "Plant operating reality modules that connect industrial assets, no-code control logic, and AI-enabled optimization to execution",
+      "headerSloganLines": [
+        "SENSE",
+        "MODEL",
+        "OPTIMIZE",
+        "A SMARTER",
+        "PLANT REALITY"
+      ],
+      "headerMicroSlogan": "",
+      "layout": {
+        "columns": 4,
+        "centerLastRow": true,
+        "maxWidthPx": 1680
+      },
+      "theme": {
+        "primary": "#0B2A5B",
+        "secondary": "#2F6DB2",
+        "accent": "#F59E0B",
+        "surface": "#FFFFFF",
+        "surfaceAlt": "#F3F9FD",
+        "border": "#CDE4F5",
+        "text": "#183153",
+        "muted": "#5E7089"
+      },
+      "cards": [
+        {
+          "id": "skus",
+          "title": "SKUs",
+          "body": "Defines the products, recipes, and production identities that anchor planning, execution, traceability, and performance analysis across the plant.",
+          "iconKey": "Box",
+          "tone": "blue",
+          "order": 1,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-skus.png"
+        },
+        {
+          "id": "process-areas",
+          "title": "Process Areas",
+          "body": "Structures the plant into governed operating areas so assets, workflows, constraints, and intelligence can be organized by real production context.",
+          "iconKey": "Factory",
+          "tone": "teal",
+          "order": 2,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-process-areas.png"
+        },
+        {
+          "id": "rules",
+          "title": "Rules",
+          "body": "Captures no-code operational logic, business rules, thresholds, and decision conditions that guide safe, repeatable, and governed plant behavior.",
+          "iconKey": "ClipboardList",
+          "tone": "orange",
+          "order": 3,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-rules.png"
+        },
+        {
+          "id": "behavior-profile",
+          "title": "Behavior Profile",
+          "body": "Models how equipment, lines, and processes are expected to behave so the platform can evaluate normality, deviations, and operating alternatives.",
+          "iconKey": "Activity",
+          "tone": "blue",
+          "order": 4,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-behavior-profile.png"
+        },
+        {
+          "id": "ambp-analytics",
+          "title": "AMBP Analytics",
+          "body": "Turns Advanced Manufacturing Behavior Profile evidence into actionable insight for diagnostics, optimization, anomaly detection, and continuous improvement.",
+          "iconKey": "ChartNoAxesCombined",
+          "tone": "blue",
+          "order": 5,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-ambp-analytics.png"
+        },
+        {
+          "id": "protocol",
+          "title": "Protocol",
+          "body": "Connects the vCPPS to machines, PLCs, and industrial systems through governed communication patterns and execution-safe integration pathways.",
+          "iconKey": "Network",
+          "tone": "teal",
+          "order": 6,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-protocol.png"
+        },
+        {
+          "id": "review-edit",
+          "title": "Review & Edit",
+          "body": "Provides the governed workspace to inspect, validate, refine, and certify configurations before changes influence live plant operations.",
+          "iconKey": "FilePenLine",
+          "tone": "orange",
+          "order": 7,
+          "enabled": true,
+          "iconAsset": "/content-icons/smart-review-edit.png"
+        }
+      ],
+      "summary": {
+        "title": "Why the vCPPS matters for industrial AI adoption",
+        "body": "The TAAIB - vCPPS Platform Smart Manufacturing layer provides the Plant Operating Reality that industrial AI needs in order to be useful, trusted, and execution-ready. By structuring products, process areas, rules, behavior models, analytics, protocols, and governed review into one operational system, it turns machine and process signals into safe plant action. In practical terms, it helps industrial plants adopt AI not as disconnected experiments, but as a disciplined pathway to better throughput, quality, energy performance, and resilience.",
+        "iconKey": "Lightbulb",
+        "iconAsset": "/content-icons/smart-summary.png"
+      },
+      "cta": {
+        "label": "Go to Smart vCPPS",
+        "kind": "internal",
+        "target": "",
+        "openInNewTab": false,
+        "enabled": true,
+        "requiresSeparateLogin": false
+      },
+      "footer": {
+        "ownerText": "TCOMT Corporation, dba Tiemac",
+        "versionText": "Smart Manufacturing · vCPPS",
+        "sloganText": "PLANT REALITY. OPERATIONAL INTELLIGENCE."
+      }
+    }
+  }
+}
