@@ -882,7 +882,16 @@ const app = createApp({
                 const res = await fetch(
                     `${INDUSTRY_STARTER_SOURCE_URL}?simulationSMID=${encodeURIComponent(id)}`
                 );
-                const body = await res.json();
+                const raw = await res.text();
+                let body = {};
+                try {
+                    body = JSON.parse(raw);
+                } catch (_parseErr) {
+                    throw new Error(
+                        `Catalog lookup returned ${res.status} ${res.statusText || ''} (not JSON). ` +
+                        'nginxapp must proxy this path to client.tiemac.com.'
+                    );
+                }
                 const ok = res.ok && body.isIndustryStarterSource === true;
                 isIndustryStarterSource.value = ok;
                 console.log('[plc-logic] industry starter source', {
