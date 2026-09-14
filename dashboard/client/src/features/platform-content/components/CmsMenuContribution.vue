@@ -1,14 +1,14 @@
 <template>
-  <div class="cms-menu-contribution" aria-label="Business Operating Layer navigation">
+  <div class="contents" aria-label="Business Layer navigation">
     <template v-if="loading">
-      <div class="text-xs text-gray-500 px-2 py-1">Loading platform areas…</div>
+      <div class="text-xs text-gray-500 px-4 py-2">Loading platform areas…</div>
     </template>
 
     <template v-else>
       <template v-for="item in menuItems" :key="item.key">
         <div v-if="item.collapsible">
           <button class="submenu-button" type="button" @click="toggle(item.key)">
-            <IconRenderer :icon-key="item.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+            <IconRenderer :icon-key="item.iconKey" class="sidebar-menu-icon" />
             {{ item.label }}
             <span class="ml-auto">
               <ChevronDownIcon
@@ -21,7 +21,7 @@
               />
             </span>
           </button>
-          <div v-show="expanded.has(item.key)" class="ml-6 mt-1 space-y-2">
+          <div v-if="expanded.has(item.key)" class="ml-6 mt-1 space-y-2">
             <router-link
               v-for="child in item.children"
               :key="child.key"
@@ -30,7 +30,7 @@
               :to="child.to"
               @click="emitNavClick"
             >
-              <IconRenderer :icon-key="child.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+              <IconRenderer :icon-key="child.iconKey" class="sidebar-menu-icon" />
               {{ child.label }}
             </router-link>
           </div>
@@ -43,7 +43,7 @@
           :to="item.to"
           @click="emitNavClick"
         >
-          <IconRenderer :icon-key="item.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+          <IconRenderer :icon-key="item.iconKey" class="sidebar-menu-icon" />
           {{ item.label }}
         </router-link>
       </template>
@@ -81,7 +81,7 @@ async function load() {
       {
         id: 'business-operating-layer',
         type: 'group',
-        label: 'Business Operating Layer',
+        label: 'Business Layer',
         iconKey: 'BriefcaseBusiness',
         order: 25,
         enabled: true,
@@ -131,3 +131,12 @@ function toggle(key) {
 
 onMounted(load);
 </script>
+
+<style scoped>
+.sidebar-menu-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.5rem;
+  flex-shrink: 0;
+}
+</style>

@@ -4,7 +4,7 @@
       <div>
         <span class="admin-kicker">Sidebar contribution</span>
         <h2>Business Operating Layer + Smart Manufacturing</h2>
-        <p>Edit user-facing labels, ordering, icons, expansion behavior, routes, and visibility. Stable technical IDs remain unchanged.</p>
+        <p>Edit user-facing labels, ordering, icons, expansion behavior, routes, and visibility. Keep sidebar group labels short (for example, “Business Layer”). Stable technical IDs remain unchanged.</p>
       </div>
     </div>
 

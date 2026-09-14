@@ -29,8 +29,22 @@ function conflictError(message, currentDraftVersion) {
   return err;
 }
 
+const LEGACY_NAVIGATION_LABELS = {
+  'business-operating-layer': { from: 'Business Operating Layer', to: 'Business Layer' },
+};
+
+function normalizeNavigationLabels(navigation) {
+  return navigation.map((item) => {
+    const patch = LEGACY_NAVIGATION_LABELS[item.id];
+    if (patch && item.label === patch.from) {
+      return { ...item, label: patch.to };
+    }
+    return item;
+  });
+}
+
 function sortNavigation(navigation) {
-  return [...navigation]
+  return normalizeNavigationLabels([...navigation])
     .filter((item) => item.enabled)
     .sort((a, b) => a.order - b.order)
     .map((item) => (item.type === 'group'

@@ -10,7 +10,7 @@
     {
       "id": "business-operating-layer",
       "type": "group",
-      "label": "Business Operating Layer",
+      "label": "Business Layer",
       "iconKey": "BriefcaseBusiness",
       "order": 25,
       "enabled": true,
