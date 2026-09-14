@@ -1,5 +1,5 @@
 <template>
-  <div class="contents" aria-label="Business Layer navigation">
+  <div class="cms-menu-contribution space-y-2" aria-label="Business Layer navigation">
     <template v-if="loading">
       <div class="text-xs text-gray-500 px-4 py-2">Loading platform areas…</div>
     </template>

@@ -33,7 +33,7 @@
             <option :value="4">4</option>
           </select>
         </label>
-        <label class="inline-check">
+        <label class="admin-toggle-field">
           <input v-model="page.layout.centerLastRow" type="checkbox" />
           <span>Center incomplete final row</span>
         </label>
@@ -138,18 +138,20 @@
           />
           <small>Seeded blank by design because the deployment-specific destination was not supplied. A blank target leaves the button visible but disabled.</small>
         </label>
-        <label class="inline-check">
-          <input v-model="page.cta.enabled" type="checkbox" />
-          <span>Button visible</span>
-        </label>
-        <label class="inline-check">
-          <input v-model="page.cta.openInNewTab" type="checkbox" :disabled="page.cta.kind !== 'external'" />
-          <span>Open external site in new tab</span>
-        </label>
-        <label class="inline-check">
-          <input v-model="page.cta.requiresSeparateLogin" type="checkbox" :disabled="page.cta.kind !== 'external'" />
-          <span>Show separate-login note</span>
-        </label>
+        <div class="span-two admin-toggle-row">
+          <label class="admin-toggle-field">
+            <input v-model="page.cta.enabled" type="checkbox" />
+            <span>Button visible</span>
+          </label>
+          <label class="admin-toggle-field" :class="{ 'is-disabled': page.cta.kind !== 'external' }">
+            <input v-model="page.cta.openInNewTab" type="checkbox" :disabled="page.cta.kind !== 'external'" />
+            <span>Open external site in new tab</span>
+          </label>
+          <label class="admin-toggle-field" :class="{ 'is-disabled': page.cta.kind !== 'external' }">
+            <input v-model="page.cta.requiresSeparateLogin" type="checkbox" :disabled="page.cta.kind !== 'external'" />
+            <span>Show separate-login note</span>
+          </label>
+        </div>
       </div>
     </section>
 

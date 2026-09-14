@@ -595,6 +595,112 @@ onMounted(load);
   padding: 0.75rem;
 }
 
+.cms-admin-host :deep(.admin-card-editor-header) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgb(75 85 99);
+  background: transparent;
+}
+
+.cms-admin-host :deep(.admin-card-editor-title) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.cms-admin-host :deep(.admin-card-editor-title strong) {
+  color: rgb(255 255 255);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.cms-admin-host :deep(.admin-card-preview-icon) {
+  color: #ecbe41;
+  flex-shrink: 0;
+}
+
+.cms-admin-host :deep(.admin-field-stack) {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.cms-admin-host :deep(.admin-field-stack small) {
+  color: rgb(107 114 128);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.cms-admin-host :deep(.admin-toggle-row) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.cms-admin-host :deep(.admin-toggle-field) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.375rem;
+  background: rgb(17 24 39);
+  cursor: pointer;
+}
+
+.cms-admin-host :deep(.admin-toggle-field.is-disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cms-admin-host :deep(.admin-toggle-field input[type='checkbox']) {
+  width: 1rem !important;
+  height: 1rem;
+  margin: 0;
+  accent-color: #ecbe41;
+  flex-shrink: 0;
+  cursor: inherit;
+}
+
+.cms-admin-host :deep(.admin-toggle-field span) {
+  color: rgb(243 244 246);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.cms-admin-host :deep(.inline-check) {
+  display: flex !important;
+  align-items: center;
+  gap: 0.625rem !important;
+  min-height: 2.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(75 85 99);
+  border-radius: 0.375rem;
+  background: rgb(17 24 39);
+  cursor: pointer;
+}
+
+.cms-admin-host :deep(.inline-check input[type='checkbox']) {
+  width: 1rem !important;
+  height: 1rem;
+  margin: 0;
+  accent-color: #ecbe41;
+  flex-shrink: 0;
+}
+
+.cms-admin-host :deep(.inline-check span) {
+  color: rgb(243 244 246);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
 .cms-admin-host :deep(.admin-nav-editor-item) {
   border: 1px solid rgb(75 85 99);
   border-radius: 0.5rem;

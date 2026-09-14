@@ -1,9 +1,13 @@
 <template>
   <article class="admin-card-editor">
-    <header>
+    <header class="admin-card-editor-header">
       <div class="admin-card-editor-title">
-        <img v-if="card.iconAsset" class="admin-seeded-icon" :src="card.iconAsset" alt="" />
-        <IconRenderer v-else :icon-key="card.iconKey" :size="20" />
+        <IconRenderer
+          :icon-key="card.iconKey"
+          :size="20"
+          :stroke-width="1.75"
+          class="admin-card-preview-icon"
+        />
         <strong>Container {{ index + 1 }}</strong>
       </div>
       <div class="admin-card-actions">
@@ -24,11 +28,6 @@
           <option v-for="icon in iconOptions" :key="icon" :value="icon">{{ icon }}</option>
         </select>
       </label>
-      <label class="span-two">
-        <span>Seeded icon asset (optional)</span>
-        <input v-model.trim="card.iconAsset" type="text" maxlength="240" placeholder="/content-icons/…" />
-        <small>Seeded assets are exact crops from the supplied design guide. Clear this path to use the vector icon selected above.</small>
-      </label>
       <label>
         <span>Accent tone</span>
         <select v-model="card.tone">
@@ -38,9 +37,19 @@
           <option value="neutral">Neutral</option>
         </select>
       </label>
-      <label class="inline-check">
+      <label class="admin-toggle-field">
         <input v-model="card.enabled" type="checkbox" />
         <span>Visible</span>
+      </label>
+      <label class="span-two admin-field-stack">
+        <span>Seeded icon asset (optional)</span>
+        <input
+          v-model.trim="card.iconAsset"
+          type="text"
+          maxlength="240"
+          placeholder="/content-icons/example.png"
+        />
+        <small>Optional PNG path from the design guide. Leave blank to use the vector icon above on the live page.</small>
       </label>
     </div>
 
@@ -60,7 +69,7 @@ defineProps({
   card: { type: Object, required: true },
   index: { type: Number, required: true },
   count: { type: Number, required: true },
-  iconOptions: { type: Array, required: true }
+  iconOptions: { type: Array, required: true },
 });
 
 defineEmits(['move-up', 'move-down', 'delete']);

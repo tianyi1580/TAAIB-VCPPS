@@ -24,11 +24,11 @@
           <span>Order</span>
           <input v-model.number="item.order" type="number" min="0" max="999" />
         </label>
-        <label class="inline-check">
+        <label class="admin-toggle-field">
           <input v-model="item.enabled" type="checkbox" />
           <span>Visible</span>
         </label>
-        <label v-if="item.type === 'group'" class="inline-check">
+        <label v-if="item.type === 'group'" class="admin-toggle-field">
           <input v-model="item.defaultExpanded" type="checkbox" />
           <span>Expanded by default</span>
         </label>
@@ -59,7 +59,7 @@
             <span>Order</span>
             <input v-model.number="child.order" type="number" min="0" max="999" />
           </label>
-          <label class="inline-check">
+          <label class="admin-toggle-field">
             <input v-model="child.enabled" type="checkbox" />
             <span>Visible</span>
           </label>
