@@ -10,6 +10,7 @@ const { getActiveTemplateByTemplateId, listActiveTemplates } = require('./indust
 const { writeAudit } = require('./auditService');
 
 const { INDUSTRY_EXPLORER_DEFAULTS } = require('../seed/platformContentDefaults');
+const { normalizeIndustryExplorer } = require('../validation/contentSchemas');
 
 const AREA_OF_INTEREST_OPTIONS = INDUSTRY_EXPLORER_DEFAULTS.areaOfInterestOptions;
 const EXPLORER_ROLE_OPTIONS = INDUSTRY_EXPLORER_DEFAULTS.roleOptions;
@@ -28,7 +29,7 @@ async function loadPublishedExplorerCopy(force = false) {
   try {
     const platformContentService = require('./platformContentService');
     const result = await platformContentService.getPublishedIndustryExplorer();
-    cachedExplorerCopy = result.industryExplorer || INDUSTRY_EXPLORER_DEFAULTS;
+    cachedExplorerCopy = normalizeIndustryExplorer(result.industryExplorer || INDUSTRY_EXPLORER_DEFAULTS);
     cachedExplorerCopyAt = now;
     return cachedExplorerCopy;
   } catch {
@@ -53,13 +54,25 @@ function htmlToPlainText(value) {
     .trim();
 }
 
+function panelBodyFromCopy(copy, panelId) {
+  const panel = copy?.summaryPanels?.find((entry) => entry.id === panelId);
+  if (panel?.body) return panel.body;
+  if (panelId === 'provisioned') return copy?.fallbackProvisioned || '';
+  if (panelId === 'can_do') return copy?.fallbackCanDo || '';
+  if (panelId === 'locked') return copy?.fallbackLocked || '';
+  return '';
+}
+
 function resolveTemplatePresentation(template, copy) {
   if (!template) return template;
+  const provisionedFallback = panelBodyFromCopy(copy, 'provisioned');
+  const canDoFallback = panelBodyFromCopy(copy, 'can_do');
+  const lockedFallback = panelBodyFromCopy(copy, 'locked');
   return {
     ...template,
-    provisionedText: htmlToPlainText(template.provisionedHtml) || template.summary || copy.fallbackProvisioned,
-    canDoText: htmlToPlainText(template.canDoHtml) || copy.fallbackCanDo,
-    lockedText: htmlToPlainText(template.lockedHtml) || copy.fallbackLocked,
+    provisionedText: htmlToPlainText(template.provisionedHtml) || template.summary || provisionedFallback,
+    canDoText: htmlToPlainText(template.canDoHtml) || canDoFallback,
+    lockedText: htmlToPlainText(template.lockedHtml) || lockedFallback,
   };
 }
 

@@ -422,6 +422,61 @@ async function run() {
     assert.strictEqual(seed.pages['smart-manufacturing'].cards.length, 7);
     assert.strictEqual(seed.pages['smart-manufacturing'].cta.target, '/dashboard');
     assert.ok(seed.industryExplorer?.guide?.steps?.length >= 5);
+    assert.strictEqual(seed.industryExplorer?.summaryPanels?.length, 3);
+    assert.strictEqual(seed.industryExplorer.summaryPanels[0].tone, 'teal');
+  });
+
+  await test('industry explorer legacy copy normalizes into summary panels', () => {
+    const { normalizeIndustryExplorer, industryExplorerSchema } = require('../validation/contentSchemas');
+    const normalized = normalizeIndustryExplorer({
+      pageKicker: 'Tier 1 Industry Explorer',
+      defaultTitle: 'Choose your industry starter vCPPS',
+      fallbackProvisioned: 'Provisioned body',
+      fallbackCanDo: 'Can do body',
+      fallbackLocked: 'Locked body',
+      copyLockedMessage: 'Copy locked',
+      trialExpiredMessage: 'Trial expired',
+      noStartersMessage: 'No starters',
+      provisioningMessages: {
+        not_selected: 'Not selected',
+        selected: 'Selected',
+        provisioning: 'Provisioning',
+        ready: 'Ready',
+        failed: 'Failed',
+      },
+      areaOfInterestOptions: [{ id: 'a', label: 'A' }],
+      roleOptions: [{ id: 'r', label: 'R' }],
+      panels: {
+        provisionedHeading: 'Provisioned heading',
+        canDoHeading: 'Can do heading',
+        lockedHeading: 'Locked heading',
+      },
+      guide: {
+        title: 'Start Here',
+        subtitle: 'Subtitle',
+        upgradeHint: 'Upgrade hint',
+        steps: [{ title: 'Step 1', body: 'Body' }],
+      },
+      actions: {
+        saveSelection: 'Save',
+        createStarterPlant: 'Create',
+        runBaseline: 'Run',
+        openIntelligence: 'Open',
+        viewGuide: 'View',
+        copyCustomize: 'Copy',
+        copyHintActive: 'Active',
+        copyHintExpired: 'Expired',
+        retry: 'Retry',
+        selectPlaceholder: 'Select',
+        areaPlaceholder: 'Area',
+        rolePlaceholder: 'Role',
+        chooseStarterHeading: 'Choose',
+      },
+    });
+    assert.strictEqual(normalized.summaryPanels.length, 3);
+    assert.strictEqual(normalized.summaryPanels[0].title, 'Provisioned heading');
+    assert.strictEqual(normalized.fallbackProvisioned, 'Provisioned body');
+    industryExplorerSchema.parse(normalized);
   });
 
   await test('platform content public and admin routes are wired', () => {

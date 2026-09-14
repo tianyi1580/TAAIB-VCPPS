@@ -226,9 +226,19 @@ export interface IndustryExplorerOption {
   label: string;
 }
 
+export interface IndustryExplorerSummaryPanel {
+  id: string;
+  title: string;
+  body: string;
+  tone: 'blue' | 'teal' | 'orange' | 'neutral';
+  order: number;
+  enabled: boolean;
+}
+
 export interface IndustryExplorerContent {
   pageKicker?: string;
   defaultTitle?: string;
+  summaryPanels?: IndustryExplorerSummaryPanel[];
   fallbackProvisioned?: string;
   fallbackCanDo?: string;
   fallbackLocked?: string;

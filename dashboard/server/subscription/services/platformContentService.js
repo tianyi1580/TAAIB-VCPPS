@@ -10,6 +10,7 @@ const {
   pageSchema,
   navigationSchema,
   industryExplorerSchema,
+  normalizeIndustryExplorer,
   contentSeedSchema,
   parseOrThrow,
 } = require('../validation/contentSchemas');
@@ -173,7 +174,7 @@ async function getPublishedIndustryExplorer() {
   const store = await getBundleDoc();
   return {
     version: store.publishedVersion,
-    industryExplorer: store.published.industryExplorer,
+    industryExplorer: normalizeIndustryExplorer(store.published.industryExplorer),
   };
 }
 
@@ -194,11 +195,19 @@ async function getRecentAudit(limit = 100) {
 
 async function getAdminBundle() {
   const store = await getBundleDoc();
+  const draft = clone(store.draft);
+  const published = clone(store.published);
+  if (draft.industryExplorer) {
+    draft.industryExplorer = normalizeIndustryExplorer(draft.industryExplorer);
+  }
+  if (published.industryExplorer) {
+    published.industryExplorer = normalizeIndustryExplorer(published.industryExplorer);
+  }
   return {
     publishedVersion: store.publishedVersion,
     draftVersion: store.draftVersion,
-    published: store.published,
-    draft: store.draft,
+    published,
+    draft,
     audit: await getRecentAudit(),
   };
 }
@@ -374,7 +383,7 @@ async function publishNavigation(expectedDraftVersion, actor, meta = {}) {
 async function updateDraftIndustryExplorer(explorerInput, expectedDraftVersion, actor, meta = {}) {
   const industryExplorer = parseOrThrow(
     industryExplorerSchema,
-    explorerInput,
+    normalizeIndustryExplorer(explorerInput),
     'Industry Explorer validation failed',
   );
   const current = await getBundleDoc();
@@ -404,7 +413,7 @@ async function publishIndustryExplorer(expectedDraftVersion, actor, meta = {}) {
   }
   const industryExplorer = parseOrThrow(
     industryExplorerSchema,
-    current.draft.industryExplorer,
+    normalizeIndustryExplorer(current.draft.industryExplorer),
     'Industry Explorer validation failed',
   );
   const updated = await PlatformContentBundle.findOneAndUpdate(

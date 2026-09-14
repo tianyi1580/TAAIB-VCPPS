@@ -120,9 +120,67 @@ const explorerOptionSchema = z.object({
   label: z.string().min(1).max(160),
 });
 
+const explorerPanelSchema = z.object({
+  id: z.string().min(1).max(80),
+  title: z.string().min(1).max(160),
+  body: z.string().min(1).max(1600),
+  tone: z.enum(['blue', 'teal', 'orange', 'neutral']),
+  order: z.number().int().min(0).max(999),
+  enabled: z.boolean(),
+});
+
+function normalizeIndustryExplorer(input = {}) {
+  const explorer = { ...input };
+  if (!Array.isArray(explorer.summaryPanels) || !explorer.summaryPanels.length) {
+    explorer.summaryPanels = [
+      {
+        id: 'provisioned',
+        title: explorer.panels?.provisionedHeading || 'What was provisioned',
+        body: explorer.fallbackProvisioned || 'Provisioned starter summary.',
+        tone: 'teal',
+        order: 1,
+        enabled: true,
+      },
+      {
+        id: 'can_do',
+        title: explorer.panels?.canDoHeading || 'What you can do',
+        body: explorer.fallbackCanDo || 'Explore modules and run baselines.',
+        tone: 'blue',
+        order: 2,
+        enabled: true,
+      },
+      {
+        id: 'locked',
+        title: explorer.panels?.lockedHeading || 'What is locked',
+        body: explorer.fallbackLocked || 'Upgrade to unlock more.',
+        tone: 'neutral',
+        order: 3,
+        enabled: true,
+      },
+    ];
+  }
+
+  explorer.summaryPanels = [...explorer.summaryPanels]
+    .sort((a, b) => a.order - b.order)
+    .map((panel, index) => ({ ...panel, order: index + 1 }));
+
+  const byId = Object.fromEntries(explorer.summaryPanels.map((panel) => [panel.id, panel]));
+  explorer.fallbackProvisioned = byId.provisioned?.body || explorer.fallbackProvisioned || explorer.summaryPanels[0]?.body || '';
+  explorer.fallbackCanDo = byId.can_do?.body || explorer.fallbackCanDo || '';
+  explorer.fallbackLocked = byId.locked?.body || explorer.fallbackLocked || '';
+  explorer.panels = {
+    provisionedHeading: byId.provisioned?.title || explorer.panels?.provisionedHeading || 'What was provisioned',
+    canDoHeading: byId.can_do?.title || explorer.panels?.canDoHeading || 'What you can do',
+    lockedHeading: byId.locked?.title || explorer.panels?.lockedHeading || 'What is locked',
+  };
+
+  return explorer;
+}
+
 const industryExplorerSchema = z.object({
   pageKicker: z.string().min(1).max(120),
   defaultTitle: z.string().min(1).max(180),
+  summaryPanels: z.array(explorerPanelSchema).min(1).max(12),
   fallbackProvisioned: z.string().min(1).max(1600),
   fallbackCanDo: z.string().min(1).max(1600),
   fallbackLocked: z.string().min(1).max(1600),
@@ -212,7 +270,9 @@ function parseOrThrow(schema, value, label) {
 module.exports = {
   pageSchema,
   navigationSchema,
+  explorerPanelSchema,
   industryExplorerSchema,
+  normalizeIndustryExplorer,
   contentSeedSchema,
   pageUpdateSchema,
   navigationUpdateSchema,

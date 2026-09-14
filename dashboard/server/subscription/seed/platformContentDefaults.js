@@ -34,6 +34,34 @@ const INDUSTRY_EXPLORER_DEFAULTS = {
     { id: 'process_engineer', label: 'Process engineer' },
     { id: 'executive', label: 'Executive / sponsor' },
   ],
+  summaryPanels: [
+    {
+      id: 'provisioned',
+      title: 'What was provisioned',
+      body:
+        'Complete starter Simulation/vCPPS with plant hierarchy, equipment, scenario data, KPIs, rules, sample telemetry, descriptive AI and RAG context.',
+      tone: 'teal',
+      order: 1,
+      enabled: true,
+    },
+    {
+      id: 'can_do',
+      title: 'What you can do',
+      body:
+        'Explore modules, run the baseline, ask Intelligence Layer questions, execute approved what-if scenarios and view Operational Reality summaries.',
+      tone: 'blue',
+      order: 2,
+      enabled: true,
+    },
+    {
+      id: 'locked',
+      title: 'What is locked',
+      body: 'No extra simulations and no copy/customize until a higher-tier subscription.',
+      tone: 'neutral',
+      order: 3,
+      enabled: true,
+    },
+  ],
   panels: {
     provisionedHeading: 'What was provisioned',
     canDoHeading: 'What you can do',

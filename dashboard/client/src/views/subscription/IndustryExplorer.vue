@@ -70,17 +70,57 @@ const provisioningStatus = computed(() => explorer.value?.provisioning?.status |
 const trialExpired = computed(() => explorer.value?.trial?.expired === true);
 const template = computed(() => explorer.value?.template || null);
 const modules = computed(() => explorer.value?.modules || []);
-const provisionedText = computed(() =>
-  template.value?.provisionedText
-  || template.value?.summary
-  || label('fallbackProvisioned', ''),
-);
-const canDoText = computed(() => template.value?.canDoText || label('fallbackCanDo', ''));
-const lockedText = computed(() =>
-  template.value?.lockedText
-  || explorer.value?.copy?.message
-  || label('fallbackLocked', ''),
-);
+type SummaryPanel = {
+  id: string;
+  title: string;
+  body?: string;
+  tone?: string;
+  order?: number;
+  enabled?: boolean;
+  displayBody?: string;
+};
+
+function panelBodyFromTemplate(panel: SummaryPanel) {
+  const t = template.value;
+  if (panel.id === 'provisioned') {
+    return t?.provisionedText || t?.summary || panel.body || label('fallbackProvisioned', '');
+  }
+  if (panel.id === 'can_do') {
+    return t?.canDoText || panel.body || label('fallbackCanDo', '');
+  }
+  if (panel.id === 'locked') {
+    return t?.lockedText || explorer.value?.copy?.message || panel.body || label('fallbackLocked', '');
+  }
+  return panel.body || '';
+}
+
+function panelBorderClass(tone?: string) {
+  const map: Record<string, string> = {
+    teal: 'border-teal-600',
+    blue: 'border-blue-600',
+    orange: 'border-orange-500',
+    neutral: 'border-gray-500',
+  };
+  return map[tone || 'neutral'] || 'border-gray-500';
+}
+
+const summaryPanels = computed(() => {
+  const panels = cms.value?.summaryPanels || [];
+  return [...panels]
+    .filter((panel) => panel.enabled !== false)
+    .sort((a, b) => (a.order || 0) - (b.order || 0))
+    .map((panel) => ({
+      ...panel,
+      displayBody: panelBodyFromTemplate(panel),
+    }));
+});
+
+const summaryPanelColumns = computed(() => {
+  const count = summaryPanels.value.length;
+  if (count <= 1) return 'grid-cols-1';
+  if (count === 2) return 'grid-cols-1 md:grid-cols-2';
+  return 'grid-cols-1 md:grid-cols-3';
+});
 const embedUrl = computed(() => youtubeEmbed(template.value?.videoUrl));
 const remainingLabel = computed(() => {
   if (trialExpired.value) return 'Expired';
@@ -569,18 +609,15 @@ watch(
             />
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-teal-600">
-              <h3 class="font-bold mb-2">{{ label('panels.provisionedHeading', 'What was provisioned') }}</h3>
-              <p class="text-sm text-gray-300 whitespace-pre-line">{{ provisionedText }}</p>
-            </div>
-            <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-blue-600">
-              <h3 class="font-bold mb-2">{{ label('panels.canDoHeading', 'What you can do') }}</h3>
-              <p class="text-sm text-gray-300 whitespace-pre-line">{{ canDoText }}</p>
-            </div>
-            <div class="bg-gray-800 rounded-lg p-5 border-t-2 border-gray-500">
-              <h3 class="font-bold mb-2">{{ label('panels.lockedHeading', 'What is locked') }}</h3>
-              <p class="text-sm text-gray-300 whitespace-pre-line">{{ lockedText }}</p>
+          <div class="grid gap-4" :class="summaryPanelColumns">
+            <div
+              v-for="panel in summaryPanels"
+              :key="panel.id"
+              class="bg-gray-800 rounded-lg p-5 border-t-2"
+              :class="panelBorderClass(panel.tone)"
+            >
+              <h3 class="font-bold mb-2">{{ panel.title }}</h3>
+              <p class="text-sm text-gray-300 whitespace-pre-line">{{ panel.displayBody }}</p>
             </div>
           </div>
 

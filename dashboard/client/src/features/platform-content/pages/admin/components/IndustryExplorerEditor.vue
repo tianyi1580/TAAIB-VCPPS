@@ -22,23 +22,35 @@
     <section class="admin-editor-section">
       <div class="admin-section-heading">
         <div>
-          <span class="admin-kicker">Starter summary</span>
-          <h2>Fallback panel copy</h2>
+          <span class="admin-kicker">Summary panels</span>
+          <h2>Starter overview containers</h2>
+          <p>These containers appear below the starter video on Industry Explorer. Titles, descriptions, border accent tones, visibility, and order can be changed here.</p>
+        </div>
+        <button type="button" class="admin-primary-button" @click="addPanel"><Plus :size="16" /> Add container</button>
+      </div>
+
+      <div class="admin-card-editor-list">
+        <ExplorerPanelEditor
+          v-for="(panel, index) in model.summaryPanels"
+          :key="panel.id"
+          :panel="panel"
+          :index="index"
+          :count="model.summaryPanels.length"
+          @move-up="movePanel(index, -1)"
+          @move-down="movePanel(index, 1)"
+          @delete="removePanel(index)"
+        />
+      </div>
+    </section>
+
+    <section class="admin-editor-section">
+      <div class="admin-section-heading">
+        <div>
+          <span class="admin-kicker">Access messages</span>
+          <h2>Upgrade and availability copy</h2>
         </div>
       </div>
       <div class="admin-form-grid two-col">
-        <label class="admin-field-block span-two">
-          <span>Fallback — what was provisioned</span>
-          <textarea v-model="model.fallbackProvisioned" rows="3" />
-        </label>
-        <label class="admin-field-block span-two">
-          <span>Fallback — what you can do</span>
-          <textarea v-model="model.fallbackCanDo" rows="3" />
-        </label>
-        <label class="admin-field-block span-two">
-          <span>Fallback — what is locked</span>
-          <textarea v-model="model.fallbackLocked" rows="3" />
-        </label>
         <label class="admin-field-block span-two">
           <span>Copy / customize locked message</span>
           <textarea v-model="model.copyLockedMessage" rows="3" />
@@ -65,29 +77,6 @@
         <label v-for="key in provisioningKeys" :key="key" class="admin-field-block">
           <span>{{ provisioningLabels[key] }}</span>
           <textarea v-model="model.provisioningMessages[key]" rows="2" />
-        </label>
-      </div>
-    </section>
-
-    <section class="admin-editor-section">
-      <div class="admin-section-heading">
-        <div>
-          <span class="admin-kicker">Summary panels</span>
-          <h2>Panel headings</h2>
-        </div>
-      </div>
-      <div class="admin-form-grid three-col">
-        <label class="admin-field-block">
-          <span>Provisioned</span>
-          <input v-model="model.panels.provisionedHeading" type="text" />
-        </label>
-        <label class="admin-field-block">
-          <span>Can do</span>
-          <input v-model="model.panels.canDoHeading" type="text" />
-        </label>
-        <label class="admin-field-block">
-          <span>Locked</span>
-          <input v-model="model.panels.lockedHeading" type="text" />
         </label>
       </div>
     </section>
@@ -153,6 +142,9 @@
 </template>
 
 <script setup>
+import { Plus } from 'lucide-vue-next';
+import ExplorerPanelEditor from './ExplorerPanelEditor.vue';
+
 defineProps({
   disabled: { type: Boolean, default: false },
 });
@@ -199,4 +191,50 @@ const actionLabels = {
   rolePlaceholder: 'Role placeholder',
   chooseStarterHeading: 'Choose starter heading',
 };
+
+function ensureSummaryPanels() {
+  if (!Array.isArray(model.value.summaryPanels)) {
+    model.value.summaryPanels = [];
+  }
+}
+
+function normalizePanelOrders() {
+  ensureSummaryPanels();
+  model.value.summaryPanels.forEach((panel, index) => {
+    panel.order = index + 1;
+  });
+}
+
+function movePanel(index, delta) {
+  ensureSummaryPanels();
+  const target = index + delta;
+  if (target < 0 || target >= model.value.summaryPanels.length) return;
+  const [panel] = model.value.summaryPanels.splice(index, 1);
+  model.value.summaryPanels.splice(target, 0, panel);
+  normalizePanelOrders();
+}
+
+function removePanel(index) {
+  ensureSummaryPanels();
+  if (model.value.summaryPanels.length <= 1) {
+    window.alert('Industry Explorer must keep at least one summary container.');
+    return;
+  }
+  if (!window.confirm('Delete this container from the draft?')) return;
+  model.value.summaryPanels.splice(index, 1);
+  normalizePanelOrders();
+}
+
+function addPanel() {
+  ensureSummaryPanels();
+  const id = `panel-${crypto.randomUUID().slice(0, 8)}`;
+  model.value.summaryPanels.push({
+    id,
+    title: 'New summary container',
+    body: 'Describe what the tenant sees in this overview panel.',
+    tone: 'blue',
+    order: model.value.summaryPanels.length + 1,
+    enabled: true,
+  });
+}
 </script>
