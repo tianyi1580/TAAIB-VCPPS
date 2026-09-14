@@ -1,42 +1,50 @@
 <template>
   <div class="cms-menu-contribution" aria-label="Business Operating Layer navigation">
     <template v-if="loading">
-      <div class="cms-menu-loading text-xs text-gray-500 px-2 py-1">Loading platform areas…</div>
+      <div class="text-xs text-gray-500 px-2 py-1">Loading platform areas…</div>
     </template>
 
     <template v-else>
       <template v-for="item in menuItems" :key="item.key">
-        <div v-if="item.collapsible" class="cms-menu-group">
-          <button class="cms-menu-item sidebar-link w-full text-left" type="button" @click="toggle(item.key)">
-            <IconRenderer :icon-key="item.iconKey" :size="15" class="mr-2 shrink-0" />
-            <span class="flex-1">{{ item.label }}</span>
-            <ChevronDownIcon v-if="expanded.has(item.key)" class="h-4 w-4 text-gray-300 shrink-0" />
-            <ChevronRightIcon v-else class="h-4 w-4 text-gray-300 shrink-0" />
+        <div v-if="item.collapsible">
+          <button class="submenu-button" type="button" @click="toggle(item.key)">
+            <IconRenderer :icon-key="item.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+            {{ item.label }}
+            <span class="ml-auto">
+              <ChevronDownIcon
+                v-if="!expanded.has(item.key)"
+                class="h-5 w-5 text-gray-300"
+              />
+              <ChevronUpIcon
+                v-else
+                class="h-5 w-5 text-gray-300"
+              />
+            </span>
           </button>
-          <div v-show="expanded.has(item.key)" class="cms-menu-children ml-6 mt-1 space-y-2">
+          <div v-show="expanded.has(item.key)" class="ml-6 mt-1 space-y-2">
             <router-link
               v-for="child in item.children"
               :key="child.key"
-              class="cms-menu-item cms-menu-child sidebar-link"
+              class="sidebar-link"
               active-class="active"
               :to="child.to"
               @click="emitNavClick"
             >
-              <IconRenderer :icon-key="child.iconKey" :size="14" class="mr-2 shrink-0" />
-              <span>{{ child.label }}</span>
+              <IconRenderer :icon-key="child.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+              {{ child.label }}
             </router-link>
           </div>
         </div>
 
         <router-link
           v-else
-          class="cms-menu-item sidebar-link"
+          class="sidebar-link"
           active-class="active"
           :to="item.to"
           @click="emitNavClick"
         >
-          <IconRenderer :icon-key="item.iconKey" :size="15" class="mr-2 shrink-0" />
-          <span>{{ item.label }}</span>
+          <IconRenderer :icon-key="item.iconKey" class="h-5 w-5 mr-2 shrink-0" />
+          {{ item.label }}
         </router-link>
       </template>
     </template>
@@ -45,7 +53,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
-import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/vue/24/outline';
+import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/vue/24/outline';
 import IconRenderer from './IconRenderer.vue';
 import { contentApi } from '../services/apiClient.js';
 import { buildMenuContribution } from '../integration/menuAdapter.js';

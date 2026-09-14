@@ -14,18 +14,12 @@
 .demo-brand strong { font-size: 18px; color: var(--taaib-gold); }
 .demo-brand span { font-size: 11px; color: #f9d858; }
 .demo-nav { display: grid; gap: 3px; }
-.demo-nav-item,
-.cms-menu-item {
+.demo-nav-item {
   appearance: none; border: 0; width: 100%; color: #f7f7f7; background: transparent;
   text-decoration: none; display: flex; align-items: center; gap: 10px; min-height: 38px;
   padding: 8px 10px; border-radius: 7px; text-align: left; font-size: 13px;
 }
-.demo-nav-item:hover, .cms-menu-item:hover { background: var(--taaib-sidebar-hover); }
-.cms-menu-item.is-active { background: var(--taaib-sidebar-active); color: var(--taaib-gold); box-shadow: inset 3px 0 0 var(--taaib-gold); }
-.cms-menu-chevron { margin-left: auto; opacity: .75; }
-.cms-menu-children { padding-left: 18px; }
-.cms-menu-child { color: #e6e3e2; }
-.cms-menu-loading { color: #a9a3a0; padding: 8px 10px; font-size: 12px; }
+.demo-nav-item:hover { background: var(--taaib-sidebar-hover); }
 .demo-admin-link { margin-top: 8px; border-top: 1px solid rgba(255,255,255,.1); border-radius: 0; padding-top: 12px; }
 .demo-sidebar-note { margin: 24px 6px 0; padding: 12px; color: #c5bfbc; font-size: 11px; line-height: 1.45; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; }
 .demo-main { min-width: 0; background: #f4f7fa; }
