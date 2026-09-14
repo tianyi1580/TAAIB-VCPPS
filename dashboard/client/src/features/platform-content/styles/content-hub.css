@@ -50,8 +50,11 @@
   align-self: stretch;
   display: flex;
   align-items: center;
-  padding-right: 24px;
+  padding: 8px 20px 8px 10px;
   border-right: 1px solid rgb(75 85 99 / 0.65);
+  border-radius: 12px;
+  background: rgb(24 20 18 / 0.72);
+  backdrop-filter: blur(8px);
 }
 
 .content-brand-logo {
@@ -60,7 +63,7 @@
   width: 100%;
   object-fit: contain;
   object-position: left center;
-  background: transparent;
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.35));
 }
 
 .content-brand-fallback {
@@ -144,55 +147,67 @@
   padding: 19px 18px;
   border: 1px solid rgb(75 85 99 / 0.75);
   border-radius: var(--taaib-radius-md);
-  background: rgb(43 38 35 / 0.9);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+  background: rgb(24 20 18 / 0.94);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
 }
 
 .content-card:hover {
   transform: translateY(-2px);
   border-color: rgb(255 114 13 / 0.65);
-  background: rgb(43 38 35 / 0.96);
+  background: rgb(28 24 21 / 0.97);
 }
 
 .content-card-icon {
   width: 58px;
   height: 58px;
-  border-radius: 0;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background: transparent;
+  flex-shrink: 0;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 4px 12px rgb(0 0 0 / 0.22);
+  background: linear-gradient(145deg, rgb(55 48 43 / 0.98), rgb(31 27 24 / 0.98));
   color: #ecbe41;
 }
 
-.content-card.tone-teal .content-card-icon,
-.content-card.tone-orange .content-card-icon,
-.content-card.tone-neutral .content-card-icon,
 .content-card.tone-blue .content-card-icon {
-  background: transparent;
-  color: #ecbe41;
+  background: linear-gradient(145deg, rgb(30 58 95 / 0.98), rgb(17 24 39 / 0.98));
+  border-color: rgb(96 165 250 / 0.38);
+  color: #60a5fa;
 }
 
-.content-card:has(.content-card-icon-asset) .content-card-icon {
-  background: transparent;
+.content-card.tone-teal .content-card-icon {
+  background: linear-gradient(145deg, rgb(19 78 74 / 0.98), rgb(17 24 39 / 0.98));
+  border-color: rgb(45 212 191 / 0.38);
+  color: #2dd4bf;
+}
+
+.content-card.tone-orange .content-card-icon {
+  background: linear-gradient(145deg, rgb(124 45 18 / 0.98), rgb(43 38 35 / 0.98));
+  border-color: rgb(251 146 60 / 0.42);
+  color: #fb923c;
+}
+
+.content-card.tone-neutral .content-card-icon {
+  background: linear-gradient(145deg, rgb(55 65 81 / 0.98), rgb(31 41 55 / 0.98));
+  border-color: rgb(156 163 175 / 0.32);
+  color: #d1d5db;
 }
 
 .content-card-icon-asset {
-  width: 58px;
-  height: 58px;
+  width: 44px;
+  height: 44px;
   object-fit: contain;
-  background: transparent;
-  border-radius: 0;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
 .content-card-vector-icon {
-  color: #ecbe41;
+  color: currentColor;
 }
-
-.content-card.tone-teal .content-card-vector-icon { color: #2dd4bf; }
-.content-card.tone-orange .content-card-vector-icon { color: #fb923c; }
-.content-card.tone-blue .content-card-vector-icon { color: #60a5fa; }
-.content-card.tone-neutral .content-card-vector-icon { color: #d1d5db; }
 
 .content-card-copy h3 {
   margin: 4px 0 7px;
@@ -219,7 +234,8 @@
   padding: 16px 18px;
   border: 1px solid rgb(75 85 99 / 0.75);
   border-radius: var(--taaib-radius-md);
-  background: rgb(43 38 35 / 0.9);
+  background: rgb(24 20 18 / 0.94);
+  backdrop-filter: blur(10px);
 }
 
 .content-summary-icon {
@@ -228,19 +244,23 @@
   display: grid;
   place-items: center;
   color: #ecbe41;
-  background: transparent;
-  border-radius: 0;
+  border-radius: 16px;
+  border: 1px solid rgb(236 190 65 / 0.35);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 4px 12px rgb(0 0 0 / 0.22);
+  background: linear-gradient(145deg, rgb(92 68 22 / 0.98), rgb(43 38 35 / 0.98));
 }
 
 .content-summary-vector-icon {
-  color: #ecbe41;
+  color: currentColor;
 }
 
 .content-summary-icon-asset {
-  width: 58px;
-  height: 58px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
-  background: transparent;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.28));
 }
 
 .content-summary-copy h2 {
