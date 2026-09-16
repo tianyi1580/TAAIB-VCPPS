@@ -29,6 +29,7 @@ import {
   type SessionKeepAliveController,
 } from './auth/sessionKeepAlive'
 import { isPublicNoLayoutPath } from './config/publicPaths'
+import { isPlatformAdmin } from './config/subscriptionFeature'
 import { tenantApi } from './api/subscriptionApi'
 
 const router = useRouter()
@@ -106,6 +107,10 @@ onMounted(async () => {
   // Level 0/1 tenants land on Industry Explorer. Other plans keep the existing tenant dashboard.
   const flag = localStorage.getItem('firstLogin')
   if (flag === 'true' && !alreadyOnSubscriptionPath) {
+    if (isPlatformAdmin()) {
+      localStorage.setItem('firstLogin', 'false')
+      return
+    }
     const companyId = localStorage.getItem('companyID')
     if (!companyId) {
       router.push('/subscription/register')

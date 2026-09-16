@@ -94,6 +94,14 @@ function mountApp() {
 async function verifyUserAndMountApp() {
     const email = keycloak.tokenParsed?.email || keycloak.tokenParsed?.preferred_username;
     const userId = keycloak.tokenParsed?.sub;
+    const validRoles = ["level0","level1","level2","level3","level4","level5","Pilot","Full Scale"];
+    const platformAdminRoles = [
+        "platform_super_admin","platform_subscription_admin","platform_support_admin",
+        "platform_billing_admin","platform_access_admin","platform_admin"
+    ];
+    const roles = keycloak.tokenParsed?.realm_access?.roles || [];
+    const userLevel = roles.find((role: string) => validRoles.includes(role));
+    const platformAdminRole = roles.find((role: string) => platformAdminRoles.includes(role));
 
     const response:any = await axios.post('https://client.tiemac.com/api/verifyuser', {
         email, userId, azureToken
@@ -101,21 +109,23 @@ async function verifyUserAndMountApp() {
         headers: { Authorization: `Bearer ${keycloak.token}` },
     });
 
+    // Platform staff have no tenant company — never send them through org registration.
+    if (platformAdminRole) {
+        localStorage.setItem("user_role", platformAdminRole);
+        localStorage.setItem("user_roles", JSON.stringify(roles));
+        localStorage.setItem("firstLogin", "false");
+        localStorage.removeItem('companyID');
+        localStorage.removeItem('companyName');
+        mountApp();
+        return;
+    }
+
     if(!response.data.status){
         localStorage.removeItem('companyID');
         localStorage.removeItem('companyName');
         localStorage.setItem("firstLogin","true");
     } else {
-        const validRoles = ["level0","level1","level2","level3","level4","level5","Pilot","Full Scale"];
-        const platformAdminRoles = [
-            "platform_super_admin","platform_subscription_admin","platform_support_admin",
-            "platform_billing_admin","platform_access_admin","platform_admin"
-        ];
-        const roles = keycloak.tokenParsed?.realm_access?.roles || [];
-        const userLevel = roles.find((role: string) => validRoles.includes(role));
-        const platformAdminRole = roles.find((role: string) => platformAdminRoles.includes(role));
         if (userLevel) localStorage.setItem("user_role", userLevel);
-        else if (platformAdminRole) localStorage.setItem("user_role", platformAdminRole);
         localStorage.setItem("user_roles", JSON.stringify(roles));
         localStorage.setItem("firstLogin","false");
         if(response.data.company){
