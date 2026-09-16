@@ -1,0 +1,116 @@
+.taaib-landing-host { min-height: 100%; width: 100%; background: #06131f; }
+.taaib-loading, .taaib-error { min-height: 320px; display: grid; place-content: center; gap: 12px; padding: 32px; color: #dbe8f3; text-align: center; }
+.taaib-error button { justify-self: center; border: 0; border-radius: 999px; background: #f6a300; color: #07131f; padding: 10px 18px; font-weight: 800; }
+
+.taaib-landing {
+  width: 100%;
+  padding: 10px 12px 16px;
+  display: grid;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(246,163,0,.07), transparent 26%),
+    linear-gradient(180deg, #071826, var(--taaib-canvas));
+  color: var(--taaib-text);
+}
+.taaib-card {
+  border: 1px solid color-mix(in srgb, var(--taaib-border) 82%, transparent);
+  border-radius: var(--taaib-radius-lg);
+  background: linear-gradient(180deg, rgba(14,36,54,.97), rgba(8,27,42,.98));
+  box-shadow: var(--taaib-shadow);
+  overflow: hidden;
+}
+.taaib-card h1,.taaib-card h2,.taaib-card h3,.taaib-card p { margin: 0; }
+.taaib-kicker { display:flex; align-items:center; gap:10px; color:var(--taaib-text-muted); font-size:11px; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+.taaib-kicker > span { width:16px; height:3px; background:var(--taaib-accent); border-radius:2px; box-shadow:7px 0 0 rgba(246,163,0,.28); }
+.taaib-line-icon { color: var(--taaib-accent); display: grid; place-items: center; }
+
+/* Hero */
+.taaib-hero { min-height: 248px; display:grid; grid-template-columns: 1.03fr 1fr; position:relative; }
+.taaib-hero-copy { padding: 28px 34px 24px; display:flex; flex-direction:column; justify-content:center; gap:18px; position:relative; z-index:2; }
+.taaib-hero-title-row { display:flex; gap:20px; align-items:flex-start; }
+.taaib-hero-rail { width:8px; align-self:stretch; min-height:90px; background:linear-gradient(180deg,var(--taaib-accent-soft),var(--taaib-accent)); border-radius:3px; }
+.taaib-hero h1 { font-size: clamp(34px, 3.25vw, 58px); line-height:.98; letter-spacing:-.035em; white-space:pre-line; }
+.taaib-hero h1 .accent { color: var(--taaib-accent); }
+.taaib-hero-subtitle { margin-top:10px !important; color:#edf3f7; font-weight:800; letter-spacing:.08em; font-size:clamp(14px,1.1vw,19px); }
+.taaib-hero-body { max-width:760px; color:#f1f6fa; font-size:clamp(14px,1.05vw,18px); line-height:1.5; font-weight:600; }
+.taaib-hero-badges { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; max-width:760px; }
+.taaib-hero-badge { min-height:54px; display:grid; grid-template-columns:38px 1fr; align-items:center; gap:10px; padding:0 18px 0 0; margin-right:18px; border-right:1px solid rgba(198,210,220,.25); }
+.taaib-hero-badge:last-child { border-right:0; margin-right:0; }
+.taaib-hero-badge span { white-space:pre-line; font-size:11px; line-height:1.18; color:#f5f7f9; font-weight:850; }
+.taaib-hero-media { min-height:248px; background-size:cover; background-repeat:no-repeat; position:relative; }
+.taaib-image-vignette { position:absolute; inset:0; background:linear-gradient(90deg,rgba(8,26,42,.92),rgba(8,26,42,.12) 26%,rgba(8,26,42,.02) 70%); }
+.taaib-hero-tagline { position:absolute; top:18px; right:22px; display:flex; flex-direction:column; align-items:flex-end; color:#eff6fb; font-size:11px; font-weight:900; letter-spacing:.13em; line-height:1.25; text-shadow:0 2px 8px rgba(0,0,0,.65); }
+
+/* Split hero */
+.taaib-split { display:grid; grid-template-columns: .94fr 1.06fr; gap:12px; }
+.taaib-story-card { padding:20px 22px; }
+.taaib-story-grid { display:grid; grid-template-columns:1fr 220px; gap:28px; margin-top:10px; }
+.taaib-story-copy h2 { white-space:pre-line; font-size:clamp(28px,2vw,42px); line-height:1.02; letter-spacing:-.025em; margin-bottom:16px; }
+.taaib-story-copy > p { color:#edf3f8; line-height:1.45; font-size:14px; font-weight:600; max-width:600px; }
+.taaib-benefit-row { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:22px; }
+.taaib-benefit { display:flex; align-items:center; gap:9px; color:#f4f7fa; }
+.taaib-benefit svg { color:var(--taaib-accent); flex:0 0 auto; }
+.taaib-benefit span { white-space:pre-line; font-size:11px; line-height:1.22; }
+.taaib-primary-button { margin-top:18px; display:inline-flex; align-items:center; gap:12px; border:0; border-radius:999px; background:linear-gradient(90deg,#ff7a00,#ffad00); color:#fff; padding:11px 18px; font-weight:900; box-shadow:0 8px 18px rgba(255,133,0,.24); }
+.taaib-primary-button:hover { transform:translateY(-1px); filter:brightness(1.04); }
+.taaib-pillars { border-left:1px solid rgba(198,210,220,.25); padding-left:22px; display:flex; flex-direction:column; justify-content:center; gap:20px; }
+.taaib-pillar { display:grid; grid-template-columns:42px 1fr; gap:10px; align-items:center; }
+.taaib-pillar strong,.taaib-pillar span { display:block; }
+.taaib-pillar strong { font-size:14px; }
+.taaib-pillar span { margin-top:2px; font-size:12px; color:#e7edf3; }
+.taaib-worker-card { min-height:270px; background-size:cover; background-repeat:no-repeat; position:relative; }
+.taaib-worker-overlay { position:absolute; inset:0; background:linear-gradient(90deg,rgba(8,23,36,.05) 45%,rgba(7,23,36,.68)); }
+.taaib-worker-headline { position:absolute; top:18px; right:20px; max-width:330px; text-align:right; white-space:pre-line; font-size:12px; line-height:1.2; font-weight:900; letter-spacing:.06em; }
+.taaib-worker-tags { position:absolute; right:18px; bottom:22px; width:130px; padding:18px 18px 14px; border:1px solid rgba(91,164,196,.45); border-radius:14px; background:rgba(7,31,48,.82); backdrop-filter:blur(10px); display:flex; flex-direction:column; gap:9px; font-size:11px; }
+.taaib-worker-tags i { display:block; width:28px; height:3px; margin-top:2px; background:var(--taaib-accent); }
+
+/* Module grid */
+.taaib-module-grid { display:grid; grid-template-columns:repeat(var(--taaib-module-columns), minmax(0,1fr)); gap:10px; }
+.taaib-module-card { min-height:156px; padding:18px 16px 15px; display:grid; grid-template-columns:62px 1fr; grid-template-rows:auto 1fr; gap:6px 12px; position:relative; transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }
+.taaib-module-card:hover { transform:translateY(-2px); border-color:color-mix(in srgb,var(--card-accent) 58%,var(--taaib-border)); box-shadow:0 16px 34px rgba(0,0,0,.3); }
+.taaib-module-icon { width:62px; height:62px; object-fit:contain; grid-row:1/3; align-self:start; border-radius:12px; }
+.taaib-module-copy h3 { white-space:pre-line; font-size:16px; line-height:1.08; font-weight:850; letter-spacing:-.01em; min-height:34px; }
+.taaib-card-rule { display:block; width:26px; height:3px; margin:7px 0 8px; border-radius:2px; background:var(--card-accent); }
+.taaib-module-copy p { color:#d7e1e9; font-size:11px; line-height:1.42; }
+.taaib-card-arrow { position:absolute; right:10px; bottom:10px; width:27px; height:27px; border:1px solid var(--card-accent); border-radius:50%; display:grid; place-items:center; color:var(--card-accent); background:rgba(4,18,30,.62); }
+.taaib-card-arrow.disabled { opacity:.7; cursor:default; }
+
+/* Value band */
+.taaib-value-band { min-height:132px; display:grid; grid-template-columns:1.35fr 1.05fr .34fr .68fr; align-items:stretch; position:relative; }
+.taaib-value-main { padding:18px 22px; }
+.taaib-value-main h2 { margin-top:5px; font-size:24px; letter-spacing:-.02em; }
+.taaib-value-main p { margin-top:8px; color:#d6e1ea; font-size:11px; line-height:1.45; max-width:820px; }
+.taaib-value-concepts { border-left:1px solid rgba(198,210,220,.23); padding:16px 14px; display:flex; align-items:center; justify-content:center; gap:8px; }
+.taaib-value-concept { display:flex; flex-direction:column; align-items:center; text-align:center; gap:5px; min-width:58px; }
+.taaib-value-concept svg { color:var(--taaib-accent); }
+.taaib-value-concept span { white-space:pre-line; font-size:8px; line-height:1.18; color:#eef4f8; }
+.taaib-value-concepts b { color:#f6a300; font-size:13px; opacity:.8; }
+.taaib-value-callout { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; padding:16px; gap:2px; font-size:9px; font-weight:800; letter-spacing:.08em; line-height:1.24; }
+.taaib-value-callout.left { border-left:1px solid rgba(198,210,220,.23); color:#e6edf3; }
+.taaib-value-callout.right { background-size:cover; background-position:center; color:#eef5fa; text-align:right; align-items:flex-end; }
+.taaib-value-callout i { margin-top:9px; width:30px; height:3px; background:var(--taaib-accent); }
+
+/* Responsive rules keep the embed usable while preserving the desktop mockup. */
+@media (max-width: 1450px) {
+  .taaib-module-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .taaib-value-band { grid-template-columns:1.2fr 1fr .42fr; }
+  .taaib-value-callout.right { grid-column:1/-1; min-height:84px; }
+}
+@media (max-width: 1100px) {
+  .taaib-hero,.taaib-split { grid-template-columns:1fr; }
+  .taaib-hero-media { min-height:320px; }
+  .taaib-story-grid { grid-template-columns:1fr; }
+  .taaib-pillars { border-left:0; border-top:1px solid rgba(198,210,220,.25); padding:18px 0 0; display:grid; grid-template-columns:repeat(2,1fr); }
+  .taaib-value-band { grid-template-columns:1fr; }
+  .taaib-value-concepts,.taaib-value-callout.left { border-left:0; border-top:1px solid rgba(198,210,220,.23); }
+}
+@media (max-width: 760px) {
+  .taaib-landing { padding:8px; }
+  .taaib-hero-copy { padding:22px 18px; }
+  .taaib-hero-badges { grid-template-columns:repeat(2,1fr); row-gap:16px; }
+  .taaib-hero-badge:nth-child(2) { border-right:0; }
+  .taaib-benefit-row,.taaib-pillars { grid-template-columns:1fr; }
+  .taaib-module-grid { grid-template-columns:1fr; }
+  .taaib-module-card { min-height:140px; }
+  .taaib-value-concepts { flex-wrap:wrap; }
+}

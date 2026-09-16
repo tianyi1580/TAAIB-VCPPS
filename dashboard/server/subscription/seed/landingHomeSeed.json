@@ -1,0 +1,355 @@
+{
+  "page": {
+    "schemaVersion": 1,
+    "id": "taaib-home",
+    "slug": "home",
+    "name": "TAAIB - vCPPS Platform Home",
+    "theme": {
+      "canvas": "#06131f",
+      "panel": "#0b1d2d",
+      "panelElevated": "#10283b",
+      "panelSoft": "#0d2233",
+      "border": "#34506a",
+      "text": "#f7f9fb",
+      "textMuted": "#c6d2dc",
+      "accent": "#f6a300",
+      "accentStrong": "#ff7a00",
+      "accentSoft": "#ffd45c",
+      "teal": "#24c6cf",
+      "radiusLg": "16px",
+      "radiusMd": "12px",
+      "shadow": "0 14px 38px rgba(0,0,0,.28)"
+    },
+    "sections": [
+      {
+        "id": "hero-overview",
+        "type": "hero",
+        "order": 10,
+        "enabled": true,
+        "content": {
+          "titlePrefix": "TAAIB - ",
+          "titleAccent": "vCPPS Platform",
+          "subtitle": "VIRTUAL CYBER-PHYSICAL PRODUCTION SYSTEM",
+          "body": "Unifying smart manufacturing, simulations, AI, data and visual operations management in a single platform to accelerate safe, efficient and scalable industrial AI adoption.",
+          "image": {
+            "src": "/landing-media/seed/hero-industrial.png",
+            "alt": "Advanced industrial plant with digital twin, AI analytics, simulation and real-time operations overlays.",
+            "focalX": 68,
+            "focalY": 50
+          },
+          "topRightTagline": [
+            "REAL PLANTS",
+            "VIRTUAL INSIGHTS",
+            "BRIGHTER TOMORROW"
+          ],
+          "badges": [
+            {
+              "id": "smarter-operations",
+              "iconKey": "settings",
+              "label": "SMARTER\nOPERATIONS",
+              "enabled": true
+            },
+            {
+              "id": "higher-efficiency",
+              "iconKey": "chart",
+              "label": "HIGHER\nEFFICIENCY",
+              "enabled": true
+            },
+            {
+              "id": "safer-production",
+              "iconKey": "shield",
+              "label": "SAFER\nPRODUCTION",
+              "enabled": true
+            },
+            {
+              "id": "sustainable-growth",
+              "iconKey": "leaf",
+              "label": "SUSTAINABLE\nGROWTH",
+              "enabled": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "platform-story",
+        "type": "splitStory",
+        "order": 20,
+        "enabled": true,
+        "content": {
+          "kicker": "TURNING COMPLEXITY INTO A SMARTER TOMORROW",
+          "title": "Industrial Operations,\nReimagined with AI",
+          "body": "TAAIB \u2013 vCPPS Platform connects your physical and digital manufacturing worlds, enabling real-time insight, simulation-first decision making, and intelligent operations across the entire value chain.",
+          "benefits": [
+            {
+              "id": "reduce-risk",
+              "iconKey": "target",
+              "label": "Reduce Risk\nBefore Real Change",
+              "enabled": true
+            },
+            {
+              "id": "optimize-performance",
+              "iconKey": "bolt",
+              "label": "Optimize\nPerformance",
+              "enabled": true
+            },
+            {
+              "id": "smarter-decisions",
+              "iconKey": "users",
+              "label": "Enable Smarter\nDecisions",
+              "enabled": true
+            }
+          ],
+          "action": {
+            "label": "Explore the Platform",
+            "href": "#module-grid",
+            "mode": "anchor",
+            "enabled": true
+          },
+          "pillars": [
+            {
+              "id": "connect",
+              "iconKey": "factory",
+              "title": "Connect",
+              "subtitle": "Real Operations",
+              "enabled": true
+            },
+            {
+              "id": "simulate",
+              "iconKey": "database",
+              "title": "Simulate",
+              "subtitle": "Before You Scale",
+              "enabled": true
+            },
+            {
+              "id": "apply-ai",
+              "iconKey": "brain",
+              "title": "Apply AI",
+              "subtitle": "Where It Matters",
+              "enabled": true
+            },
+            {
+              "id": "business-value",
+              "iconKey": "chart",
+              "title": "Drive Sustainable",
+              "subtitle": "Business Value",
+              "enabled": true
+            }
+          ],
+          "image": {
+            "src": "/landing-media/seed/hero-worker.png",
+            "alt": "Industrial engineer using a digital operations tablet beside an automated production line.",
+            "focalX": 50,
+            "focalY": 50
+          },
+          "imageHeadline": "PHYSICAL. DIGITAL. INTELLIGENT.\nA MORE RESILIENT TOMORROW.",
+          "imageTags": [
+            "PLANT",
+            "AI",
+            "SIMULATION",
+            "PEOPLE",
+            "PERFORMANCE"
+          ]
+        }
+      },
+      {
+        "id": "module-grid",
+        "type": "moduleGrid",
+        "order": 30,
+        "enabled": true,
+        "content": {
+          "columnsDesktop": 6,
+          "cards": [
+            {
+              "id": "smart-manufacturing",
+              "title": "Smart\nManufacturing",
+              "description": "Connect real assets, sensors and control systems for autonomous, optimized operations.",
+              "image": {
+                "src": "/landing-media/seed/icon-smart-manufacturing.png",
+                "alt": "Smart manufacturing industrial icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open Smart Manufacturing",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 10
+            },
+            {
+              "id": "business-layer",
+              "title": "Business Layer",
+              "description": "Align operations with business processes, KPIs and value chain integration across the enterprise.",
+              "image": {
+                "src": "/landing-media/seed/icon-business-layer.png",
+                "alt": "Business layer stacked enterprise icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open Business Layer",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 20
+            },
+            {
+              "id": "simulations-aas",
+              "title": "Simulations\n(AAS)",
+              "description": "Build and run virtual simulations with Asset Administration Shell (AAS) for risk-free innovation.",
+              "image": {
+                "src": "/landing-media/seed/icon-simulations.png",
+                "alt": "Simulation and AAS digital cube icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open Simulations",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 30
+            },
+            {
+              "id": "databases",
+              "title": "Databases",
+              "description": "Unify and manage industrial data from plant, simulation and business systems at scale.",
+              "image": {
+                "src": "/landing-media/seed/icon-databases.png",
+                "alt": "Industrial database icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open Databases",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 40
+            },
+            {
+              "id": "ai-modeling",
+              "title": "AI Modeling",
+              "description": "Leverage industrial AI to predict, optimize and enable intelligent decision support.",
+              "image": {
+                "src": "/landing-media/seed/icon-ai-modeling.png",
+                "alt": "Industrial AI modeling icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open AI Modeling",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 50
+            },
+            {
+              "id": "visualization",
+              "title": "Visualization\n(Grafana & OIP)",
+              "description": "Deliver real-time insights with Grafana and OIP for operational transparency and collaboration.",
+              "image": {
+                "src": "/landing-media/seed/icon-visualization.png",
+                "alt": "Visualization dashboard icon.",
+                "focalX": 50,
+                "focalY": 50
+              },
+              "action": {
+                "label": "Open Visualization",
+                "href": "",
+                "mode": "none",
+                "enabled": true
+              },
+              "accent": "#f6a300",
+              "enabled": true,
+              "order": 60
+            }
+          ]
+        }
+      },
+      {
+        "id": "value-proposition",
+        "type": "valueBand",
+        "order": 40,
+        "enabled": true,
+        "content": {
+          "kicker": "OUR VALUE PROPOSITION",
+          "title": "From Plant Reality to Business Value",
+          "body": "TAAIB \u2013 vCPPS Platform bridges plant operating reality and business operating reality, enabling simulation-first change, intelligent decision support, and operational governance \u2014 so you can adopt industrial AI at scale, with confidence and measurable impact.",
+          "concepts": [
+            {
+              "id": "plant-reality",
+              "iconKey": "factory",
+              "label": "Plant Operating\nReality",
+              "enabled": true
+            },
+            {
+              "id": "business-reality",
+              "iconKey": "building",
+              "label": "Business Operating\nReality",
+              "enabled": true
+            },
+            {
+              "id": "simulation-first",
+              "iconKey": "settings",
+              "label": "Simulation-First\nChange",
+              "enabled": true
+            },
+            {
+              "id": "decision-support",
+              "iconKey": "lightbulb",
+              "label": "Intelligent\nDecision Support",
+              "enabled": true
+            },
+            {
+              "id": "governance",
+              "iconKey": "shield",
+              "label": "Operational\nGovernance",
+              "enabled": true
+            },
+            {
+              "id": "scalable-ai",
+              "iconKey": "chart",
+              "label": "Scalable\nIndustrial AI",
+              "enabled": true
+            }
+          ],
+          "leftCallout": [
+            "SMART",
+            "SUSTAINABLE",
+            "HUMAN-CENTRIC",
+            "INDUSTRY 4.0+"
+          ],
+          "rightCallout": [
+            "A SMARTER",
+            "MORE SUSTAINABLE",
+            "INDUSTRIAL TOMORROW"
+          ],
+          "backgroundImage": {
+            "src": "/landing-media/seed/footer-sunrise-clean.png",
+            "alt": "Sunrise over an industrial future landscape.",
+            "focalX": 70,
+            "focalY": 50
+          }
+        }
+      }
+    ],
+    "updatedAt": "2026-09-16T10:52:00.000Z",
+    "updatedBy": "seed"
+  }
+}

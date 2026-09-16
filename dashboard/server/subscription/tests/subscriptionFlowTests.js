@@ -490,10 +490,12 @@ async function run() {
     assert.ok(pub.includes('/platform-content/navigation'));
     assert.ok(pub.includes('/platform-content/pages/:slug'));
     assert.ok(pub.includes('/platform-content/industry-explorer'));
+    assert.ok(pub.includes('/landing-home'));
     assert.ok(admin.includes("router.get('/platform-content'"));
     assert.ok(admin.includes('/platform-content/pages/:slug/publish'));
     assert.ok(admin.includes('/platform-content/navigation/revert'));
     assert.ok(admin.includes('/platform-content/industry-explorer/publish'));
+    assert.ok(admin.includes('/landing-home/publish'));
     assert.ok(admin.includes('canManageContent'));
   });
 

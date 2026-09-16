@@ -1,11 +1,14 @@
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 import ToastPlugin from 'vue-toast-notification'
 import 'vue-toast-notification/dist/theme-bootstrap.css';
 import './style.css'
 import './features/platform-content/styles/tokens.css'
 import './features/platform-content/styles/content-hub.css'
+import './features/landing-home/styles/landing.css'
 import App from './App.vue'
 import router from './router'
+import { registerLandingNavigationHandler } from './features/landing-home'
 import keycloak from './auth/keycloak.ts';
 import {
     appendLogoutCleanupLog,
@@ -72,7 +75,15 @@ function registerKeycloakAxiosAuth() {
 }
 
 function mountApp() {
+    registerLandingNavigationHandler(async (action) => {
+        if (action.mode === 'internal') {
+            await router.push(action.href);
+            return;
+        }
+        if (action.mode === 'external') window.open(action.href, '_blank', 'noopener,noreferrer');
+    });
     const app = createApp(App);
+    app.use(createPinia());
     app.use(router);
     app.use(ToastPlugin);
     app.provide("$keycloak", keycloak);

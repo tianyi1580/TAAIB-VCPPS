@@ -1131,4 +1131,95 @@ router.post('/platform-content/draft/reset-to-seed', requireWriteAdmin, async (r
   }
 });
 
+const landingHomeService = require('../services/landingHomeService');
+const { saveDraftRequestSchema, publishRequestSchema, parseOrThrow: parseLandingOrThrow } = require('../validation/landingHomeSchemas');
+
+router.get('/landing-home', async (req, res) => {
+  try {
+    const bundle = await landingHomeService.getAdminHome();
+    res.json({ status: true, ...bundle });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.put('/landing-home/draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseLandingOrThrow(saveDraftRequestSchema, req.body, 'Landing home draft validation failed');
+    const result = await landingHomeService.saveDraft(parsed.page, parsed.expectedRevision, req);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentRevision: err.currentRevision,
+    });
+  }
+});
+
+router.post('/landing-home/publish', requireWriteAdmin, async (req, res) => {
+  try {
+    const parsed = parseLandingOrThrow(publishRequestSchema, req.body, 'Landing home publish validation failed');
+    const result = await landingHomeService.publish(parsed.expectedRevision, req);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({
+      status: false,
+      error: err.code || 'SERVER_ERROR',
+      message: err.message,
+      currentRevision: err.currentRevision,
+    });
+  }
+});
+
+router.post('/landing-home/reset-draft', requireWriteAdmin, async (req, res) => {
+  try {
+    const result = await landingHomeService.resetDraftFromSeed(req);
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.get('/landing-home/assets', async (req, res) => {
+  try {
+    const assets = await landingHomeService.listAssets();
+    res.json({ status: true, assets });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/landing-home/assets', requireWriteAdmin, async (req, res) => {
+  try {
+    const multer = require('multer');
+    const allowed = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']);
+    const upload = multer({
+      storage: multer.memoryStorage(),
+      limits: { fileSize: 8 * 1024 * 1024 },
+      fileFilter: (_req, file, cb) => cb(null, allowed.has(file.mimetype)),
+    }).single('file');
+
+    upload(req, res, async (uploadErr) => {
+      if (uploadErr) {
+        return res.status(400).json({ status: false, message: uploadErr.message });
+      }
+      if (!req.file) {
+        return res.status(400).json({ status: false, message: 'Image file required.' });
+      }
+      try {
+        const asset = await landingHomeService.saveUploadedAsset(req.file);
+        res.status(201).json({ status: true, asset });
+      } catch (err) {
+        res.status(err.status || 500).json({ status: false, message: err.message });
+      }
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
 module.exports = router;

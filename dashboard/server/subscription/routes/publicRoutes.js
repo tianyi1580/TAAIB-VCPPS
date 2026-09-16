@@ -144,6 +144,17 @@ router.get('/platform-content/industry-explorer', async (req, res) => {
   }
 });
 
+// GET /api/subscription/public/landing-home
+router.get('/landing-home', async (req, res) => {
+  try {
+    const landingHomeService = require('../services/landingHomeService');
+    const result = await landingHomeService.getPublishedHome();
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.status || 500).json({ status: false, message: err.message });
+  }
+});
+
 // GET /api/subscription/public/industry-templates — active Industry Explorer starters for the dropdown
 router.get('/industry-templates', async (req, res) => {
   try {
