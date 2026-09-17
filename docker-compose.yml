@@ -200,11 +200,11 @@ services:
     # Host 6543 avoids clash with any other Postgres on 5432. Inside Docker network use timescaledb:5432.
     # Cross-VM: ApplicationVM + WebServerVM MUST reach DatabaseVM:6543. Do NOT bind 127.0.0.1.
     # Public internet block = HOST FIREWALL allowlist (App + Web IPs only), not loopback bind.
-    # TIMESCALE_BIND_IP optional: private NIC IP if VMs share a private net; default 0.0.0.0 + firewall
-    # is the normal 3-VM pattern.
     # Init SQL runs ONLY on empty volume. Existing DB: run migrations/20260917_align_influx_columns.sql once.
     ports:
-      - '${TIMESCALE_BIND_IP:0.0.0.0}:6543:5432'
+      # Publish 6543->5432 (all interfaces). Compose cannot parse ${IP:0.0.0.0}:port:port.
+      # Secure with DatabaseVM firewall: ALLOW 6543 only from ApplicationVM + WebServerVM.
+      - '6543:5432'
     volumes:
       - timescaledb_data:/var/lib/postgresql/data
       - ./timescaledb/init/01_sensor_telemetry.sql:/docker-entrypoint-initdb.d/01_sensor_telemetry.sql:ro
