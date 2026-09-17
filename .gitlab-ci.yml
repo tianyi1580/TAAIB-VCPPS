@@ -18,6 +18,7 @@ deploy-database:
     - 'docker exec mongo mongosh --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
+    - echo "TimescaleDB schema (sensor_telemetry) auto-inits via docker-entrypoint-initdb.d on first empty volume only"
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
     - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"

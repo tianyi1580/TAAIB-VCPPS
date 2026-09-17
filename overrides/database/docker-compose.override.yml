@@ -11,6 +11,9 @@ services:
   influxdb:
     deploy:
       replicas: 1
+  timescaledb:
+    deploy:
+      replicas: 1
   oauth2-proxy:
     deploy:
       replicas: 1
