@@ -186,6 +186,30 @@ services:
       - INFLUXDB3_HTTP_BIND_ADDR=0.0.0.0:8086
     restart: always
 
+  # TimescaleDB = PostgreSQL + time-series extension. No separate Postgres needed for telemetry.
+  # Keep Influx running in parallel until Node-RED + Grafana provisioning cut over.
+  # Do NOT copy oauth2-influxdb / influx-token-proxy here: Postgres speaks TCP:5432, not HTTP.
+  # Browser admin UI later (optional) = pgAdmin behind its own oauth2-proxy — not a token-inject nginx.
+  timescaledb:
+    image: timescale/timescaledb-ha:pg16
+    container_name: timescaledb
+    environment:
+      - POSTGRES_USER=${TIMESCALE_USER:-taaib_admin}
+      - POSTGRES_PASSWORD=${TIMESCALE_PASSWORD}
+      - POSTGRES_DB=${TIMESCALE_DB:-taaib_telemetry}
+    # Host 6543 avoids clash with any other Postgres on 5432. Inside Docker network use timescaledb:5432.
+    ports:
+      - '6543:5432'
+    volumes:
+      - timescaledb_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
   # Grafana login via Keycloak Generic OAuth (not oauth2-proxy).
   # Keycloak client "grafana" is created by keycloak-setup.sh.
   # Set GRAFANA_OAUTH_CLIENT_SECRET in .env to match GRAFANA_CLIENT_SECRET in that script.
@@ -832,3 +856,4 @@ volumes:
   mongo_data:
   nodered_data:
   grafana_storage:
+  timescaledb_data:
