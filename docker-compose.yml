@@ -361,6 +361,12 @@ services:
     container_name: nodered
     environment:
       - NODE_OPTIONS=--max-old-space-size=2048
+      # Timescale client (Application VM → Database VM). Config node can source these via env.
+      - TIMESCALE_HOST=${TIMESCALE_HOST:-45.17.104.83}
+      - TIMESCALE_PORT=${TIMESCALE_PORT:-6543}
+      - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
+      - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
+      - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
     ports:
       - "127.0.0.1:1880:1880"
     volumes:

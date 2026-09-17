@@ -8,6 +8,7 @@ RUN npm install \
     node-red-contrib-modbus \
     node-red-contrib-mongodb4@3.4.0 \
     node-red-contrib-opcua \
+    node-red-contrib-postgresql@0.16.2 \
     node-red-contrib-simple-gate \
     node-red-contrib-timer \
     node-red-contrib-uibuilder \
