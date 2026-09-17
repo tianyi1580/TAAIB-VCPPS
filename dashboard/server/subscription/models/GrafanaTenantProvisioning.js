@@ -24,6 +24,10 @@ const grafanaTenantProvisioningSchema = new mongoose.Schema(
     grafanaServiceAccountId: { type: String },
     grafanaServiceAccountName: { type: String },
     grafanaInfluxDatasourceUid: { type: String },
+    /** Per-tenant Timescale schema (same name as Influx DB). */
+    timescaleSchema: { type: String },
+    /** Grafana Postgres/Timescale datasource uid in the tenant org. */
+    grafanaTimescaleDatasourceUid: { type: String },
     lastError: { type: String },
     details: { type: mongoose.Schema.Types.Mixed, default: {} },
   },

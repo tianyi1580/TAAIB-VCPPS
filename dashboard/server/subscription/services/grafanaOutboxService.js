@@ -43,10 +43,12 @@ const SKIP_ENQUEUE_STATUSES = ['QUEUED', 'PROVISIONING', 'READY'];
 
 function withInfluxRouting(body, tenantId) {
   if (!tenantId) return body;
+  const schema = influxDbName(tenantId);
   return {
     ...body,
     tenantId: String(tenantId),
-    influxDatabase: influxDbName(tenantId),
+    influxDatabase: schema,
+    timescaleSchema: schema,
   };
 }
 

@@ -26,8 +26,9 @@ function companyIdQueryValues(companyId) {
 }
 
 /**
- * Persist subscription tenantId + Influx DB name on vCPPS docs.
+ * Persist subscription tenantId + Influx DB name + Timescale schema on vCPPS docs.
  * Grafana datasources are named from tenantId (not companyId).
+ * timescaleSchema matches Influx DB naming (taaib_tenant_{8hex}).
  */
 async function stampVcppsInfluxRouting({ companyId, tenantId, vcppsId }) {
   if (!tenantId) {
@@ -51,7 +52,7 @@ async function stampVcppsInfluxRouting({ companyId, tenantId, vcppsId }) {
   }
 
   if (!or.length) {
-    return { matchedCount: 0, skipped: true, reason: 'no_filter', influxDatabase: dbName };
+    return { matchedCount: 0, skipped: true, reason: 'no_filter', influxDatabase: dbName, timescaleSchema: dbName };
   }
 
   const result = await Vcpps.updateMany(
@@ -60,6 +61,7 @@ async function stampVcppsInfluxRouting({ companyId, tenantId, vcppsId }) {
       $set: {
         'payload.tenantId': tenantIdStr,
         'payload.influxDatabase': dbName,
+        'payload.timescaleSchema': dbName,
       },
     }
   );
@@ -68,6 +70,7 @@ async function stampVcppsInfluxRouting({ companyId, tenantId, vcppsId }) {
     matchedCount: result.matchedCount ?? result.n ?? 0,
     modifiedCount: result.modifiedCount ?? result.nModified ?? 0,
     influxDatabase: dbName,
+    timescaleSchema: dbName,
     tenantId: tenantIdStr,
   };
 }

@@ -3,6 +3,15 @@ const configService = require('./configService');
 const { writeAudit } = require('./auditService');
 const { getKeycloakAdminToken, ensureTenantGrafanaIdentity, syncTenantGrafanaIdentity, clearTenantGrafanaIdentity } = require('./keycloakAdminService');
 const { stampVcppsInfluxRouting } = require('./stampVcppsInfluxRouting');
+const {
+  isTimescaleConfigured,
+  timescaleSchemaName,
+  timescaleDatasourceUid,
+  grafanaTenantTimescaleUrl,
+  ensureTenantTimescaleSchema,
+  resolveTimescaleAdminConfig,
+  buildTimescaleSensorPanelSql,
+} = require('./timescaleTenantService');
 const { DASHBOARD_TEMPLATE_VERSION, buildTenantOverviewDashboard } = require('./grafanaDashboardTemplate');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
 const { USER_LIFECYCLE } = require('../config');
@@ -285,7 +294,7 @@ async function setOrgHomeDashboard(orgId, dashboardUid, creds) {
  * Dashboard is wired to the tenant Influx datasource when uid is known.
  * Also sets folder permissions (Editors/Viewers) and org home dashboard.
  */
-async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasourceUid = null) {
+async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasourceUid = null, timescaleOpts = null) {
   const folderTitle = `${tenantName} Dashboards`;
   const dashTitle = `${tenantName} Overview`;
   const opts = grafanaHttpOpts(creds, orgId);
@@ -324,7 +333,12 @@ async function ensureTenantFolderAndDashboard(orgId, tenantName, creds, datasour
         : null;
       dashboardUid = existingDash?.uid || null;
 
-      const dashboard = buildTenantOverviewDashboard({ title: dashTitle, datasourceUid });
+      const dashboard = buildTenantOverviewDashboard({
+        title: dashTitle,
+        datasourceUid,
+        timescaleDatasourceUid: timescaleOpts?.timescaleDatasourceUid || null,
+        timescaleSchema: timescaleOpts?.timescaleSchema || null,
+      });
       dashboard.id = existingDash?.id || null;
       dashboard.uid = dashboardUid || null;
 
@@ -552,6 +566,103 @@ async function ensureTenantInfluxDataSource(orgId, tenantId, tenantName, orgCred
  * (created on first Keycloak OAuth login) — if not, returns skipped.
  * On success, removes the user from Main Org (id=1) so they are tenant-isolated.
  */
+
+/**
+ * Timescale/Postgres datasource beside Influx (soft-fail; never blocks Influx).
+ * Feature flag: TIMESCALE_HOST + TIMESCALE_PASSWORD.
+ *
+ * Phase 1 credentials: TIMESCALE_USER / TIMESCALE_PASSWORD (admin).
+ * Tenant login roles (USAGE on schema only) are deferred.
+ * jsonData.searchPath = tenant schema so panels can use unqualified sensor_telemetry.
+ * Without searchPath, query taaib_tenant_XXXX.sensor_telemetry.
+ */
+async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgCreds) {
+  if (!orgId || !tenantId || !orgCreds) return { skipped: true, reason: 'missing_args' };
+  if (!isTimescaleConfigured()) {
+    return { skipped: true, reason: 'timescale_not_configured' };
+  }
+
+  const schemaResult = await ensureTenantTimescaleSchema(tenantId);
+  const schema = schemaResult.schema || timescaleSchemaName(tenantId);
+  if (schemaResult.error && !schemaResult.ensured) {
+    return {
+      skipped: true,
+      reason: 'schema_ensure_failed',
+      schema,
+      error: schemaResult.error,
+      schemaResult,
+    };
+  }
+
+  const uid = timescaleDatasourceUid(tenantId);
+  const admin = resolveTimescaleAdminConfig();
+  const opts = grafanaHttpOpts(orgCreds, orgId);
+  const payload = {
+    name: `TAAIB Timescale (${tenantName || tenantIdShort(tenantId)})`,
+    uid,
+    type: 'postgres',
+    access: 'proxy',
+    url: grafanaTenantTimescaleUrl(),
+    user: admin.user,
+    database: admin.database,
+    isDefault: false,
+    jsonData: {
+      sslmode: 'disable',
+      postgresVersion: 1600,
+      timescaledb: true,
+      searchPath: schema,
+    },
+    secureJsonData: {
+      password: admin.password,
+    },
+  };
+
+  try {
+    const existing = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
+    let resp;
+    if (existing.status === 200 && existing.data?.id) {
+      resp = await axios.put(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, payload, opts);
+    } else {
+      resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
+    }
+    if (resp.status >= 400) {
+      console.warn('[grafanaService] ensureTenantTimescaleDataSource failed', resp.status, resp.data?.message || resp.data);
+      return {
+        skipped: true,
+        status: resp.status,
+        error: resp.data?.message || 'datasource_upsert_failed',
+        uid,
+        schema,
+        schemaResult,
+      };
+    }
+
+    let healthOk = false;
+    try {
+      const health = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}/health`, opts);
+      healthOk =
+        health.status === 200 &&
+        (health.data?.status === 'OK' || /working/i.test(String(health.data?.message || '')));
+    } catch {
+      /* health endpoint optional */
+    }
+
+    console.log(`[grafanaService] tenant Timescale datasource ready org=${orgId} uid=${uid} schema=${schema} health=${healthOk}`);
+    return {
+      datasourceUid: uid,
+      datasourceId: resp.data?.datasource?.id || resp.data?.id,
+      schema,
+      schemaResult,
+      healthOk,
+      updated: true,
+      exampleSql: buildTimescaleSensorPanelSql(),
+    };
+  } catch (err) {
+    console.warn('[grafanaService] ensureTenantTimescaleDataSource error (non-blocking):', err.message);
+    return { skipped: true, error: err.message, uid, schema };
+  }
+}
+
 async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
   if (!orgId || !userEmail) return { skipped: true, reason: 'missing_args' };
   const email = String(userEmail).trim();
@@ -983,6 +1094,48 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
         }
       }
 
+      // Timescale/Postgres datasource per tenant org (soft-fail beside Influx)
+      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false) {
+        const saTokenTs = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
+        const orgCredsTs = saTokenTs ? { token: saTokenTs } : auth;
+        let timescaleResult = { skipped: true };
+        try {
+          timescaleResult = await ensureTenantTimescaleDataSource(
+            state.grafanaOrgId,
+            state.tenantId,
+            state.grafanaOrgName,
+            orgCredsTs
+          );
+        } catch (tsErr) {
+          console.warn('[grafanaService] reconcile Timescale soft-fail:', tsErr.message);
+          timescaleResult = { skipped: true, error: tsErr.message };
+        }
+        if (timescaleResult.datasourceUid || timescaleResult.updated) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                timescaleSchema: timescaleResult.schema || state.timescaleSchema,
+                grafanaTimescaleDatasourceUid: timescaleResult.datasourceUid || state.grafanaTimescaleDatasourceUid,
+                'details.timescaleOk': !!timescaleResult.updated,
+                'details.timescaleHealthOk': !!timescaleResult.healthOk,
+                'details.timescaleError': timescaleResult.error || null,
+              },
+            }
+          );
+        } else if (timescaleResult.error || timescaleResult.reason) {
+          await GrafanaTenantProvisioning.updateOne(
+            { _id: state._id },
+            {
+              $set: {
+                'details.timescaleOk': false,
+                'details.timescaleError': timescaleResult.error || timescaleResult.reason,
+              },
+            }
+          );
+        }
+      }
+
       // Managed Overview: seed + upgrade template (vCPPS selectors). Does not touch tenant-created dashboards.
       const influxUid = state.grafanaInfluxDatasourceUid;
       const needsDashUpgrade =
@@ -1023,7 +1176,11 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           state.grafanaOrgId,
           state.grafanaOrgName,
           dashCreds,
-          influxUid
+          influxUid,
+          {
+            timescaleDatasourceUid: state.grafanaTimescaleDatasourceUid || null,
+            timescaleSchema: state.timescaleSchema || null,
+          }
         );
         if (mapping.dashboardUid) {
           await GrafanaTenantProvisioning.updateOne(
@@ -1156,6 +1313,7 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
       let dashboardUid = null;
       let saResult = { skipped: true };
       let influxResult = { skipped: true };
+      let timescaleResult = { skipped: true };
       if (orgId) {
         // Spec FR-005: create org SA with bootstrap, then provision resources with org-scoped token
         saResult = await ensureTenantServiceAccount(orgId, tenant._id, auth);
@@ -1163,11 +1321,21 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         const team = await ensureTenantTeam(orgId, `${tenant.displayName} Editors`, orgCreds);
         teamId = team.teamId || null;
         influxResult = await ensureTenantInfluxDataSource(orgId, tenant._id, tenant.displayName, orgCreds);
+        try {
+          timescaleResult = await ensureTenantTimescaleDataSource(orgId, tenant._id, tenant.displayName, orgCreds);
+        } catch (tsErr) {
+          console.warn('[grafanaService] Timescale provision soft-fail:', tsErr.message);
+          timescaleResult = { skipped: true, error: tsErr.message };
+        }
         const mapping = await ensureTenantFolderAndDashboard(
           orgId,
           tenant.displayName,
           orgCreds,
-          influxResult.datasourceUid || null
+          influxResult.datasourceUid || null,
+          {
+            timescaleDatasourceUid: timescaleResult.datasourceUid || null,
+            timescaleSchema: timescaleResult.schema || null,
+          }
         );
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
@@ -1245,7 +1413,13 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             'details.influxTokenRef': influxResult.tokenConfigKey || undefined,
             'details.influxHealthOk': !!influxResult.healthOk,
             'details.influxError': influxResult.error || influxResult.reason || null,
+            timescaleSchema: timescaleResult.schema || undefined,
+            grafanaTimescaleDatasourceUid: timescaleResult.datasourceUid || undefined,
+            'details.timescaleOk': !!timescaleResult.updated,
+            'details.timescaleHealthOk': !!timescaleResult.healthOk,
+            'details.timescaleError': timescaleResult.error || timescaleResult.reason || null,
             'details.dashboardWiredToInflux': !!dashboardUid && !!influxResult.datasourceUid,
+            'details.dashboardWiredToTimescale': !!dashboardUid && !!timescaleResult.datasourceUid,
             'details.dashboardTemplateVersion': DASHBOARD_TEMPLATE_VERSION,
             lastError: orgResult.error || null,
             lastEventId: event.eventId,
@@ -1308,6 +1482,7 @@ module.exports = {
   ensureUserInOrg,
   ensureTenantServiceAccount,
   ensureTenantInfluxDataSource,
+  ensureTenantTimescaleDataSource,
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   reconcileReadyTenantMemberships,
