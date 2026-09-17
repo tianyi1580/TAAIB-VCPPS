@@ -16,8 +16,9 @@ RUN npm install \
 
 # Copy flows and settings with write permissions for Node-RED runtime.
 COPY --chown=node-red:node-red flows.json /data/flows.json
-COPY --chown=node-red:node-red flows_cred.json /data/flows_cred.json
 COPY --chown=node-red:node-red settings.js /data/settings.js
+# flows_cred.json is a runtime/volume secret (gitignored) — do not COPY from git
+RUN touch /data/flows_cred.json && chown node-red:node-red /data/flows_cred.json
 RUN mkdir -p /data/uibuilder/preprocessing/src /data/uibuilder/plc-logic/src /data/uibuilder/dashboard/src
 COPY --chown=node-red:node-red uibuilder/preprocessing/src/ /data/uibuilder/preprocessing/src/
 COPY --chown=node-red:node-red uibuilder/plc-logic/src/ /data/uibuilder/plc-logic/src/
