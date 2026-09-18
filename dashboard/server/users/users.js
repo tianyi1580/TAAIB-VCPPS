@@ -93,8 +93,28 @@ const verifyuser = async (req, res) => {
 
 }
 
+async function migrateUserSimulationCompanyIds(userId, nextCompanyId, previousCompanyIds = []) {
+    if (!userId || !nextCompanyId || !previousCompanyIds.length) return 0;
+    const nextId = String(nextCompanyId);
+    const oldIds = [...new Set(previousCompanyIds.map((id) => String(id)).filter((id) => id && id !== nextId))];
+    if (!oldIds.length) return 0;
+    const result = await SimulationHistory.updateMany(
+        { userID: userId, companyID: { $in: oldIds } },
+        { $set: { companyID: nextId } },
+    );
+    if (result.modifiedCount > 0) {
+        console.info('[verifyusernew] migrated simulation records to tenant company', {
+            userId,
+            nextCompanyId: nextId,
+            previousCompanyIds: oldIds,
+            modifiedCount: result.modifiedCount,
+        });
+    }
+    return result.modifiedCount || 0;
+}
+
 const verifyusernew = async (req, res) => {
-    const {email, azureToken} = req.body;
+    const { email, azureToken, userId } = req.body;
     /* let decoded = "";
 
      let subID="";
@@ -150,6 +170,22 @@ const verifyusernew = async (req, res) => {
             if (tenant?.companyId) {
                 const company = await Companies.findById(tenant.companyId);
                 if (company) {
+                    const staleUsers = await Users.find({
+                        $or: [
+                            { user_email: email },
+                            { user_email: emailLc },
+                        ],
+                        company_id: { $ne: String(company._id) },
+                    }).select('company_id').lean();
+
+                    if (staleUsers.length) {
+                        await migrateUserSimulationCompanyIds(
+                            userId,
+                            company._id,
+                            staleUsers.map((row) => row.company_id),
+                        );
+                    }
+
                     // Repair stale legacy Users row pointing at email-domain company
                     await Users.updateMany(
                         {
@@ -521,13 +557,18 @@ const savesimulationdraft = async (req, res) => {
         let previousFileId = null;
         let draft;
         if (draftId) {
-            const existing = await SimulationHistory
+            let existing = await SimulationHistory
                 .findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true })
-                .select('payloadFileId');
+                .select('payloadFileId companyID');
+            if (!existing) {
+                existing = await SimulationHistory
+                    .findOne({ _id: draftId, userID: scopedUserId, isDraft: true })
+                    .select('payloadFileId companyID');
+            }
             previousFileId = existing?.payloadFileId || null;
             if (existing) {
                 draft = await SimulationHistory.findOneAndUpdate(
-                    { _id: draftId, userID: scopedUserId, companyID, isDraft: true },
+                    { _id: draftId, userID: scopedUserId, isDraft: true },
                     { $set: updatePayload },
                     { new: true }
                 );
@@ -602,12 +643,12 @@ const getsimulationdraftsPaged = async (req, res) => {
         const safePageSize = Math.min(100, Math.max(1, parseInt(pageSize, 10) || 10));
         const skip = (safePage - 1) * safePageSize;
 
-        // Prefer company+user filter; fall back to user-only so drafts still load
-        const filter = companyID
-            ? { userID: scopedUserId, companyID: String(companyID), isDraft: true }
-            : { userID: scopedUserId, isDraft: true };
+        const userFilter = { userID: scopedUserId, isDraft: true };
+        let filter = companyID
+            ? { ...userFilter, companyID: String(companyID) }
+            : userFilter;
 
-        const [total, drafts] = await Promise.all([
+        let [total, drafts] = await Promise.all([
             SimulationHistory.countDocuments(filter),
             SimulationHistory
                 .find(filter)
@@ -616,6 +657,20 @@ const getsimulationdraftsPaged = async (req, res) => {
                 .limit(safePageSize)
                 .select("_id draftName simulationName currentStep steps updatedAt createdAt")
         ]);
+
+        // After tenant company repair, drafts may still be tagged with a prior companyId.
+        if (total === 0 && companyID) {
+            filter = userFilter;
+            [total, drafts] = await Promise.all([
+                SimulationHistory.countDocuments(filter),
+                SimulationHistory
+                    .find(filter)
+                    .sort({ updatedAt: -1 })
+                    .skip(skip)
+                    .limit(safePageSize)
+                    .select("_id draftName simulationName currentStep steps updatedAt createdAt")
+            ]);
+        }
 
         return res.status(200).json({
             status: true,
@@ -638,7 +693,10 @@ const getsimulationdraft = async (req, res) => {
             return res.status(400).json({ status: false, message: "draftId, userID and companyID are required" });
         }
 
-        const draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true }).lean();
+        let draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, companyID, isDraft: true }).lean();
+        if (!draft) {
+            draft = await SimulationHistory.findOne({ _id: draftId, userID: scopedUserId, isDraft: true }).lean();
+        }
         if (!draft) {
             return res.status(404).json({ status: false, message: "Draft not found" });
         }
