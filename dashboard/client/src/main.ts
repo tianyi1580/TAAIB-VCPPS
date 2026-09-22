@@ -109,13 +109,18 @@ async function verifyUserAndMountApp() {
         headers: { Authorization: `Bearer ${keycloak.token}` },
     });
 
-    // Platform staff have no tenant company — never send them through org registration.
+    // Platform staff skip org registration. Keep the company when this login already has one.
     if (platformAdminRole) {
         localStorage.setItem("user_role", platformAdminRole);
         localStorage.setItem("user_roles", JSON.stringify(roles));
         localStorage.setItem("firstLogin", "false");
-        localStorage.removeItem('companyID');
-        localStorage.removeItem('companyName');
+        if (response.data?.status && response.data.company?._id) {
+            localStorage.setItem("companyID", response.data.company._id);
+            localStorage.setItem("companyName", response.data.company.company_name || "");
+        } else {
+            localStorage.removeItem('companyID');
+            localStorage.removeItem('companyName');
+        }
         mountApp();
         return;
     }
