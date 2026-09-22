@@ -143,7 +143,102 @@ router.get('/grafana', requireAuth, async (req, res) => {
       ...grafana,
     });
   } catch (err) {
-    return res.status(500).json({ status: false, message: err.message });
+    console.error('[subscription/tenant/grafana]', err);
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+const TELEMETRY_CONSOLE_MIN_LEVEL = 3;
+
+async function loadTelemetryConsoleContext(req, res) {
+  const companyId = req.query.companyId || req.body?.companyId;
+  if (!companyId) {
+    res.status(400).json({ status: false, message: 'companyId required', reason: 'missing_company_id' });
+    return null;
+  }
+  const isolation = await assertCompanyAccess(req.auth, companyId);
+  if (!isolation.ok) {
+    res.status(isolation.statusCode).json({
+      status: false,
+      message: isolation.message,
+      reason: isolation.reason,
+    });
+    return null;
+  }
+  const effectiveCompanyId = isolation.resolvedViaEmail ? isolation.companyId : companyId;
+  const ctx = await tenantService.getTenantContext(effectiveCompanyId, req.auth.email, {
+    tenantId: isolation.tenantId,
+    roles: req.auth.roles,
+  });
+  if (!ctx?.tenant) {
+    res.status(404).json({ status: false, message: 'No subscription tenant', reason: 'no_tenant' });
+    return null;
+  }
+  const planLevel = Number(ctx.plan?.level);
+  if (!Number.isFinite(planLevel) || planLevel < TELEMETRY_CONSOLE_MIN_LEVEL) {
+    res.status(403).json({
+      status: false,
+      reason: 'plan_level',
+      planLevel: Number.isFinite(planLevel) ? planLevel : null,
+      planCode: ctx.plan?.planCode || null,
+      message: 'Telemetry console is included from Level 3. This login does not use the database superuser.',
+    });
+    return null;
+  }
+  return { ctx, platformAdmin: isolation.platformAdmin === true };
+}
+
+router.get('/telemetry-console', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadTelemetryConsoleContext(req, res);
+    if (!loaded) return;
+    const { listTenantConsoleTables } = require('../services/timescaleTenantService');
+    const listed = await listTenantConsoleTables(loaded.ctx.tenant._id);
+    if (listed.skipped) {
+      return res.status(409).json({
+        status: false,
+        reason: listed.reason,
+        role: listed.role || null,
+        message: listed.reason === 'role_not_ready'
+          ? 'Tenant read role is not ready yet. It is created with the Grafana Timescale datasource.'
+          : (listed.error || listed.reason),
+      });
+    }
+    return res.json({
+      status: true,
+      planLevel: loaded.ctx.plan.level,
+      planCode: loaded.ctx.plan.planCode,
+      platformAdmin: loaded.platformAdmin,
+      schema: listed.schema,
+      role: listed.role,
+      tables: listed.tables,
+    });
+  } catch (err) {
+    console.error('[subscription/tenant/telemetry-console]', err);
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/telemetry-console/query', requireAuth, async (req, res) => {
+  try {
+    const loaded = await loadTelemetryConsoleContext(req, res);
+    if (!loaded) return;
+    const { queryTenantConsole } = require('../services/timescaleTenantService');
+    const result = await queryTenantConsole(loaded.ctx.tenant._id, req.body?.sql);
+    if (result.skipped) {
+      const status = result.reason === 'select_only' || result.reason === 'single_statement_only' || result.reason === 'empty_sql'
+        ? 400
+        : 409;
+      return res.status(status).json({
+        status: false,
+        reason: result.reason,
+        message: result.error || result.reason,
+      });
+    }
+    return res.json({ status: true, ...result });
+  } catch (err) {
+    console.error('[subscription/tenant/telemetry-console/query]', err);
+    res.status(500).json({ status: false, message: err.message });
   }
 });
 

@@ -216,6 +216,15 @@
             <ChartPieIcon class="h-5 w-5 mr-2"/>
             Visualizations
           </router-link>
+          <router-link
+              to="/subscription/telemetry-console"
+              class="sidebar-link"
+              active-class="active"
+              @click="handleNavClick"
+          >
+            <CircleStackIcon class="h-5 w-5 mr-2"/>
+            Telemetry console
+          </router-link>
 
           <!-- Subscription Module — tenant links only for non-admin users -->
           <template v-if="!isPlatformAdmin">

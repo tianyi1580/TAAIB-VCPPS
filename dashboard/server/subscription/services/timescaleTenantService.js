@@ -256,6 +256,86 @@ async function ensureTenantReadRole(client, tenantId, schema) {
   return { role, password, configKey };
 }
 
+function assertConsoleSelect(sql) {
+  const text = String(sql || '').trim().replace(/;+\s*$/, '');
+  if (!text) return { ok: false, reason: 'empty_sql' };
+  if (text.includes(';')) return { ok: false, reason: 'single_statement_only' };
+  if (!/^\s*(select|with)\b/i.test(text)) return { ok: false, reason: 'select_only' };
+  if (/(--|\/\*|\b(insert|update|delete|drop|alter|create|grant|revoke|copy|truncate|call|do|set|reset|into)\b)/i.test(text)) {
+    return { ok: false, reason: 'select_only' };
+  }
+  return { ok: true, sql: text };
+}
+
+async function withTenantReadClient(tenantId, fn) {
+  if (!isTimescaleConfigured()) return { skipped: true, reason: 'timescale_not_configured' };
+  const role = timescaleRoleName(tenantId);
+  const password = role ? await configService.getConfig(timescaleRoleConfigKey(tenantId)) : null;
+  if (!role || !password) return { skipped: true, reason: 'role_not_ready', role };
+  const admin = resolveTimescaleAdminConfig();
+  const client = new Client({
+    host: admin.host,
+    port: admin.port,
+    user: role,
+    password,
+    database: admin.database,
+    ssl: false,
+    connectionTimeoutMillis: 10000,
+  });
+  try {
+    await client.connect();
+    await client.query('SET statement_timeout = 8000');
+    return await fn(client, role);
+  } catch (err) {
+    return { skipped: true, reason: 'query_failed', error: err.message, role };
+  } finally {
+    try {
+      await client.end();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+async function listTenantConsoleTables(tenantId) {
+  const schema = timescaleSchemaName(tenantId);
+  return withTenantReadClient(tenantId, async (client, role) => {
+    const result = await client.query(
+      `SELECT table_name
+       FROM information_schema.tables
+       WHERE table_schema = $1
+       ORDER BY 1`,
+      [schema]
+    );
+    return {
+      schema,
+      role,
+      tables: result.rows.map((row) => row.table_name),
+    };
+  });
+}
+
+async function queryTenantConsole(tenantId, sql) {
+  const checked = assertConsoleSelect(sql);
+  if (!checked.ok) return { skipped: true, reason: checked.reason };
+  const schema = timescaleSchemaName(tenantId);
+  const limited = /\blimit\s+\d+\s*$/i.test(checked.sql)
+    ? checked.sql
+    : /^\s*with\b/i.test(checked.sql)
+      ? `${checked.sql}\nLIMIT 200`
+      : `SELECT * FROM (\n${checked.sql}\n) AS tenant_console_q\nLIMIT 200`;
+  return withTenantReadClient(tenantId, async (client, role) => {
+    const result = await client.query(limited);
+    return {
+      schema,
+      role,
+      fields: result.fields.map((field) => field.name),
+      rows: result.rows,
+      rowCount: result.rowCount,
+    };
+  });
+}
+
 /**
  * Example SQL for Grafana panels when searchPath is set to the tenant schema.
  * Without searchPath, qualify as `{schema}.sensor_telemetry`.
@@ -283,6 +363,9 @@ module.exports = {
   resolveTimescaleAdminConfig,
   grafanaTenantTimescaleUrl,
   ensureTenantTimescaleSchema,
+  listTenantConsoleTables,
+  queryTenantConsole,
+  assertConsoleSelect,
   buildTimescaleSensorPanelSql,
   tenantIdShort,
 };

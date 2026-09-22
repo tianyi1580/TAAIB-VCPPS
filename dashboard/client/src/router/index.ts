@@ -84,6 +84,11 @@ const router = createRouter({
       component: () => import('../views/subscription/TenantAccessSummary.vue'),
     },
     {
+      path: '/subscription/telemetry-console',
+      name: 'Telemetry Console',
+      component: () => import('../views/subscription/TelemetryConsole.vue'),
+    },
+    {
       path: '/subscription/accept-invitation',
       name: 'Accept Invitation',
       component: () => import('../views/subscription/AcceptInvitation.vue'),
