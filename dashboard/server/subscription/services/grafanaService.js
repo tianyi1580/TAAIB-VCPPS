@@ -622,6 +622,7 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
     const existing = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
     let resp;
     if (existing.status === 200 && existing.data?.id) {
+      payload.id = existing.data.id;
       resp = await axios.put(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, payload, opts);
     } else {
       resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
@@ -639,6 +640,20 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
           readRole: schemaResult.readRole,
           readRoleConfigKey: schemaResult.readRoleConfigKey,
         },
+      };
+    }
+
+    const saved = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
+    if (saved.data?.user && saved.data.user !== schemaResult.readRole) {
+      console.warn(
+        `[grafanaService] Timescale datasource user stayed ${saved.data.user}, expected ${schemaResult.readRole}`
+      );
+      return {
+        skipped: true,
+        reason: 'datasource_user_not_applied',
+        error: `grafana user stayed ${saved.data.user}`,
+        uid,
+        schema,
       };
     }
 

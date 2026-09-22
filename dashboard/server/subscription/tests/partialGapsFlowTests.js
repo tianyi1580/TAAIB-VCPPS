@@ -262,7 +262,7 @@ test('Timescale Grafana login is a per-tenant read role, not the admin user', ()
   assert.strictEqual(ts.timescaleRoleName(sameSecond), 'taaib_ro_6aa3d233');
   assert.strictEqual(ts.tenantPrefixBounds(sameSecond).seconds, ts.tenantPrefixBounds(alsoSameSecond).seconds);
   assert.notStrictEqual(ts.tenantPrefixBounds(sameSecond).seconds, ts.tenantPrefixBounds(nextSecond).seconds);
-  assert.strictEqual(ts.TIMESCALE_DS_CONFIG_VERSION, 3);
+  assert.strictEqual(ts.TIMESCALE_DS_CONFIG_VERSION, 4);
   assert.ok(src.includes('schemaResult.readRole'));
   assert.ok(src.includes('schemaResult.readPassword'));
   assert.ok(read('../services/timescaleTenantService.js').includes('NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT'));

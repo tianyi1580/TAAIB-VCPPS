@@ -65,7 +65,7 @@ onMounted(load);
 
 <template>
   <div class="p-6 max-w-6xl mx-auto text-gray-100 bg-gray-900/90 backdrop-blur-sm rounded-xl shadow-2xl">
-    <h1 class="text-xl font-bold text-[#ECBE41] mb-2">Telemetry console</h1>
+    <h1 class="text-xl font-bold text-[#ECBE41] mb-2">TimescaleDB</h1>
     <p class="text-sm text-gray-400 mb-4">
       Read-only SQL for this tenant schema. The session uses the tenant role, not taaib_admin.
       Level 3 and above only.

@@ -85,7 +85,7 @@ const router = createRouter({
     },
     {
       path: '/subscription/telemetry-console',
-      name: 'Telemetry Console',
+      name: 'TimescaleDB',
       component: () => import('../views/subscription/TelemetryConsole.vue'),
     },
     {

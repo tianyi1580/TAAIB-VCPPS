@@ -17,7 +17,7 @@ const { tenantIdShort, influxDbName } = require('./stampVcppsInfluxRouting');
 const configService = require('./configService');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 
-const TIMESCALE_DS_CONFIG_VERSION = 3;
+const TIMESCALE_DS_CONFIG_VERSION = 4;
 
 /** Same naming as Influx database / Node-RED ensure-timescale-tenant-schema. */
 function timescaleSchemaName(tenantId) {
