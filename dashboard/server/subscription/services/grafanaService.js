@@ -11,6 +11,7 @@ const {
   ensureTenantTimescaleSchema,
   resolveTimescaleAdminConfig,
   buildTimescaleSensorPanelSql,
+  TIMESCALE_DS_CONFIG_VERSION,
 } = require('./timescaleTenantService');
 const { DASHBOARD_TEMPLATE_VERSION, buildTenantOverviewDashboard } = require('./grafanaDashboardTemplate');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
@@ -571,10 +572,10 @@ async function ensureTenantInfluxDataSource(orgId, tenantId, tenantName, orgCred
  * Timescale/Postgres datasource beside Influx (soft-fail; never blocks Influx).
  * Feature flag: TIMESCALE_HOST + TIMESCALE_PASSWORD.
  *
- * Phase 1 credentials: TIMESCALE_USER / TIMESCALE_PASSWORD (admin).
- * Tenant login roles (USAGE on schema only) are deferred.
- * jsonData.searchPath = tenant schema so panels can use unqualified sensor_telemetry.
- * Without searchPath, query taaib_tenant_XXXX.sensor_telemetry.
+ * Timescale/Postgres datasource beside Influx (soft-fail; never blocks Influx).
+ * Grafana connects as taaib_ro_{8hex} (SELECT on the tenant schema).
+ * Schema DDL and Node-RED writes stay on TIMESCALE_USER.
+ * Queries use schema-qualified sensor_telemetry. jsonData.database is required by Grafana 12.
  */
 async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgCreds) {
   if (!orgId || !tenantId || !orgCreds) return { skipped: true, reason: 'missing_args' };
@@ -584,13 +585,12 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
 
   const schemaResult = await ensureTenantTimescaleSchema(tenantId);
   const schema = schemaResult.schema || timescaleSchemaName(tenantId);
-  if (schemaResult.error && !schemaResult.ensured) {
+  if (!schemaResult.readRole || !schemaResult.readPassword) {
     return {
       skipped: true,
-      reason: 'schema_ensure_failed',
+      reason: schemaResult.reason || 'read_role_missing',
       schema,
       error: schemaResult.error,
-      schemaResult,
     };
   }
 
@@ -603,7 +603,7 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
     type: 'postgres',
     access: 'proxy',
     url: grafanaTenantTimescaleUrl(),
-    user: admin.user,
+    user: schemaResult.readRole,
     database: admin.database,
     isDefault: true,
     jsonData: {
@@ -614,7 +614,7 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
       searchPath: schema,
     },
     secureJsonData: {
-      password: admin.password,
+      password: schemaResult.readPassword,
     },
   };
 
@@ -634,7 +634,11 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
         error: resp.data?.message || 'datasource_upsert_failed',
         uid,
         schema,
-        schemaResult,
+        schemaResult: {
+          schema: schemaResult.schema,
+          readRole: schemaResult.readRole,
+          readRoleConfigKey: schemaResult.readRoleConfigKey,
+        },
       };
     }
 
@@ -653,7 +657,11 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
       datasourceUid: uid,
       datasourceId: resp.data?.datasource?.id || resp.data?.id,
       schema,
-      schemaResult,
+      schemaResult: {
+        schema: schemaResult.schema,
+        readRole: schemaResult.readRole,
+        readRoleConfigKey: schemaResult.readRoleConfigKey,
+      },
       healthOk,
       updated: true,
       exampleSql: buildTimescaleSensorPanelSql(),
@@ -1098,7 +1106,7 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       // Timescale/Postgres datasource per tenant org (soft-fail beside Influx).
       // Runs for existing READY tenants, not only the first outbox provision.
       let timescaleResult = { skipped: true };
-      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false || !state.details?.timescaleIsDefault || state.details?.timescaleDsConfigVersion !== 2) {
+      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false || !state.details?.timescaleIsDefault || state.details?.timescaleDsConfigVersion !== TIMESCALE_DS_CONFIG_VERSION) {
         const saTokenTs = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const orgCredsTs = saTokenTs ? { token: saTokenTs } : auth;
         try {
@@ -1119,10 +1127,13 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
               $set: {
                 timescaleSchema: timescaleResult.schema || state.timescaleSchema,
                 grafanaTimescaleDatasourceUid: timescaleResult.datasourceUid || state.grafanaTimescaleDatasourceUid,
+                timescaleRoleName: timescaleResult.schemaResult?.readRole || state.timescaleRoleName,
+                'details.timescaleRoleName': timescaleResult.schemaResult?.readRole || state.details?.timescaleRoleName,
+                'details.timescaleRoleRef': timescaleResult.schemaResult?.readRoleConfigKey || state.details?.timescaleRoleRef,
                 'details.timescaleOk': !!timescaleResult.updated,
                 'details.timescaleHealthOk': !!timescaleResult.healthOk,
                 'details.timescaleIsDefault': !!timescaleResult.updated,
-                'details.timescaleDsConfigVersion': timescaleResult.updated ? 2 : state.details?.timescaleDsConfigVersion,
+                'details.timescaleDsConfigVersion': timescaleResult.updated ? TIMESCALE_DS_CONFIG_VERSION : state.details?.timescaleDsConfigVersion,
                 'details.timescaleError': timescaleResult.error || null,
               },
             }
@@ -1424,6 +1435,9 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
             'details.influxError': influxResult.error || influxResult.reason || null,
             timescaleSchema: timescaleResult.schema || undefined,
             grafanaTimescaleDatasourceUid: timescaleResult.datasourceUid || undefined,
+            timescaleRoleName: timescaleResult.schemaResult?.readRole || undefined,
+            'details.timescaleRoleName': timescaleResult.schemaResult?.readRole || undefined,
+            'details.timescaleRoleRef': timescaleResult.schemaResult?.readRoleConfigKey || undefined,
             'details.timescaleOk': !!timescaleResult.updated,
             'details.timescaleHealthOk': !!timescaleResult.healthOk,
             'details.timescaleError': timescaleResult.error || timescaleResult.reason || null,

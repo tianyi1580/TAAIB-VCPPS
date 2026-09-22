@@ -253,6 +253,21 @@ test('Phase 4 Overview dashboard has vCPPS selectors and template version upgrad
   assert.ok(src.includes('DASHBOARD_TEMPLATE_VERSION'));
   assert.ok(src.includes('buildTenantOverviewDashboard'));
 });
+test('Timescale Grafana login is a per-tenant read role, not the admin user', () => {
+  const ts = require('../services/timescaleTenantService');
+  const src = read('../services/grafanaService.js');
+  const sameSecond = '6aa3d233a8f78668f024ab55';
+  const alsoSameSecond = '6aa3d233ffffffffffffff';
+  const nextSecond = '6aa3d2340000000000000001';
+  assert.strictEqual(ts.timescaleRoleName(sameSecond), 'taaib_ro_6aa3d233');
+  assert.strictEqual(ts.tenantPrefixBounds(sameSecond).seconds, ts.tenantPrefixBounds(alsoSameSecond).seconds);
+  assert.notStrictEqual(ts.tenantPrefixBounds(sameSecond).seconds, ts.tenantPrefixBounds(nextSecond).seconds);
+  assert.strictEqual(ts.TIMESCALE_DS_CONFIG_VERSION, 3);
+  assert.ok(src.includes('schemaResult.readRole'));
+  assert.ok(src.includes('schemaResult.readPassword'));
+  assert.ok(read('../services/timescaleTenantService.js').includes('NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT'));
+  assert.ok(read('../services/timescaleTenantService.js').includes('tenant_id_prefix_collision'));
+});
 test('Phase 5 maps tenant roles to Grafana admin/editor/viewer and reconciles all active users', () => {
   const mapping = require('../services/grafanaRoleMapping');
   const g = require('../services/grafanaService');

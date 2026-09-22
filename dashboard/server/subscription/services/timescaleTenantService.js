@@ -1,15 +1,23 @@
 /**
  * Per-tenant TimescaleDB schema provisioning (parallel to Influx DB naming).
  *
- * Schema = same as Influx DB: taaib_tenant_{first 8 hex of tenantId}
- * Feature flag: enabled when TIMESCALE_HOST + TIMESCALE_PASSWORD are set.
+ * Schema = same as Influx DB: taaib_tenant_{first 8 hex of tenantId}.
+ * That prefix is the ObjectId timestamp second, not a per-user id. Users of one
+ * company share the schema. Two tenants created in the same second collide;
+ * provisioning of the later one stops instead of merging their data.
  *
- * Phase 1: Grafana Postgres datasource uses TIMESCALE_USER / TIMESCALE_PASSWORD
- * (admin). Tenant login roles (USAGE-only on schema) are deferred.
+ * Grafana logs in as taaib_ro_{8hex} (SELECT on that schema only).
+ * Node-RED writes stay on TIMESCALE_USER (admin).
  */
 
+const crypto = require('crypto');
+const mongoose = require('mongoose');
 const { Client } = require('pg');
 const { tenantIdShort, influxDbName } = require('./stampVcppsInfluxRouting');
+const configService = require('./configService');
+const SubscriptionTenant = require('../models/SubscriptionTenant');
+
+const TIMESCALE_DS_CONFIG_VERSION = 3;
 
 /** Same naming as Influx database / Node-RED ensure-timescale-tenant-schema. */
 function timescaleSchemaName(tenantId) {
@@ -18,6 +26,57 @@ function timescaleSchemaName(tenantId) {
 
 function timescaleDatasourceUid(tenantId) {
   return `taaib_ts_${tenantIdShort(tenantId)}`;
+}
+
+/** Read-only Postgres login for Grafana. Same 8 hex as the schema. */
+function timescaleRoleName(tenantId) {
+  const short = tenantIdShort(tenantId).toLowerCase();
+  return /^[a-f0-9]{8}$/.test(short) ? `taaib_ro_${short}` : null;
+}
+
+function timescaleRoleConfigKey(tenantId) {
+  return `timescale_ro_password_${String(tenantId)}`;
+}
+
+/**
+ * ObjectId window covering every id that shares this tenant's 8-hex prefix.
+ * Returns null when the id is not a 24-hex ObjectId.
+ */
+function tenantPrefixBounds(tenantId) {
+  const hex = String(tenantId || '').replace(/[^a-fA-F0-9]/g, '').toLowerCase();
+  if (!/^[a-f0-9]{24}$/.test(hex)) return null;
+  const short = hex.slice(0, 8);
+  const seconds = Number.parseInt(short, 16);
+  const next = (seconds + 1).toString(16).padStart(8, '0');
+  if (next.length !== 8) return null;
+  return {
+    short,
+    seconds,
+    start: new mongoose.Types.ObjectId(short + '0000000000000000'),
+    end: new mongoose.Types.ObjectId(next + '0000000000000000'),
+  };
+}
+
+async function findTenantPrefixCollisions(tenantId) {
+  const bounds = tenantPrefixBounds(tenantId);
+  if (!bounds) return [];
+  const self = new mongoose.Types.ObjectId(String(tenantId).replace(/[^a-fA-F0-9]/g, ''));
+  const rows = await SubscriptionTenant.find({
+    _id: { $gte: bounds.start, $lt: bounds.end, $ne: self },
+  })
+    .select('_id')
+    .limit(5)
+    .lean();
+  return rows.map((row) => String(row._id));
+}
+
+async function execFormat(client, formatSql, params) {
+  const placeholders = params.map((_, index) => `$${index + 2}`).join(', ');
+  const built = await client.query(
+    `SELECT format($1, ${placeholders}) AS stmt`,
+    [formatSql, ...params]
+  );
+  await client.query(built.rows[0].stmt);
 }
 
 function isTimescaleConfigured() {
@@ -67,6 +126,19 @@ async function ensureTenantTimescaleSchema(tenantId) {
     return { skipped: true, reason: 'invalid_schema_name', schema };
   }
 
+  let collisions = [];
+  try {
+    collisions = await findTenantPrefixCollisions(tenantId);
+  } catch (err) {
+    return { skipped: true, schema, reason: 'prefix_check_failed', error: err.message };
+  }
+  if (collisions.length) {
+    console.warn(
+      `[timescaleTenantService] prefix collision schema=${schema} tenantId=${tenantId} others=${collisions.join(',')}`
+    );
+    return { skipped: true, schema, reason: 'tenant_id_prefix_collision', collisions };
+  }
+
   const cfg = resolveTimescaleAdminConfig();
   const client = new Client(cfg);
   const idx = schema;
@@ -103,8 +175,23 @@ async function ensureTenantTimescaleSchema(tenantId) {
     await client.query(
       `CREATE INDEX IF NOT EXISTS ${idx}_tenant_vcpps_time ON ${schema}.sensor_telemetry (tenant_id, vcpps_id, time DESC)`
     );
-    console.log(`[timescaleTenantService] schema ready schema=${schema} tenantId=${tenantId}`);
-    return { schema, ensured: true };
+    const roleResult = await ensureTenantReadRole(client, tenantId, schema);
+    if (roleResult.error || !roleResult.role || !roleResult.password) {
+      return {
+        skipped: true,
+        schema,
+        reason: roleResult.reason || 'read_role_failed',
+        error: roleResult.error,
+      };
+    }
+    console.log(`[timescaleTenantService] schema ready schema=${schema} role=${roleResult.role} tenantId=${tenantId}`);
+    return {
+      schema,
+      ensured: true,
+      readRole: roleResult.role,
+      readPassword: roleResult.password,
+      readRoleConfigKey: roleResult.configKey,
+    };
   } catch (err) {
     console.warn('[timescaleTenantService] ensureTenantTimescaleSchema error (non-blocking):', err.message);
     return { skipped: true, schema, error: err.message };
@@ -115,6 +202,58 @@ async function ensureTenantTimescaleSchema(tenantId) {
       /* ignore */
     }
   }
+}
+
+/**
+ * Idempotent LOGIN role with SELECT on the tenant schema only.
+ * Password is stored encrypted in PlatformConfiguration, never on the provisioning doc.
+ */
+async function ensureTenantReadRole(client, tenantId, schema) {
+  const role = timescaleRoleName(tenantId);
+  const configKey = timescaleRoleConfigKey(tenantId);
+  if (!role || !/^taaib_ro_[a-f0-9]{8}$/.test(role)) {
+    return { reason: 'invalid_role_name', configKey };
+  }
+
+  let password = await configService.getConfig(configKey);
+  const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
+  if (!existing.rowCount) {
+    if (!password) {
+      password = crypto.randomBytes(24).toString('base64url');
+      await configService.setConfig(configKey, password, {
+        adminEmail: 'system:grafana-worker',
+        description: `Timescale read-only password for ${role}`,
+        isSensitive: true,
+      });
+    }
+    try {
+      await execFormat(
+        client,
+        'CREATE ROLE %I WITH LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT',
+        [role, password]
+      );
+    } catch (err) {
+      if (err.code !== '42710') throw err;
+    }
+  } else if (!password) {
+    password = crypto.randomBytes(24).toString('base64url');
+    await execFormat(client, 'ALTER ROLE %I WITH PASSWORD %L', [role, password]);
+    await configService.setConfig(configKey, password, {
+      adminEmail: 'system:grafana-worker',
+      description: `Timescale read-only password for ${role}`,
+      isSensitive: true,
+    });
+  }
+
+  await execFormat(client, 'GRANT USAGE ON SCHEMA %I TO %I', [schema, role]);
+  await execFormat(client, 'GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', [schema, role]);
+  await execFormat(
+    client,
+    'ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON TABLES TO %I',
+    [schema, role]
+  );
+  await execFormat(client, 'ALTER ROLE %I SET search_path TO %I', [role, schema]);
+  return { role, password, configKey };
 }
 
 /**
@@ -134,8 +273,12 @@ function buildTimescaleSensorPanelSql() {
 }
 
 module.exports = {
+  TIMESCALE_DS_CONFIG_VERSION,
   timescaleSchemaName,
   timescaleDatasourceUid,
+  timescaleRoleName,
+  timescaleRoleConfigKey,
+  tenantPrefixBounds,
   isTimescaleConfigured,
   resolveTimescaleAdminConfig,
   grafanaTenantTimescaleUrl,

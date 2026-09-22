@@ -28,6 +28,8 @@ const grafanaTenantProvisioningSchema = new mongoose.Schema(
     timescaleSchema: { type: String },
     /** Grafana Postgres/Timescale datasource uid in the tenant org. */
     grafanaTimescaleDatasourceUid: { type: String },
+    /** Grafana Postgres login (taaib_ro_{8hex}). Password lives in PlatformConfiguration. */
+    timescaleRoleName: { type: String },
     lastError: { type: String },
     details: { type: mongoose.Schema.Types.Mixed, default: {} },
   },
