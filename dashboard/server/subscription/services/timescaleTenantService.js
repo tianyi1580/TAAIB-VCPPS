@@ -71,9 +71,11 @@ async function findTenantPrefixCollisions(tenantId) {
 }
 
 async function execFormat(client, formatSql, params) {
-  const placeholders = params.map((_, index) => `$${index + 2}`).join(', ');
+  // format() is variadic "any". Untyped node-pg params fail with
+  // "could not determine data type of parameter $2", so CREATE ROLE never runs.
+  const placeholders = params.map((_, index) => `$${index + 2}::text`).join(', ');
   const built = await client.query(
-    `SELECT format($1, ${placeholders}) AS stmt`,
+    `SELECT format($1::text, ${placeholders}) AS stmt`,
     [formatSql, ...params]
   );
   await client.query(built.rows[0].stmt);
