@@ -611,7 +611,7 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
       sslmode: 'disable',
       postgresVersion: 1600,
       timescaledb: true,
-      searchPath: schema,
+      searchPath: `${schema},public`,
     },
     secureJsonData: {
       password: schemaResult.readPassword,

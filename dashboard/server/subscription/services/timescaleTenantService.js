@@ -17,7 +17,7 @@ const { tenantIdShort, influxDbName } = require('./stampVcppsInfluxRouting');
 const configService = require('./configService');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 
-const TIMESCALE_DS_CONFIG_VERSION = 5;
+const TIMESCALE_DS_CONFIG_VERSION = 6;
 
 /** Same naming as Influx database / Node-RED ensure-timescale-tenant-schema. */
 function timescaleSchemaName(tenantId) {
@@ -252,7 +252,8 @@ async function ensureTenantReadRole(client, tenantId, schema) {
     'ALTER DEFAULT PRIVILEGES IN SCHEMA %I GRANT SELECT ON TABLES TO %I',
     [schema, role]
   );
-  await execFormat(client, 'ALTER ROLE %I SET search_path TO %I', [role, schema]);
+  // public stays on the path so Grafana's time_bucket() stays visible.
+  await execFormat(client, 'ALTER ROLE %I SET search_path TO %I, public', [role, schema]);
   return { role, password, configKey };
 }
 
