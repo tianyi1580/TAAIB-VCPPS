@@ -502,7 +502,7 @@ async function ensureTenantInfluxDataSource(orgId, tenantId, tenantName, orgCred
     type: 'influxdb',
     access: 'proxy',
     url: grafanaTenantInfluxUrl(),
-    isDefault: true,
+    isDefault: false,
     jsonData: {
       version: 'InfluxQL',
       dbName,
@@ -605,7 +605,7 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
     url: grafanaTenantTimescaleUrl(),
     user: admin.user,
     database: admin.database,
-    isDefault: false,
+    isDefault: true,
     jsonData: {
       sslmode: 'disable',
       postgresVersion: 1600,
@@ -1097,7 +1097,7 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       // Timescale/Postgres datasource per tenant org (soft-fail beside Influx).
       // Runs for existing READY tenants, not only the first outbox provision.
       let timescaleResult = { skipped: true };
-      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false) {
+      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false || !state.details?.timescaleIsDefault) {
         const saTokenTs = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const orgCredsTs = saTokenTs ? { token: saTokenTs } : auth;
         try {
@@ -1120,6 +1120,7 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
                 grafanaTimescaleDatasourceUid: timescaleResult.datasourceUid || state.grafanaTimescaleDatasourceUid,
                 'details.timescaleOk': !!timescaleResult.updated,
                 'details.timescaleHealthOk': !!timescaleResult.healthOk,
+                'details.timescaleIsDefault': !!timescaleResult.updated,
                 'details.timescaleError': timescaleResult.error || null,
               },
             }

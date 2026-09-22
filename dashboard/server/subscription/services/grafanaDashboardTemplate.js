@@ -1,11 +1,12 @@
 /**
  * Managed tenant Overview dashboard.
- * Primary panels: InfluxQL (existing).
- * Optional Timescale panel when timescaleDatasourceUid is provided
- * (searchPath on the Postgres DS should include the tenant schema).
+ * When a Timescale datasource uid is present, Sensors / Actuators and the
+ * vCPPS selectors query that Postgres datasource (searchPath = tenant schema).
+ * Influx panels remain only as a fallback when Timescale was not provisioned.
+ * The Influx datasource itself stays in the org either way.
  */
 
-const DASHBOARD_TEMPLATE_VERSION = 3;
+const DASHBOARD_TEMPLATE_VERSION = 4;
 
 function influxDs(uid) {
   return { type: 'influxdb', uid };
@@ -15,18 +16,18 @@ function postgresDs(uid) {
   return { type: 'postgres', uid };
 }
 
-function queryVariable({ name, label, query, datasourceUid, includeAll = true, multi = false }) {
+function queryVariable({ name, label, query, datasource, includeAll = true, multi = false, allValue = '.*' }) {
   return {
     name,
     label,
     type: 'query',
-    datasource: influxDs(datasourceUid),
+    datasource,
     definition: query,
     query,
     refresh: 2,
     includeAll,
     multi,
-    allValue: '.*',
+    allValue,
     current: {},
     options: [],
     hide: 0,
@@ -35,12 +36,13 @@ function queryVariable({ name, label, query, datasourceUid, includeAll = true, m
   };
 }
 
-function timeseriesPanel({ id, title, gridPos, datasourceUid, query, refId }) {
+function timeseriesPanel({ id, title, gridPos, datasource, target }) {
   return {
     id,
     type: 'timeseries',
     title,
-    datasource: influxDs(datasourceUid),
+    description: datasource.type === 'postgres' ? 'Timescale' : 'Influx',
+    datasource,
     gridPos,
     fieldConfig: {
       defaults: { custom: { drawStyle: 'line', spanNulls: false } },
@@ -50,135 +52,214 @@ function timeseriesPanel({ id, title, gridPos, datasourceUid, query, refId }) {
       legend: { displayMode: 'list', placement: 'bottom', showLegend: true },
       tooltip: { mode: 'multi' },
     },
-    targets: [
-      {
-        refId,
-        datasource: influxDs(datasourceUid),
-        query,
-        rawQuery: true,
-        resultFormat: 'time_series',
-      },
-    ],
+    targets: [{ refId: target.refId, datasource, ...target }],
   };
 }
 
 /**
- * Minimal Timescale SQL panel. Relies on datasource jsonData.searchPath
- * so sensor_telemetry resolves inside taaib_tenant_XXXX.
- * If searchPath is missing, change FROM to taaib_tenant_XXXX.sensor_telemetry.
+ * allValue '%' so the dropdown label stays "All" while SQL can match every row:
+ * (${var:sqlstring} = '%' OR column = ${var:sqlstring})
+ * searchPath on the datasource resolves sensor_telemetry to taaib_tenant_XXXX.
  */
-function timescaleTimeseriesPanel({ id, title, gridPos, timescaleDatasourceUid, refId }) {
-  const rawSql = [
+function timescaleVariableList(timescaleDatasourceUid) {
+  const datasource = postgresDs(timescaleDatasourceUid);
+  return [
+    queryVariable({
+      name: 'vcpps',
+      label: 'vCPPS',
+      datasource,
+      includeAll: false,
+      allValue: '',
+      query: [
+        'SELECT DISTINCT vcpps_id',
+        'FROM sensor_telemetry',
+        'WHERE vcpps_id IS NOT NULL',
+        'ORDER BY 1',
+      ].join('\n'),
+    }),
+    queryVariable({
+      name: 'pa',
+      label: 'Process area',
+      datasource,
+      allValue: '%',
+      query: [
+        'SELECT DISTINCT process_area_id',
+        'FROM sensor_telemetry',
+        'WHERE process_area_id IS NOT NULL',
+        '  AND vcpps_id = ${vcpps:sqlstring}',
+        'ORDER BY 1',
+      ].join('\n'),
+    }),
+    queryVariable({
+      name: 'sensor',
+      label: 'Sensor',
+      datasource,
+      allValue: '%',
+      query: [
+        'SELECT DISTINCT sensor_id',
+        'FROM sensor_telemetry',
+        "WHERE signal_type = 'sensor'",
+        '  AND sensor_id IS NOT NULL',
+        '  AND vcpps_id = ${vcpps:sqlstring}',
+        "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+        'ORDER BY 1',
+      ].join('\n'),
+    }),
+    queryVariable({
+      name: 'actuator',
+      label: 'Actuator',
+      datasource,
+      allValue: '%',
+      query: [
+        'SELECT DISTINCT actuator_id',
+        'FROM sensor_telemetry',
+        "WHERE signal_type = 'actuator'",
+        '  AND actuator_id IS NOT NULL',
+        '  AND vcpps_id = ${vcpps:sqlstring}',
+        "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+        'ORDER BY 1',
+      ].join('\n'),
+    }),
+  ];
+}
+
+function timescaleSensorSql() {
+  return [
     'SELECT',
-    '  time AS "time",',
-    '  signal_value AS value,',
-    "  COALESCE(sensor_id, actuator_id, 'unknown') AS metric",
+    '  $__timeGroupAlias(time, $__interval),',
+    "  'pa: ' || COALESCE(process_area_id, '-') || ', machine: ' || COALESCE(machine_id, '-') || ', sensor: ' || COALESCE(sensor_id, '-') AS metric,",
+    '  AVG(signal_value) AS value',
     'FROM sensor_telemetry',
-    "WHERE $__timeFilter(time) AND signal_type = 'sensor'",
+    'WHERE $__timeFilter(time)',
+    "  AND signal_type = 'sensor'",
+    '  AND vcpps_id = ${vcpps:sqlstring}',
+    "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+    "  AND (${sensor:sqlstring} = '%' OR sensor_id = ${sensor:sqlstring})",
+    'GROUP BY 1, process_area_id, machine_id, sensor_id',
     'ORDER BY 1',
   ].join('\n');
+}
 
-  return {
-    id,
-    type: 'timeseries',
-    title,
-    datasource: postgresDs(timescaleDatasourceUid),
-    gridPos,
-    fieldConfig: {
-      defaults: { custom: { drawStyle: 'line', spanNulls: false } },
-      overrides: [],
-    },
-    options: {
-      legend: { displayMode: 'list', placement: 'bottom', showLegend: true },
-      tooltip: { mode: 'multi' },
-    },
-    targets: [
-      {
-        refId,
-        datasource: postgresDs(timescaleDatasourceUid),
-        format: 'time_series',
-        rawQuery: true,
-        rawSql,
-        editorMode: 'code',
-      },
-    ],
-  };
+function timescaleActuatorSql() {
+  return [
+    'SELECT',
+    '  $__timeGroupAlias(time, $__interval),',
+    "  'pa: ' || COALESCE(process_area_id, '-') || ', machine: ' || COALESCE(machine_id, '-') || ', actuator: ' || COALESCE(actuator_id, '-') AS metric,",
+    '  AVG(signal_value) AS value',
+    'FROM sensor_telemetry',
+    'WHERE $__timeFilter(time)',
+    "  AND signal_type = 'actuator'",
+    '  AND vcpps_id = ${vcpps:sqlstring}',
+    "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+    "  AND (${actuator:sqlstring} = '%' OR actuator_id = ${actuator:sqlstring})",
+    'GROUP BY 1, process_area_id, machine_id, actuator_id',
+    'ORDER BY 1',
+  ].join('\n');
+}
+
+function influxVariableList(datasourceUid) {
+  const datasource = influxDs(datasourceUid);
+  return [
+    queryVariable({
+      name: 'vcpps',
+      label: 'vCPPS',
+      datasource,
+      includeAll: false,
+      query: 'SHOW TAG VALUES FROM "sensor" WITH KEY = "vcppsId"',
+    }),
+    queryVariable({
+      name: 'pa',
+      label: 'Process area',
+      datasource,
+      query: 'SHOW TAG VALUES FROM "sensor" WITH KEY = "pa" WHERE "vcppsId" =~ /^$vcpps$/',
+    }),
+    queryVariable({
+      name: 'sensor',
+      label: 'Sensor',
+      datasource,
+      query:
+        'SHOW TAG VALUES FROM "sensor" WITH KEY = "sensor" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/',
+    }),
+    queryVariable({
+      name: 'actuator',
+      label: 'Actuator',
+      datasource,
+      query:
+        'SHOW TAG VALUES FROM "actuator" WITH KEY = "actuator" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/',
+    }),
+  ];
 }
 
 /**
  * Full Grafana dashboard JSON body (without id/uid - caller sets those).
  */
 function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourceUid = null, timescaleSchema = null }) {
-  const templating = datasourceUid
-    ? {
-        list: [
-          queryVariable({
-            name: 'vcpps',
-            label: 'vCPPS',
-            datasourceUid,
-            includeAll: false,
-            query: 'SHOW TAG VALUES FROM "sensor" WITH KEY = "vcppsId"',
-          }),
-          queryVariable({
-            name: 'pa',
-            label: 'Process area',
-            datasourceUid,
-            query: 'SHOW TAG VALUES FROM "sensor" WITH KEY = "pa" WHERE "vcppsId" =~ /^$vcpps$/',
-          }),
-          queryVariable({
-            name: 'sensor',
-            label: 'Sensor',
-            datasourceUid,
-            query:
-              'SHOW TAG VALUES FROM "sensor" WITH KEY = "sensor" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/',
-          }),
-          queryVariable({
-            name: 'actuator',
-            label: 'Actuator',
-            datasourceUid,
-            query:
-              'SHOW TAG VALUES FROM "actuator" WITH KEY = "actuator" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/',
-          }),
-        ],
-      }
-    : { list: [] };
+  const useTimescale = !!timescaleDatasourceUid;
+  const templating = useTimescale
+    ? { list: timescaleVariableList(timescaleDatasourceUid) }
+    : datasourceUid
+      ? { list: influxVariableList(datasourceUid) }
+      : { list: [] };
 
-  const panels = datasourceUid
+  const panels = useTimescale
     ? [
         timeseriesPanel({
           id: 1,
           title: 'Sensors',
           gridPos: { h: 10, w: 24, x: 0, y: 0 },
-          datasourceUid,
-          refId: 'A',
-          query:
-            'SELECT mean("value") FROM "sensor" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/ AND "sensor" =~ /^$sensor$/ AND $timeFilter GROUP BY time($__interval), "pa", "machine", "sensor" fill(null)',
+          datasource: postgresDs(timescaleDatasourceUid),
+          target: {
+            refId: 'A',
+            format: 'time_series',
+            rawQuery: true,
+            rawSql: timescaleSensorSql(),
+            editorMode: 'code',
+          },
         }),
         timeseriesPanel({
           id: 2,
           title: 'Actuators',
           gridPos: { h: 10, w: 24, x: 0, y: 10 },
-          datasourceUid,
-          refId: 'B',
-          query:
-            'SELECT mean("value") FROM "actuator" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/ AND "actuator" =~ /^$actuator$/ AND $timeFilter GROUP BY time($__interval), "pa", "machine", "actuator" fill(null)',
+          datasource: postgresDs(timescaleDatasourceUid),
+          target: {
+            refId: 'B',
+            format: 'time_series',
+            rawQuery: true,
+            rawSql: timescaleActuatorSql(),
+            editorMode: 'code',
+          },
         }),
       ]
-    : [];
-
-  if (timescaleDatasourceUid) {
-    panels.push(
-      timescaleTimeseriesPanel({
-        id: 3,
-        title: timescaleSchema
-          ? `Sensors (Timescale / ${timescaleSchema})`
-          : 'Sensors (Timescale)',
-        gridPos: { h: 10, w: 24, x: 0, y: 20 },
-        timescaleDatasourceUid,
-        refId: 'C',
-      })
-    );
-  }
+    : datasourceUid
+      ? [
+          timeseriesPanel({
+            id: 1,
+            title: 'Sensors',
+            gridPos: { h: 10, w: 24, x: 0, y: 0 },
+            datasource: influxDs(datasourceUid),
+            target: {
+              refId: 'A',
+              query:
+                'SELECT mean("value") FROM "sensor" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/ AND "sensor" =~ /^$sensor$/ AND $timeFilter GROUP BY time($__interval), "pa", "machine", "sensor" fill(null)',
+              rawQuery: true,
+              resultFormat: 'time_series',
+            },
+          }),
+          timeseriesPanel({
+            id: 2,
+            title: 'Actuators',
+            gridPos: { h: 10, w: 24, x: 0, y: 10 },
+            datasource: influxDs(datasourceUid),
+            target: {
+              refId: 'B',
+              query:
+                'SELECT mean("value") FROM "actuator" WHERE "vcppsId" =~ /^$vcpps$/ AND "pa" =~ /^$pa$/ AND "actuator" =~ /^$actuator$/ AND $timeFilter GROUP BY time($__interval), "pa", "machine", "actuator" fill(null)',
+              rawQuery: true,
+              resultFormat: 'time_series',
+            },
+          }),
+        ]
+      : [];
 
   return {
     title,
@@ -187,8 +268,9 @@ function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourc
     schemaVersion: 38,
     version: 0,
     refresh: '30s',
-    description:
-      'TAAIB managed telemetry. Influx panels use vCPPS selectors. Optional Timescale panel uses tenant schema search_path.',
+    description: useTimescale
+      ? `TAAIB managed telemetry from Timescale${timescaleSchema ? ` (${timescaleSchema})` : ''}. Influx datasource stays in the org for Explore.`
+      : 'TAAIB managed telemetry. Influx panels use vCPPS selectors.',
     templating,
     panels,
     time: { from: 'now-1h', to: 'now' },
