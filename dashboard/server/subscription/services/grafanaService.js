@@ -1094,11 +1094,12 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
         }
       }
 
-      // Timescale/Postgres datasource per tenant org (soft-fail beside Influx)
+      // Timescale/Postgres datasource per tenant org (soft-fail beside Influx).
+      // Runs for existing READY tenants, not only the first outbox provision.
+      let timescaleResult = { skipped: true };
       if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false) {
         const saTokenTs = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const orgCredsTs = saTokenTs ? { token: saTokenTs } : auth;
-        let timescaleResult = { skipped: true };
         try {
           timescaleResult = await ensureTenantTimescaleDataSource(
             state.grafanaOrgId,
@@ -1137,11 +1138,15 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       }
 
       // Managed Overview: seed + upgrade template (vCPPS selectors). Does not touch tenant-created dashboards.
+      // Use the uid from this pass — updateOne does not refresh the in-memory state document.
       const influxUid = state.grafanaInfluxDatasourceUid;
+      const timescaleUid = timescaleResult.datasourceUid || state.grafanaTimescaleDatasourceUid || null;
+      const timescaleSchema = timescaleResult.schema || state.timescaleSchema || null;
       const needsDashUpgrade =
         !!influxUid &&
         (state.details?.dashboardTemplateVersion !== DASHBOARD_TEMPLATE_VERSION ||
-          !state.details?.dashboardWiredToInflux);
+          !state.details?.dashboardWiredToInflux ||
+          (!!timescaleUid && state.details?.dashboardTimescaleUid !== timescaleUid));
 
       // Re-apply folder permissions when ACL version is outdated (fixes team-only ACL bug)
       if (state.grafanaFolderUid && state.details?.folderPermissionsVersion !== 2) {
@@ -1178,8 +1183,8 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
           dashCreds,
           influxUid,
           {
-            timescaleDatasourceUid: state.grafanaTimescaleDatasourceUid || null,
-            timescaleSchema: state.timescaleSchema || null,
+            timescaleDatasourceUid: timescaleUid,
+            timescaleSchema,
           }
         );
         if (mapping.dashboardUid) {
@@ -1191,6 +1196,7 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
                 grafanaDashboardUid: mapping.dashboardUid,
                 'details.dashboardWiredToInflux': true,
                 'details.dashboardTemplateVersion': DASHBOARD_TEMPLATE_VERSION,
+                ...(timescaleUid ? { 'details.dashboardTimescaleUid': timescaleUid } : {}),
               },
             }
           );

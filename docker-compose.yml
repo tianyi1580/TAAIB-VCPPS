@@ -52,6 +52,16 @@ services:
       - INFLUX_TOKEN=${INFLUX_TOKEN}
       - GRAFANA_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GRAFANA_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-grafanapassword}
+      # Timescale (WebServer → Database VM). Grafana Postgres DS auto-provision
+      # soft-skips when TIMESCALE_HOST or TIMESCALE_PASSWORD is empty.
+      # Grafana runs on Application VM, so the datasource URL is HOST:PORT
+      # (default 45.17.104.83:6543), not the Database VM hostname timescaledb.
+      - TIMESCALE_HOST=${TIMESCALE_HOST:-45.17.104.83}
+      - TIMESCALE_PORT=${TIMESCALE_PORT:-6543}
+      - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
+      - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
+      - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
+      - GRAFANA_TENANT_TIMESCALE_URL=${GRAFANA_TENANT_TIMESCALE_URL:-45.17.104.83:6543}
     restart: unless-stopped
 
   mongo-express:
