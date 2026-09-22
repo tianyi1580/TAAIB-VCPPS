@@ -420,7 +420,7 @@ async function startCheckout(tenantId: string) {
 async function deleteTenant() {
   if (!selectedTenant.value) return;
   const name = selectedTenant.value.displayName || selectedTenant.value.legalName || selectedTenant.value._id;
-  if (!confirm(`HARD DELETE: This will permanently delete tenant "${name}" and all their data (Keycloak logins, users, subscriptions, billing, invitations, usage records).\n\nThis cannot be undone. Are you sure?`)) return;
+  if (!confirm(`HARD DELETE: This will permanently delete tenant "${name}" and their data: Keycloak logins, Grafana org, Node-RED simulations, Influx and Timescale telemetry, and Mongo records.\n\nThe shared Node-RED editor stays. This cannot be undone. Are you sure?`)) return;
   try {
     await adminApi.deleteTenant(selectedTenant.value._id);
     showFlash(`Tenant "${name}" permanently deleted`);
@@ -1379,7 +1379,7 @@ async function handleTabChange(tab: Tab) {
         </div>
         <p v-if="perms?.canManageTenants" class="text-xs text-gray-500 mt-2">Use <span class="text-teal-400">Approve + Bypass</span> for support demos (no payment). Use <span class="text-green-400">Approve</span> for real paying clients.</p>
         <p v-else class="text-xs text-gray-500">View-only access — contact a Subscription Administrator to approve or modify tenants.</p>
-        <p class="text-xs text-gray-600 mt-2">Delete permanently removes the tenant, Keycloak logins, and all associated data. This cannot be undone.</p>
+        <p class="text-xs text-gray-600 mt-2">Delete removes the tenant, Keycloak logins, Grafana org, Node-RED simulations, telemetry databases, and Mongo records. The shared Node-RED editor stays. This cannot be undone.</p>
       </div>
     </section>
 

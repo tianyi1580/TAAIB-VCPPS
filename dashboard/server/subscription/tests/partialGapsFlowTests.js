@@ -302,6 +302,15 @@ test('suspendTenant calls Grafana suspend', () => {
   const src = read('../services/tenantService.js');
   assert.ok(src.includes('suspendTenantGrafanaAccess'));
 });
+test('deleteTenant also removes Grafana, Node-RED simulations, Influx, and Timescale', () => {
+  const src = read('../services/tenantService.js');
+  assert.ok(src.includes('deleteTenantGrafanaOrg'));
+  assert.ok(src.includes('deleteTenantInfluxDatabase'));
+  assert.ok(src.includes('dropTenantTimescale'));
+  assert.ok(src.includes('deleteSimulation'));
+  assert.ok(read('../services/grafanaService.js').includes('refuse_main_org'));
+  assert.ok(read('../services/timescaleTenantService.js').includes('DROP SCHEMA IF EXISTS %I CASCADE'));
+});
 test('feature provisioning service covers OIP, Runtime I/O, BaSyx, and InfluxDB', () => {
   const svc = require('../services/featureProvisioningService');
   const src = read('../services/featureProvisioningService.js');

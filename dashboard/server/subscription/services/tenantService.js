@@ -686,11 +686,127 @@ async function expireTenant(tenantId, reason, performedBy) {
   return tenant;
 }
 
+/**
+ * Remove tenant leftovers outside the subscription tables:
+ * Grafana org, Influx database, Timescale schema, and the simulations Node-RED runs.
+ * Node-RED itself is one shared runtime, so the canvas is not deleted.
+ * Soft-fails: a down external system must not block the Mongo/Keycloak delete.
+ */
+async function purgeTenantExternalData(tenant) {
+  const tenantId = tenant._id;
+  const companyId = tenant.companyId ? String(tenant.companyId) : null;
+  const warnings = [];
+  const { deleteTenantGrafanaOrg, deleteTenantInfluxDatabase } = require('./grafanaService');
+  const { dropTenantTimescale } = require('./timescaleTenantService');
+  const { deleteSimulation } = require('../../services/simulationDeleteService');
+  const { deletePayloadFromGridFS } = require('../../lib/simulationPayloadStore');
+  const SimulationHistory = require('../../models/SimulationHistory');
+  const Vcpps = require('../../models/Vcpps');
+  const mongoose = require('mongoose');
+  const GrafanaTenantProvisioning = require('../models/GrafanaTenantProvisioning');
+  const GrafanaProvisioningOutbox = require('../models/GrafanaProvisioningOutbox');
+  const TenantFeatureProvisioning = require('../models/TenantFeatureProvisioning');
+  const TenantDocument = require('../models/TenantDocument');
+  const ConsultationHourEntry = require('../models/ConsultationHourEntry');
+  const SubscriptionAccessExemption = require('../models/SubscriptionAccessExemption');
+
+  const grafana = await deleteTenantGrafanaOrg(tenantId);
+  const timescale = await dropTenantTimescale(tenantId);
+  const influx = await deleteTenantInfluxDatabase(tenantId);
+  for (const part of [grafana, timescale, influx]) {
+    if (part?.error) warnings.push(part.error);
+  }
+
+  let simulationsRemoved = 0;
+  if (companyId) {
+    const sims = await SimulationHistory.find({ companyID: companyId }).lean();
+    for (const sim of sims) {
+      if (sim.isDraft || !sim.simulationSMID) {
+        await deletePayloadFromGridFS(sim.payloadFileId);
+        await SimulationHistory.deleteOne({ _id: sim._id });
+        simulationsRemoved += 1;
+        continue;
+      }
+      try {
+        await deleteSimulation({
+          simulationSMID: sim.simulationSMID,
+          userID: sim.userID,
+          companyID: companyId,
+        });
+        simulationsRemoved += 1;
+      } catch (err) {
+        if (err.code !== 'INTELLIGENCE_LAYER_LINKED') {
+          warnings.push(`simulation ${sim.simulationSMID}: ${err.message}`);
+          continue;
+        }
+        try {
+          const children = await Vcpps.find({ 'payload.simulationSMID': sim.simulationSMID })
+            .select('payload.vcppsId')
+            .lean();
+          const vcppsIds = children.map((doc) => doc?.payload?.vcppsId).filter(Boolean);
+          if (vcppsIds.length && mongoose.connection?.client) {
+            const dbName = process.env.INTELLIGENCE_MONGO_DB || 'taaib';
+            const colName = process.env.INTELLIGENCE_MONGO_COLLECTION || 'modeling_context_sessions';
+            await mongoose.connection.client.db(dbName).collection(colName).deleteMany({ vcpps: { $in: vcppsIds } });
+          }
+          await deleteSimulation({
+            simulationSMID: sim.simulationSMID,
+            userID: sim.userID,
+            companyID: companyId,
+          });
+          simulationsRemoved += 1;
+        } catch (retryErr) {
+          warnings.push(`simulation ${sim.simulationSMID}: ${retryErr.message}`);
+        }
+      }
+    }
+    await Vcpps.deleteMany({
+      $or: [
+        { 'payload.companyId': companyId },
+        { 'payload.companyID': companyId },
+      ],
+    });
+  }
+
+  await Promise.all([
+    GrafanaTenantProvisioning.deleteMany({ tenantId }),
+    GrafanaProvisioningOutbox.deleteMany({ tenantId }),
+    TenantFeatureProvisioning.deleteMany({ tenantId }),
+    TenantDocument.deleteMany({ tenantId }),
+    TenantAccessRequest.deleteMany({ tenantId }),
+    ConsultationHourEntry.deleteMany({ tenantId }),
+    companyId
+      ? SubscriptionAccessExemption.deleteMany({ companyId })
+      : Promise.resolve(),
+  ]);
+
+  let companyRemoved = false;
+  if (companyId) {
+    const others = await SubscriptionTenant.countDocuments({
+      companyId: tenant.companyId,
+      _id: { $ne: tenantId },
+    });
+    if (!others) {
+      const removed = await Companies.deleteOne({ _id: tenant.companyId });
+      companyRemoved = (removed.deletedCount || 0) > 0;
+    }
+  }
+
+  return { grafana, timescale, influx, simulationsRemoved, companyRemoved, warnings };
+}
+
 async function deleteTenant(tenantId, actorEmail) {
   const tenant = await SubscriptionTenant.findById(tenantId);
   if (!tenant) throw new Error('Tenant not found');
 
   const displayName = tenant.displayName || tenant.legalName;
+  let external = { warnings: [] };
+  try {
+    external = await purgeTenantExternalData(tenant);
+  } catch (err) {
+    console.warn('[tenantService] external purge failed (continuing delete):', err.message);
+    external = { warnings: [err.message] };
+  }
   const tenantUsers = await SubscriptionTenantUser.find({ tenantId });
 
   // Remove Keycloak logins so TAAIBRealm Users list stays consistent with app data
@@ -753,8 +869,8 @@ async function deleteTenant(tenantId, actorEmail) {
     actionType: 'tenant.deleted',
     targetEntityType: 'subscription_tenant',
     targetEntityId: String(tenantId),
-    summary: `Hard deleted tenant: ${displayName} (${tenantId}) including Keycloak users`,
-    details: { keycloakCleanup, emailsCleared: emails },
+    summary: `Hard deleted tenant: ${displayName} (${tenantId}) including Keycloak, Grafana, Node-RED simulations, and telemetry`,
+    details: { keycloakCleanup, emailsCleared: emails, external },
   });
 
   return { deleted: true, tenantId, displayName, keycloakCleanup };

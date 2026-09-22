@@ -1552,12 +1552,74 @@ function startGrafanaOutboxWorker({ intervalMs = 60 * 1000 } = {}) {
   return { started: true, intervalMs };
 }
 
+/**
+ * Delete the tenant Grafana org (dashboards, datasources, membership).
+ * Never deletes the main org (id 1).
+ */
+async function deleteTenantGrafanaOrg(tenantId) {
+  const state = await GrafanaTenantProvisioning.findOne({ tenantId }).select('grafanaOrgId').lean();
+  const orgId = Number(state?.grafanaOrgId);
+  if (!orgId) return { skipped: true, reason: 'no_grafana_org' };
+  if (orgId === 1) return { skipped: true, reason: 'refuse_main_org', orgId };
+
+  const auth = await getGrafanaAuth();
+  if (!auth) return { skipped: true, reason: 'grafana_not_configured', orgId };
+
+  try {
+    const resp = await axios.delete(`${GRAFANA_URL}/api/orgs/${orgId}`, {
+      auth,
+      timeout: 15000,
+      validateStatus: (s) => s < 500,
+    });
+    if (resp.status >= 400 && resp.status !== 404) {
+      return { skipped: true, orgId, error: `grafana_org_delete_${resp.status}` };
+    }
+    await configService.deleteConfig(grafanaSaTokenConfigKey(tenantId));
+    console.log(`[grafanaService] deleted org=${orgId} tenantId=${tenantId} status=${resp.status}`);
+    return { orgId, deleted: resp.status !== 404, status: resp.status };
+  } catch (err) {
+    console.warn('[grafanaService] deleteTenantGrafanaOrg error (non-blocking):', err.message);
+    return { skipped: true, orgId, error: err.message };
+  }
+}
+
+/** Drop the per-tenant InfluxDB 3 database Node-RED writes (taaib_tenant_{8hex}). */
+async function deleteTenantInfluxDatabase(tenantId) {
+  const dbName = influxDbName(tenantId);
+  if (!/^taaib_tenant_[a-f0-9]{8}$/i.test(dbName)) {
+    return { skipped: true, reason: 'invalid_db_name', dbName };
+  }
+  const { baseUrl, adminToken } = await resolveInfluxProvisioningConfig();
+  if (!adminToken) return { skipped: true, reason: 'no_influx_admin_token', dbName };
+
+  try {
+    const resp = await axios.delete(`${baseUrl}/api/v3/configure/database`, {
+      params: { db: dbName },
+      headers: { Authorization: influxAuthHeader(adminToken), Accept: 'application/json' },
+      timeout: 15000,
+      validateStatus: (s) => s < 500,
+    });
+    if (resp.status >= 400 && resp.status !== 404) {
+      console.warn('[grafanaService] deleteTenantInfluxDatabase unexpected status', resp.status);
+      return { dbName, skipped: true, status: resp.status, error: 'influx_db_delete_failed' };
+    }
+    await configService.deleteConfig(influxReadTokenConfigKey(tenantId));
+    console.log(`[grafanaService] deleted influx db=${dbName} status=${resp.status}`);
+    return { dbName, deleted: resp.status !== 404, status: resp.status };
+  } catch (err) {
+    console.warn('[grafanaService] deleteTenantInfluxDatabase error (non-blocking):', err.message);
+    return { skipped: true, dbName, error: err.message };
+  }
+}
+
 module.exports = {
   createTenantOrg,
   ensureUserInOrg,
   ensureTenantServiceAccount,
   ensureTenantInfluxDataSource,
   ensureTenantTimescaleDataSource,
+  deleteTenantGrafanaOrg,
+  deleteTenantInfluxDatabase,
   removeUserFromOrg,
   setKeycloakGrafanaAttributes,
   reconcileReadyTenantMemberships,

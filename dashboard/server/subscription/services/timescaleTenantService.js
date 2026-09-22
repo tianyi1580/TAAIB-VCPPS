@@ -430,6 +430,50 @@ function buildTimescaleSensorPanelSql() {
   ].join('\n');
 }
 
+/**
+ * Drop this tenant's schema and read role.
+ * Refuses when another tenant shares the 8-hex prefix (same schema name).
+ */
+async function dropTenantTimescale(tenantId) {
+  if (!isTimescaleConfigured()) {
+    return { skipped: true, reason: 'timescale_not_configured' };
+  }
+  const schema = timescaleSchemaName(tenantId);
+  const role = timescaleRoleName(tenantId);
+  if (!isSafeTenantSchema(schema) || !role) {
+    return { skipped: true, reason: 'invalid_schema_name', schema };
+  }
+  const collisions = await findTenantPrefixCollisions(tenantId);
+  if (collisions.length) {
+    return { skipped: true, schema, role, reason: 'tenant_id_prefix_collision', collisions };
+  }
+
+  const cfg = resolveTimescaleAdminConfig();
+  const client = new Client(cfg);
+  try {
+    await client.connect();
+    await execFormat(client, 'DROP SCHEMA IF EXISTS %I CASCADE', [schema]);
+    const exists = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1::text', [role]);
+    if (exists.rowCount) {
+      await execFormat(client, 'REASSIGN OWNED BY %I TO %I', [role, cfg.user]);
+      await execFormat(client, 'DROP OWNED BY %I', [role]);
+      await execFormat(client, 'DROP ROLE IF EXISTS %I', [role]);
+    }
+    await configService.deleteConfig(timescaleRoleConfigKey(tenantId));
+    console.log(`[timescaleTenantService] dropped schema=${schema} role=${role} tenantId=${tenantId}`);
+    return { schema, role, dropped: true };
+  } catch (err) {
+    console.warn('[timescaleTenantService] dropTenantTimescale error (non-blocking):', err.message);
+    return { skipped: true, schema, role, error: err.message };
+  } finally {
+    try {
+      await client.end();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 module.exports = {
   TIMESCALE_DS_CONFIG_VERSION,
   timescaleSchemaName,
@@ -441,6 +485,7 @@ module.exports = {
   resolveTimescaleAdminConfig,
   grafanaTenantTimescaleUrl,
   ensureTenantTimescaleSchema,
+  dropTenantTimescale,
   listTenantConsoleTables,
   queryTenantConsole,
   assertConsoleSelect,
