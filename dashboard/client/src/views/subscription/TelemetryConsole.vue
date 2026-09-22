@@ -10,7 +10,9 @@ const schema = ref('');
 const role = ref('');
 const platformAdmin = ref(false);
 const tables = ref<string[]>([]);
-const sql = ref('SELECT time, signal_type, signal_value, sensor_id, actuator_id FROM sensor_telemetry ORDER BY time DESC');
+const simulations = ref<{ vcppsId: string; rowCount: number; lastTime?: string }[]>([]);
+const selectedVcpps = ref('');
+const sql = ref('SELECT time, vcpps_id, signal_type, signal_value, sensor_id, actuator_id FROM sensor_telemetry ORDER BY time DESC');
 const fields = ref<string[]>([]);
 const rows = ref<Record<string, unknown>[]>([]);
 
@@ -34,6 +36,7 @@ async function load() {
     role.value = data.role;
     platformAdmin.value = data.platformAdmin === true;
     tables.value = data.tables || [];
+    simulations.value = data.simulations || [];
   } catch (err: any) {
     const body = err?.response?.data;
     error.value = body?.message || err?.message || 'Could not open the console';
@@ -49,7 +52,7 @@ async function runQuery() {
   rows.value = [];
   loading.value = true;
   try {
-    const data = await tenantApi.queryTelemetryConsole(companyId, sql.value);
+    const data = await tenantApi.queryTelemetryConsole(companyId, sql.value, selectedVcpps.value);
     fields.value = data.fields || [];
     rows.value = data.rows || [];
     role.value = data.role || role.value;
@@ -85,6 +88,18 @@ onMounted(load);
     </div>
 
     <div v-if="role" class="space-y-3">
+      <label class="block text-sm">
+        <span class="text-gray-300">Simulation</span>
+        <select
+          v-model="selectedVcpps"
+          class="mt-1 w-full rounded bg-gray-950 border border-gray-700 p-2 text-sm"
+        >
+          <option value="">All simulations in this tenant</option>
+          <option v-for="sim in simulations" :key="sim.vcppsId" :value="sim.vcppsId">
+            {{ sim.vcppsId }} ({{ sim.rowCount }} rows)
+          </option>
+        </select>
+      </label>
       <textarea
         v-model="sql"
         rows="5"

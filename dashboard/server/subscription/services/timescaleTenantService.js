@@ -257,6 +257,18 @@ async function ensureTenantReadRole(client, tenantId, schema) {
   return { role, password, configKey };
 }
 
+function assertConsoleSchema(sql, schema) {
+  const expected = String(schema || '').toLowerCase();
+  const mentioned = String(sql || '').match(/taaib_tenant_[a-f0-9]+/ig) || [];
+  for (const name of mentioned) {
+    if (name.toLowerCase() !== expected) return { ok: false, reason: 'foreign_schema' };
+  }
+  if (/\b(public|pg_catalog|information_schema)\s*\./i.test(sql)) {
+    return { ok: false, reason: 'foreign_schema' };
+  }
+  return { ok: true };
+}
+
 function assertConsoleSelect(sql) {
   const text = String(sql || '').trim().replace(/;+\s*$/, '');
   if (!text) return { ok: false, reason: 'empty_sql' };
@@ -327,6 +339,9 @@ async function withTenantReadClient(tenantId, fn) {
 
 async function listTenantConsoleTables(tenantId) {
   const schema = timescaleSchemaName(tenantId);
+  if (!isSafeTenantSchema(schema)) {
+    return { skipped: true, reason: 'invalid_schema_name', schema };
+  }
   return withTenantReadClient(tenantId, async (client, role) => {
     const result = await client.query(
       `SELECT table_name
@@ -335,28 +350,63 @@ async function listTenantConsoleTables(tenantId) {
        ORDER BY 1`,
       [schema]
     );
+    const tables = result.rows.map((row) => row.table_name);
+    let simulations = [];
+    if (tables.includes('sensor_telemetry')) {
+      const listed = await client.query(
+        `SELECT vcpps_id, count(*)::int AS row_count, max(time) AS last_time
+         FROM ${schema}.sensor_telemetry
+         GROUP BY vcpps_id
+         ORDER BY max(time) DESC NULLS LAST
+         LIMIT 100`
+      );
+      simulations = listed.rows.map((row) => ({
+        vcppsId: row.vcpps_id,
+        rowCount: row.row_count,
+        lastTime: row.last_time,
+      }));
+    }
     return {
       schema,
       role,
-      tables: result.rows.map((row) => row.table_name),
+      tables,
+      simulations,
     };
   });
 }
 
-async function queryTenantConsole(tenantId, sql) {
+function isSafeVcppsId(value) {
+  return /^[\w.:-]{1,200}$/.test(String(value || ''));
+}
+
+async function queryTenantConsole(tenantId, sql, vcppsId) {
   const checked = assertConsoleSelect(sql);
   if (!checked.ok) return { skipped: true, reason: checked.reason };
   const schema = timescaleSchemaName(tenantId);
-  const limited = /\blimit\s+\d+\s*$/i.test(checked.sql)
-    ? checked.sql
-    : /^\s*with\b/i.test(checked.sql)
-      ? `${checked.sql}\nLIMIT 200`
-      : `SELECT * FROM (\n${checked.sql}\n) AS tenant_console_q\nLIMIT 200`;
+  const scoped = assertConsoleSchema(checked.sql, schema);
+  if (!scoped.ok) return { skipped: true, reason: scoped.reason };
+  const selectedVcpps = String(vcppsId || '').trim();
+  if (selectedVcpps && !isSafeVcppsId(selectedVcpps)) {
+    return { skipped: true, reason: 'invalid_vcpps' };
+  }
+  if (selectedVcpps && /^\s*with\b/i.test(checked.sql)) {
+    return { skipped: true, reason: 'vcpps_filter_select_only' };
+  }
+  const inner = selectedVcpps
+    ? `SELECT * FROM (\n${checked.sql}\n) AS tenant_console_q\nWHERE vcpps_id = $1\nLIMIT 200`
+    : (/\blimit\s+\d+\s*$/i.test(checked.sql)
+      ? checked.sql
+      : /^\s*with\b/i.test(checked.sql)
+        ? `${checked.sql}\nLIMIT 200`
+        : `SELECT * FROM (\n${checked.sql}\n) AS tenant_console_q\nLIMIT 200`);
   return withTenantReadClient(tenantId, async (client, role) => {
-    const result = await client.query(limited);
+    const result = selectedVcpps
+      ? await client.query(inner, [selectedVcpps])
+      : await client.query(inner);
     return {
       schema,
       role,
+      vcppsId: selectedVcpps || null,
       fields: result.fields.map((field) => field.name),
       rows: result.rows,
       rowCount: result.rowCount,
@@ -394,6 +444,7 @@ module.exports = {
   listTenantConsoleTables,
   queryTenantConsole,
   assertConsoleSelect,
+  assertConsoleSchema,
   buildTimescaleSensorPanelSql,
   tenantIdShort,
 };

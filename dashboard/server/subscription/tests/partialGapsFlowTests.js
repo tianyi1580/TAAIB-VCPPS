@@ -269,6 +269,9 @@ test('Timescale Grafana login is a per-tenant read role, not the admin user', ()
   assert.ok(read('../services/timescaleTenantService.js').includes('tenant_id_prefix_collision'));
   assert.strictEqual(ts.assertConsoleSelect('SELECT 1').ok, true);
   assert.strictEqual(ts.assertConsoleSelect('DELETE FROM sensor_telemetry').ok, false);
+  assert.strictEqual(ts.assertConsoleSchema('SELECT * FROM sensor_telemetry', 'taaib_tenant_aaaaaaaa').ok, true);
+  assert.strictEqual(ts.assertConsoleSchema('SELECT * FROM taaib_tenant_bbbbbbbb.sensor_telemetry', 'taaib_tenant_aaaaaaaa').ok, false);
+  assert.strictEqual(ts.assertConsoleSchema('SELECT * FROM public.sensor_telemetry', 'taaib_tenant_aaaaaaaa').ok, false);
   assert.ok(read('../routes/tenantRoutes.js').includes("router.get('/telemetry-console'"));
   assert.ok(read('../routes/tenantRoutes.js').includes('TELEMETRY_CONSOLE_MIN_LEVEL = 3'));
 });

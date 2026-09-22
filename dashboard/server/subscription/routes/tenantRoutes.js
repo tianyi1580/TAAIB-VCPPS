@@ -212,6 +212,7 @@ router.get('/telemetry-console', requireAuth, async (req, res) => {
       schema: listed.schema,
       role: listed.role,
       tables: listed.tables,
+      simulations: listed.simulations || [],
     });
   } catch (err) {
     console.error('[subscription/tenant/telemetry-console]', err);
@@ -224,15 +225,20 @@ router.post('/telemetry-console/query', requireAuth, async (req, res) => {
     const loaded = await loadTelemetryConsoleContext(req, res);
     if (!loaded) return;
     const { queryTenantConsole } = require('../services/timescaleTenantService');
-    const result = await queryTenantConsole(loaded.ctx.tenant._id, req.body?.sql);
+    const result = await queryTenantConsole(loaded.ctx.tenant._id, req.body?.sql, req.body?.vcppsId);
     if (result.skipped) {
-      const status = result.reason === 'select_only' || result.reason === 'single_statement_only' || result.reason === 'empty_sql'
+      const status = result.reason === 'select_only' || result.reason === 'single_statement_only' || result.reason === 'empty_sql' || result.reason === 'foreign_schema' || result.reason === 'invalid_vcpps' || result.reason === 'vcpps_filter_select_only'
         ? 400
         : 409;
+      const message = result.reason === 'foreign_schema'
+        ? 'This query can only read the current tenant schema.'
+        : result.reason === 'vcpps_filter_select_only'
+          ? 'Pick All simulations, or use a plain SELECT when a simulation is selected.'
+          : (result.error || result.reason);
       return res.status(status).json({
         status: false,
         reason: result.reason,
-        message: result.error || result.reason,
+        message,
       });
     }
     return res.json({ status: true, ...result });
