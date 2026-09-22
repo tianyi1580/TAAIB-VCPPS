@@ -6,7 +6,7 @@
  * The Influx datasource itself stays in the org either way.
  */
 
-const DASHBOARD_TEMPLATE_VERSION = 4;
+const DASHBOARD_TEMPLATE_VERSION = 5;
 
 function influxDs(uid) {
   return { type: 'influxdb', uid };
@@ -57,12 +57,22 @@ function timeseriesPanel({ id, title, gridPos, datasource, target }) {
 }
 
 /**
+ * Grafana 12 does not apply a connection search_path, so queries must use
+ * schema.table. Schema names are taaib_tenant_{8 hex} only.
+ */
+function tenantTelemetryTable(schema) {
+  const name = String(schema || '');
+  if (!/^taaib_tenant_[a-fA-F0-9]{1,8}$/.test(name)) return 'sensor_telemetry';
+  return `${name}.sensor_telemetry`;
+}
+
+/**
  * allValue '%' so the dropdown label stays "All" while SQL can match every row:
  * (${var:sqlstring} = '%' OR column = ${var:sqlstring})
- * searchPath on the datasource resolves sensor_telemetry to taaib_tenant_XXXX.
  */
-function timescaleVariableList(timescaleDatasourceUid) {
+function timescaleVariableList(timescaleDatasourceUid, schema) {
   const datasource = postgresDs(timescaleDatasourceUid);
+  const table = tenantTelemetryTable(schema);
   return [
     queryVariable({
       name: 'vcpps',
@@ -72,7 +82,7 @@ function timescaleVariableList(timescaleDatasourceUid) {
       allValue: '',
       query: [
         'SELECT DISTINCT vcpps_id',
-        'FROM sensor_telemetry',
+        'FROM ' + table,
         'WHERE vcpps_id IS NOT NULL',
         'ORDER BY 1',
       ].join('\n'),
@@ -84,7 +94,7 @@ function timescaleVariableList(timescaleDatasourceUid) {
       allValue: '%',
       query: [
         'SELECT DISTINCT process_area_id',
-        'FROM sensor_telemetry',
+        'FROM ' + table,
         'WHERE process_area_id IS NOT NULL',
         '  AND vcpps_id = ${vcpps:sqlstring}',
         'ORDER BY 1',
@@ -97,7 +107,7 @@ function timescaleVariableList(timescaleDatasourceUid) {
       allValue: '%',
       query: [
         'SELECT DISTINCT sensor_id',
-        'FROM sensor_telemetry',
+        'FROM ' + table,
         "WHERE signal_type = 'sensor'",
         '  AND sensor_id IS NOT NULL',
         '  AND vcpps_id = ${vcpps:sqlstring}',
@@ -112,7 +122,7 @@ function timescaleVariableList(timescaleDatasourceUid) {
       allValue: '%',
       query: [
         'SELECT DISTINCT actuator_id',
-        'FROM sensor_telemetry',
+        'FROM ' + table,
         "WHERE signal_type = 'actuator'",
         '  AND actuator_id IS NOT NULL',
         '  AND vcpps_id = ${vcpps:sqlstring}',
@@ -123,13 +133,14 @@ function timescaleVariableList(timescaleDatasourceUid) {
   ];
 }
 
-function timescaleSensorSql() {
+function timescaleSensorSql(schema) {
+  const table = tenantTelemetryTable(schema);
   return [
     'SELECT',
     '  $__timeGroupAlias(time, $__interval),',
     "  'pa: ' || COALESCE(process_area_id, '-') || ', machine: ' || COALESCE(machine_id, '-') || ', sensor: ' || COALESCE(sensor_id, '-') AS metric,",
     '  AVG(signal_value) AS value',
-    'FROM sensor_telemetry',
+    'FROM ' + table,
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'sensor'",
     '  AND vcpps_id = ${vcpps:sqlstring}',
@@ -140,13 +151,14 @@ function timescaleSensorSql() {
   ].join('\n');
 }
 
-function timescaleActuatorSql() {
+function timescaleActuatorSql(schema) {
+  const table = tenantTelemetryTable(schema);
   return [
     'SELECT',
     '  $__timeGroupAlias(time, $__interval),',
     "  'pa: ' || COALESCE(process_area_id, '-') || ', machine: ' || COALESCE(machine_id, '-') || ', actuator: ' || COALESCE(actuator_id, '-') AS metric,",
     '  AVG(signal_value) AS value',
-    'FROM sensor_telemetry',
+    'FROM ' + table,
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'actuator'",
     '  AND vcpps_id = ${vcpps:sqlstring}',
@@ -196,7 +208,7 @@ function influxVariableList(datasourceUid) {
 function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourceUid = null, timescaleSchema = null }) {
   const useTimescale = !!timescaleDatasourceUid;
   const templating = useTimescale
-    ? { list: timescaleVariableList(timescaleDatasourceUid) }
+    ? { list: timescaleVariableList(timescaleDatasourceUid, timescaleSchema) }
     : datasourceUid
       ? { list: influxVariableList(datasourceUid) }
       : { list: [] };
@@ -212,7 +224,7 @@ function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourc
             refId: 'A',
             format: 'time_series',
             rawQuery: true,
-            rawSql: timescaleSensorSql(),
+            rawSql: timescaleSensorSql(timescaleSchema),
             editorMode: 'code',
           },
         }),
@@ -225,7 +237,7 @@ function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourc
             refId: 'B',
             format: 'time_series',
             rawQuery: true,
-            rawSql: timescaleActuatorSql(),
+            rawSql: timescaleActuatorSql(timescaleSchema),
             editorMode: 'code',
           },
         }),

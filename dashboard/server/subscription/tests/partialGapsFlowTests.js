@@ -228,7 +228,7 @@ test('grafana worker provisions per-tenant Influx datasource', () => {
 test('Phase 4 Overview dashboard has vCPPS selectors and template version upgrades', () => {
   const tmpl = require('../services/grafanaDashboardTemplate');
   const src = read('../services/grafanaService.js');
-  assert.strictEqual(tmpl.DASHBOARD_TEMPLATE_VERSION, 4);
+  assert.strictEqual(tmpl.DASHBOARD_TEMPLATE_VERSION, 5);
   const dash = tmpl.buildTenantOverviewDashboard({ title: 'test name Overview', datasourceUid: 'taaib_influx_6a843066' });
   const varNames = dash.templating.list.map((v) => v.name);
   assert.deepStrictEqual(varNames, ['vcpps', 'pa', 'sensor', 'actuator']);
@@ -243,7 +243,7 @@ test('Phase 4 Overview dashboard has vCPPS selectors and template version upgrad
   });
   assert.strictEqual(ts.panels.length, 2);
   assert.ok(ts.panels.every((p) => p.datasource.type === 'postgres' && p.datasource.uid === 'taaib_ts_6a843066'));
-  assert.ok(ts.panels.some((p) => p.title === 'Sensors' && p.targets[0].rawSql.includes("signal_type = 'sensor'")));
+  assert.ok(ts.panels.some((p) => p.title === 'Sensors' && p.targets[0].rawSql.includes('taaib_tenant_6a843066.sensor_telemetry')));
   assert.ok(ts.panels.some((p) => p.title === 'Actuators' && p.targets[0].rawSql.includes("signal_type = 'actuator'")));
   assert.ok(ts.templating.list.every((v) => v.datasource.type === 'postgres'));
   assert.ok(ts.description.includes('taaib_tenant_6a843066'));
