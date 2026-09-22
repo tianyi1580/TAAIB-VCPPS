@@ -619,12 +619,27 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
   };
 
   try {
-    const existing = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
+    const existing = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts).catch((err) => {
+      if (err.response?.status === 404) return { status: 404, data: null };
+      throw err;
+    });
     let resp;
-    if (existing.status === 200 && existing.data?.id) {
-      payload.id = existing.data.id;
-      resp = await axios.put(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, payload, opts);
-    } else {
+    try {
+      if (existing.status === 200 && existing.data?.id) {
+        payload.id = existing.data.id;
+        if (existing.data.version != null) payload.version = existing.data.version;
+        resp = await axios.put(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, payload, opts);
+      } else {
+        resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
+      }
+    } catch (err) {
+      if (!(existing.status === 200 && existing.data?.id)) throw err;
+      console.warn('[grafanaService] Timescale datasource update failed, recreating', err.response?.status || err.message);
+      await axios.delete(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts).catch((delErr) => {
+        if (delErr.response?.status !== 404) throw delErr;
+      });
+      delete payload.id;
+      delete payload.version;
       resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
     }
     if (resp.status >= 400) {
@@ -643,18 +658,40 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
       };
     }
 
-    const saved = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
-    if (saved.data?.user && saved.data.user !== schemaResult.readRole) {
+    const readSavedUser = async () => {
+      const saved = await axios.get(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts);
+      return saved.data?.user || '';
+    };
+    let savedUser = await readSavedUser();
+    if (savedUser !== schemaResult.readRole) {
       console.warn(
-        `[grafanaService] Timescale datasource user stayed ${saved.data.user}, expected ${schemaResult.readRole}`
+        `[grafanaService] Timescale datasource user stayed ${savedUser || '(empty)'}, expected ${schemaResult.readRole}; recreating`
       );
-      return {
-        skipped: true,
-        reason: 'datasource_user_not_applied',
-        error: `grafana user stayed ${saved.data.user}`,
-        uid,
-        schema,
-      };
+      await axios.delete(`${GRAFANA_URL}/api/datasources/uid/${encodeURIComponent(uid)}`, opts).catch((err) => {
+        if (err.response?.status !== 404) throw err;
+      });
+      delete payload.id;
+      delete payload.version;
+      resp = await axios.post(`${GRAFANA_URL}/api/datasources`, payload, opts);
+      if (resp.status >= 400) {
+        return {
+          skipped: true,
+          status: resp.status,
+          error: resp.data?.message || 'datasource_recreate_failed',
+          uid,
+          schema,
+        };
+      }
+      savedUser = await readSavedUser();
+      if (savedUser !== schemaResult.readRole) {
+        return {
+          skipped: true,
+          reason: 'datasource_user_not_applied',
+          error: `grafana user stayed ${savedUser || '(empty)'}`,
+          uid,
+          schema,
+        };
+      }
     }
 
     let healthOk = false;

@@ -17,7 +17,7 @@ const { tenantIdShort, influxDbName } = require('./stampVcppsInfluxRouting');
 const configService = require('./configService');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 
-const TIMESCALE_DS_CONFIG_VERSION = 4;
+const TIMESCALE_DS_CONFIG_VERSION = 5;
 
 /** Same naming as Influx database / Node-RED ensure-timescale-tenant-schema. */
 function timescaleSchemaName(tenantId) {
@@ -216,16 +216,19 @@ async function ensureTenantReadRole(client, tenantId, schema) {
   }
 
   let password = await configService.getConfig(configKey);
+  if (!password) {
+    password = crypto.randomBytes(24).toString('base64url');
+    await configService.setConfig(configKey, password, {
+      adminEmail: 'system:grafana-worker',
+      description: `Timescale read-only password for ${role}`,
+      isSensitive: true,
+    });
+  }
+
+  // Config is the password Postgres must accept. A parallel create can store one
+  // secret and leave another on the role; always write the stored secret back.
   const existing = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role]);
   if (!existing.rowCount) {
-    if (!password) {
-      password = crypto.randomBytes(24).toString('base64url');
-      await configService.setConfig(configKey, password, {
-        adminEmail: 'system:grafana-worker',
-        description: `Timescale read-only password for ${role}`,
-        isSensitive: true,
-      });
-    }
     try {
       await execFormat(
         client,
@@ -234,15 +237,10 @@ async function ensureTenantReadRole(client, tenantId, schema) {
       );
     } catch (err) {
       if (err.code !== '42710') throw err;
+      await execFormat(client, 'ALTER ROLE %I WITH LOGIN PASSWORD %L', [role, password]);
     }
-  } else if (!password) {
-    password = crypto.randomBytes(24).toString('base64url');
-    await execFormat(client, 'ALTER ROLE %I WITH PASSWORD %L', [role, password]);
-    await configService.setConfig(configKey, password, {
-      adminEmail: 'system:grafana-worker',
-      description: `Timescale read-only password for ${role}`,
-      isSensitive: true,
-    });
+  } else {
+    await execFormat(client, 'ALTER ROLE %I WITH LOGIN PASSWORD %L', [role, password]);
   }
 
   await execFormat(client, 'GRANT USAGE ON SCHEMA %I TO %I', [schema, role]);
@@ -267,7 +265,7 @@ function assertConsoleSelect(sql) {
   return { ok: true, sql: text };
 }
 
-async function withTenantReadClient(tenantId, fn) {
+async function openTenantReadClient(tenantId) {
   if (!isTimescaleConfigured()) return { skipped: true, reason: 'timescale_not_configured' };
   const role = timescaleRoleName(tenantId);
   const password = role ? await configService.getConfig(timescaleRoleConfigKey(tenantId)) : null;
@@ -284,13 +282,40 @@ async function withTenantReadClient(tenantId, fn) {
   });
   try {
     await client.connect();
-    await client.query('SET statement_timeout = 8000');
-    return await fn(client, role);
+    return { client, role };
   } catch (err) {
-    return { skipped: true, reason: 'query_failed', error: err.message, role };
-  } finally {
     try {
       await client.end();
+    } catch {
+      /* ignore */
+    }
+    return {
+      skipped: true,
+      reason: 'query_failed',
+      error: err.message,
+      role,
+      authFailed: /password authentication failed/i.test(err.message),
+    };
+  }
+}
+
+async function withTenantReadClient(tenantId, fn) {
+  let opened = await openTenantReadClient(tenantId);
+  if (opened.authFailed) {
+    await ensureTenantTimescaleSchema(tenantId);
+    opened = await openTenantReadClient(tenantId);
+  }
+  if (!opened.client) {
+    return { skipped: true, reason: opened.reason || 'query_failed', error: opened.error, role: opened.role };
+  }
+  try {
+    await opened.client.query('SET statement_timeout = 8000');
+    return await fn(opened.client, opened.role);
+  } catch (err) {
+    return { skipped: true, reason: 'query_failed', error: err.message, role: opened.role };
+  } finally {
+    try {
+      await opened.client.end();
     } catch {
       /* ignore */
     }
