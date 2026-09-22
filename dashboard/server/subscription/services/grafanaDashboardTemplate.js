@@ -6,7 +6,7 @@
  * The Influx datasource itself stays in the org either way.
  */
 
-const DASHBOARD_TEMPLATE_VERSION = 5;
+const DASHBOARD_TEMPLATE_VERSION = 6;
 
 function influxDs(uid) {
   return { type: 'influxdb', uid };
@@ -67,8 +67,9 @@ function tenantTelemetryTable(schema) {
 }
 
 /**
- * allValue '%' so the dropdown label stays "All" while SQL can match every row:
- * (${var:sqlstring} = '%' OR column = ${var:sqlstring})
+ * allValue '__all__' so the dropdown label stays "All".
+ * Do not use '%' here: Grafana forwards it and Postgres reports syntax error at "%".
+ * ('${var}' = '__all__' OR column = '${var}')
  */
 function timescaleVariableList(timescaleDatasourceUid, schema) {
   const datasource = postgresDs(timescaleDatasourceUid);
@@ -91,7 +92,7 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
       name: 'pa',
       label: 'Process area',
       datasource,
-      allValue: '%',
+      allValue: '__all__',
       query: [
         'SELECT DISTINCT process_area_id',
         'FROM ' + table,
@@ -104,14 +105,14 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
       name: 'sensor',
       label: 'Sensor',
       datasource,
-      allValue: '%',
+      allValue: '__all__',
       query: [
         'SELECT DISTINCT sensor_id',
         'FROM ' + table,
         "WHERE signal_type = 'sensor'",
         '  AND sensor_id IS NOT NULL',
         '  AND vcpps_id = ${vcpps:sqlstring}',
-        "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+        "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
         'ORDER BY 1',
       ].join('\n'),
     }),
@@ -119,14 +120,14 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
       name: 'actuator',
       label: 'Actuator',
       datasource,
-      allValue: '%',
+      allValue: '__all__',
       query: [
         'SELECT DISTINCT actuator_id',
         'FROM ' + table,
         "WHERE signal_type = 'actuator'",
         '  AND actuator_id IS NOT NULL',
         '  AND vcpps_id = ${vcpps:sqlstring}',
-        "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
+        "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
         'ORDER BY 1',
       ].join('\n'),
     }),
@@ -144,8 +145,8 @@ function timescaleSensorSql(schema) {
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'sensor'",
     '  AND vcpps_id = ${vcpps:sqlstring}',
-    "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
-    "  AND (${sensor:sqlstring} = '%' OR sensor_id = ${sensor:sqlstring})",
+    "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
+    "  AND ('${sensor}' = '__all__' OR sensor_id = '${sensor}')",
     'GROUP BY 1, process_area_id, machine_id, sensor_id',
     'ORDER BY 1',
   ].join('\n');
@@ -162,8 +163,8 @@ function timescaleActuatorSql(schema) {
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'actuator'",
     '  AND vcpps_id = ${vcpps:sqlstring}',
-    "  AND (${pa:sqlstring} = '%' OR process_area_id = ${pa:sqlstring})",
-    "  AND (${actuator:sqlstring} = '%' OR actuator_id = ${actuator:sqlstring})",
+    "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
+    "  AND ('${actuator}' = '__all__' OR actuator_id = '${actuator}')",
     'GROUP BY 1, process_area_id, machine_id, actuator_id',
     'ORDER BY 1',
   ].join('\n');
