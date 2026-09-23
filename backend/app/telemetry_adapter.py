@@ -114,14 +114,23 @@ def resolve_timescale_schema(
 ) -> Tuple[Optional[str], str]:
     """
     Resolve taaib_tenant_{8hex} for a vCPPS.
-    Order: explicit schema hint → tenant ObjectId → stamped Vcpps Mongo doc → companyId→tenant map.
+
+    Important: Intelligence session tenantId is usually Companies._id (companyId),
+    while Timescale schemas are named from SubscriptionTenant._id. Never treat an
+    arbitrary ObjectId hint as the schema prefix until Mongo confirms it.
     """
-    direct = timescale_schema_from_tenant_id(tenant_hint)
-    if direct:
-        return direct, "tenant_hint"
+    hint = str(tenant_hint or "").strip()
+    if hint.startswith("taaib_tenant_"):
+        schema = timescale_schema_from_tenant_id(hint)
+        if schema:
+            return schema, "tenant_hint_schema"
 
     client, err = _mongo_client()
     if client is None:
+        # Last resort without Mongo: scan Timescale for the vcpps_id.
+        schema, how = _schema_from_timescale_scan(vcpps_id)
+        if schema:
+            return schema, how
         return None, err or "mongo_unavailable"
 
     try:
@@ -146,6 +155,7 @@ def resolve_timescale_schema(
                     "payload.payload.influxDatabase": 1,
                     "payload.payload.tenantId": 1,
                     "payload.payload.companyId": 1,
+                    "payload.payload.companyID": 1,
                 },
             )
             if doc:
@@ -160,15 +170,18 @@ def resolve_timescale_schema(
 
                 company_id = str(payload.get("companyId") or payload.get("companyID") or "").strip()
                 if company_id:
-                    schema, how = _schema_from_company_id(db, company_id)
+                    schema, how = _schema_from_tenant_or_company(db, company_id)
                     if schema:
                         return schema, how
 
-        hint = str(tenant_hint or "").strip()
         if hint:
-            schema, how = _schema_from_company_id(db, hint)
+            schema, how = _schema_from_tenant_or_company(db, hint)
             if schema:
                 return schema, how
+
+        schema, how = _schema_from_timescale_scan(safe_vcpps)
+        if schema:
+            return schema, how
         return None, "schema_not_found"
     except Exception as exc:
         logger.warning("resolve_timescale_schema failed for %s: %s", vcpps_id, exc)
@@ -178,6 +191,29 @@ def resolve_timescale_schema(
             client.close()
         except Exception:
             pass
+
+
+def _schema_from_tenant_or_company(db, token: str) -> Tuple[Optional[str], str]:
+    """Resolve schema from SubscriptionTenant._id or Companies companyId."""
+    raw = str(token or "").strip()
+    if not raw:
+        return None, "empty_tenant_token"
+
+    if _OBJECT_ID_RE.match(raw):
+        try:
+            from bson import ObjectId
+
+            oid = ObjectId(raw)
+        except Exception:
+            oid = None
+        if oid is not None:
+            by_id = db["subscription_tenants"].find_one({"_id": oid}, {"_id": 1})
+            if by_id:
+                schema = timescale_schema_from_tenant_id(str(by_id["_id"]))
+                if schema:
+                    return schema, "subscription_tenant._id"
+
+    return _schema_from_company_id(db, raw)
 
 
 def _schema_from_company_id(db, company_id: str) -> Tuple[Optional[str], str]:
@@ -199,6 +235,50 @@ def _schema_from_company_id(db, company_id: str) -> Tuple[Optional[str], str]:
     if schema:
         return schema, "subscription_tenant.companyId"
     return None, "company_tenant_invalid_id"
+
+
+def _schema_from_timescale_scan(vcpps_id: str) -> Tuple[Optional[str], str]:
+    """
+    Last resort: find which tenant schema contains this vcpps_id.
+    Used when Mongo stamp is missing. Caps the scan to keep it cheap.
+    """
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps or not is_timescale_configured():
+        return None, "timescale_scan_skipped"
+
+    conn, err = _get_timescale_connection()
+    if conn is None:
+        return None, err or "timescale_unavailable"
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT nspname
+                FROM pg_namespace
+                WHERE nspname ~ '^taaib_tenant_[a-f0-9]{8}$'
+                ORDER BY nspname
+                LIMIT 64
+                """
+            )
+            schemas = [row[0] for row in cur.fetchall()]
+            for schema in schemas:
+                if not _SCHEMA_RE.match(schema):
+                    continue
+                cur.execute(
+                    f"SELECT 1 FROM {_quote_ident(schema)}.sensor_telemetry WHERE vcpps_id = %s LIMIT 1",
+                    (safe_vcpps,),
+                )
+                if cur.fetchone():
+                    return schema, "timescale_scan"
+        return None, "timescale_scan_not_found"
+    except Exception as exc:
+        logger.warning("timescale schema scan failed for %s: %s", safe_vcpps, exc)
+        return None, f"timescale_scan_error:{exc}"
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def _get_timescale_connection():
