@@ -904,6 +904,32 @@ async function userContext(req, res) {
             }
         }
 
+        // SubscriptionTenant._id is the canonical tenancy key for Timescale/Grafana/Intelligence.
+        // Users.company_id remains the Companies._id used by AAS paths and legacy filters.
+        let subscriptionTenantId = null;
+        let subscriptionTenantName = null;
+        if (companyId && mongoose.connection?.client) {
+            try {
+                const values = [companyId];
+                if (mongoose.Types.ObjectId.isValid(companyId)) {
+                    values.push(new mongoose.Types.ObjectId(companyId));
+                }
+                const tenantDoc = await mongoose.connection.client
+                    .db(mongoose.connection.name)
+                    .collection('subscription_tenants')
+                    .findOne(
+                        { companyId: { $in: values } },
+                        { projection: { _id: 1, displayName: 1, legalName: 1 } }
+                    );
+                if (tenantDoc?._id) {
+                    subscriptionTenantId = String(tenantDoc._id);
+                    subscriptionTenantName = tenantDoc.displayName || tenantDoc.legalName || null;
+                }
+            } catch (lookupErr) {
+                console.warn('[user-context] subscription tenant lookup failed:', lookupErr.message);
+            }
+        }
+
         let logo = null;
         let logoContentType = null;
         if (user.user_id) {
@@ -923,6 +949,8 @@ async function userContext(req, res) {
             user_name: user.user_name || null,
             company_id: companyId,
             company_name: companyName,
+            subscription_tenant_id: subscriptionTenantId,
+            subscription_tenant_name: subscriptionTenantName,
             user_plan: user.user_plan || null,
             logo,
             logo_content_type: logoContentType,

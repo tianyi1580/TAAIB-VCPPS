@@ -187,6 +187,8 @@ const tenantLogoUrl = ref<string | null>(null)
 const tenantName = ref<string | null>(null)
 const sessionUserId = ref<string | null>(null)
 const sessionUserDisplayName = ref<string | null>(null)
+/** Companies._id — still used by AAS/Users; dual-match with stamped subscription tenantId. */
+const sessionCompanyId = ref<string | null>(null)
 
 async function loadSessionProfile() {
   try {
@@ -198,9 +200,16 @@ async function loadSessionProfile() {
 
     const data = await response.json()
     tenantLogoUrl.value = data.logoDataUrl || null
-    tenantName.value = data.tenantName || null
+    tenantName.value = data.tenantName || data.companyName || null
     sessionUserId.value = data.userId || data.userUsername || null
     sessionUserDisplayName.value = data.userName || data.userUsername || data.email || null
+    sessionCompanyId.value = data.companyId ? String(data.companyId) : null
+    // Canonical Intelligence tenant = SubscriptionTenant._id from vcpps-api.
+    // Must win over inherited companyId from the parent shell.
+    if (data.tenantId) {
+      platformTenantId.value = String(data.tenantId)
+      tenantId.value = String(data.tenantId)
+    }
     if (sessionUserId.value) {
       userId.value = sessionUserId.value
     }
@@ -209,12 +218,9 @@ async function loadSessionProfile() {
     tenantName.value = null
     sessionUserId.value = null
     sessionUserDisplayName.value = null
+    sessionCompanyId.value = null
   }
 }
-
-onMounted(() => {
-  loadSessionProfile()
-})
 
 const defaultRange = defaultTimeRange()
 const inheritedTenantId = ref(getInheritedTenantId() ?? '')
@@ -264,15 +270,16 @@ const simulationActionLoading = ref<'start' | 'stop' | null>(null)
 const simulationError = ref('')
 const simulationNotice = ref('')
 
-const effectiveTenantId = computed(() => inheritedTenantId.value || platformTenantId.value || tenantId.value)
+const effectiveTenantId = computed(() => platformTenantId.value || inheritedTenantId.value || tenantId.value)
 
-const showManualTenantSelector = computed(() => !inheritedTenantId.value && MANUAL_TENANT_FALLBACK_ENABLED)
+const showManualTenantSelector = computed(() => !inheritedTenantId.value && !platformTenantId.value && MANUAL_TENANT_FALLBACK_ENABLED)
 
 const tenantContextUnavailable = computed(() => !showManualTenantSelector.value && !effectiveTenantId.value)
 
 const requiresOrganizationSelection = computed(() => (
   showManualTenantSelector.value
   && !inheritedTenantId.value
+  && !platformTenantId.value
   && !effectiveTenantId.value
   && tenantOptions.value.length > 1
 ))
@@ -291,17 +298,27 @@ const plantSelectorPlaceholder = computed(() => {
   return 'Select plant instance'
 })
 
+const tenantMatchIds = computed(() => {
+  const ids = new Set<string>()
+  if (platformTenantId.value) ids.add(platformTenantId.value)
+  if (inheritedTenantId.value) ids.add(inheritedTenantId.value)
+  if (tenantId.value) ids.add(tenantId.value)
+  if (sessionCompanyId.value) ids.add(sessionCompanyId.value)
+  return ids
+})
+
 const vcppsOptions = computed(() => {
   if (requiresOrganizationSelection.value) {
     return []
   }
-  if (!effectiveTenantId.value) {
+  if (tenantMatchIds.value.size === 0) {
     return allVcppsOptions.value
   }
-  return allVcppsOptions.value.filter((v) => v.tenant_id === effectiveTenantId.value)
+  return allVcppsOptions.value.filter((v) => tenantMatchIds.value.has(v.tenant_id))
 })
 
 const selectedTenantDisplay = computed(() => {
+  if (tenantName.value) return tenantName.value
   const resolved = effectiveTenantId.value
   const matched = tenantOptions.value.find((item) => item.id === resolved)
   if (!matched) return resolved
@@ -309,8 +326,8 @@ const selectedTenantDisplay = computed(() => {
 })
 
 const tenantSourceLabel = computed(() => {
+  if (platformTenantId.value) return 'Resolved from platform session (subscription tenant)'
   if (inheritedTenantId.value) return 'Inherited from parent platform session'
-  if (platformTenantId.value) return 'Resolved from platform gateway tenant context'
   if (showManualTenantSelector.value) return 'Select your organization to view available plant instances.'
   return 'Tenant context is currently unavailable'
 })
@@ -976,10 +993,13 @@ onMounted(async () => {
   } catch {
     // keep defaults if draft is malformed
   }
-  if (inheritedTenantId.value) {
+  if (inheritedTenantId.value && !platformTenantId.value) {
+    // Parent shell often injects Companies._id; keep it only until /api/session
+    // resolves SubscriptionTenant._id into platformTenantId.
     tenantId.value = inheritedTenantId.value
-    platformTenantId.value = ''
   }
+
+  await loadSessionProfile()
 
   if (!requiresOrganizationSelection.value) {
     await loadVcppsOptions(effectiveTenantId.value || undefined)

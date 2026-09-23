@@ -591,9 +591,9 @@ services:
       - INFLUX_DATABASE=basyx
       - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
       - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGODB_DB=taaib
+      - MONGODB_DB=vcpps
       - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGO_DB=taaib
+      - MONGO_DB=vcpps
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - BASYX_API_TOKEN=
       - BASYX_TIMEOUT=20

@@ -80,6 +80,8 @@ def build_session_payload(
 
     tenant_id = None
     tenant_name = None
+    company_id = None
+    company_name = None
     user_name = None
     user_username = None
     logo = None
@@ -115,10 +117,22 @@ def build_session_payload(
                 if data.get("user_username"):
                     user_username = str(data["user_username"])
                 if data.get("company_id"):
-                    tenant_id = str(data["company_id"])
+                    company_id = str(data["company_id"])
                     if data.get("company_name"):
-                        tenant_name = str(data["company_name"])
-                    tenant_source = "vcpps_api"
+                        company_name = str(data["company_name"])
+                # Prefer SubscriptionTenant._id for Intelligence/Timescale tenancy.
+                if data.get("subscription_tenant_id"):
+                    tenant_id = str(data["subscription_tenant_id"])
+                    tenant_name = (
+                        str(data["subscription_tenant_name"])
+                        if data.get("subscription_tenant_name")
+                        else (company_name or tenant_name)
+                    )
+                    tenant_source = "vcpps_api_subscription_tenant"
+                elif company_id:
+                    tenant_id = company_id
+                    tenant_name = company_name
+                    tenant_source = "vcpps_api_company"
                 if data.get("logo"):
                     logo = str(data["logo"])
                 if data.get("logo_content_type"):
@@ -149,6 +163,12 @@ def build_session_payload(
             elif x_taaib_tenant_id:
                 tenant_source = "trusted_header"
 
+    if not company_id:
+        company_id = _first_nonempty(
+            payload.get("companyID") if payload else None,
+            payload.get("company_id") if payload else None,
+        )
+
     if not user_username and username:
         user_username = username
 
@@ -166,6 +186,8 @@ def build_session_payload(
         "userUsername": user_username,
         "tenantId": tenant_id,
         "tenantName": tenant_name,
+        "companyId": company_id,
+        "companyName": company_name,
         "tenantSource": tenant_source,
         "email": email,
         "logo": logo,

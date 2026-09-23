@@ -88,12 +88,27 @@ def _mongo_client():
 
 
 def _mongo_db(client):
+    """
+    Platform stamps (vcpps + subscription_tenants) live in the dashboard DB (`vcpps`).
+    Intelligence modeling collections may still use `taaib` — keep env override.
+    """
     name = (
         os.getenv("MONGODB_DB")
         or os.getenv("MONGO_DB")
-        or "taaib"
+        or ""
     ).strip()
-    return client[name]
+    if name:
+        return client[name]
+    # Prefer platform DB; fall back to legacy intelligence DB name.
+    try:
+        names = set(client.list_database_names())
+    except Exception:
+        names = set()
+    if "vcpps" in names:
+        return client["vcpps"]
+    if "taaib" in names:
+        return client["taaib"]
+    return client["vcpps"]
 
 
 def _payload_dict(doc: Dict[str, Any]) -> Dict[str, Any]:
@@ -115,9 +130,9 @@ def resolve_timescale_schema(
     """
     Resolve taaib_tenant_{8hex} for a vCPPS.
 
-    Important: Intelligence session tenantId is usually Companies._id (companyId),
-    while Timescale schemas are named from SubscriptionTenant._id. Never treat an
-    arbitrary ObjectId hint as the schema prefix until Mongo confirms it.
+    Important: Timescale schemas are named from SubscriptionTenant._id.
+    Session tenantId should be that id; companyId is only a legacy lookup key.
+    Never treat an arbitrary ObjectId hint as the schema prefix until Mongo confirms it.
     """
     hint = str(tenant_hint or "").strip()
     if hint.startswith("taaib_tenant_"):

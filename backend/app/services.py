@@ -2337,6 +2337,46 @@ def _filter_by_tenant(items: List[VCPPSListItem], tenant_id: Optional[str]) -> L
     if filtered:
         return filtered
 
+    # Session may still send Companies._id while stamped list items expose SubscriptionTenant._id
+    # (or the reverse during rollout). Expand via Mongo subscription_tenants when available.
+    try:
+        from .telemetry_adapter import _mongo_client, _mongo_db, _OBJECT_ID_RE
+
+        client, _err = _mongo_client()
+        if client is not None:
+            try:
+                db = _mongo_db(client)
+                aliases = {tenant_norm}
+                if _OBJECT_ID_RE.match(tenant_id.strip()):
+                    from bson import ObjectId
+
+                    oid = ObjectId(tenant_id.strip())
+                    by_id = db["subscription_tenants"].find_one({"_id": oid}, {"_id": 1, "companyId": 1})
+                    if by_id:
+                        aliases.add(str(by_id["_id"]).lower())
+                        if by_id.get("companyId") is not None:
+                            aliases.add(str(by_id["companyId"]).lower())
+                    by_company = db["subscription_tenants"].find_one(
+                        {"companyId": {"$in": [tenant_id.strip(), oid]}},
+                        {"_id": 1, "companyId": 1},
+                    )
+                    if by_company:
+                        aliases.add(str(by_company["_id"]).lower())
+                        if by_company.get("companyId") is not None:
+                            aliases.add(str(by_company["companyId"]).lower())
+                alias_filtered = [
+                    item for item in items if item.tenant_id.strip().lower() in aliases
+                ]
+                if alias_filtered:
+                    return alias_filtered
+            finally:
+                try:
+                    client.close()
+                except Exception:
+                    pass
+    except Exception as exc:
+        logger.debug("vCPPS tenant alias expand failed: %s", exc)
+
     unknown_tenant_markers = {"", "unknown", "none", "null"}
     all_unknown = all(item.tenant_id.strip().lower() in unknown_tenant_markers for item in items)
     if all_unknown and items:
