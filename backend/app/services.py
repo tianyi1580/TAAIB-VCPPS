@@ -2345,61 +2345,69 @@ def _item_tenant_tokens(item: VCPPSListItem) -> set[str]:
 
 def _filter_by_tenant(items: List[VCPPSListItem], tenant_id: Optional[str]) -> List[VCPPSListItem]:
     if not tenant_id:
-        return items
+        return []
     tenant_norm = tenant_id.strip().lower()
+    if not tenant_norm:
+        return []
+
     filtered = [item for item in items if tenant_norm in _item_tenant_tokens(item)]
     if filtered:
         return filtered
 
-    # Session may still send Companies._id while stamped list items expose SubscriptionTenant._id
-    # (or the reverse during rollout). Expand via Mongo subscription_tenants when available.
+    # Expand SubscriptionTenant._id <-> Companies._id aliases via Mongo.
+    aliases = _tenant_alias_ids(tenant_id)
+    if len(aliases) > 1:
+        alias_filtered = [item for item in items if _item_tenant_tokens(item) & aliases]
+        if alias_filtered:
+            return alias_filtered
+
+    return []
+
+
+def _tenant_alias_ids(tenant_id: str) -> set[str]:
+    """Return {subscription_tenant_id, company_id} for the given token (lowercased)."""
+    raw = (tenant_id or "").strip()
+    aliases = {raw.lower()} if raw else set()
+    if not raw:
+        return aliases
+
     try:
         from .telemetry_adapter import _mongo_client, _mongo_db, _OBJECT_ID_RE
 
         client, _err = _mongo_client()
-        if client is not None:
-            try:
-                db = _mongo_db(client)
-                aliases = {tenant_norm}
-                if _OBJECT_ID_RE.match(tenant_id.strip()):
-                    from bson import ObjectId
+        if client is None:
+            return aliases
+        try:
+            db = _mongo_db(client)
+            values: List[Any] = [raw]
+            if _OBJECT_ID_RE.match(raw):
+                from bson import ObjectId
 
-                    oid = ObjectId(tenant_id.strip())
-                    by_id = db["subscription_tenants"].find_one({"_id": oid}, {"_id": 1, "companyId": 1})
-                    if by_id:
-                        aliases.add(str(by_id["_id"]).lower())
-                        if by_id.get("companyId") is not None:
-                            aliases.add(str(by_id["companyId"]).lower())
-                    by_company = db["subscription_tenants"].find_one(
-                        {"companyId": {"$in": [tenant_id.strip(), oid]}},
-                        {"_id": 1, "companyId": 1},
-                    )
-                    if by_company:
-                        aliases.add(str(by_company["_id"]).lower())
-                        if by_company.get("companyId") is not None:
-                            aliases.add(str(by_company["companyId"]).lower())
-                alias_filtered = [
-                    item for item in items if _item_tenant_tokens(item) & aliases
-                ]
-                if alias_filtered:
-                    return alias_filtered
-            finally:
-                try:
-                    client.close()
-                except Exception:
-                    pass
+                oid = ObjectId(raw)
+                values.append(oid)
+                by_id = db["subscription_tenants"].find_one({"_id": oid}, {"_id": 1, "companyId": 1})
+                if by_id:
+                    aliases.add(str(by_id["_id"]).lower())
+                    if by_id.get("companyId") is not None:
+                        aliases.add(str(by_id["companyId"]).lower())
+
+            by_company = db["subscription_tenants"].find_one(
+                {"companyId": {"$in": values}},
+                {"_id": 1, "companyId": 1},
+            )
+            if by_company:
+                aliases.add(str(by_company["_id"]).lower())
+                if by_company.get("companyId") is not None:
+                    aliases.add(str(by_company["companyId"]).lower())
+        finally:
+            try:
+                client.close()
+            except Exception:
+                pass
     except Exception as exc:
         logger.debug("vCPPS tenant alias expand failed: %s", exc)
 
-    unknown_tenant_markers = {"", "unknown", "none", "null"}
-    all_unknown = all(item.tenant_id.strip().lower() in unknown_tenant_markers for item in items)
-    if all_unknown and items:
-        logger.info(
-            "vCPPS live fetch tenant filter bypassed because upstream items do not expose tenant identifiers",
-        )
-        return items
-
-    return filtered
+    return aliases
 
 
 def _sort_vcpps_for_live_use(items: List[VCPPSListItem]) -> List[VCPPSListItem]:
@@ -2485,25 +2493,48 @@ def _fetch_vcpps_live_items() -> List[VCPPSListItem]:
     return _sort_vcpps_for_live_use(normalized)
 
 
-def build_vcpps_list(tenant_id: Optional[str] = None) -> VCPPSListResponse:
-    """Returns vCPPS list from platform API with deterministic fallback behavior."""
+def build_vcpps_list(
+    tenant_id: Optional[str] = None,
+    *,
+    allow_unscoped: bool = False,
+) -> VCPPSListResponse:
+    """
+    Returns vCPPS list from platform API, scoped to tenant when provided.
+
+    Never returns the full cross-tenant directory unless allow_unscoped=True
+    (internal callers such as tenant-option derivation only).
+    """
     try:
         live_items = _fetch_vcpps_live_items()
         if not live_items:
             logger.warning("vCPPS live fetch returned zero items; using fallback list")
+            if not tenant_id and not allow_unscoped:
+                return VCPPSListResponse(items=[], source="fallback")
+            if not tenant_id and allow_unscoped:
+                return VCPPSListResponse(items=_sort_vcpps_for_live_use(_VCPPS_FALLBACK_ITEMS), source="fallback")
             return VCPPSListResponse(items=_filter_by_tenant(_VCPPS_FALLBACK_ITEMS, tenant_id), source="fallback")
+
+        if not tenant_id:
+            if allow_unscoped:
+                return VCPPSListResponse(items=_sort_vcpps_for_live_use(live_items), source="live")
+            logger.warning("vCPPS list refused without tenant_id (refusing unscoped dump)")
+            return VCPPSListResponse(items=[], source="live")
 
         filtered_live = _filter_by_tenant(live_items, tenant_id)
         if filtered_live:
             return VCPPSListResponse(items=_sort_vcpps_for_live_use(filtered_live), source="live")
 
         logger.warning(
-            "vCPPS live fetch tenant filter returned no matches for tenant_id=%s; returning unfiltered live items",
+            "vCPPS live fetch tenant filter returned no matches for tenant_id=%s; returning empty (not unfiltered)",
             tenant_id,
         )
-        return VCPPSListResponse(items=_sort_vcpps_for_live_use(live_items), source="live")
+        return VCPPSListResponse(items=[], source="live")
     except Exception as exc:
         _emit_vcpps_debug(f"vCPPS fallback triggered due to live fetch failure: {exc}")
+        if not tenant_id and not allow_unscoped:
+            return VCPPSListResponse(items=[], source="fallback")
+        if not tenant_id and allow_unscoped:
+            return VCPPSListResponse(items=_sort_vcpps_for_live_use(_VCPPS_FALLBACK_ITEMS), source="fallback")
         return VCPPSListResponse(items=_filter_by_tenant(_VCPPS_FALLBACK_ITEMS, tenant_id), source="fallback")
 
 
@@ -2527,17 +2558,24 @@ def _extract_vcpps_sample_payloads() -> List[Dict[str, Any]]:
 
 
 def _find_payload_for_vcpps(vcpps_id: str, tenant_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    aliases = _tenant_alias_ids(tenant_id) if tenant_id else set()
     for payload in _extract_vcpps_sample_payloads():
         if str(payload.get("vcppsId", "")) != vcpps_id:
             continue
-        if tenant_id and str(payload.get("companyId", "")) != tenant_id:
-            continue
+        if aliases:
+            tokens = {
+                str(payload.get("tenantId") or "").strip().lower(),
+                str(payload.get("companyId") or payload.get("companyID") or "").strip().lower(),
+            }
+            tokens.discard("")
+            if not (tokens & aliases):
+                continue
         return payload
     return None
 
 
 def build_tenants_list() -> TenantsResponse:
-    listing = build_vcpps_list(None)
+    listing = build_vcpps_list(None, allow_unscoped=True)
     seen: Dict[str, TenantListItem] = {}
     for item in listing.items:
         tenant_id = (item.tenant_id or "").strip()
@@ -2556,31 +2594,26 @@ def build_tenants_list() -> TenantsResponse:
 
 def build_vcpps_context(vcpps_id: str, tenant_id: Optional[str] = None) -> VCPPSContextResponse:
     tenant_hint = (tenant_id or "").strip()
-    listing = build_vcpps_list(tenant_hint or None)
+    if not tenant_hint:
+        raise ValueError("tenant_id is required to resolve vCPPS context")
+
+    listing = build_vcpps_list(tenant_hint)
     chosen = next((item for item in listing.items if item.id == vcpps_id), None)
     warnings: List[str] = []
 
     if chosen is None:
-        unfiltered = build_vcpps_list(None)
-        chosen = next((item for item in unfiltered.items if item.id == vcpps_id), None)
-        if chosen and tenant_hint and chosen.tenant_id != tenant_hint:
-            warnings.append(
-                f"Requested tenant '{tenant_hint}' did not match vCPPS tenant '{chosen.tenant_id}'."
-            )
+        raise ValueError(f"No vCPPS '{vcpps_id}' found for tenant '{tenant_hint}'")
 
-    payload = _find_payload_for_vcpps(vcpps_id, tenant_hint if tenant_hint else None)
+    payload = _find_payload_for_vcpps(vcpps_id, tenant_hint)
     if payload is None and chosen is not None:
         payload = _find_payload_for_vcpps(vcpps_id, chosen.tenant_id)
 
-    if chosen is None and payload is None:
-        raise ValueError(f"No vCPPS context found for '{vcpps_id}'")
-
-    resolved_tenant = tenant_hint or (chosen.tenant_id if chosen else str(payload.get("companyId", "")))
+    resolved_tenant = tenant_hint or (chosen.tenant_id if chosen else str((payload or {}).get("companyId", "")))
     display_name = (
         (chosen.name if chosen else "")
-        or str(payload.get("userFriendlyName") or payload.get("vcppsId") or vcpps_id)
+        or str((payload or {}).get("userFriendlyName") or (payload or {}).get("vcppsId") or vcpps_id)
     )
-    status = (chosen.status if chosen else str(payload.get("status") or "unknown"))
+    status = (chosen.status if chosen else str((payload or {}).get("status") or "unknown"))
 
     available_skus: List[str] = []
     product_families: List[str] = []
@@ -2865,9 +2898,6 @@ def build_vcpps_simulation_state(vcpps_id: str, tenant_id: Optional[str] = None)
     try:
         listing = build_vcpps_list(tenant_id)
         chosen = next((item for item in listing.items if item.id == vcpps_id), None)
-        if chosen is None:
-            listing = build_vcpps_list(None)
-            chosen = next((item for item in listing.items if item.id == vcpps_id), None)
 
         if chosen is None:
             return VCPPSSimulationStateResponse(
@@ -2875,7 +2905,7 @@ def build_vcpps_simulation_state(vcpps_id: str, tenant_id: Optional[str] = None)
                 controls_available=True,
                 source="live",
                 message="Simulation state could not be determined for the selected plant.",
-                warnings=["The selected vCPPS was not found in the live platform response."],
+                warnings=["The selected vCPPS was not found for the current tenant."],
             )
 
         status_value = (chosen.status or "").strip().lower()

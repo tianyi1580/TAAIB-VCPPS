@@ -311,8 +311,9 @@ const vcppsOptions = computed(() => {
   if (requiresOrganizationSelection.value) {
     return []
   }
+  // Never show the full directory when session tenant is missing.
   if (tenantMatchIds.value.size === 0) {
-    return allVcppsOptions.value
+    return []
   }
   return allVcppsOptions.value.filter((v) => {
     if (tenantMatchIds.value.has(v.tenant_id)) return true
