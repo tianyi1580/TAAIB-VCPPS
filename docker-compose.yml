@@ -582,11 +582,18 @@ services:
       - TIEMAC_API_BASE_URL=https://api.tiemac.com/
       - TIEMAC_API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
       - TIEMAC_VCPPS_CONTROL_PATH_TEMPLATE=/vcpps/{vcppsId}
+      - TIMESCALE_HOST=${TIMESCALE_HOST:-45.17.104.83}
+      - TIMESCALE_PORT=${TIMESCALE_PORT:-6543}
+      - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
+      - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
+      - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - INFLUX_HOST=http://45.17.104.83:8086/
       - INFLUX_DATABASE=basyx
       - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
       - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
       - MONGODB_DB=taaib
+      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
+      - MONGO_DB=taaib
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - BASYX_API_TOKEN=
       - BASYX_TIMEOUT=20

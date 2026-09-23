@@ -20,6 +20,11 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from backend.app.model_compatibility import _get_influx_client, _safe_sql_literal  # noqa: E402
+from backend.app.telemetry_adapter import (  # noqa: E402
+    is_timescale_configured,
+    query_sensor_telemetry,
+    telemetry_backend,
+)
 
 INFLUX_DATASET_TABLES: Dict[str, str] = {
     "bronze_influx_telemetry_long": "INFLUX_TELEMETRY_TABLE",
@@ -112,7 +117,7 @@ _SCOPE_COLS: Dict[str, List[str]] = {
     "vcpps": ["vcppsId", "vcpps_id", "vcpps"],
     "tenant": ["tenantId", "tenant_id", "tenant", "companyId", "company_id"],
     "stream": ["streamId", "stream_id", "stream"],
-    "sku": ["activeSku", "sku", "skuId", "targetSku"],
+    "sku": ["activeSku", "active_sku", "sku", "skuId", "targetSku"],
     "user": ["userId", "user_id", "ownerUserId", "createdBy", "username"],
     "user_type": ["userType", "user_type", "role", "userRole"],
 }
@@ -589,11 +594,11 @@ def _normalize_influx_dataset(
     pa_col = _first_col(df, ["process_area_id", "pa", "processAreaId", "zoneId"])
     asset_col = _first_col(df, ["asset_id", "assetId", "machine", "machine_id"])
     machine_name_col = _first_col(df, ["machineName", "asset_name", "machine_name"])
-    tag_col = _first_col(df, ["tag_id", "tagId", "sensor", "measurement_name"])
-    value_num_col = _first_col(df, ["value_numeric", "value", "event_value", "score_value"])
+    tag_col = _first_col(df, ["tag_id", "tagId", "sensor", "sensor_id", "actuator_id", "measurement_name"])
+    value_num_col = _first_col(df, ["value_numeric", "value", "signal_value", "event_value", "score_value"])
     value_str_col = _first_col(df, ["value_string", "status", "event_code", "class_label"])
     quality_col = _first_col(df, ["quality_code", "quality", "severity", "priority"])
-    measurement_col = _first_col(df, ["measurement_name", "measurement", "sensor"])
+    measurement_col = _first_col(df, ["measurement_name", "measurement", "sensor", "sensor_id"])
     field_col = _first_col(df, ["field_name", "field", "event_type", "observation_type"])
 
     out = pd.DataFrame(index=df.index.copy())
@@ -618,7 +623,7 @@ def _normalize_influx_dataset(
     out["class_label"] = df[_first_col(df, ["class_label", "behavior_class"])].fillna("").astype(str) if _first_col(df, ["class_label", "behavior_class"]) else ""
     out["threshold_ref"] = df[_first_col(df, ["threshold_ref", "thresholdRef"])].fillna("").astype(str) if _first_col(df, ["threshold_ref", "thresholdRef"]) else ""
 
-    active_sku_col = _first_col(df, ["activeSku", "sku", "skuId"])
+    active_sku_col = _first_col(df, ["activeSku", "active_sku", "sku", "skuId"])
     user_col = _first_col(df, ["userId", "user_id", "ownerUserId", "createdBy", "username"])
     user_type_col = _first_col(df, ["userType", "user_type", "role", "userRole"])
     tenant_raw_col = _first_col(df, _SCOPE_COLS["tenant"])
@@ -1997,19 +2002,47 @@ def main() -> None:
         scope_reports: Dict[str, Dict[str, Any]] = {}
 
         if args.source in {"influx", "both"}:
-            client, err = _get_influx_client()
-            if client is None:
-                raise RuntimeError(f"Influx unavailable: {err}")
+            backend = telemetry_backend()
+            influx_client = None
+            influx_err = None
+            # Optional event tables still come from Influx when available.
+            if backend == "influx" or not is_timescale_configured():
+                influx_client, influx_err = _get_influx_client()
+                if influx_client is None and backend != "timescale":
+                    raise RuntimeError(f"Telemetry unavailable: {influx_err}")
+            elif backend == "timescale":
+                # Keep Influx client optional for non-telemetry event datasets.
+                influx_client, influx_err = _get_influx_client()
 
             for dataset_name, env_key in INFLUX_DATASET_TABLES.items():
                 table_name = os.getenv(env_key, INFLUX_DATASET_DEFAULTS[dataset_name])
-                raw_df, raw_err = _query_influx_table(
-                    client,
-                    table_name=table_name,
-                    vcpps_id=args.vcpps_id,
-                    start_ts=scope_start,
-                    end_ts=scope_end,
-                )
+                raw_df = pd.DataFrame()
+                raw_err: Optional[str] = None
+
+                if dataset_name == "bronze_influx_telemetry_long" and is_timescale_configured():
+                    raw_df, meta = query_sensor_telemetry(
+                        args.vcpps_id,
+                        tenant_hint=args.tenant_id,
+                        time_window_start_utc=scope_start.isoformat(),
+                        time_window_end_utc=scope_end.isoformat(),
+                        signal_type="sensor",
+                    )
+                    if raw_df is None:
+                        raw_err = str(meta.get("detail") or "timescale_query_failed")
+                        raw_df = pd.DataFrame()
+                    table_name = str(meta.get("schema") or "timescale.sensor_telemetry")
+                else:
+                    if influx_client is None:
+                        raw_err = influx_err or "influx_unavailable_for_optional_dataset"
+                    else:
+                        raw_df, raw_err = _query_influx_table(
+                            influx_client,
+                            table_name=table_name,
+                            vcpps_id=args.vcpps_id,
+                            start_ts=scope_start,
+                            end_ts=scope_end,
+                        )
+
                 if raw_err:
                     dataset_reports[dataset_name] = {
                         "status": "query_error",
@@ -2057,6 +2090,7 @@ def main() -> None:
                     "rows_scoped": int(len(scoped_df)),
                     "rows": int(len(normalized)),
                     "scope_status": scope_report.get("status"),
+                    "backend": "timescale" if dataset_name == "bronze_influx_telemetry_long" and is_timescale_configured() else "influx",
                 }
 
         if args.source in {"mongo", "both"}:

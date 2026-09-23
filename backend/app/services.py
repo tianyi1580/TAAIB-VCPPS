@@ -1197,71 +1197,35 @@ def _query_influx_zone_rows(
     *,
     time_window_start_utc: Optional[str] = None,
     time_window_end_utc: Optional[str] = None,
+    tenant_hint: Optional[str] = None,
 ) -> Optional[pd.DataFrame]:
-    influx_host = os.getenv("INFLUX_HOST")
-    influx_database = os.getenv("INFLUX_DATABASE")
-    influx_token = os.getenv("INFLUX_TOKEN")
+    from .telemetry_adapter import query_sensor_telemetry
 
     logger.warning(
-        "Zone status debug: Influx env host=%s database=%s token=%s",
-        "present" if bool(influx_host) else "missing",
-        "present" if bool(influx_database) else "missing",
-        "present" if bool(influx_token) else "missing",
+        "Zone status debug: querying vcppsId=%s tenant_hint=%s lookback_minutes=%s",
+        vcpps_id,
+        tenant_hint or "",
+        lookback_minutes,
     )
-    logger.warning("Zone status debug: querying vcppsId=%s", vcpps_id)
-
-    if not influx_host or not influx_database or not influx_token:
-        logger.warning("Zone status fallback reason: missing Influx env config (INFLUX_HOST/INFLUX_DATABASE/INFLUX_TOKEN)")
+    df, meta = query_sensor_telemetry(
+        vcpps_id,
+        tenant_hint=tenant_hint,
+        lookback_minutes=lookback_minutes,
+        time_window_start_utc=time_window_start_utc,
+        time_window_end_utc=time_window_end_utc,
+        signal_type="sensor",
+    )
+    logger.warning(
+        "Zone status debug: source=%s schema=%s detail=%s rows=%s",
+        meta.get("source"),
+        meta.get("schema"),
+        meta.get("detail"),
+        meta.get("rowCount"),
+    )
+    if df is None or df.empty:
         return None
-
-    logger.info("Zone status live query config detected for database=%s", influx_database)
-
-    try:
-        from influxdb_client_3 import InfluxDBClient3  # Lazy import keeps fallback safe if package is unavailable.
-    except Exception as exc:
-        logger.warning("Zone status live query unavailable: influxdb_client_3 import failed (%s)", exc)
-        return None
-
-    client = InfluxDBClient3(host=influx_host, database=influx_database, token=influx_token)
-    safe_vcpps = _safe_sql_literal(vcpps_id)
-    start_literal = _sql_timestamp_literal(time_window_start_utc or "")
-    end_literal = _sql_timestamp_literal(time_window_end_utc or "")
-
-    if start_literal and end_literal:
-        time_clause = f"time >= TIMESTAMP '{start_literal}' AND time <= TIMESTAMP '{end_literal}'"
-    elif start_literal:
-        time_clause = f"time >= TIMESTAMP '{start_literal}'"
-    elif end_literal:
-        time_clause = f"time <= TIMESTAMP '{end_literal}'"
-    else:
-        time_clause = f"time >= now() - interval '{lookback_minutes} minutes'"
-
-    query = f"""
-    SELECT time, pa, machine, sensor, value
-    FROM iox.sensor
-    WHERE "vcppsId" = '{safe_vcpps}'
-          AND {time_clause}
-    ORDER BY time ASC
-    """.strip()
-
-    logger.info("Zone status live query start for vcppsId=%s lookback_minutes=%s", vcpps_id, lookback_minutes)
-    logger.warning("Zone status debug SQL: %s", query)
-    try:
-        table = client.query(query=query, language="sql")
-        if table is None:
-            logger.warning("Zone status fallback reason: live query returned no table for vcppsId=%s", vcpps_id)
-            return None
-        data = table.to_pandas()
-        if data is None or data.empty:
-            logger.warning("Zone status debug: live query rows=0 for vcppsId=%s", vcpps_id)
-            logger.warning("Zone status fallback reason: live query returned empty rows for vcppsId=%s", vcpps_id)
-            return None
-        logger.warning("Zone status debug: live query rows=%s for vcppsId=%s", len(data), vcpps_id)
-        logger.info("Zone status live query succeeded for vcppsId=%s rows=%s", vcpps_id, len(data))
-        return data
-    except Exception as exc:
-        logger.warning("Zone status fallback reason: live query failed for vcppsId=%s: %s", vcpps_id, exc)
-        return None
+    keep = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in df.columns]
+    return df[keep] if keep else df
 
 
 def _query_influx_available_skus(
@@ -1271,64 +1235,14 @@ def _query_influx_available_skus(
     lookback_hours: int = 168,
     limit: int = 64,
 ) -> List[str]:
-    influx_host = os.getenv("INFLUX_HOST")
-    influx_database = os.getenv("INFLUX_DATABASE")
-    influx_token = os.getenv("INFLUX_TOKEN")
-    if not influx_host or not influx_database or not influx_token:
-        return []
+    from .telemetry_adapter import query_available_skus
 
-    try:
-        from influxdb_client_3 import InfluxDBClient3
-    except Exception:
-        return []
-
-    client = InfluxDBClient3(host=influx_host, database=influx_database, token=influx_token)
-    safe_vcpps = _safe_sql_literal(vcpps_id)
-    tenant_clause = ""
-    tenant_token = str(tenant_id or "").strip()
-    if tenant_token:
-        tenant_clause = f" AND \"companyId\" = '{_safe_sql_literal(tenant_token)}'"
-    tenant_clauses = [tenant_clause, ""] if tenant_clause else [""]
-
-    table_candidates = [
-        str(os.getenv("INFLUX_TELEMETRY_TABLE") or "").strip(),
-        "simulation_telemetry",
-        "iox.simulation_telemetry",
-        "iox.sensor",
-        "sensor",
-    ]
-    table_candidates = [item for item in dict.fromkeys(table_candidates) if item]
-    sku_candidates = ['"activeSku"', '"sku"', '"skuId"']
-    detected: List[str] = []
-    for table_name in table_candidates:
-        for sku_col in sku_candidates:
-            for scoped_clause in tenant_clauses:
-                query = f"""
-                SELECT {sku_col} AS sku_value
-                FROM {table_name}
-                WHERE "vcppsId" = '{safe_vcpps}'
-                      {scoped_clause}
-                      AND time >= now() - interval '{int(max(1, lookback_hours))} hours'
-                      AND {sku_col} IS NOT NULL
-                ORDER BY time DESC
-                LIMIT {int(max(10, limit))}
-                """.strip()
-                try:
-                    table = client.query(query=query, language="sql")
-                    if table is None:
-                        continue
-                    frame = table.to_pandas()
-                except Exception:
-                    continue
-                if frame is None or frame.empty or "sku_value" not in frame.columns:
-                    continue
-                for token in frame["sku_value"].dropna().astype(str):
-                    sku = token.strip()
-                    if sku and sku not in detected:
-                        detected.append(sku)
-                if detected:
-                    return detected
-    return detected
+    return query_available_skus(
+        vcpps_id,
+        tenant_hint=tenant_id,
+        lookback_hours=lookback_hours,
+        limit=limit,
+    )
 
 
 def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> Optional[List[ZoneCard]]:
@@ -1339,10 +1253,16 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         logger.warning("Zone status fallback reason: no vcppsId in context or INFLUX_ACTIVE_VCPPS_ID")
         return None
 
+    tenant_hint = str(
+        (context or {}).get("tenantId")
+        or (context or {}).get("tenant")
+        or (context or {}).get("companyId")
+        or ""
+    ).strip() or None
     lookback_minutes = int(os.getenv("INFLUX_ZONE_LOOKBACK_MINUTES", "60"))
-    frame = _query_influx_zone_rows(requested_vcpps, lookback_minutes)
+    frame = _query_influx_zone_rows(requested_vcpps, lookback_minutes, tenant_hint=tenant_hint)
     if frame is None or frame.empty:
-        logger.warning("Zone status fallback reason: no usable rows returned from Influx query")
+        logger.warning("Zone status fallback reason: no usable rows returned from telemetry query")
         return None
 
     required = {"time", "pa", "value"}
@@ -1392,7 +1312,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         rows_per_hour = int(round(row_count * (60.0 / max(float(lookback_minutes), 1.0))))
 
         bullets = [
-            f"Source: live_influx ({requested_vcpps})",
+            f"Source: live_timescale ({requested_vcpps})",
             f"Latest value: {latest_value:.3f}",
             f"Baseline avg/std: {baseline_avg:.3f} / {baseline_std:.3f}",
             f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s, cadence: {cadence_seconds:.2f}s" if cadence_seconds is not None else f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s",
@@ -1419,7 +1339,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
                 zoneName=f"Process Area {pa}",
                 statusLabel=status_label,
                 severity=severity,
-                source="live_influx",
+                source="live_timescale",
                 alertsCount=alerts_count,
                 bullets=bullets,
                 updatedAt=latest_time.isoformat(),
@@ -1507,7 +1427,7 @@ def build_zone_status(context: Optional[Dict[str, Any]] = None) -> List[ZoneCard
                     card for card in live_cards
                     if _zone_matches_scope(card.zoneId, scoped_area_tokens)
                 ]
-        logger.warning("Zone status source selected: live_influx (cards=%s)", len(live_cards))
+        logger.warning("Zone status source selected: live_timescale (cards=%s)", len(live_cards))
         return live_cards
     logger.warning("Zone status unavailable for scope=%s", _context_scope_label(context))
     return []
@@ -3589,6 +3509,7 @@ def _build_telemetry_operator_plant_hierarchy_v2(
         lookback_minutes,
         time_window_start_utc=time_window_start_utc,
         time_window_end_utc=time_window_end_utc,
+        tenant_hint=tenant or None,
     )
     if frame is None or frame.empty:
         return None
@@ -3659,7 +3580,7 @@ def _build_telemetry_operator_plant_hierarchy_v2(
                 sensors=sensor_items,
                 operating=[
                     PlantHierarchyV2DetailItem(label="Telemetry rows", value=telemetry_row_count_label),
-                    PlantHierarchyV2DetailItem(label="Telemetry source", value="iox.sensor"),
+                    PlantHierarchyV2DetailItem(label="Telemetry source", value="timescale.sensor_telemetry"),
                 ],
                 technical_details={
                     "source": "live_telemetry",
@@ -3713,7 +3634,7 @@ def _build_telemetry_operator_plant_hierarchy_v2(
     resolved_sku = sku or "not_provided"
     return PlantHierarchyV2Response(
         source="live",
-        storage_backend="influx_live_hierarchy",
+        storage_backend="timescale_live_hierarchy",
         warning="Telemetry-aligned hierarchy is active for workflow scope selection.",
         warnings=warnings,
         context=PlantHierarchyV2ContextSummary(

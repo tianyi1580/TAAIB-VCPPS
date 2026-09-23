@@ -29,7 +29,7 @@ class ZoneCard(BaseModel):
     zoneName: str
     statusLabel: str
     severity: str  # low | medium | high | critical
-    source: Optional[str] = None  # live_influx | fallback
+    source: Optional[str] = None  # live_timescale | live_influx | fallback
     alertsCount: int
     bullets: List[str]
     updatedAt: str

@@ -130,7 +130,8 @@ def _load_backend_env() -> None:
         bool(os.getenv("INFLUX_DATABASE")),
         bool(os.getenv("INFLUX_TOKEN")),
     ])
-    if not influx_present:
+    timescale_present = bool(str(os.getenv("TIMESCALE_HOST") or "").strip() and os.getenv("TIMESCALE_PASSWORD"))
+    if not timescale_present and not influx_present:
         test_connections_env_path = Path(__file__).resolve().parents[2] / "scripts" / "test-connections" / ".env"
         test_connections_loaded = load_dotenv(dotenv_path=test_connections_env_path, override=False)
         logger.warning(
@@ -140,7 +141,9 @@ def _load_backend_env() -> None:
         )
 
     logger.warning(
-        "Influx env availability after startup load: host=%s database=%s token=%s active_vcpps=%s",
+        "Telemetry env after startup: timescale_host=%s timescale_password=%s influx_host=%s influx_database=%s influx_token=%s active_vcpps=%s",
+        "present" if bool(str(os.getenv("TIMESCALE_HOST") or "").strip()) else "missing",
+        "present" if bool(os.getenv("TIMESCALE_PASSWORD")) else "missing",
         "present" if bool(os.getenv("INFLUX_HOST")) else "missing",
         "present" if bool(os.getenv("INFLUX_DATABASE")) else "missing",
         "present" if bool(os.getenv("INFLUX_TOKEN")) else "missing",
@@ -712,12 +715,14 @@ def ready():
     missing: list[str] = []
     if not _first_nonempty(os.getenv("MONGO_URI"), os.getenv("MONGODB_URI")):
         missing.append("MONGO_URI|MONGODB_URI")
-    if not os.getenv("INFLUX_HOST"):
-        missing.append("INFLUX_HOST")
-    if not os.getenv("INFLUX_DATABASE"):
-        missing.append("INFLUX_DATABASE")
-    if not os.getenv("INFLUX_TOKEN"):
-        missing.append("INFLUX_TOKEN")
+    timescale_ok = bool(str(os.getenv("TIMESCALE_HOST") or "").strip() and os.getenv("TIMESCALE_PASSWORD"))
+    influx_ok = all([
+        bool(os.getenv("INFLUX_HOST")),
+        bool(os.getenv("INFLUX_DATABASE")),
+        bool(os.getenv("INFLUX_TOKEN")),
+    ])
+    if not timescale_ok and not influx_ok:
+        missing.append("TIMESCALE_HOST+TIMESCALE_PASSWORD|INFLUX_HOST+INFLUX_DATABASE+INFLUX_TOKEN")
     spark_enabled = str(os.getenv("SPARK_MATERIALIZE_ON_RUN", "1")).strip().lower() in {"1", "true", "yes", "on"}
     spark_required = str(os.getenv("RUN_COMPUTE_SPARK_REQUIRED", "1")).strip().lower() in {"1", "true", "yes", "on"}
     spark_missing_dependencies: list[str] = []
@@ -740,6 +745,7 @@ def ready():
         "mode": "strict" if READINESS_REQUIRE_LIVE_CONFIG else "degraded_allowed",
         "trust_gateway_identity_headers": TRUST_GATEWAY_IDENTITY_HEADERS,
         "missing_live_config": missing,
+        "telemetry_backend": "timescale" if timescale_ok else ("influx" if influx_ok else "none"),
         "peer_ready_requirements_enabled": WS_A_READY_REQUIRE_PEERS,
         "peer_ready_checks": peer_results,
         "spark_required": spark_required,
@@ -1812,9 +1818,12 @@ def echo_modeling_context(
 def api_telemetry_window(
     vcppsId: str = Query(...),
     lookbackHours: int = Query(default=24, ge=1, le=168),
+    tenantId: Optional[str] = Query(default=None),
 ):
-    """Returns available telemetry time bounds for a vCPPS from Influx (used to constrain Step-0 picker)."""
-    return TelemetryWindowResponse(**get_telemetry_window(vcppsId, lookback_hours=lookbackHours))
+    """Returns available telemetry time bounds for a vCPPS (Timescale preferred; Influx fallback)."""
+    return TelemetryWindowResponse(
+        **get_telemetry_window(vcppsId, lookback_hours=lookbackHours, tenant_hint=tenantId)
+    )
 
 
 @app.get("/api/model-compatibility", response_model=ModelCompatibilityResponse)

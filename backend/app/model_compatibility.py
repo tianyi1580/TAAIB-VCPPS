@@ -33,6 +33,7 @@ _ANOMALY_SIGNAL_TOKENS = [
 
 
 def _get_influx_client():
+    """Optional Influx client for legacy event tables (faults/states). Telemetry uses Timescale."""
     influx_host = os.getenv("INFLUX_HOST")
     influx_database = os.getenv("INFLUX_DATABASE")
     influx_token = os.getenv("INFLUX_TOKEN")
@@ -69,8 +70,10 @@ def _read_json(path: Path) -> Optional[Dict[str, Any]]:
 
 
 def _load_live_telemetry_profile(vcpps_id: str, lookback_hours: int) -> Dict[str, Any]:
-    client, err = _get_influx_client()
-    if client is None:
+    from .telemetry_adapter import query_sensor_telemetry
+
+    df, meta = query_sensor_telemetry(vcpps_id, lookback_hours=lookback_hours, signal_type="sensor")
+    if df is None:
         return {
             "available": False,
             "rowCount": 0,
@@ -80,18 +83,11 @@ def _load_live_telemetry_profile(vcpps_id: str, lookback_hours: int) -> Dict[str
             "sensorCount": 0,
             "sensorSample": [],
             "activeSkus": [],
-            "detail": err,
+            "detail": meta.get("detail") or "telemetry query failed",
+            "source": meta.get("source"),
+            "schema": meta.get("schema"),
         }
-    safe_vcpps = _safe_sql_literal(vcpps_id)
-    query = f"""
-    SELECT time, pa, machine, "machineName", sensor, value, "activeSku", "userId", "vcppsId"
-    FROM iox.sensor
-    WHERE "vcppsId" = '{safe_vcpps}'
-      AND time >= now() - interval '{int(lookback_hours)} hours'
-    ORDER BY time ASC
-    """.strip()
-    df = _query_df(client, query)
-    if df is None or df.empty:
+    if df.empty:
         return {
             "available": False,
             "rowCount": 0,
@@ -102,6 +98,8 @@ def _load_live_telemetry_profile(vcpps_id: str, lookback_hours: int) -> Dict[str
             "sensorSample": [],
             "activeSkus": [],
             "detail": "No telemetry rows returned for the selected lookback.",
+            "source": meta.get("source"),
+            "schema": meta.get("schema"),
         }
     sensors = sorted(df["sensor"].dropna().astype(str).unique().tolist()) if "sensor" in df.columns else []
     active_skus = sorted([item for item in df["activeSku"].dropna().astype(str).unique().tolist() if item]) if "activeSku" in df.columns else []
@@ -115,6 +113,8 @@ def _load_live_telemetry_profile(vcpps_id: str, lookback_hours: int) -> Dict[str
         "sensorSample": sensors[:30],
         "activeSkus": active_skus[:20],
         "detail": "ok",
+        "source": meta.get("source"),
+        "schema": meta.get("schema"),
     }
 
 

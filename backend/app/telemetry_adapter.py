@@ -1,0 +1,591 @@
+"""
+Live telemetry reader for Intelligence.
+
+Primary source: TimescaleDB per-tenant schema
+  taaib_tenant_{8hex}.sensor_telemetry
+Legacy Influx (basyx / iox.sensor) is only used when Timescale is not configured.
+
+Returned DataFrames use the historical Influx column names so existing
+pipeline / model code keeps working:
+  time, pa, machine, machineName, sensor, value, activeSku, userId, vcppsId
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+_SCHEMA_RE = re.compile(r"^taaib_tenant_[a-fA-F0-9]{1,8}$")
+_HEX8_RE = re.compile(r"^[a-fA-F0-9]{8}$")
+_OBJECT_ID_RE = re.compile(r"^[a-fA-F0-9]{24}$")
+
+
+def _safe_sql_literal(value: str) -> str:
+    return (value or "").replace("'", "''")
+
+
+def _quote_ident(name: str) -> str:
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+def is_timescale_configured() -> bool:
+    return bool(str(os.getenv("TIMESCALE_HOST") or "").strip() and os.getenv("TIMESCALE_PASSWORD"))
+
+
+def is_influx_configured() -> bool:
+    return bool(
+        os.getenv("INFLUX_HOST")
+        and os.getenv("INFLUX_DATABASE")
+        and os.getenv("INFLUX_TOKEN")
+    )
+
+
+def telemetry_backend() -> str:
+    """Prefer Timescale; fall back to Influx only when Timescale env is missing."""
+    if is_timescale_configured():
+        return "timescale"
+    if is_influx_configured():
+        return "influx"
+    return "none"
+
+
+def timescale_schema_from_tenant_id(tenant_id: Optional[str]) -> Optional[str]:
+    raw = str(tenant_id or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("taaib_tenant_"):
+        return raw if _SCHEMA_RE.match(raw) else None
+    short = re.sub(r"[^a-fA-F0-9]", "", raw)[:8]
+    if not _HEX8_RE.match(short):
+        return None
+    return f"taaib_tenant_{short.lower()}"
+
+
+def _mongo_client():
+    uri = (
+        os.getenv("MONGODB_URI")
+        or os.getenv("MONGO_URI")
+        or ""
+    ).strip()
+    if not uri:
+        return None, "Missing MONGODB_URI/MONGO_URI"
+    try:
+        from pymongo import MongoClient
+    except Exception as exc:
+        return None, f"pymongo import failed: {exc}"
+    try:
+        client = MongoClient(uri, serverSelectionTimeoutMS=2500)
+        client.admin.command("ping")
+        return client, None
+    except Exception as exc:
+        return None, f"Mongo connect failed: {exc}"
+
+
+def _mongo_db(client):
+    name = (
+        os.getenv("MONGODB_DB")
+        or os.getenv("MONGO_DB")
+        or "taaib"
+    ).strip()
+    return client[name]
+
+
+def _payload_dict(doc: Dict[str, Any]) -> Dict[str, Any]:
+    payload = doc.get("payload")
+    if isinstance(payload, dict):
+        nested = payload.get("payload")
+        if isinstance(nested, dict):
+            merged = dict(payload)
+            merged.update(nested)
+            return merged
+        return payload
+    return {}
+
+
+def resolve_timescale_schema(
+    vcpps_id: str,
+    tenant_hint: Optional[str] = None,
+) -> Tuple[Optional[str], str]:
+    """
+    Resolve taaib_tenant_{8hex} for a vCPPS.
+    Order: explicit schema hint → tenant ObjectId → stamped Vcpps Mongo doc → companyId→tenant map.
+    """
+    direct = timescale_schema_from_tenant_id(tenant_hint)
+    if direct:
+        return direct, "tenant_hint"
+
+    client, err = _mongo_client()
+    if client is None:
+        return None, err or "mongo_unavailable"
+
+    try:
+        db = _mongo_db(client)
+        safe_vcpps = str(vcpps_id or "").strip()
+        if safe_vcpps:
+            doc = db["vcpps"].find_one(
+                {
+                    "$or": [
+                        {"payload.vcppsId": safe_vcpps},
+                        {"payload.payload.vcppsId": safe_vcpps},
+                        {"vcppsId": safe_vcpps},
+                    ]
+                },
+                {
+                    "payload.timescaleSchema": 1,
+                    "payload.influxDatabase": 1,
+                    "payload.tenantId": 1,
+                    "payload.companyId": 1,
+                    "payload.companyID": 1,
+                    "payload.payload.timescaleSchema": 1,
+                    "payload.payload.influxDatabase": 1,
+                    "payload.payload.tenantId": 1,
+                    "payload.payload.companyId": 1,
+                },
+            )
+            if doc:
+                payload = _payload_dict(doc)
+                for key in ("timescaleSchema", "influxDatabase"):
+                    schema = timescale_schema_from_tenant_id(payload.get(key))
+                    if schema:
+                        return schema, f"vcpps.{key}"
+                schema = timescale_schema_from_tenant_id(payload.get("tenantId"))
+                if schema:
+                    return schema, "vcpps.tenantId"
+
+                company_id = str(payload.get("companyId") or payload.get("companyID") or "").strip()
+                if company_id:
+                    schema, how = _schema_from_company_id(db, company_id)
+                    if schema:
+                        return schema, how
+
+        hint = str(tenant_hint or "").strip()
+        if hint:
+            schema, how = _schema_from_company_id(db, hint)
+            if schema:
+                return schema, how
+        return None, "schema_not_found"
+    except Exception as exc:
+        logger.warning("resolve_timescale_schema failed for %s: %s", vcpps_id, exc)
+        return None, str(exc)
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+
+def _schema_from_company_id(db, company_id: str) -> Tuple[Optional[str], str]:
+    values: List[Any] = [company_id]
+    if _OBJECT_ID_RE.match(company_id):
+        try:
+            from bson import ObjectId
+
+            values.append(ObjectId(company_id))
+        except Exception:
+            pass
+    tenant = db["subscription_tenants"].find_one(
+        {"companyId": {"$in": values}},
+        {"_id": 1},
+    )
+    if not tenant:
+        return None, "company_tenant_not_found"
+    schema = timescale_schema_from_tenant_id(str(tenant.get("_id")))
+    if schema:
+        return schema, "subscription_tenant.companyId"
+    return None, "company_tenant_invalid_id"
+
+
+def _get_timescale_connection():
+    if not is_timescale_configured():
+        return None, "Missing TIMESCALE_HOST/TIMESCALE_PASSWORD"
+    try:
+        import psycopg2
+    except Exception as exc:
+        return None, f"psycopg2 import failed: {exc}"
+    try:
+        conn = psycopg2.connect(
+            host=str(os.getenv("TIMESCALE_HOST") or "").strip(),
+            port=int(os.getenv("TIMESCALE_PORT") or 6543),
+            user=os.getenv("TIMESCALE_USER") or "taaib_admin",
+            password=os.getenv("TIMESCALE_PASSWORD"),
+            dbname=os.getenv("TIMESCALE_DB") or "taaib_telemetry",
+            sslmode="disable",
+            connect_timeout=10,
+        )
+        return conn, None
+    except Exception as exc:
+        return None, f"Timescale connect failed: {exc}"
+
+
+def _get_influx_client():
+    if not is_influx_configured():
+        return None, "Missing INFLUX_HOST/INFLUX_DATABASE/INFLUX_TOKEN"
+    try:
+        from influxdb_client_3 import InfluxDBClient3
+    except Exception as exc:
+        return None, f"Influx client import failed: {exc}"
+    return (
+        InfluxDBClient3(
+            host=os.getenv("INFLUX_HOST"),
+            database=os.getenv("INFLUX_DATABASE"),
+            token=os.getenv("INFLUX_TOKEN"),
+        ),
+        None,
+    )
+
+
+def _legacy_rename(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return df if df is not None else pd.DataFrame()
+    rename = {
+        "process_area_id": "pa",
+        "machine_id": "machine",
+        "machine_name": "machineName",
+        "sensor_id": "sensor",
+        "signal_value": "value",
+        "active_sku": "activeSku",
+        "user_id": "userId",
+        "vcpps_id": "vcppsId",
+    }
+    out = df.rename(columns={k: v for k, v in rename.items() if k in df.columns and v not in df.columns})
+    return out
+
+
+def _query_timescale_df(sql: str, params: Optional[tuple] = None) -> Tuple[Optional[pd.DataFrame], Optional[str]]:
+    conn, err = _get_timescale_connection()
+    if conn is None:
+        return None, err
+    try:
+        df = pd.read_sql_query(sql, conn, params=params)
+        return _legacy_rename(df), None
+    except Exception as exc:
+        return None, str(exc)
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _query_influx_df(sql: str) -> Tuple[Optional[pd.DataFrame], Optional[str]]:
+    client, err = _get_influx_client()
+    if client is None:
+        return None, err
+    try:
+        table = client.query(query=sql, language="sql")
+        if table is None:
+            return pd.DataFrame(), None
+        return table.to_pandas(), None
+    except Exception as exc:
+        return None, str(exc)
+
+
+def _time_clause_relative(hours: Optional[int] = None, minutes: Optional[int] = None) -> str:
+    if hours is not None:
+        return f"time >= now() - interval '{int(hours)} hours'"
+    return f"time >= now() - interval '{int(minutes or 60)} minutes'"
+
+
+def _time_clause_window(
+    *,
+    lookback_minutes: Optional[int] = None,
+    lookback_hours: Optional[int] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+    dialect: str,
+) -> str:
+    start = str(time_window_start_utc or "").strip()
+    end = str(time_window_end_utc or "").strip()
+    if dialect == "timescale":
+        if start and end:
+            return "time >= %s::timestamptz AND time <= %s::timestamptz"
+        if start:
+            return "time >= %s::timestamptz"
+        if end:
+            return "time <= %s::timestamptz"
+        if lookback_hours is not None:
+            return _time_clause_relative(hours=lookback_hours)
+        return _time_clause_relative(minutes=lookback_minutes or 60)
+
+    # Influx SQL
+    def _ts_lit(value: str) -> Optional[str]:
+        token = value.strip()
+        if not token:
+            return None
+        safe = _safe_sql_literal(token.replace("Z", "+00:00") if token.endswith("Z") else token)
+        return f"TIMESTAMP '{safe}'"
+
+    start_lit = _ts_lit(start)
+    end_lit = _ts_lit(end)
+    if start_lit and end_lit:
+        return f"time >= {start_lit} AND time <= {end_lit}"
+    if start_lit:
+        return f"time >= {start_lit}"
+    if end_lit:
+        return f"time <= {end_lit}"
+    if lookback_hours is not None:
+        return _time_clause_relative(hours=lookback_hours)
+    return _time_clause_relative(minutes=lookback_minutes or 60)
+
+
+def query_sensor_telemetry(
+    vcpps_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    lookback_minutes: Optional[int] = None,
+    lookback_hours: Optional[int] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+    signal_type: str = "sensor",
+    columns: Optional[List[str]] = None,
+) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
+    """
+    Fetch telemetry for one vCPPS.
+    Returns (dataframe_or_None, meta) where meta has source/schema/detail.
+    """
+    backend = telemetry_backend()
+    meta: Dict[str, Any] = {"source": backend, "vcppsId": vcpps_id}
+
+    if backend == "none":
+        meta["detail"] = "Missing TIMESCALE_* (preferred) or INFLUX_* configuration"
+        return None, meta
+
+    if backend == "timescale":
+        schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+        meta["schema"] = schema
+        meta["schemaResolvedVia"] = how
+        if not schema or not _SCHEMA_RE.match(schema):
+            meta["detail"] = f"Could not resolve Timescale schema ({how})"
+            return None, meta
+
+        time_sql = _time_clause_window(
+            lookback_minutes=lookback_minutes,
+            lookback_hours=lookback_hours,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+            dialect="timescale",
+        )
+        select_cols = ", ".join(
+            [
+                "time",
+                "process_area_id",
+                "machine_id",
+                "machine_name",
+                "sensor_id",
+                "actuator_id",
+                "signal_type",
+                "signal_value",
+                "active_sku",
+                "user_id",
+                "vcpps_id",
+            ]
+        )
+        params: List[Any] = [str(vcpps_id)]
+        type_clause = ""
+        if signal_type:
+            type_clause = " AND signal_type = %s"
+            params.append(str(signal_type))
+
+        if "%s::timestamptz" in time_sql:
+            # parameterized window
+            start = str(time_window_start_utc or "").strip() or None
+            end = str(time_window_end_utc or "").strip() or None
+            if start and end:
+                params.extend([start, end])
+            elif start:
+                params.append(start)
+            elif end:
+                params.append(end)
+
+        sql = f"""
+        SELECT {select_cols}
+        FROM {_quote_ident(schema)}.sensor_telemetry
+        WHERE vcpps_id = %s
+          {type_clause}
+          AND {time_sql}
+        ORDER BY time ASC
+        """.strip()
+        df, err = _query_timescale_df(sql, tuple(params))
+        if err:
+            meta["detail"] = err
+            return None, meta
+        # Prefer sensor_id; for actuators expose actuator_id as sensor so models still see a tag id.
+        if df is not None and not df.empty and "sensor" in df.columns and "actuator_id" in df.columns:
+            df = df.copy()
+            empty_sensor = df["sensor"].isna() | (df["sensor"].astype(str).str.strip() == "")
+            df.loc[empty_sensor, "sensor"] = df.loc[empty_sensor, "actuator_id"]
+        meta["detail"] = "ok"
+        meta["rowCount"] = int(len(df)) if df is not None else 0
+        return df, meta
+
+    # Influx fallback (shared basyx / iox.sensor)
+    table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+    time_sql = _time_clause_window(
+        lookback_minutes=lookback_minutes,
+        lookback_hours=lookback_hours,
+        time_window_start_utc=time_window_start_utc,
+        time_window_end_utc=time_window_end_utc,
+        dialect="influx",
+    )
+    safe_vcpps = _safe_sql_literal(vcpps_id)
+    wanted = columns or [
+        "time",
+        "pa",
+        "machine",
+        '"machineName"',
+        "sensor",
+        "value",
+        '"activeSku"',
+        '"userId"',
+        '"vcppsId"',
+    ]
+    sql = f"""
+    SELECT {", ".join(wanted)}
+    FROM {table}
+    WHERE "vcppsId" = '{safe_vcpps}'
+      AND {time_sql}
+    ORDER BY time ASC
+    """.strip()
+    df, err = _query_influx_df(sql)
+    if err:
+        meta["detail"] = err
+        return None, meta
+    meta["detail"] = "ok"
+    meta["rowCount"] = int(len(df)) if df is not None else 0
+    meta["table"] = table
+    return df, meta
+
+
+def _candidate_lookbacks(requested_hours: int) -> list[int]:
+    requested = max(1, int(requested_hours))
+    candidates = [requested]
+    for hours in (96, 72, 48, 24, 12, 6, 3, 1):
+        if hours <= requested:
+            candidates.append(hours)
+    return list(dict.fromkeys(candidates))
+
+
+def get_telemetry_window(
+    vcpps_id: str,
+    lookback_hours: int = 24,
+    tenant_hint: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Returns min/max timestamps available for a vCPPS within a discovery lookback.
+    """
+    backend = telemetry_backend()
+    if backend == "none":
+        return {
+            "source": "fallback",
+            "vcppsId": vcpps_id,
+            "available_start_utc": None,
+            "available_end_utc": None,
+            "row_count": 0,
+            "detail": "Missing TIMESCALE_* or INFLUX_* configuration",
+        }
+
+    last_error = "No rows returned for telemetry window discovery query."
+    resolved_lookback = int(lookback_hours)
+    best: Optional[pd.DataFrame] = None
+
+    for hours in _candidate_lookbacks(lookback_hours):
+        if backend == "timescale":
+            schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+            if not schema:
+                last_error = f"Could not resolve Timescale schema ({how})"
+                break
+            sql = f"""
+            SELECT MIN(time) AS min_time, MAX(time) AS max_time, COUNT(*)::int AS row_count
+            FROM {_quote_ident(schema)}.sensor_telemetry
+            WHERE vcpps_id = %s
+              AND time >= now() - interval '{int(hours)} hours'
+            """.strip()
+            df, err = _query_timescale_df(sql, (str(vcpps_id),))
+        else:
+            safe_vcpps = _safe_sql_literal(vcpps_id)
+            table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+            sql = f"""
+            SELECT MIN(time) AS min_time, MAX(time) AS max_time, COUNT(*) AS row_count
+            FROM {table}
+            WHERE "vcppsId" = '{safe_vcpps}'
+              AND time >= now() - interval '{int(hours)} hours'
+            """.strip()
+            df, err = _query_influx_df(sql)
+
+        if err:
+            last_error = err
+            logger.warning("Telemetry window discovery failed for %s at %sh: %s", vcpps_id, hours, err)
+            continue
+        if df is not None and not df.empty and int(df.iloc[0].get("row_count") or 0) > 0:
+            best = df
+            resolved_lookback = hours
+            break
+
+    if best is None or best.empty:
+        return {
+            "source": "fallback",
+            "vcppsId": vcpps_id,
+            "available_start_utc": None,
+            "available_end_utc": None,
+            "row_count": 0,
+            "detail": last_error,
+        }
+
+    row = best.iloc[0].to_dict()
+
+    def _to_iso(value: Any) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        ts = pd.to_datetime(value, utc=True, errors="coerce")
+        if pd.isna(ts):
+            return None
+        return ts.isoformat()
+
+    row_count = int(row.get("row_count") or 0)
+    source_label = "live_timescale" if backend == "timescale" else "live_influx"
+    return {
+        "source": source_label,
+        "vcppsId": vcpps_id,
+        "available_start_utc": _to_iso(row.get("min_time")),
+        "available_end_utc": _to_iso(row.get("max_time")),
+        "row_count": row_count,
+        "detail": (
+            f"ok (resolved discovery lookback={resolved_lookback}h)"
+            if row_count > 0
+            else f"No telemetry rows found in lookback window (resolved discovery lookback={resolved_lookback}h)."
+        ),
+    }
+
+
+def query_available_skus(
+    vcpps_id: str,
+    tenant_hint: Optional[str] = None,
+    *,
+    lookback_hours: int = 168,
+    limit: int = 64,
+) -> List[str]:
+    df, meta = query_sensor_telemetry(
+        vcpps_id,
+        tenant_hint=tenant_hint,
+        lookback_hours=lookback_hours,
+        signal_type="",  # both sensor and actuator rows may carry active_sku
+    )
+    if df is None or df.empty or "activeSku" not in df.columns:
+        logger.info("SKU discovery empty for %s: %s", vcpps_id, meta.get("detail"))
+        return []
+    values = (
+        df["activeSku"]
+        .dropna()
+        .astype(str)
+        .map(lambda item: item.strip())
+        .loc[lambda series: series != ""]
+        .drop_duplicates()
+        .tolist()
+    )
+    return values[: max(1, int(limit))]

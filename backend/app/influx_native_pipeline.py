@@ -114,8 +114,8 @@ def build_bronze_frame(
     bronze["vcpps_id"] = vcpps
     bronze["stream_id"] = stream
     bronze["run_id"] = run_id
-    bronze["source"] = "influx_sensor"
-    bronze["dataset"] = "iox.sensor"
+    bronze["source"] = "timescale_sensor" if str(os.getenv("TIMESCALE_HOST") or "").strip() else "influx_sensor"
+    bronze["dataset"] = "sensor_telemetry" if str(os.getenv("TIMESCALE_HOST") or "").strip() else "iox.sensor"
     bronze["modeling_type_id"] = modeling_type or "A-1-Descriptive-RegimeConditioned-LiveInflux"
     bronze["horizon"] = str(horizon or "")
     bronze["sku_mode"] = str(sku_mode or "")
