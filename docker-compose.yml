@@ -579,7 +579,7 @@ services:
       - CORS_ALLOW_ORIGINS=https://intelligence.tiemac.com
       - VCPPS_API_URL=http://vcpps-api:5000
       - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
-      - TIEMAC_API_BASE_URL=https://api.tiemac.com/
+      - TIEMAC_API_BASE_URL=http://vcpps-api:5000
       - TIEMAC_API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
       - TIEMAC_VCPPS_CONTROL_PATH_TEMPLATE=/vcpps/{vcppsId}
       - TIMESCALE_HOST=${TIMESCALE_HOST:-45.17.104.83}

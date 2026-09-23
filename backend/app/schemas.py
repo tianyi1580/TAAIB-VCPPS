@@ -745,6 +745,7 @@ class VCPPSListItem(BaseModel):
     name: str
     tenant_id: str
     status: str
+    company_id: Optional[str] = None
 
 
 class VCPPSListResponse(BaseModel):

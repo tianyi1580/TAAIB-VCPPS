@@ -2311,12 +2311,18 @@ def _normalize_vcpps_item(item: Dict[str, Any]) -> Optional[VCPPSListItem]:
         or candidate.get("displayName")
         or candidate.get("label")
     )
+    company_raw = (
+        candidate.get("companyId")
+        or candidate.get("companyID")
+        or candidate.get("company_id")
+        or candidate.get("organizationId")
+    )
+    company_id = str(company_raw).strip() if company_raw not in (None, "") else None
     tenant_id = (
         candidate.get("tenant_id")
         or candidate.get("tenantId")
         or candidate.get("tenant")
-        or candidate.get("companyId")
-        or candidate.get("organizationId")
+        or company_id
         or "unknown"
     )
     status = candidate.get("status") or "unknown"
@@ -2326,14 +2332,22 @@ def _normalize_vcpps_item(item: Dict[str, Any]) -> Optional[VCPPSListItem]:
         name=str(display_name or vcpps_id),
         tenant_id=str(tenant_id),
         status=str(status),
+        company_id=company_id,
     )
+
+
+def _item_tenant_tokens(item: VCPPSListItem) -> set[str]:
+    tokens = {item.tenant_id.strip().lower()}
+    if item.company_id:
+        tokens.add(item.company_id.strip().lower())
+    return {t for t in tokens if t}
 
 
 def _filter_by_tenant(items: List[VCPPSListItem], tenant_id: Optional[str]) -> List[VCPPSListItem]:
     if not tenant_id:
         return items
     tenant_norm = tenant_id.strip().lower()
-    filtered = [item for item in items if item.tenant_id.strip().lower() == tenant_norm]
+    filtered = [item for item in items if tenant_norm in _item_tenant_tokens(item)]
     if filtered:
         return filtered
 
@@ -2365,7 +2379,7 @@ def _filter_by_tenant(items: List[VCPPSListItem], tenant_id: Optional[str]) -> L
                         if by_company.get("companyId") is not None:
                             aliases.add(str(by_company["companyId"]).lower())
                 alias_filtered = [
-                    item for item in items if item.tenant_id.strip().lower() in aliases
+                    item for item in items if _item_tenant_tokens(item) & aliases
                 ]
                 if alias_filtered:
                     return alias_filtered

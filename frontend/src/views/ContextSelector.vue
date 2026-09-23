@@ -314,7 +314,11 @@ const vcppsOptions = computed(() => {
   if (tenantMatchIds.value.size === 0) {
     return allVcppsOptions.value
   }
-  return allVcppsOptions.value.filter((v) => tenantMatchIds.value.has(v.tenant_id))
+  return allVcppsOptions.value.filter((v) => {
+    if (tenantMatchIds.value.has(v.tenant_id)) return true
+    if (v.company_id && tenantMatchIds.value.has(v.company_id)) return true
+    return false
+  })
 })
 
 const selectedTenantDisplay = computed(() => {

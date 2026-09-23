@@ -481,6 +481,7 @@ export interface VCPPSListItem {
   name: string
   tenant_id: string
   status: string
+  company_id?: string | null
 }
 
 export interface VCPPSListResponse {
