@@ -177,6 +177,13 @@ async function ensureTenantTimescaleSchema(tenantId) {
     await client.query(
       `CREATE INDEX IF NOT EXISTS ${idx}_tenant_vcpps_time ON ${schema}.sensor_telemetry (tenant_id, vcpps_id, time DESC)`
     );
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${schema}.vcpps_labels (
+        vcpps_id      TEXT PRIMARY KEY,
+        display_name  TEXT NOT NULL,
+        updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
     const roleResult = await ensureTenantReadRole(client, tenantId, schema);
     if (roleResult.error || !roleResult.role || !roleResult.password) {
       return {
@@ -474,6 +481,102 @@ async function dropTenantTimescale(tenantId) {
   }
 }
 
+/**
+ * Upsert friendly vCPPS names into tenant schema so Grafana variables can
+ * show __text (name) / __value (vcpps_id). Source of truth: Mongo Vcpps.
+ */
+async function syncVcppsLabels(schema, labels = [], tenantId = null) {
+  const name = String(schema || '');
+  if (!/^taaib_tenant_[a-fA-F0-9]{1,8}$/.test(name)) {
+    return { skipped: true, reason: 'invalid_schema' };
+  }
+  if (!isTimescaleConfigured()) {
+    return { skipped: true, reason: 'timescale_not_configured' };
+  }
+  const rows = (labels || [])
+    .map((row) => ({
+      vcppsId: String(row.vcppsId || '').trim(),
+      displayName: String(row.displayName || '').trim(),
+    }))
+    .filter((row) => row.vcppsId && row.displayName);
+  if (!rows.length) return { schema: name, upserted: 0 };
+
+  const cfg = resolveTimescaleAdminConfig();
+  const client = new Client(cfg);
+  try {
+    await client.connect();
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS ${name}.vcpps_labels (
+        vcpps_id      TEXT PRIMARY KEY,
+        display_name  TEXT NOT NULL,
+        updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    let upserted = 0;
+    for (const row of rows) {
+      await client.query(
+        `INSERT INTO ${name}.vcpps_labels (vcpps_id, display_name, updated_at)
+         VALUES ($1, $2, NOW())
+         ON CONFLICT (vcpps_id) DO UPDATE
+           SET display_name = EXCLUDED.display_name,
+               updated_at = NOW()`,
+        [row.vcppsId, row.displayName],
+      );
+      upserted += 1;
+    }
+    const short = name.replace(/^taaib_tenant_/i, '').toLowerCase();
+    const role = /^[a-f0-9]{1,8}$/.test(short) ? `taaib_ro_${short}` : timescaleRoleName(tenantId);
+    if (role) {
+      try {
+        await execFormat(client, 'GRANT SELECT ON ALL TABLES IN SCHEMA %I TO %I', [name, role]);
+      } catch (grantErr) {
+        console.warn('[timescaleTenantService] vcpps_labels grant failed:', grantErr.message);
+      }
+    }
+    return { schema: name, upserted };
+  } catch (err) {
+    console.warn('[timescaleTenantService] syncVcppsLabels failed:', err.message);
+    return { skipped: true, schema: name, error: err.message };
+  } finally {
+    try {
+      await client.end();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/**
+ * Load Mongo vCPPS for a company and sync display labels into Timescale.
+ */
+async function syncVcppsLabelsForCompany(schema, companyId, tenantId = null) {
+  const companyKey = String(companyId || '').trim();
+  if (!companyKey) return { skipped: true, reason: 'no_company' };
+  let Vcpps;
+  try {
+    Vcpps = require('../../models/Vcpps');
+  } catch (err) {
+    return { skipped: true, reason: 'vcpps_model', error: err.message };
+  }
+  const docs = await Vcpps.find({
+    $or: [
+      { 'payload.companyId': companyKey },
+      { 'payload.companyID': companyKey },
+    ],
+  })
+    .select('payload.vcppsId payload.userFriendlyName payload.simulationName')
+    .lean();
+  const labels = docs
+    .map((doc) => {
+      const p = doc?.payload || {};
+      const vcppsId = String(p.vcppsId || '').trim();
+      const displayName = String(p.userFriendlyName || p.simulationName || '').trim();
+      return vcppsId && displayName ? { vcppsId, displayName } : null;
+    })
+    .filter(Boolean);
+  return syncVcppsLabels(schema, labels, tenantId);
+}
+
 module.exports = {
   TIMESCALE_DS_CONFIG_VERSION,
   timescaleSchemaName,
@@ -492,4 +595,6 @@ module.exports = {
   assertConsoleSchema,
   buildTimescaleSensorPanelSql,
   tenantIdShort,
+  syncVcppsLabels,
+  syncVcppsLabelsForCompany,
 };

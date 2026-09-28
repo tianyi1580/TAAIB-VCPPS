@@ -146,6 +146,10 @@ export const adminApi = {
     axios.post(`${BASE}/admin/industry-templates/${id}/unmark`, {}, auth()).then((r) => r.data),
   deleteIndustryTemplate: (id: string) =>
     axios.post(`${BASE}/admin/industry-templates/${id}/delete`, {}, auth()).then((r) => r.data),
+  scanBasyxOrphans: () =>
+    axios.get(`${BASE}/admin/basyx-orphans`, auth()).then((r) => r.data),
+  deleteBasyxOrphans: (shellIds: string[]) =>
+    axios.post(`${BASE}/admin/basyx-orphans/delete`, { shellIds, confirm: true }, auth()).then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────

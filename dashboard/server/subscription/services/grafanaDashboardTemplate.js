@@ -6,7 +6,7 @@
  * The Influx datasource itself stays in the org either way.
  */
 
-const DASHBOARD_TEMPLATE_VERSION = 6;
+const DASHBOARD_TEMPLATE_VERSION = 7;
 
 function influxDs(uid) {
   return { type: 'influxdb', uid };
@@ -74,6 +74,11 @@ function tenantTelemetryTable(schema) {
 function timescaleVariableList(timescaleDatasourceUid, schema) {
   const datasource = postgresDs(timescaleDatasourceUid);
   const table = tenantTelemetryTable(schema);
+  const labelsTable = (() => {
+    const name = String(schema || '');
+    if (!/^taaib_tenant_[a-fA-F0-9]{1,8}$/.test(name)) return 'vcpps_labels';
+    return `${name}.vcpps_labels`;
+  })();
   return [
     queryVariable({
       name: 'vcpps',
@@ -82,9 +87,12 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
       includeAll: false,
       allValue: '',
       query: [
-        'SELECT DISTINCT vcpps_id',
-        'FROM ' + table,
-        'WHERE vcpps_id IS NOT NULL',
+        'SELECT DISTINCT',
+        "  COALESCE(NULLIF(l.display_name, ''), t.vcpps_id) AS __text,",
+        '  t.vcpps_id AS __value',
+        'FROM ' + table + ' t',
+        'LEFT JOIN ' + labelsTable + ' l ON l.vcpps_id = t.vcpps_id',
+        'WHERE t.vcpps_id IS NOT NULL',
         'ORDER BY 1',
       ].join('\n'),
     }),

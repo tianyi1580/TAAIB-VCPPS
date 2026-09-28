@@ -13,6 +13,7 @@ const {
   resolveTimescaleAdminConfig,
   buildTimescaleSensorPanelSql,
   TIMESCALE_DS_CONFIG_VERSION,
+  syncVcppsLabelsForCompany,
 } = require('./timescaleTenantService');
 const { DASHBOARD_TEMPLATE_VERSION, buildTenantOverviewDashboard } = require('./grafanaDashboardTemplate');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
@@ -1270,6 +1271,16 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       const influxUid = state.grafanaInfluxDatasourceUid;
       const timescaleUid = timescaleResult.datasourceUid || state.grafanaTimescaleDatasourceUid || null;
       const timescaleSchema = timescaleResult.schema || state.timescaleSchema || null;
+
+      // Keep Grafana vCPPS dropdown labels in sync with Mongo friendly names.
+      if (timescaleSchema && state.companyId) {
+        try {
+          await syncVcppsLabelsForCompany(timescaleSchema, state.companyId, state.tenantId);
+        } catch (labelErr) {
+          console.warn('[grafanaService] vcpps label sync skipped:', labelErr.message);
+        }
+      }
+
       const needsDashUpgrade =
         !!influxUid &&
         (state.details?.dashboardTemplateVersion !== DASHBOARD_TEMPLATE_VERSION ||
@@ -1473,6 +1484,14 @@ async function processGrafanaOutboxBatch({ limit = 10 } = {}) {
         );
         folderUid = mapping.folderUid || null;
         dashboardUid = mapping.dashboardUid || null;
+
+        if (timescaleResult.schema && tenant.companyId) {
+          try {
+            await syncVcppsLabelsForCompany(timescaleResult.schema, tenant.companyId, tenant._id);
+          } catch (labelErr) {
+            console.warn('[grafanaService] vcpps label sync (provision) skipped:', labelErr.message);
+          }
+        }
 
         // Add primary tenant user to Grafana org as Admin + set Keycloak claims
         try {

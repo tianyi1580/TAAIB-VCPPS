@@ -4,18 +4,21 @@ import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/su
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
 import ContentManagementAdminTab from './ContentManagementAdminTab.vue';
+import BasyxOrphansAdminTab from './BasyxOrphansAdminTab.vue';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'content_management' | 'platform_staff' | 'audit';
+type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'basyx_orphans' | 'content_management' | 'platform_staff' | 'audit';
 
 const activeTab = ref<Tab>('dashboard');
 const industryStartersTab = ref<{ load: () => Promise<void> } | null>(null);
 const contentManagementTab = ref<{ load: () => Promise<void> } | null>(null);
+const basyxOrphansTab = ref<{ load: () => Promise<void> } | null>(null);
 const allTabs: { id: Tab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'account_requests', label: 'Account Requests' },
   { id: 'tenants', label: 'Tenants' },
   { id: 'legacy_users', label: 'Legacy Users' },
   { id: 'industry_starters', label: 'Industry Starters' },
+  { id: 'basyx_orphans', label: 'BaSyx Orphans' },
   { id: 'content_management', label: 'Content Management' },
   { id: 'upgrades', label: 'Upgrade Requests' },
   { id: 'plans', label: 'Plans' },
@@ -945,6 +948,7 @@ async function handleTabChange(tab: Tab) {
     await loadLegacyKeycloakUsers();
   }
   if (tab === 'industry_starters') await industryStartersTab.value?.load();
+  if (tab === 'basyx_orphans') await basyxOrphansTab.value?.load();
   if (tab === 'content_management') await contentManagementTab.value?.load();
   if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
@@ -1847,6 +1851,15 @@ async function handleTabChange(tab: Tab) {
     <section v-show="activeTab === 'industry_starters'">
       <IndustryStartersAdminTab
         ref="industryStartersTab"
+        :can-write="Boolean(perms?.canManageTenants)"
+        @flash="(e) => showFlash(e.message, e.type || 'ok')"
+      />
+    </section>
+
+    <!-- BaSyx orphan AAS Tab -->
+    <section v-show="activeTab === 'basyx_orphans'">
+      <BasyxOrphansAdminTab
+        ref="basyxOrphansTab"
         :can-write="Boolean(perms?.canManageTenants)"
         @flash="(e) => showFlash(e.message, e.type || 'ok')"
       />

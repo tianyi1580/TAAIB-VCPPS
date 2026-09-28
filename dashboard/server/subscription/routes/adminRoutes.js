@@ -661,6 +661,49 @@ router.post('/documents/:documentId/review', requireWriteAdmin, async (req, res)
   }
 });
 
+// --- BaSyx orphan AAS cleanup (shells with no Mongo simulation / vCPPS) ---
+router.get('/basyx-orphans', requireWriteAdmin, async (req, res) => {
+  try {
+    const { scanOrphanShells } = require('../../services/basyxOrphanService');
+    const result = await scanOrphanShells();
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/basyx-orphans/delete', requireWriteAdmin, async (req, res) => {
+  try {
+    const shellIds = Array.isArray(req.body?.shellIds) ? req.body.shellIds : [];
+    if (!shellIds.length) {
+      return res.status(400).json({ status: false, message: 'shellIds[] required' });
+    }
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({
+        status: false,
+        message: 'Set confirm:true after reviewing the dry-run orphan list',
+      });
+    }
+    const { deleteOrphanShells } = require('../../services/basyxOrphanService');
+    const result = await deleteOrphanShells(shellIds);
+    await writeAudit({
+      actorEmail: req.auth.email,
+      actionType: 'basyx_orphans_delete',
+      targetEntityType: 'basyx_shell',
+      targetEntityId: shellIds.slice(0, 5).join(','),
+      summary: `Deleted ${result.deleted}/${result.requested} orphan BaSyx shells`,
+      details: {
+        requested: result.requested,
+        deleted: result.deleted,
+        failed: result.failed,
+      },
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
 // --- Industry Explorer template registry (Tier 1 / Level 0) ---
 router.get('/industry-templates', async (req, res) => {
   try {
