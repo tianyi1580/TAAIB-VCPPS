@@ -125,13 +125,14 @@ router.get('/grafana', requireAuth, async (req, res) => {
       actorEmail: req.auth.email,
     });
 
+    // Await membership sync so Open Grafana links land on a pre-created tenant-org user
+    // (avoids first Keycloak login creating an empty Main Org session).
     if (grafana.ready && ctx.tenantUser?._id) {
       try {
-        const { syncTenantUserGrafanaAccessNonBlocking } = require('../services/grafanaService');
-        syncTenantUserGrafanaAccessNonBlocking({
+        const { syncTenantUserGrafanaAccess } = require('../services/grafanaService');
+        await syncTenantUserGrafanaAccess({
           tenantId: ctx.tenant._id,
           userId: ctx.tenantUser._id,
-          reason: 'grafana_status_get',
         });
       } catch (syncErr) {
         console.warn('[tenant/grafana] membership sync skipped:', syncErr.message);

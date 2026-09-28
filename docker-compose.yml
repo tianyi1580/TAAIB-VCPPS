@@ -263,6 +263,9 @@ services:
       # Do NOT sync orgs/roles from Keycloak claims yet — attributes are unreliable on this KC version.
       # Membership is managed by TAAIB server via Grafana Admin API (ensureUserInOrg).
       - GF_AUTH_GENERIC_OAUTH_SKIP_ORG_ROLE_SYNC=true
+      # Link Keycloak OAuth (login=preferred_username) to users pre-created by email via Admin API.
+      # Without this, first Sign-in creates a second Main-Org user → empty dashboards until refresh.
+      - GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true
       # Keep login form + OAuth button during rollout (do not force OAuth-only yet).
       - GF_AUTH_DISABLE_LOGIN_FORM=false
       - GF_AUTH_OAUTH_AUTO_LOGIN=false

@@ -1,4 +1,5 @@
 const axios = require('axios');
+const crypto = require('crypto');
 const configService = require('./configService');
 const { writeAudit } = require('./auditService');
 const { getKeycloakAdminToken, ensureTenantGrafanaIdentity, syncTenantGrafanaIdentity, clearTenantGrafanaIdentity } = require('./keycloakAdminService');
@@ -724,6 +725,41 @@ async function ensureTenantTimescaleDataSource(orgId, tenantId, tenantName, orgC
   }
 }
 
+/**
+ * Pre-create a Grafana user in the tenant org so first Keycloak OAuth login does not
+ * land in empty Main Org. Requires GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true so
+ * OAuth (login=preferred_username) links to this email-matched account.
+ */
+async function createGrafanaUserInOrg(orgId, email, auth) {
+  const login = email;
+  const password = crypto.randomBytes(24).toString('base64url');
+  const createResp = await axios.post(
+    `${GRAFANA_URL}/api/admin/users`,
+    {
+      name: email,
+      email,
+      login,
+      password,
+      OrgId: Number(orgId),
+    },
+    { auth, timeout: 10000, validateStatus: (s) => s < 500 }
+  );
+  if (createResp.status === 200 && createResp.data?.id) {
+    console.log(`[grafanaService] createGrafanaUserInOrg: created user=${email} id=${createResp.data.id} org=${orgId}`);
+    return { grafanaUserId: createResp.data.id, login, created: true };
+  }
+  // 412 = already exists (race) — caller will re-lookup
+  if (createResp.status === 412 || createResp.status === 409) {
+    console.log(`[grafanaService] createGrafanaUserInOrg: already exists email=${email} status=${createResp.status}`);
+    return { alreadyExists: true, status: createResp.status };
+  }
+  console.warn(
+    `[grafanaService] createGrafanaUserInOrg failed status=${createResp.status}`,
+    createResp.data?.message || createResp.data
+  );
+  return { skipped: true, reason: 'create_failed', status: createResp.status, body: createResp.data };
+}
+
 async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
   if (!orgId || !userEmail) return { skipped: true, reason: 'missing_args' };
   const email = String(userEmail).trim();
@@ -733,6 +769,7 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
   try {
     let grafanaUserId = null;
     let matchedLogin = null;
+    let preCreated = false;
     for (const candidate of candidates) {
       const lookupResp = await axios.get(`${GRAFANA_URL}/api/users/lookup`, {
         auth,
@@ -747,9 +784,33 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
       }
     }
 
+    // First Keycloak login used to JIT-create the user in Main Org (empty dashboards)
+    // until reconcile ran and a refresh applied the tenant org. Pre-create in tenant org.
     if (!grafanaUserId) {
-      console.log(`[grafanaService] ensureUserInOrg: Grafana user not found yet for ${candidates.join('|')} (login once via Keycloak first)`);
-      return { skipped: true, reason: 'grafana_user_not_yet_created', orgId, candidates };
+      const created = await createGrafanaUserInOrg(orgId, email, auth);
+      if (created?.grafanaUserId) {
+        grafanaUserId = created.grafanaUserId;
+        matchedLogin = created.login || email;
+        preCreated = true;
+      } else if (created?.alreadyExists) {
+        for (const candidate of candidates) {
+          const lookupResp = await axios.get(`${GRAFANA_URL}/api/users/lookup`, {
+            auth,
+            timeout: 10000,
+            params: { loginOrEmail: candidate },
+            validateStatus: (s) => s < 500,
+          });
+          if (lookupResp.status === 200 && lookupResp.data?.id) {
+            grafanaUserId = lookupResp.data.id;
+            matchedLogin = candidate;
+            break;
+          }
+        }
+      }
+      if (!grafanaUserId) {
+        console.warn(`[grafanaService] ensureUserInOrg: could not create/find Grafana user for ${candidates.join('|')}`);
+        return { skipped: true, reason: 'grafana_user_create_failed', orgId, candidates, create: created };
+      }
     }
 
     // Add to org — try matched login/email first, then other candidates
@@ -789,7 +850,7 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
     }
 
     // Switch active org BEFORE removing Main Org — otherwise the first Grafana
-    // session stays on Main Org / Viewer until the user logs out.
+    // session stays on Main Org / Viewer until the user logs out / refreshes.
     const switched = await setGrafanaUserCurrentOrg(grafanaUserId, orgId, auth);
 
     // Isolate: remove from Main Org (1) if present — tenants must not share Main Org
@@ -798,6 +859,7 @@ async function ensureUserInOrg(orgId, userEmail, role = 'Admin', auth) {
     return {
       added: lastStatus === 200,
       alreadyMember: lastStatus === 409,
+      preCreated,
       grafanaUserId,
       orgId,
       role,
@@ -993,7 +1055,7 @@ function syncTenantUserGrafanaAccessNonBlocking({ tenantId, userId, reason = 'me
 
 /**
  * Deck identity layer: Keycloak group + grafana_org/grafana_role attributes.
- * Grafana membership is reconciled separately (ensureUserInOrg) after first login.
+ * Grafana membership is reconciled via ensureUserInOrg (pre-creates user when missing).
  */
 async function setKeycloakGrafanaAttributes(keycloakUserId, grafanaOrgName, grafanaRole = 'Admin', tenantId = null) {
   if (!keycloakUserId) return { skipped: true, reason: 'no_keycloak_user_id' };
