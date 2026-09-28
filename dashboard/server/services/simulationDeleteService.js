@@ -250,6 +250,25 @@ async function deleteSimulation({
         .map((doc) => doc?.payload?.vcppsId)
         .filter(Boolean);
 
+    // Hard block: golden Industry Starter source must be unmarked before delete (no force bypass).
+    try {
+        const { findTemplateBySourceSimulationSMID } = require('../subscription/services/industryTemplateService');
+        const starter = await findTemplateBySourceSimulationSMID(simulationSMID);
+        if (starter) {
+            const err = new Error(
+                `This simulation cannot be deleted because it is marked as Industry Starter ` +
+                `"${starter.templateId}" (status: ${starter.status}). Unmark it in Platform Admin → Industry Starters first.`,
+            );
+            err.code = 'INDUSTRY_STARTER_SOURCE';
+            err.templateId = starter.templateId;
+            err.templateStatus = starter.status;
+            throw err;
+        }
+    } catch (err) {
+        if (err.code === 'INDUSTRY_STARTER_SOURCE') throw err;
+        console.warn('[deletesimulation] Industry Starter lookup failed:', err.message);
+    }
+
     let intelligenceSessionsRemoved = 0;
     if (await hasIntelligenceLayerSessions(vcppsIds)) {
         if (!forceRemoveIntelligenceSessions) {

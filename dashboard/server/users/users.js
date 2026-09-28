@@ -771,6 +771,16 @@ const deletesimulation = async (req, res) => {
         if (error.code === 'NOT_FOUND') {
             return res.status(404).json({ status: false, message: error.message });
         }
+        if (error.code === 'INDUSTRY_STARTER_SOURCE') {
+            return res.status(409).json({
+                status: false,
+                blocked: true,
+                reason: 'industry_starter_source',
+                templateId: error.templateId || null,
+                templateStatus: error.templateStatus || null,
+                message: error.message,
+            });
+        }
         if (error.code === 'INTELLIGENCE_LAYER_LINKED') {
             return res.status(409).json({
                 status: false,

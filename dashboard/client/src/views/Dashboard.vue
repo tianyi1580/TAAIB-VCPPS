@@ -587,7 +587,7 @@
         <li v-if="canForceDeleteSimulation">Intelligence Layer modeling sessions (when force is enabled)</li>
       </ul>
       <p class="text-xs text-amber-400 mb-3">
-        This cannot be undone. Normal delete is blocked if an Intelligence Layer modeling session is linked.
+        This cannot be undone. Blocked if the simulation is an Industry Starter source, or if an Intelligence Layer session is linked (unless force is enabled).
       </p>
       <label
         v-if="canForceDeleteSimulation"
@@ -1373,7 +1373,9 @@ async function confirmDeleteSimulation() {
     const msg = err?.response?.data?.message
       || err?.message
       || 'Delete failed.';
-    if (reason === 'intelligence_layer_linked' && canForceDeleteSimulation) {
+    if (reason === 'industry_starter_source') {
+      deleteError.value = `${msg} Force delete does not bypass this — unmark the Industry Starter first.`;
+    } else if (reason === 'intelligence_layer_linked' && canForceDeleteSimulation) {
       deleteError.value = `${msg} Enable “Force delete” above and try again.`;
     } else {
       deleteError.value = msg;
