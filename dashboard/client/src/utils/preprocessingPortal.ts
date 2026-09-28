@@ -18,7 +18,8 @@ export function buildPreprocessingPortalUrl(params: {
 }
 
 /**
- * Live Node-RED dashboard for a running vCPPS (same destination as preprocessing → Dashboard).
+ * Live Node-RED UI dashboard URL (advanced). Prefer buildPreprocessingPortalUrl for
+ * first open after login — oauth2-proxy on /dashboard/ has broken new-session redirects.
  */
 export function buildVcppsRuntimeDashboardUrl(params: {
   userId: string;

@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
 import {
   buildPreprocessingPortalUrl,
-  buildVcppsRuntimeDashboardUrl,
 } from '../../utils/preprocessingPortal';
 import UpgradeRequiredModal from './UpgradeRequiredModal.vue';
 import type {
@@ -264,25 +263,19 @@ async function runBaselineVcpps() {
     } catch (e) {
       console.warn('[IndustryExplorer] token refresh before vCPPS run failed', e);
     }
-    const userId = runtime.userId || keycloak?.tokenParsed?.sub || '';
+    // Same entry as Dashboard "vCPPS" — preprocessing portal.
+    // Do NOT open nodered /dashboard/ here: oauth2-proxy + new sessions often 502 on Keycloak,
+    // while /preprocessing/ works with the same cookie/client.
+    const userId = keycloak?.tokenParsed?.sub || runtime.userId || '';
     const smid = runtime.simulationSMID || explorer.value?.provisioning?.starterSimulationSMID || '';
     const company = String(runtime.companyId || getCompanyId() || '');
     if (userId && smid && company) {
-      const liveUrl = runtime.vcppsId
-        ? buildVcppsRuntimeDashboardUrl({
-            userId,
-            simulationSMID: smid,
-            companyID: company,
-            vcppsId: String(runtime.vcppsId),
-            processAreaSMID: runtime.processAreaSMID,
-            accessToken: keycloak?.token,
-          })
-        : buildPreprocessingPortalUrl({
-            userId,
-            simulationSMID: smid,
-            companyID: company,
-            accessToken: keycloak?.token,
-          });
+      const liveUrl = buildPreprocessingPortalUrl({
+        userId,
+        simulationSMID: smid,
+        companyID: company,
+        accessToken: keycloak?.token,
+      });
       window.open(liveUrl, '_blank', 'noopener');
     }
     const sm = smartMfgModule();
