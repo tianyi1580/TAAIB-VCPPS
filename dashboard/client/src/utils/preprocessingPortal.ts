@@ -18,8 +18,8 @@ export function buildPreprocessingPortalUrl(params: {
 }
 
 /**
- * Live Node-RED UI dashboard URL (advanced). Prefer buildPreprocessingPortalUrl for
- * first open after login — oauth2-proxy on /dashboard/ has broken new-session redirects.
+ * Live Node-RED dashboard URL — same query keys as preprocessing openDashboard():
+ * userId, companyId, simulationSMID, vcppsId [, processAreaSMID]
  */
 export function buildVcppsRuntimeDashboardUrl(params: {
   userId: string;
@@ -30,12 +30,15 @@ export function buildVcppsRuntimeDashboardUrl(params: {
   accessToken?: string | null;
 }): string {
   const query = new URLSearchParams({
-    userId: params.userId,
-    companyId: params.companyID,
-    simulationSMID: params.simulationSMID,
-    vcppsId: params.vcppsId,
+    userId: String(params.userId || '').trim(),
+    companyId: String(params.companyID || '').trim(),
+    simulationSMID: String(params.simulationSMID || '').trim(),
+    vcppsId: String(params.vcppsId || '').trim(),
   });
-  if (params.processAreaSMID) query.set('processAreaSMID', params.processAreaSMID);
+  const processArea = String(params.processAreaSMID || '').trim();
+  if (processArea && processArea !== 'N/A') {
+    query.set('processAreaSMID', processArea);
+  }
   const base = `https://nodered.tiemac.com/dashboard/?${query.toString()}`;
   return withAccessTokenHash(base, params.accessToken);
 }

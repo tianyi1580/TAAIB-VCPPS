@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { publicApi, tenantApi } from '../../api/subscriptionApi';
 import {
   buildPreprocessingPortalUrl,
+  buildVcppsRuntimeDashboardUrl,
 } from '../../utils/preprocessingPortal';
 import UpgradeRequiredModal from './UpgradeRequiredModal.vue';
 import type {
@@ -244,6 +245,12 @@ function canRunBaseline() {
   return Boolean((sm && moduleEnabled(sm)) || (sim && moduleEnabled(sim)));
 }
 
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 async function runBaselineVcpps() {
   if (!canRunBaseline() || startingRuntime.value) return;
   startingRuntime.value = true;
@@ -257,27 +264,56 @@ async function runBaselineVcpps() {
       userId?: string | null;
       companyId?: string | null;
       processAreaSMID?: string | null;
+      alreadyRunning?: boolean;
+      started?: boolean;
     };
+
+    // First open after flipping to running races oauth2-proxy → Keycloak (502).
+    // Second click on the same user worked; wait briefly when we just started.
+    if (!runtime.alreadyRunning) {
+      await sleep(1500);
+    }
+
     try {
       await keycloak?.updateToken?.(30);
     } catch (e) {
       console.warn('[IndustryExplorer] token refresh before vCPPS run failed', e);
     }
-    // Same entry as Dashboard "vCPPS" — preprocessing portal.
-    // Do NOT open nodered /dashboard/ here: oauth2-proxy + new sessions often 502 on Keycloak,
-    // while /preprocessing/ works with the same cookie/client.
-    const userId = keycloak?.tokenParsed?.sub || runtime.userId || '';
-    const smid = runtime.simulationSMID || explorer.value?.provisioning?.starterSimulationSMID || '';
-    const company = String(runtime.companyId || getCompanyId() || '');
-    if (userId && smid && company) {
-      const liveUrl = buildPreprocessingPortalUrl({
-        userId,
-        simulationSMID: smid,
-        companyID: company,
-        accessToken: keycloak?.token,
-      });
-      window.open(liveUrl, '_blank', 'noopener');
+
+    // Prefer Keycloak sub; same dashboard query shape as preprocessing → Dashboard.
+    const userId = String(keycloak?.tokenParsed?.sub || runtime.userId || '').trim();
+    const smid = String(
+      runtime.simulationSMID || explorer.value?.provisioning?.starterSimulationSMID || ''
+    ).trim();
+    const company = String(runtime.companyId || getCompanyId() || '').trim();
+    const vcppsId = String(runtime.vcppsId || '').trim();
+
+    if (userId && smid && company && vcppsId) {
+      window.open(
+        buildVcppsRuntimeDashboardUrl({
+          userId,
+          simulationSMID: smid,
+          companyID: company,
+          vcppsId,
+          processAreaSMID: runtime.processAreaSMID,
+          accessToken: keycloak?.token,
+        }),
+        '_blank',
+        'noopener'
+      );
+    } else if (userId && smid && company) {
+      window.open(
+        buildPreprocessingPortalUrl({
+          userId,
+          simulationSMID: smid,
+          companyID: company,
+          accessToken: keycloak?.token,
+        }),
+        '_blank',
+        'noopener'
+      );
     }
+
     const sm = smartMfgModule();
     if (sm && moduleEnabled(sm)) {
       router.push({ path: sm.href });
