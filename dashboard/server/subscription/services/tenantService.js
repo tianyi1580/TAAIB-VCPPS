@@ -732,32 +732,11 @@ async function purgeTenantExternalData(tenant) {
           simulationSMID: sim.simulationSMID,
           userID: sim.userID,
           companyID: companyId,
+          forceRemoveIntelligenceSessions: true,
         });
         simulationsRemoved += 1;
       } catch (err) {
-        if (err.code !== 'INTELLIGENCE_LAYER_LINKED') {
-          warnings.push(`simulation ${sim.simulationSMID}: ${err.message}`);
-          continue;
-        }
-        try {
-          const children = await Vcpps.find({ 'payload.simulationSMID': sim.simulationSMID })
-            .select('payload.vcppsId')
-            .lean();
-          const vcppsIds = children.map((doc) => doc?.payload?.vcppsId).filter(Boolean);
-          if (vcppsIds.length && mongoose.connection?.client) {
-            const dbName = process.env.INTELLIGENCE_MONGO_DB || 'taaib';
-            const colName = process.env.INTELLIGENCE_MONGO_COLLECTION || 'modeling_context_sessions';
-            await mongoose.connection.client.db(dbName).collection(colName).deleteMany({ vcpps: { $in: vcppsIds } });
-          }
-          await deleteSimulation({
-            simulationSMID: sim.simulationSMID,
-            userID: sim.userID,
-            companyID: companyId,
-          });
-          simulationsRemoved += 1;
-        } catch (retryErr) {
-          warnings.push(`simulation ${sim.simulationSMID}: ${retryErr.message}`);
-        }
+        warnings.push(`simulation ${sim.simulationSMID}: ${err.message}`);
       }
     }
     await Vcpps.deleteMany({

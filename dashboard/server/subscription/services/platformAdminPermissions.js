@@ -105,6 +105,7 @@ module.exports = {
   getPlatformAdminPermissions,
   resolvePrimaryPlatformRole,
   isPlatformAdmin,
+  isFullAdmin,
   isWriteAdmin,
   isBillingAdmin,
   isAccessAdmin,

@@ -157,6 +157,21 @@ async function hasIntelligenceLayerSessions(vcppsIds) {
     }
 }
 
+async function deleteIntelligenceLayerSessions(vcppsIds) {
+    if (!vcppsIds.length) return 0;
+    try {
+        const db = mongoose.connection?.client?.db(INTELLIGENCE_DB);
+        if (!db) return 0;
+        const result = await db.collection(INTELLIGENCE_COLLECTION).deleteMany({
+            vcpps: { $in: vcppsIds },
+        });
+        return result.deletedCount || 0;
+    } catch (err) {
+        console.warn('[deletesimulation] Intelligence layer session delete failed:', err.message);
+        return 0;
+    }
+}
+
 async function deleteVcppsStates(vcppsIds) {
     if (!vcppsIds.length) return 0;
     try {
@@ -197,8 +212,17 @@ async function deleteBasyxResources(targets) {
 /**
  * Delete a committed simulation and all runtime children (vCPPS + BaSyx).
  * Node-RED UI will call the same handler later via dashboard/server.
+ *
+ * @param {object} opts
+ * @param {boolean} [opts.forceRemoveIntelligenceSessions=false] — platform/super admin only;
+ *   deletes modeling_context_sessions linked to child vCPPS, then proceeds.
  */
-async function deleteSimulation({ simulationSMID, userID, companyID }) {
+async function deleteSimulation({
+    simulationSMID,
+    userID,
+    companyID,
+    forceRemoveIntelligenceSessions = false,
+} = {}) {
     const companyKey = companyID != null ? String(companyID) : null;
     const userKey = userID != null ? String(userID) : null;
 
@@ -226,12 +250,19 @@ async function deleteSimulation({ simulationSMID, userID, companyID }) {
         .map((doc) => doc?.payload?.vcppsId)
         .filter(Boolean);
 
+    let intelligenceSessionsRemoved = 0;
     if (await hasIntelligenceLayerSessions(vcppsIds)) {
-        const err = new Error(
-            'This simulation cannot be deleted because an Intelligence Layer modeling session is linked to one of its vCPPS instances.',
+        if (!forceRemoveIntelligenceSessions) {
+            const err = new Error(
+                'This simulation cannot be deleted because an Intelligence Layer modeling session is linked to one of its vCPPS instances.',
+            );
+            err.code = 'INTELLIGENCE_LAYER_LINKED';
+            throw err;
+        }
+        intelligenceSessionsRemoved = await deleteIntelligenceLayerSessions(vcppsIds);
+        console.log(
+            `[deletesimulation] force-removed ${intelligenceSessionsRemoved} Intelligence Layer session(s) for ${simulationSMID}`,
         );
-        err.code = 'INTELLIGENCE_LAYER_LINKED';
-        throw err;
     }
 
     let basyxTargets;
@@ -263,6 +294,8 @@ async function deleteSimulation({ simulationSMID, userID, companyID }) {
         vcppsRemoved: vcppsDelete.deletedCount || 0,
         vcppsStatesRemoved,
         basyxResourcesRemoved: basyx.removed,
+        intelligenceSessionsRemoved,
+        forceRemoveIntelligenceSessions: !!forceRemoveIntelligenceSessions,
         warnings: basyx.warnings,
     };
 }
@@ -271,4 +304,5 @@ module.exports = {
     deleteSimulation,
     collectBasyxTargets,
     hasIntelligenceLayerSessions,
+    deleteIntelligenceLayerSessions,
 };

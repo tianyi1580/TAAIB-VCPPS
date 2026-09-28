@@ -45,6 +45,12 @@ export function isPlatformAdmin(): boolean {
   return getAllRoles().some((r) => PLATFORM_ADMIN_ROLE_NAMES.includes(r));
 }
 
+/** Super / legacy platform_admin — can force-delete sims with Intelligence Layer sessions. */
+export function isFullPlatformAdmin(): boolean {
+  const roles = getAllRoles();
+  return roles.includes('platform_super_admin') || roles.includes('platform_admin');
+}
+
 export function isBillingAdmin(): boolean {
   const roles = getAllRoles();
   return roles.includes('platform_super_admin') || roles.includes('platform_billing_admin') || roles.includes('platform_admin');

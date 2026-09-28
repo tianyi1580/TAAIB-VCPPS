@@ -584,10 +584,20 @@
         <li>Simulation configuration in MongoDB (SimulationHistory)</li>
         <li>All vCPPS runtime instances and their history (<code>vcpps</code>, <code>vcpps_states</code>)</li>
         <li>BaSyx shells and simulation-scoped submodels</li>
+        <li v-if="canForceDeleteSimulation">Intelligence Layer modeling sessions (when force is enabled)</li>
       </ul>
-      <p class="text-xs text-amber-400 mb-5">
-        This cannot be undone. Deletion is blocked if an Intelligence Layer modeling session is linked.
+      <p class="text-xs text-amber-400 mb-3">
+        This cannot be undone. Normal delete is blocked if an Intelligence Layer modeling session is linked.
       </p>
+      <label
+        v-if="canForceDeleteSimulation"
+        class="flex items-start gap-2 text-sm text-amber-200 mb-4 cursor-pointer"
+      >
+        <input v-model="forceDeleteIntelligence" type="checkbox" class="mt-1" />
+        <span>
+          <strong>Force delete (platform admin):</strong> also remove linked Intelligence Layer sessions, then delete Mongo / BaSyx / vCPPS as usual.
+        </span>
+      </label>
       <p v-if="deleteError" class="text-sm text-red-400 mb-4">{{ deleteError }}</p>
       <div class="flex justify-end gap-3">
         <button
@@ -602,7 +612,7 @@
           :disabled="!!deletingSimulationSMID"
           @click="confirmDeleteSimulation"
         >
-          {{ deletingSimulationSMID ? 'Deleting…' : 'Delete permanently' }}
+          {{ deletingSimulationSMID ? 'Deleting…' : (forceDeleteIntelligence ? 'Force delete permanently' : 'Delete permanently') }}
         </button>
       </div>
     </div>
@@ -660,10 +670,13 @@ import UploadDocumentModal from '@/components/UploadDocumentModal.vue';
 import DocumentViewerModal from '@/components/DocumentViewerModal.vue';
 import { buildPreprocessingPortalUrl } from '@/utils/preprocessingPortal';
 import { tenantApi } from '@/api/subscriptionApi';
+import { isFullPlatformAdmin } from '@/config/subscriptionFeature';
 
 const router = useRouter();
 
 const keycloak = inject("$keycloak") as any;
+const canForceDeleteSimulation = isFullPlatformAdmin();
+const forceDeleteIntelligence = ref(false);
 
 // ---- AAS deep-link helpers ----
 
@@ -1306,6 +1319,7 @@ const deletingSimulationSMID = ref('');
 
 function openDeleteConfirm(sim: { name: string; simulationSMID: string; companyID?: string }) {
   deleteError.value = '';
+  forceDeleteIntelligence.value = false;
   deleteConfirmSim.value = {
     name: sim.name,
     simulationSMID: sim.simulationSMID,
@@ -1317,6 +1331,7 @@ function closeDeleteConfirm() {
   if (deletingSimulationSMID.value) return;
   deleteConfirmSim.value = null;
   deleteError.value = '';
+  forceDeleteIntelligence.value = false;
 }
 
 async function confirmDeleteSimulation() {
@@ -1334,7 +1349,12 @@ async function confirmDeleteSimulation() {
   try {
     const res = await axios.post(
       'https://client.tiemac.com/api/deletesimulation',
-      { simulationSMID, userID, companyID },
+      {
+        simulationSMID,
+        userID,
+        companyID,
+        force: !!(canForceDeleteSimulation && forceDeleteIntelligence.value),
+      },
       { headers: { Authorization: `Bearer ${keycloak.token}` } },
     );
     if (!res.data?.deleted) {
@@ -1343,15 +1363,21 @@ async function confirmDeleteSimulation() {
     }
     deleteConfirmSim.value = null;
     deleteError.value = '';
+    forceDeleteIntelligence.value = false;
     if (currentSimulations.value.length === 1 && recentPage.value > 1) {
       recentPage.value -= 1;
     }
     await fetchSimulationHistory();
   } catch (err: any) {
+    const reason = err?.response?.data?.reason;
     const msg = err?.response?.data?.message
       || err?.message
       || 'Delete failed.';
-    deleteError.value = msg;
+    if (reason === 'intelligence_layer_linked' && canForceDeleteSimulation) {
+      deleteError.value = `${msg} Enable “Force delete” above and try again.`;
+    } else {
+      deleteError.value = msg;
+    }
   } finally {
     deletingSimulationSMID.value = '';
   }

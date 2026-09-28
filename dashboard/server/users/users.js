@@ -730,7 +730,7 @@ const deletesimulationdraft = async (req, res) => {
 
 const deletesimulation = async (req, res) => {
     try {
-        const { simulationSMID, userID } = req.body;
+        const { simulationSMID, userID, force } = req.body;
         const companyID = req.auth?.companyId || req.body?.companyID || req.body?.companyId;
         if (!simulationSMID || !companyID) {
             return res.status(400).json({
@@ -747,10 +747,24 @@ const deletesimulation = async (req, res) => {
             });
         }
 
+        const wantForce = force === true || force === 'true' || force === 1 || force === '1';
+        let forceRemoveIntelligenceSessions = false;
+        if (wantForce) {
+            const { isFullAdmin } = require('../subscription/services/platformAdminPermissions');
+            if (!isFullAdmin(auth?.roles || req.auth?.roles || [])) {
+                return res.status(403).json({
+                    status: false,
+                    message: 'Force delete (Intelligence Layer bypass) requires platform super/admin.',
+                });
+            }
+            forceRemoveIntelligenceSessions = true;
+        }
+
         const result = await deleteSimulation({
             simulationSMID,
             userID: auth?.userId || userID,
             companyID,
+            forceRemoveIntelligenceSessions,
         });
         return res.status(200).json({ status: true, ...result });
     } catch (error) {
