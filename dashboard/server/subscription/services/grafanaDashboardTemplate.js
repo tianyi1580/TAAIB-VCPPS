@@ -6,7 +6,7 @@
  * The Influx datasource itself stays in the org either way.
  */
 
-const DASHBOARD_TEMPLATE_VERSION = 8;
+const DASHBOARD_TEMPLATE_VERSION = 9;
 
 function influxDs(uid) {
   return { type: 'influxdb', uid };
@@ -73,49 +73,34 @@ function tenantLabelsTable(schema) {
 }
 
 /**
- * Pick by friendly name OR by raw id (leave the other on All).
- * Do not use '%' as allValue — Grafana forwards it and Postgres errors.
- */
-function timescaleVcppsFilterSql() {
-  return [
-    "  AND ('${vcpps_name}' = '__all__' OR vcpps_id = ${vcpps_name:sqlstring})",
-    "  AND ('${vcpps_id}' = '__all__' OR vcpps_id = ${vcpps_id:sqlstring})",
-  ].join('\n');
-}
-
-/**
+ * One vCPPS picker: label shows name (and short id), value is always full vcpps_id.
+ * Grafana cannot bi-sync two dropdowns reliably; __text/__value is the equivalent.
+ *
  * allValue '__all__' so the dropdown label stays "All".
+ * Do not use '%' here: Grafana forwards it and Postgres reports syntax error at "%".
  */
 function timescaleVariableList(timescaleDatasourceUid, schema) {
   const datasource = postgresDs(timescaleDatasourceUid);
   const table = tenantTelemetryTable(schema);
   const labelsTable = tenantLabelsTable(schema);
-  const vcppsFilter = timescaleVcppsFilterSql();
   return [
     queryVariable({
-      name: 'vcpps_name',
-      label: 'vCPPS name',
+      name: 'vcpps',
+      label: 'vCPPS',
       datasource,
-      allValue: '__all__',
+      includeAll: false,
+      allValue: '',
       query: [
         'SELECT DISTINCT',
-        '  l.display_name AS __text,',
-        '  l.vcpps_id AS __value',
-        'FROM ' + labelsTable + ' l',
-        'INNER JOIN ' + table + ' t ON t.vcpps_id = l.vcpps_id',
-        "WHERE l.display_name IS NOT NULL AND l.display_name <> ''",
-        'ORDER BY 1',
-      ].join('\n'),
-    }),
-    queryVariable({
-      name: 'vcpps_id',
-      label: 'vCPPS id',
-      datasource,
-      allValue: '__all__',
-      query: [
-        'SELECT DISTINCT vcpps_id AS __text, vcpps_id AS __value',
-        'FROM ' + table,
-        'WHERE vcpps_id IS NOT NULL',
+        '  CASE',
+        "    WHEN NULLIF(l.display_name, '') IS NOT NULL",
+        "      THEN l.display_name || ' · ' || RIGHT(t.vcpps_id, 12)",
+        '    ELSE t.vcpps_id',
+        '  END AS __text,',
+        '  t.vcpps_id AS __value',
+        'FROM ' + table + ' t',
+        'LEFT JOIN ' + labelsTable + ' l ON l.vcpps_id = t.vcpps_id',
+        'WHERE t.vcpps_id IS NOT NULL',
         'ORDER BY 1',
       ].join('\n'),
     }),
@@ -128,7 +113,7 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
         'SELECT DISTINCT process_area_id',
         'FROM ' + table,
         'WHERE process_area_id IS NOT NULL',
-        vcppsFilter,
+        '  AND vcpps_id = ${vcpps:sqlstring}',
         'ORDER BY 1',
       ].join('\n'),
     }),
@@ -142,7 +127,7 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
         'FROM ' + table,
         "WHERE signal_type = 'sensor'",
         '  AND sensor_id IS NOT NULL',
-        vcppsFilter,
+        '  AND vcpps_id = ${vcpps:sqlstring}',
         "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
         'ORDER BY 1',
       ].join('\n'),
@@ -157,7 +142,7 @@ function timescaleVariableList(timescaleDatasourceUid, schema) {
         'FROM ' + table,
         "WHERE signal_type = 'actuator'",
         '  AND actuator_id IS NOT NULL',
-        vcppsFilter,
+        '  AND vcpps_id = ${vcpps:sqlstring}',
         "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
         'ORDER BY 1',
       ].join('\n'),
@@ -175,7 +160,7 @@ function timescaleSensorSql(schema) {
     'FROM ' + table,
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'sensor'",
-    timescaleVcppsFilterSql(),
+    '  AND vcpps_id = ${vcpps:sqlstring}',
     "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
     "  AND ('${sensor}' = '__all__' OR sensor_id = '${sensor}')",
     'GROUP BY 1, process_area_id, machine_id, sensor_id',
@@ -193,7 +178,7 @@ function timescaleActuatorSql(schema) {
     'FROM ' + table,
     'WHERE $__timeFilter(time)',
     "  AND signal_type = 'actuator'",
-    timescaleVcppsFilterSql(),
+    '  AND vcpps_id = ${vcpps:sqlstring}',
     "  AND ('${pa}' = '__all__' OR process_area_id = '${pa}')",
     "  AND ('${actuator}' = '__all__' OR actuator_id = '${actuator}')",
     'GROUP BY 1, process_area_id, machine_id, actuator_id',
@@ -313,7 +298,7 @@ function buildTenantOverviewDashboard({ title, datasourceUid, timescaleDatasourc
     version: 0,
     refresh: '30s',
     description: useTimescale
-      ? `TAAIB managed telemetry from Timescale${timescaleSchema ? ` (${timescaleSchema})` : ''}. Filter by vCPPS name (Mongo labels) or raw vCPPS id (historical Timescale). Leave the other on All.`
+      ? `TAAIB managed telemetry from Timescale${timescaleSchema ? ` (${timescaleSchema})` : ''}. vCPPS picker shows name · id; filter value is always vcpps_id.`
       : 'TAAIB managed telemetry. Influx panels use vCPPS selectors.',
     templating,
     panels,
