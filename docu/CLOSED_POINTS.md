@@ -3,23 +3,39 @@
 Short log of **finished** platform work. Prefer this over digging git alone.  
 Still open → [`OPEN_POINTS.md`](./OPEN_POINTS.md).
 
-Format: `ID — one-line what / where to look`.
+---
+
+## Timescale cutover checklist (original 1–10)
+
+Source list from mid-cutover planning; status below is **as of 2026-09-30**.
+
+### Done (infra → write path → Grafana)
+
+1. **Infra Timescale** — TimescaleDB (Postgres+Timescale) beside Influx on Database VM; CI `deploy-database` brings it up; host port **6543**. Mongo unchanged.
+2. **Node-RED dual-write** — PLC telemetry still → Influx (`basyx` + tenant DBs) **and** → Timescale tenant schemas `taaib_tenant_{8hex}.sensor_telemetry` (same naming idea as Influx DBs). Package: `node-red-contrib-postgresql`.
+3. **Tenant schema isolation** — schemas for existing tenants; ensure-on-first-vCPPS for new tenants. Schema ≠ new database (Postgres schema inside DB `taaib_telemetry`).
+4. **Grafana DS provisioning** — `dashboard/server` auto-creates per-tenant Grafana **Postgres/Timescale** datasource beside Influx (commit `c23ca5c`). Soft-skip if `TIMESCALE_*` unset so Influx path stays safe.
+5. **Env placeholders** — `TIMESCALE_*` documented (`.env.example` + compose); Node-RED postgres contrib for writes.
+
+### Formerly “in progress” — now closed
+
+6. **WebServer `TIMESCALE_*` on `server`** (**was T4**) — compose + CI assert env on web deploy; live Grafana tenant orgs show Postgres/Timescale DS; Overview panels query Timescale (verified UI 2026-09-30, e.g. beverage line sensors/actuators).
+7. **Grafana panel cutover** — Overview template **v9** Timescale SQL panels + single name·id vCPPS picker (not optional stub anymore for Overview).
+8. **Intelligence** (**was T2**) — reads Timescale when configured; prod `intelligence-ws-a` `/ready` → `telemetry_backend: timescale` (not the nginx `intelligence` gateway).
+9. **Network hardening `6543`** (**was T1**) — allowlist App `.82` + Web `.90` only; `raw PREROUTING` before Docker DNAT; systemd + `deploy-database` re-apply. See `README.md` / `scripts/timescale-6543-allowlist.sh`.
+10. **pgAdmin Tier 3+** (**was T5**) — **superseded** by in-app **Telemetry Console** (Keycloak + L3+, SELECT-only). Dedicated pgAdmin+oauth not required.
 
 ---
 
-## 2026-09 — Timescale cutover + hardening
+## Other closed (same period)
 
-- **T1** — Timescale host port `6543` allowlist on Database VM (`.83`): only App `.82` + Web `.90`. Docker DNAT rewrites port so INPUT/`DOCKER-USER --dport 6543` never matched; fixed with `iptables -t raw` chain `TAAIB-TS-6543` **before** DNAT. Script `scripts/timescale-6543-allowlist.sh` + systemd; `deploy-database` in `.gitlab-ci.yml` re-applies after compose. Docs: `README.md` → TimescaleDB firewall.
-- **T2** — Intelligence telemetry backend = Timescale (`intelligence-ws-a` `/ready` → `telemetry_backend: timescale`). Check **ws-a**, not nginx `intelligence` gateway.
-- **T5** — Dedicated pgAdmin UI dropped; use in-app **Telemetry Console** (Keycloak + Level 3+, SELECT-only). Path: Browser → `.90` → `.83:6543`.
-- **T6** — Grafana Keycloak auto-login: `GF_AUTH_OAUTH_AUTO_LOGIN` default true; break-glass `/login?disableAutoLogin=true`. Compose + `.env.example`.
-- **Grafana Overview v9** — single vCPPS picker showing friendly name + id (`__text`/`__value`); Timescale panels.
-- **BaSyx orphans** — admin scan/delete orphans (BaSyx without Mongo) via dashboard admin tab + `basyxOrphanService`.
-- **Industry Starter delete** — hard-block delete when simulation is Industry Starter source (even force).
-- **S1 Beverage FILLED** — `industry-templates/automated_bevarage_bottling_line/*_FILLED.xlsx` import path for marked starter.
-- **S2 Grain/Tire packs** — templates under `industry-templates/`; large Grain → SKU1-only if BSON limit.
-- **Create vCPPS / large plants** — stop attaching full AAS `simulationHistoryMetadata` on create (Mongo ~16 MB BSON); search/cache merge fixed after Deploy cleared `start-simulation` cache.
-- **Timescale dual-write + Grafana tenant DS** — Node-RED dual-write; WebServer `TIMESCALE_*` on `server`; tenant Postgres DS provisioning (CI asserts env on web deploy).
+- **T6** — Grafana Keycloak auto-login (`GF_AUTH_OAUTH_AUTO_LOGIN` default true; break-glass `/login?disableAutoLogin=true`).
+- **BaSyx orphans** — admin scan/delete (BaSyx without Mongo).
+- **Industry Starter delete** — hard-block when sim is starter source.
+- **S1 Beverage FILLED** — pack under `industry-templates/automated_bevarage_bottling_line/`.
+- **S2 Grain/Tire** — templates available; large Grain → SKU1-only if Mongo BSON ~16 MB.
+- **Create vCPPS / large plants** — no full AAS `simulationHistoryMetadata` on create; Deploy/search cache merge fix.
+- **G2 manual** — Platform Admin **Gateway Jobs** purge (orphans / aged terminal); delete-simulation cleans linked `aas_gateway_*` (was missing before).
 
 ---
 

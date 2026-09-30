@@ -84,20 +84,11 @@ After job `COMPLETED`: verify critical BaSyx submodels → `POST nodered/start-s
 
 ## 7. Retention / purge completed gateway data (30 days)
 
-**Status:** deferred — document now, implement before production load
+**Status:** partial — manual admin + delete-sim cleanup shipped; auto cron deferred
 
-Gateway collections (`aas_gateway_jobs`, `aas_gateway_raw_requests`, `aas_gateway_fragments`, `aas_gateway_tasks`) are **not deleted** today. Jobs accumulate indefinitely.
+Gateway collections (`aas_gateway_jobs`, `aas_gateway_raw_requests`, `aas_gateway_fragments`, `aas_gateway_tasks`) used to accumulate forever. **Now:**
 
-**Target policy:**
+- **Delete simulation** also purges linked gateway jobs (dashboard `gatewayJobPurgeService.purgeGatewayJobsForRefs`).
+- **Platform Admin → Gateway Jobs**: scan/purge with guards (no active statuses; default orphans-only).
 
-- After job reaches a terminal state (`COMPLETED`, `FAILED_*`, `CANCELLED`) and `completedAt` (or `updatedAt`) is older than **30 days**, purge:
-  - `aas_gateway_tasks` for that `jobId`
-  - `aas_gateway_fragments` for that `jobId`
-  - `aas_gateway_raw_requests` for that `jobId`
-  - `aas_gateway_jobs` document itself
-- Keep `aas_gateway_api_keys` (not job-scoped).
-- Implementation options: daily cron inside gateway (`node-cron`) or external ops script / Mongo TTL index on `completedAt` + cascade delete job children.
-
-**Why 30 days:** enough time for debug/replay after a failed save; prevents unbounded growth of large `raw_requests` + `fragments`.
-
-**Not in scope for B2** — add when moving off test-only usage.
+**Still TODO:** daily auto-purge of terminal jobs older than **30 days** (even if sim still live). Keep `aas_gateway_api_keys`. Options: `node-cron` in gateway or Mongo TTL + cascade.

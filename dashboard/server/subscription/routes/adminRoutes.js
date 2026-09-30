@@ -704,6 +704,56 @@ router.post('/basyx-orphans/delete', requireWriteAdmin, async (req, res) => {
   }
 });
 
+// --- AAS gateway job purge (aas_gateway_* debris; never api_keys / never active jobs) ---
+router.get('/gateway-jobs', requireWriteAdmin, async (req, res) => {
+  try {
+    const { scanGatewayJobs } = require('../../services/gatewayJobPurgeService');
+    const minAgeDays = req.query.minAgeDays != null ? Number(req.query.minAgeDays) : 30;
+    const onlyOrphaned = String(req.query.onlyOrphaned ?? 'true').toLowerCase() !== 'false';
+    const result = await scanGatewayJobs({ minAgeDays, onlyOrphaned });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/gateway-jobs/purge', requireWriteAdmin, async (req, res) => {
+  try {
+    const jobIds = Array.isArray(req.body?.jobIds) ? req.body.jobIds : [];
+    if (!jobIds.length) {
+      return res.status(400).json({ status: false, message: 'jobIds[] required' });
+    }
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({
+        status: false,
+        message: 'Set confirm:true after reviewing the scan list',
+      });
+    }
+    const minAgeDays = req.body?.minAgeDays != null ? Number(req.body.minAgeDays) : 30;
+    const onlyOrphaned = req.body?.onlyOrphaned !== false;
+    const { purgeGatewayJobs } = require('../../services/gatewayJobPurgeService');
+    const result = await purgeGatewayJobs(jobIds, { minAgeDays, onlyOrphaned });
+    await writeAudit({
+      actorEmail: req.auth.email,
+      actionType: 'gateway_jobs_purge',
+      targetEntityType: 'aas_gateway_job',
+      targetEntityId: jobIds.slice(0, 5).join(','),
+      summary: `Purged ${result.deleted}/${result.requested} AAS gateway job(s)`,
+      details: {
+        requested: result.requested,
+        deleted: result.deleted,
+        skipped: result.skipped,
+        failed: result.failed,
+        minAgeDays: result.minAgeDays,
+        onlyOrphaned: result.onlyOrphaned,
+      },
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
 // --- Industry Explorer template registry (Tier 1 / Level 0) ---
 router.get('/industry-templates', async (req, res) => {
   try {

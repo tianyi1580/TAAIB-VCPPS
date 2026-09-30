@@ -296,6 +296,20 @@ async function deleteSimulation({
     const vcppsStatesRemoved = await deleteVcppsStates(vcppsIds);
     const basyx = await deleteBasyxResources(basyxTargets);
 
+    let gatewayJobsRemoved = 0;
+    try {
+        const { purgeGatewayJobsForRefs } = require('./gatewayJobPurgeService');
+        const gw = await purgeGatewayJobsForRefs({ vcppsIds, simulationSMID });
+        gatewayJobsRemoved = gw.deleted || 0;
+        if (gatewayJobsRemoved) {
+            console.log(
+                `[deletesimulation] purged ${gatewayJobsRemoved} AAS gateway job(s) for ${simulationSMID}`,
+            );
+        }
+    } catch (err) {
+        console.warn('[deletesimulation] AAS gateway job cleanup failed:', err.message);
+    }
+
     if (simulation?.payloadFileId) {
         await deletePayloadFromGridFS(simulation.payloadFileId);
     }
@@ -313,6 +327,7 @@ async function deleteSimulation({
         vcppsRemoved: vcppsDelete.deletedCount || 0,
         vcppsStatesRemoved,
         basyxResourcesRemoved: basyx.removed,
+        gatewayJobsRemoved,
         intelligenceSessionsRemoved,
         forceRemoveIntelligenceSessions: !!forceRemoveIntelligenceSessions,
         warnings: basyx.warnings,

@@ -1,0 +1,302 @@
+/**
+ * Safe purge of AAS Projection Gateway Mongo debris (aas_gateway_*).
+ *
+ * Delete-simulation does NOT clean these collections today (except when we
+ * call purgeGatewayJobsForRefs from simulationDeleteService).
+ *
+ * Never touches aas_gateway_api_keys.
+ * Never deletes jobs still in ACTIVE statuses (save-lock / in-flight).
+ */
+const mongoose = require('mongoose');
+const SimulationHistory = require('../models/SimulationHistory');
+const Vcpps = require('../models/Vcpps');
+
+/** Matches lock filter in aas-projection-gateway/services/simulationProjectService.js */
+const ACTIVE_STATUSES = [
+  'RECEIVED',
+  'RAW_PERSISTED',
+  'VALIDATING',
+  'FRAGMENTING',
+  'TASKS_CREATED',
+  'PROJECTING',
+  'PARTIALLY_PROJECTED',
+  'RECONCILING',
+];
+
+const GRIDFS_BUCKET = 'aas_gateway_raw_payloads';
+
+function col(name) {
+  const db = mongoose.connection?.db;
+  if (!db) throw new Error('Mongo connection not ready');
+  return db.collection(name);
+}
+
+function jobAgeMs(job) {
+  const t = job.completedAt || job.updatedAt || job.createdAt;
+  if (!t) return 0;
+  return Date.now() - new Date(t).getTime();
+}
+
+function jobAgeDays(job) {
+  return jobAgeMs(job) / (24 * 60 * 60 * 1000);
+}
+
+async function buildLiveRefSets() {
+  const liveVcppsIds = new Set();
+  const liveSimulationIds = new Set();
+
+  const histories = await SimulationHistory.find({})
+    .select('simulationSMID')
+    .lean();
+  for (const row of histories) {
+    if (row.simulationSMID) liveSimulationIds.add(String(row.simulationSMID));
+  }
+
+  const vcpps = await Vcpps.find({})
+    .select('payload.vcppsId payload.simulationSMID')
+    .lean();
+  for (const doc of vcpps) {
+    const p = doc?.payload || {};
+    if (p.vcppsId) liveVcppsIds.add(String(p.vcppsId));
+    if (p.simulationSMID) liveSimulationIds.add(String(p.simulationSMID));
+  }
+
+  return { liveVcppsIds, liveSimulationIds };
+}
+
+function classifyJob(job, liveVcppsIds, liveSimulationIds) {
+  const status = String(job.status || '');
+  const active = ACTIVE_STATUSES.includes(status);
+  const vcppsId = job.vcppsId ? String(job.vcppsId) : '';
+  const simulationId = job.simulationId ? String(job.simulationId) : '';
+  const simLive =
+    (vcppsId && liveVcppsIds.has(vcppsId)) ||
+    (simulationId && liveSimulationIds.has(simulationId));
+
+  return {
+    active,
+    simLive: !!simLive,
+    orphaned: !active && !simLive,
+    ageDays: Math.round(jobAgeDays(job) * 10) / 10,
+  };
+}
+
+/**
+ * @param {{ minAgeDays?: number, onlyOrphaned?: boolean, includeActive?: boolean }} opts
+ * includeActive is ignored (always false) — kept for API clarity.
+ */
+async function scanGatewayJobs(opts = {}) {
+  const minAgeDays = Math.max(0, Number(opts.minAgeDays ?? 30));
+  const onlyOrphaned = opts.onlyOrphaned !== false; // default safest: sim already gone
+
+  const jobsCol = col('aas_gateway_jobs');
+  const all = await jobsCol.find({}).sort({ updatedAt: -1 }).limit(2000).toArray();
+  const { liveVcppsIds, liveSimulationIds } = await buildLiveRefSets();
+
+  const jobs = [];
+  let activeCount = 0;
+  let terminalLiveCount = 0;
+  let orphanCount = 0;
+  let eligibleCount = 0;
+
+  for (const job of all) {
+    const c = classifyJob(job, liveVcppsIds, liveSimulationIds);
+    if (c.active) activeCount += 1;
+    else if (c.simLive) terminalLiveCount += 1;
+    else orphanCount += 1;
+
+    const ageOk = c.ageDays >= minAgeDays;
+    // Orphans (sim deleted): eligible when terminal; age filter still applied if minAgeDays>0
+    // Live-sim terminal jobs: only if ageOk AND !onlyOrphaned
+    let eligible = false;
+    let blockReason = null;
+    if (c.active) {
+      blockReason = 'active_in_use';
+    } else if (c.simLive && onlyOrphaned) {
+      blockReason = 'sim_still_live';
+    } else if (!ageOk) {
+      blockReason = 'too_recent';
+    } else {
+      eligible = true;
+    }
+
+    if (eligible) eligibleCount += 1;
+
+    jobs.push({
+      jobId: job._id,
+      status: job.status,
+      tenantId: job.tenantId || '',
+      companyId: job.companyId || '',
+      vcppsId: job.vcppsId || '',
+      simulationId: job.simulationId || '',
+      lockKey: job.lockKey || '',
+      totalTasks: job.totalTasks || 0,
+      completedAt: job.completedAt || null,
+      updatedAt: job.updatedAt || null,
+      createdAt: job.createdAt || null,
+      ageDays: c.ageDays,
+      active: c.active,
+      simLive: c.simLive,
+      orphaned: c.orphaned,
+      eligible,
+      blockReason,
+    });
+  }
+
+  return {
+    minAgeDays,
+    onlyOrphaned,
+    activeStatuses: ACTIVE_STATUSES,
+    summary: {
+      totalJobs: all.length,
+      activeCount,
+      terminalLiveCount,
+      orphanCount,
+      eligibleCount,
+    },
+    jobs,
+  };
+}
+
+async function deleteGridFsForJob(jobId, payloadFileIds) {
+  const db = mongoose.connection.db;
+  const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: GRIDFS_BUCKET });
+  const ids = new Set((payloadFileIds || []).filter(Boolean).map(String));
+
+  // Also find by metadata.jobId
+  const files = await db
+    .collection(`${GRIDFS_BUCKET}.files`)
+    .find({ $or: [{ 'metadata.jobId': jobId }, { filename: `${jobId}.json` }] })
+    .project({ _id: 1 })
+    .toArray();
+  for (const f of files) ids.add(String(f._id));
+
+  for (const id of ids) {
+    try {
+      await bucket.delete(new mongoose.Types.ObjectId(id));
+    } catch (err) {
+      console.warn('[gateway-purge] GridFS delete failed:', id, err.message);
+    }
+  }
+}
+
+async function purgeOneJob(jobId) {
+  const raws = await col('aas_gateway_raw_requests')
+    .find({ jobId })
+    .project({ payloadFileId: 1 })
+    .toArray();
+  const fileIds = raws.map((r) => r.payloadFileId).filter(Boolean);
+
+  await deleteGridFsForJob(jobId, fileIds);
+
+  const tasks = await col('aas_gateway_tasks').deleteMany({ jobId });
+  const fragments = await col('aas_gateway_fragments').deleteMany({ jobId });
+  const raw = await col('aas_gateway_raw_requests').deleteMany({ jobId });
+  const job = await col('aas_gateway_jobs').deleteOne({ _id: jobId });
+
+  return {
+    jobId,
+    deleted: (job.deletedCount || 0) > 0,
+    tasks: tasks.deletedCount || 0,
+    fragments: fragments.deletedCount || 0,
+    rawRequests: raw.deletedCount || 0,
+  };
+}
+
+/**
+ * Re-check eligibility server-side before delete (never trust client alone).
+ */
+async function purgeGatewayJobs(jobIds, opts = {}) {
+  const ids = Array.isArray(jobIds) ? [...new Set(jobIds.map(String).filter(Boolean))] : [];
+  if (!ids.length) {
+    const err = new Error('jobIds[] required');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const minAgeDays = Math.max(0, Number(opts.minAgeDays ?? 30));
+  const onlyOrphaned = opts.onlyOrphaned !== false;
+
+  const scan = await scanGatewayJobs({ minAgeDays, onlyOrphaned });
+  const byId = new Map(scan.jobs.map((j) => [j.jobId, j]));
+
+  const results = [];
+  let deleted = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) {
+      skipped += 1;
+      results.push({ jobId: id, ok: false, reason: 'not_found_or_not_in_scan' });
+      continue;
+    }
+    if (!row.eligible) {
+      skipped += 1;
+      results.push({ jobId: id, ok: false, reason: row.blockReason || 'not_eligible' });
+      continue;
+    }
+    try {
+      const r = await purgeOneJob(id);
+      if (r.deleted) deleted += 1;
+      else skipped += 1;
+      results.push({ ...r, ok: r.deleted });
+    } catch (err) {
+      failed += 1;
+      results.push({ jobId: id, ok: false, reason: err.message });
+    }
+  }
+
+  return {
+    requested: ids.length,
+    deleted,
+    skipped,
+    failed,
+    minAgeDays,
+    onlyOrphaned,
+    results,
+  };
+}
+
+/**
+ * Called from delete-simulation: drop terminal + active? 
+ * For sim delete we remove ALL gateway jobs for those refs (including stuck active),
+ * because the sim is gone and locks must not block future same-name creates forever.
+ * Still never touches api_keys.
+ */
+async function purgeGatewayJobsForRefs({ vcppsIds = [], simulationSMID = null } = {}) {
+  const vIds = (Array.isArray(vcppsIds) ? vcppsIds : []).map(String).filter(Boolean);
+  const simId = simulationSMID ? String(simulationSMID) : null;
+  if (!vIds.length && !simId) {
+    return { deleted: 0, jobIds: [] };
+  }
+
+  const or = [];
+  if (vIds.length) or.push({ vcppsId: { $in: vIds } });
+  if (simId) or.push({ simulationId: simId });
+
+  const jobs = await col('aas_gateway_jobs').find({ $or: or }).project({ _id: 1 }).toArray();
+  const jobIds = jobs.map((j) => j._id);
+  const results = [];
+  for (const id of jobIds) {
+    try {
+      results.push(await purgeOneJob(id));
+    } catch (err) {
+      console.warn('[gateway-purge] sim-delete cleanup failed:', id, err.message);
+      results.push({ jobId: id, deleted: false, error: err.message });
+    }
+  }
+  return {
+    deleted: results.filter((r) => r.deleted).length,
+    jobIds,
+    results,
+  };
+}
+
+module.exports = {
+  ACTIVE_STATUSES,
+  scanGatewayJobs,
+  purgeGatewayJobs,
+  purgeGatewayJobsForRefs,
+};

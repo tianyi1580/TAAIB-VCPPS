@@ -150,6 +150,32 @@ export const adminApi = {
     axios.get(`${BASE}/admin/basyx-orphans`, auth()).then((r) => r.data),
   deleteBasyxOrphans: (shellIds: string[]) =>
     axios.post(`${BASE}/admin/basyx-orphans/delete`, { shellIds, confirm: true }, auth()).then((r) => r.data),
+  scanGatewayJobs: (params?: { minAgeDays?: number; onlyOrphaned?: boolean }) =>
+    axios
+      .get(`${BASE}/admin/gateway-jobs`, {
+        ...auth(),
+        params: {
+          minAgeDays: params?.minAgeDays ?? 0,
+          onlyOrphaned: params?.onlyOrphaned !== false,
+        },
+      })
+      .then((r) => r.data),
+  purgeGatewayJobs: (
+    jobIds: string[],
+    opts?: { minAgeDays?: number; onlyOrphaned?: boolean },
+  ) =>
+    axios
+      .post(
+        `${BASE}/admin/gateway-jobs/purge`,
+        {
+          jobIds,
+          confirm: true,
+          minAgeDays: opts?.minAgeDays ?? 0,
+          onlyOrphaned: opts?.onlyOrphaned !== false,
+        },
+        auth(),
+      )
+      .then((r) => r.data),
 };
 
 // ─── Config (Platform Admin) ────────────────────────────────────────────────

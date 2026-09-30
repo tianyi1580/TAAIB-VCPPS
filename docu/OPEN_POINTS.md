@@ -1,7 +1,7 @@
 # Platform open points (telemetry, Grafana, hardening)
 
 Living checklist of **still open / deferred** items.  
-**Done history:** [`CLOSED_POINTS.md`](./CLOSED_POINTS.md).
+**Done history:** [`CLOSED_POINTS.md`](./CLOSED_POINTS.md) (includes original Timescale cutover 1–10).
 
 ---
 
@@ -12,18 +12,11 @@ Living checklist of **still open / deferred** items.
 **Status:** open (UX)  
 **Priority:** medium
 
-Dropdown uses `DISTINCT vcpps_id` from Timescale (any history). Deleted Mongo sims leave orphan IDs → “No data” in Last 1h.
+Dropdown can list old `vcpps_id` from Timescale history after Mongo delete → “No data” in Last 1h.
 
 **Options later:** filter to `vcpps_labels` / last N days, or purge Timescale on vCPPS delete.
 
-Template **v9** already uses Timescale panels + name·id labels.
-
----
-
-### T4. WebServer `TIMESCALE_*` for Grafana DS provisioning
-
-**Status:** verify on prod (CI asserts vars on `server`)  
-**Priority:** low if tenant orgs already show Postgres/Timescale DS
+Template **v9** already uses Timescale panels + name·id labels (live Overview OK when sim exists).
 
 ---
 
@@ -42,17 +35,21 @@ See also `aas-projection-gateway/OPEN_POINTS.md`.
 
 ### G2. Gateway retention / purge (30 days)
 
-**Status:** deferred  
-**Priority:** before heavy production load  
+**Status:** partial — **manual admin purge done**; auto cron still deferred  
+**Priority:** auto-cron before heavy production load  
 
-See gateway OPEN_POINTS §7.
+**Done:** Platform Admin → **Gateway Jobs** tab (`gatewayJobPurgeService`): scan + purge with safety gates (never active/in-use statuses; default **orphans only** = sim/vCPPS already gone). Also: **delete-simulation** now purges linked `aas_gateway_*` jobs (previously left debris). Never deletes `aas_gateway_api_keys`.  
+
+**Still open:** automatic daily purge of terminal jobs older than 30 days (even when sim still live). Details: gateway OPEN_POINTS §7.
 
 ---
 
 ### G3. Operator retry/cancel job endpoints
 
 **Status:** deferred  
-**Priority:** post-B3
+**Priority:** post-B3  
+
+Missing `POST /jobs/{id}/retry` and `POST /jobs/{id}/cancel`. Without cancel, an active save lock blocks a second save for the same sim name — workaround: new process name per test. Details: gateway OPEN_POINTS §6.
 
 ---
 
