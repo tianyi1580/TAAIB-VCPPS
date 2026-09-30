@@ -1,0 +1,789 @@
+{
+  "skuSwitchingMode": "total",
+  "communicationProtocol": "OPC UA",
+  "skuProduction": {
+    "SKU1": {
+      "volume": 5000,
+      "dailyVolume": 500,
+      "minimumSimulationVolume": 5000,
+      "dailyMinimumVolume": 500,
+      "dailyTarget": 500,
+      "maximumSimulationVolume": 2000,
+      "defaultPercentage": 10
+    },
+    "SKU2": {
+      "volume": 5000,
+      "dailyVolume": 500,
+      "minimumSimulationVolume": 5000,
+      "dailyMinimumVolume": 500,
+      "dailyTarget": 500,
+      "maximumSimulationVolume": 2000,
+      "defaultPercentage": 10
+    }
+  },
+  "processAreas": {
+    "SKU1": [
+      {
+        "id": "P1",
+        "name": "Rinsing and Decontaminationtion",
+        "skuName": "SKU1",
+        "skuDisplayName": "still water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P1M1",
+            "name": "Rotary Rinser",
+            "capacity": 10,
+            "process": "rinsing and decontaminationtion",
+            "sensors": [
+              {
+                "id": "P1M1S1",
+                "name": "Proximity Sensors",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "mm",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "machine": "P1M1",
+                "value": 0,
+                "minRange": "0",
+                "maxRange": 50,
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": "0",
+                    "end": "1",
+                    "randomness": "5",
+                    "errorRate": "2",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "types": "13",
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "process": "rinsing and decontaminationtion",
+                "from": 0,
+                "to": 50,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P1M1A1",
+                "name": "Solenoid Water Valve",
+                "type": "",
+                "unit": "liters/minute",
+                "customUnit": "",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "machine": "P1M1",
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "5",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "5",
+                    "triggers": [
+                      "Sensor-Threshold-Based"
+                    ]
+                  }
+                ],
+                "types": "C",
+                "triggers": [],
+                "process": "rinsing and decontaminationtion",
+                "motionParams": {},
+                "from": 0,
+                "to": 5,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      },
+      {
+        "id": "P2",
+        "name": "Volumetric Filling",
+        "skuName": "SKU1",
+        "skuDisplayName": "still water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P2M1",
+            "name": "Linear Gravity Filler",
+            "capacity": 10,
+            "process": "volumetric filling",
+            "sensors": [
+              {
+                "id": "P2M1S1",
+                "name": "Ultrasonic Level Sensor",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "mm",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "machine": "P2M1",
+                "value": 0,
+                "minRange": 0,
+                "maxRange": "100",
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "100",
+                    "randomness": "5",
+                    "errorRate": "10",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "types": "C",
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "process": "volumetric filling",
+                "from": 0,
+                "to": 100,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P2M1A1",
+                "name": "Filling Nozzle Cylinder",
+                "type": "",
+                "unit": "liters/minute",
+                "customUnit": "",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "machine": "P2M1",
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "10",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "10",
+                    "triggers": [
+                      "Logical-AND-OR-Based"
+                    ]
+                  }
+                ],
+                "types": "C",
+                "triggers": [
+                  "Logical-AND-OR-Based"
+                ],
+                "process": "volumetric filling",
+                "motionParams": {},
+                "from": 0,
+                "to": 10,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      },
+      {
+        "id": "P3",
+        "name": "Hermetic Sealing",
+        "skuName": "SKU1",
+        "skuDisplayName": "still water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P3M1",
+            "name": "High-Torque Capper",
+            "capacity": 10,
+            "process": "hermetic sealing",
+            "sensors": [
+              {
+                "id": "P3M1S1",
+                "name": "Proximity Sensors",
+                "type": "",
+                "unit": "",
+                "customUnit": "",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "machine": "P3M1",
+                "value": 0,
+                "minRange": 0,
+                "maxRange": "10",
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "10",
+                    "randomness": "5",
+                    "errorRate": "2",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "types": "13",
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "process": "hermetic sealing",
+                "from": 0,
+                "to": 10,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P3M1A1",
+                "name": "Electric Motors/Servo Motors",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "torque",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "machine": "P3M1",
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "15",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "15",
+                    "triggers": [
+                      "Sensor-Threshold-Based"
+                    ]
+                  }
+                ],
+                "types": "3",
+                "triggers": [
+                  "Sensor-Threshold-Based"
+                ],
+                "process": "hermetic sealing",
+                "motionParams": {},
+                "from": 0,
+                "to": 15,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      }
+    ],
+    "SKU2": [
+      {
+        "id": "P1",
+        "name": "Rinsing and Decontaminationtion",
+        "skuName": "SKU2",
+        "skuDisplayName": "sparkling water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P1M1",
+            "name": "Rotary Rinser",
+            "process": "rinsing and decontaminationtion",
+            "capacity": 10,
+            "sensors": [
+              {
+                "id": "P1M1S1",
+                "name": "Proximity Sensors",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "mm",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "value": 0,
+                "machine": "P1M1",
+                "minRange": "0",
+                "maxRange": "1",
+                "process": "rinsing and decontaminationtion",
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": "0",
+                    "end": "1",
+                    "randomness": "5",
+                    "errorRate": "2",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "from": 0,
+                "to": 1,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P1M1A1",
+                "name": "Solenoid Water Valve",
+                "type": "",
+                "unit": "liters/minute",
+                "customUnit": "",
+                "process": "rinsing and decontaminationtion",
+                "machine": "P1M1",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "5",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "5",
+                    "triggers": [
+                      "Sensor-Threshold-Based"
+                    ]
+                  }
+                ],
+                "types": "C",
+                "triggers": [],
+                "motionParams": {},
+                "from": 0,
+                "to": 5,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      },
+      {
+        "id": "P2",
+        "name": "Volumetric Filling",
+        "skuName": "SKU2",
+        "skuDisplayName": "sparkling water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P2M1",
+            "name": "Linear Gravity Filler",
+            "process": "volumetric filling",
+            "capacity": 10,
+            "sensors": [
+              {
+                "id": "P2M1S1",
+                "name": "Ultrasonic Level Sensor",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "mm",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "value": 0,
+                "machine": "P2M1",
+                "minRange": 0,
+                "maxRange": "100",
+                "process": "volumetric filling",
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "100",
+                    "randomness": "5",
+                    "errorRate": "10",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "from": 0,
+                "to": 100,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P2M1A1",
+                "name": "Filling Nozzle Cylinder",
+                "type": "",
+                "unit": "liters/minute",
+                "customUnit": "",
+                "process": "volumetric filling",
+                "machine": "P2M1",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "10",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "10",
+                    "triggers": [
+                      "Logical-AND-OR-Based"
+                    ]
+                  }
+                ],
+                "types": "C",
+                "triggers": [
+                  "Logical-AND-OR-Based"
+                ],
+                "motionParams": {},
+                "from": 0,
+                "to": 10,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      },
+      {
+        "id": "P3",
+        "name": "Hermetic Sealing",
+        "skuName": "SKU2",
+        "skuDisplayName": "sparkling water 500ml",
+        "isContinuous": false,
+        "wipBinCapacity": 100,
+        "outputType": "discrete",
+        "machineries": [
+          {
+            "id": "P3M1",
+            "name": "High-Torque Capper",
+            "process": "hermetic sealing",
+            "capacity": 10,
+            "sensors": [
+              {
+                "id": "P3M1S1",
+                "name": "Proximity Sensors",
+                "type": "",
+                "unit": "",
+                "customUnit": "",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "BeakerIcon",
+                "value": 0,
+                "machine": "P3M1",
+                "minRange": 0,
+                "maxRange": "10",
+                "process": "hermetic sealing",
+                "randomness": "",
+                "errorRate": "",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "10",
+                    "randomness": "5",
+                    "errorRate": "2",
+                    "location": "Input",
+                    "mode": "Single",
+                    "multiqty": 0
+                  }
+                ],
+                "location": "Input",
+                "mode": "Single",
+                "multiqty": 0,
+                "from": 0,
+                "to": 10,
+                "behaviorType": "",
+                "linkParams": {},
+                "timeParams": {},
+                "faultParams": {},
+                "enableFaults": false,
+                "faultProbability": "",
+                "faultType": "",
+                "linkedActuator": "",
+                "linkFunction": "",
+                "timePattern": "",
+                "constantValue": null
+              }
+            ],
+            "actuators": [
+              {
+                "id": "P3M1A1",
+                "name": "Electric Motors/Servo Motors",
+                "type": "",
+                "unit": "Custom",
+                "customUnit": "torque",
+                "process": "hermetic sealing",
+                "machine": "P3M1",
+                "range": [
+                  0,
+                  1000
+                ],
+                "frequency": 0,
+                "icon": "TagIcon",
+                "start": 0,
+                "end": "15",
+                "role": "",
+                "default": [
+                  {
+                    "skuID": "SKU1",
+                    "start": 0,
+                    "end": "15",
+                    "triggers": [
+                      "Sensor-Threshold-Based"
+                    ]
+                  }
+                ],
+                "types": "3",
+                "triggers": [
+                  "Sensor-Threshold-Based"
+                ],
+                "motionParams": {},
+                "from": 0,
+                "to": 15,
+                "motionType": ""
+              }
+            ],
+            "inputSources": [],
+            "outputDestinations": [],
+            "mbpConfig": {
+              "type": "",
+              "sensors": {},
+              "actuators": {}
+            },
+            "ambp": {},
+            "randomness": 0,
+            "errorRate": 0,
+            "isGrouped": false,
+            "groupWith": "",
+            "batchSize": 1,
+            "isCollapsed": false
+          }
+        ],
+        "skuData": {
+          "minSimulationVolume": 5000,
+          "dailyMinSimulationVolume": 0,
+          "defaultPercentage": 10,
+          "maximumSimulationVolume": 2000
+        }
+      }
+    ]
+  },
+  "plcLogic": [],
+  "dropped": [
+    "EMPTY pack for AI: catalog only (SKUs, PAs, machines, sensor/actuator ids+ranges). Flow, Rules, BP and AMBP are blank — fill using Smart_Manufacturing_NodeRED_Config_Contract_for_AI.md. Do not rename machines/sensors."
+  ]
+}
