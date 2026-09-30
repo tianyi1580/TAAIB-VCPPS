@@ -120,6 +120,8 @@ sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
 sudo systemctl start taaib-timescale-6543-allowlist.service
 ```
 
+GitLab job **`deploy-database`** does this automatically after Timescale is healthy (falls back to the script, or prints WARN if not installed yet).
+
 Optional allowlist override: `sudo ALLOW_IPS="45.17.104.82 45.17.104.90" /usr/local/sbin/taaib-timescale-6543-allowlist.sh`
 
 ### Verify (safe order)

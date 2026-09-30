@@ -38,6 +38,9 @@ spark-api/.env
 /backups/*
 
 /docu/*
+# Living checklists for agents / ops (tracked; rest of docu stays local)
+!/docu/OPEN_POINTS.md
+!/docu/CLOSED_POINTS.md
 
 /temp/*
 
