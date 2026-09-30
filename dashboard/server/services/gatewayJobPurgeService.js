@@ -118,13 +118,14 @@ function classifyJob(job, live) {
 }
 
 /**
- * @param {{ minAgeDays?: number, onlyOrphaned?: boolean, allowStuckActive?: boolean }} opts
- * allowStuckActive: purge stuck ACTIVE jobs only when sim is NOT live and age >= minAgeDays.
- * Never allows active + live sim (would break a real plant's save lock).
+ * @param {{ minAgeDays?: number, allowStuckActive?: boolean }} opts
+ * NEVER purge when the linked simulation is still live in Mongo.
+ * allowStuckActive: only for ACTIVE jobs with no live sim (stuck B1 / smoke tests).
  */
 async function scanGatewayJobs(opts = {}) {
   const minAgeDays = Math.max(0, Number(opts.minAgeDays ?? 30));
-  const onlyOrphaned = opts.onlyOrphaned !== false; // default safest: sim already gone
+  // Kept for API compat; live sims are always blocked regardless.
+  const onlyOrphaned = opts.onlyOrphaned !== false;
   const allowStuckActive = opts.allowStuckActive === true;
 
   const jobsCol = col('aas_gateway_jobs');
@@ -151,22 +152,21 @@ async function scanGatewayJobs(opts = {}) {
     let eligible = false;
     let blockReason = null;
 
-    if (c.active) {
-      if (c.simLive) {
-        blockReason = 'active_sim_live';
-      } else if (!allowStuckActive) {
+    // Hard rule: live simulation ⇒ never purge (even COMPLETED).
+    if (c.simLive) {
+      blockReason = c.active ? 'active_sim_live' : 'sim_still_live';
+    } else if (c.active) {
+      if (!allowStuckActive) {
         blockReason = 'active_in_use';
       } else if (!ageOk) {
         blockReason = 'too_recent';
       } else {
-        // Stuck test/B1 jobs with no live simulation — override OK
         eligible = true;
       }
-    } else if (c.simLive && onlyOrphaned) {
-      blockReason = 'sim_still_live';
     } else if (!ageOk) {
       blockReason = 'too_recent';
     } else {
+      // Terminal + no live sim = true orphan
       eligible = true;
     }
 
@@ -187,7 +187,7 @@ async function scanGatewayJobs(opts = {}) {
       ageDays: c.ageDays,
       active: c.active,
       simLive: c.simLive,
-      orphaned: c.orphaned,
+      orphaned: !c.simLive && !c.active,
       stuckActiveOrphan,
       eligible,
       blockReason,

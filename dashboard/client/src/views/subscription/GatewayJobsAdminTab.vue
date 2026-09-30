@@ -32,11 +32,9 @@ interface GatewayJobRow {
 const loading = ref(false);
 const purging = ref(false);
 const scanned = ref(false);
-/** Default safest: only jobs whose simulation/vCPPS is already gone from Mongo. */
-const onlyOrphaned = ref(true);
 /** Override: allow deleting stuck ACTIVE jobs with no live sim (old B1 / smoke tests). */
 const allowStuckActive = ref(false);
-/** Min age for eligibility (use ≥7–30 for stuck-active override). */
+/** Min age for eligibility (use ≥7 for stuck-active override). */
 const minAgeDays = ref(0);
 const summary = ref<{
   totalJobs?: number;
@@ -70,7 +68,7 @@ async function load() {
   try {
     const r = await adminApi.scanGatewayJobs({
       minAgeDays: minAgeDays.value,
-      onlyOrphaned: onlyOrphaned.value,
+      onlyOrphaned: true, // always enforced server-side for live sims
       allowStuckActive: allowStuckActive.value,
     });
     summary.value = r.summary || null;
@@ -79,8 +77,8 @@ async function load() {
     scanned.value = true;
     flash(
       `Scan: ${r.summary?.eligibleCount ?? 0} eligible / ${r.summary?.totalJobs ?? 0} total` +
-        (allowStuckActive.value ? ' (stuck-active override ON)' : '') +
-        (onlyOrphaned.value ? ' · orphans only' : ''),
+        ` · live sims never purgeable` +
+        (allowStuckActive.value ? ' · stuck-active override ON' : ''),
     );
   } catch (err: any) {
     flash(err?.response?.data?.message || err.message || 'Scan failed', 'err');
@@ -102,10 +100,10 @@ function toggleAllEligible(on: boolean) {
 
 function reasonLabel(j: GatewayJobRow): string {
   if (j.eligible && j.active) return 'stuck active — override OK';
-  if (j.eligible) return j.orphaned ? 'orphan — safe' : 'old terminal — OK';
+  if (j.eligible) return 'orphan — safe';
   if (j.blockReason === 'active_sim_live') return 'IN USE + live sim (never)';
+  if (j.blockReason === 'sim_still_live') return 'sim still live (never)';
   if (j.blockReason === 'active_in_use') return 'IN USE (enable stuck-active override)';
-  if (j.blockReason === 'sim_still_live') return 'sim still live (blocked)';
   if (j.blockReason === 'too_recent') return `too recent (< ${minAgeDays.value}d)`;
   return j.blockReason || 'blocked';
 }
@@ -117,12 +115,12 @@ async function purgeSelected() {
     return;
   }
   const stuckNote = selectedHasStuckActive.value
-    ? '\n\nIncludes STUCK ACTIVE jobs (TASKS_CREATED / RAW_PERSISTED / …) with NO live simulation.'
+    ? '\n\nIncludes STUCK ACTIVE jobs with NO live simulation.'
     : '';
   if (
     !confirm(
       `Purge ${ids.length} AAS gateway job(s) and their tasks/fragments/raw payloads?${stuckNote}\n\n` +
-        `Never deletes jobs whose simulation is still live AND active.\n` +
+        `Jobs linked to a LIVE simulation are NEVER deleted.\n` +
         `Does NOT delete aas_gateway_api_keys or BaSyx AAS.`,
     )
   ) {
@@ -132,7 +130,7 @@ async function purgeSelected() {
   try {
     const r = await adminApi.purgeGatewayJobs(ids, {
       minAgeDays: minAgeDays.value,
-      onlyOrphaned: onlyOrphaned.value,
+      onlyOrphaned: true,
       allowStuckActive: allowStuckActive.value,
     });
     flash(
@@ -155,10 +153,9 @@ defineExpose({ load });
   <div>
     <h2 class="font-semibold mb-2 text-[#ECBE41]">AAS Gateway jobs (Mongo cleanup)</h2>
     <p class="text-sm text-gray-400 mb-3 max-w-3xl">
-      Gateway keeps job / task / fragment / raw payload docs in Mongo for debug. Deleting a simulation
-      also purges linked gateway jobs. Old B1/smoke tests often sit forever in
-      <span class="text-amber-300">TASKS_CREATED</span> / <span class="text-amber-300">RAW_PERSISTED</span>
-      (“IN USE” lock) even though the plant is gone — use the stuck-active override below.
+      Hard rule: if the simulation still exists in Mongo, its gateway job
+      <span class="text-amber-300">cannot</span> be purged (even COMPLETED).
+      Only true orphans, plus optional stuck-active test jobs with no live plant.
     </p>
 
     <div class="flex flex-wrap items-end gap-3 mb-4">
@@ -170,10 +167,6 @@ defineExpose({ load });
           min="0"
           class="w-24 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-sm text-gray-100"
         />
-      </label>
-      <label class="text-sm text-gray-300 flex items-center gap-2 cursor-pointer">
-        <input v-model="onlyOrphaned" type="checkbox" class="rounded" />
-        Orphans only (sim already gone)
       </label>
       <label class="text-sm text-amber-200 flex items-center gap-2 cursor-pointer">
         <input v-model="allowStuckActive" type="checkbox" class="rounded" />
@@ -207,7 +200,7 @@ defineExpose({ load });
       Total: {{ summary.totalJobs }}
       · Active status: <span class="text-amber-300">{{ summary.activeCount }}</span>
       · Stuck active + no sim: <span class="text-amber-300">{{ summary.stuckActiveOrphanCount }}</span>
-      · Terminal + live sim: {{ summary.terminalLiveCount }}
+      · Live sim (blocked): <span class="text-red-300">{{ summary.terminalLiveCount }}</span>
       · Terminal orphans: {{ summary.orphanCount }}
       · Eligible now: <span class="text-green-300">{{ summary.eligibleCount }}</span>
     </p>
@@ -230,7 +223,7 @@ defineExpose({ load });
             v-for="j in jobs"
             :key="j.jobId"
             class="border-t border-gray-700 align-top"
-            :class="j.active ? 'bg-amber-950/20' : j.eligible ? '' : 'opacity-70'"
+            :class="j.simLive ? 'bg-red-950/20' : j.active ? 'bg-amber-950/20' : j.eligible ? '' : 'opacity-70'"
           >
             <td class="p-2">
               <input
@@ -248,7 +241,10 @@ defineExpose({ load });
               <div class="text-gray-500">{{ j.simulationId || '' }}</div>
             </td>
             <td class="p-2">{{ j.totalTasks ?? 0 }}</td>
-            <td class="p-2 text-xs" :class="j.eligible ? 'text-green-400' : 'text-amber-300'">
+            <td
+              class="p-2 text-xs"
+              :class="j.eligible ? 'text-green-400' : j.simLive ? 'text-red-300' : 'text-amber-300'"
+            >
               {{ reasonLabel(j) }}
             </td>
           </tr>
