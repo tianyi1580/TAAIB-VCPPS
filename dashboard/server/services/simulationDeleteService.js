@@ -299,7 +299,23 @@ async function deleteSimulation({
     let gatewayJobsRemoved = 0;
     try {
         const { purgeGatewayJobsForRefs } = require('./gatewayJobPurgeService');
-        const gw = await purgeGatewayJobsForRefs({ vcppsIds, simulationSMID });
+        const simName =
+            simulation?.simulationName ||
+            childVcpps[0]?.payload?.simulationName ||
+            childVcpps[0]?.payload?.userFriendlyName ||
+            null;
+        const companyForGw =
+            companyKey ||
+            simulation?.companyID ||
+            childVcpps[0]?.payload?.companyID ||
+            childVcpps[0]?.payload?.companyId ||
+            null;
+        const gw = await purgeGatewayJobsForRefs({
+            vcppsIds,
+            simulationSMID,
+            simulationName: simName,
+            companyID: companyForGw,
+        });
         gatewayJobsRemoved = gw.deleted || 0;
         if (gatewayJobsRemoved) {
             console.log(

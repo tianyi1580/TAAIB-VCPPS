@@ -94,7 +94,7 @@ function toggleAllEligible(on: boolean) {
 function reasonLabel(j: GatewayJobRow): string {
   if (j.eligible) return j.orphaned ? 'orphan — safe' : 'old terminal — OK';
   if (j.blockReason === 'active_in_use') return 'IN USE (active job / lock)';
-  if (j.blockReason === 'sim_still_live') return 'sim still live (uncheck “orphans only” + age)';
+  if (j.blockReason === 'sim_still_live') return 'sim still live (blocked)';
   if (j.blockReason === 'too_recent') return `too recent (< ${minAgeDays.value}d)`;
   return j.blockReason || 'blocked';
 }
@@ -200,7 +200,7 @@ defineExpose({ load });
             <th class="p-2">Job</th>
             <th class="p-2">Status</th>
             <th class="p-2">Age</th>
-            <th class="p-2">vCPPS / sim</th>
+            <th class="p-2">Name slug / display</th>
             <th class="p-2">Tasks</th>
             <th class="p-2">Safety</th>
           </tr>

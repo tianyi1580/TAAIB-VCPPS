@@ -25,6 +25,14 @@ const ACTIVE_STATUSES = [
 
 const GRIDFS_BUCKET = 'aas_gateway_raw_payloads';
 
+/** Same slug as aas-projection-gateway/lib/metadata.js extractSimulationIdentity */
+function slugifySimulationName(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+
 function col(name) {
   const db = mongoose.connection?.db;
   if (!db) throw new Error('Mongo connection not ready');
@@ -41,37 +49,65 @@ function jobAgeDays(job) {
   return jobAgeMs(job) / (24 * 60 * 60 * 1000);
 }
 
+/**
+ * Gateway jobs do NOT store Mongo vcpps UUID / simulationSMID.
+ * They store: simulationId = display name, vcppsId = slug(name), lockKey = companyId:slug.
+ */
 async function buildLiveRefSets() {
-  const liveVcppsIds = new Set();
-  const liveSimulationIds = new Set();
+  const liveNames = new Set(); // lowercased simulationName
+  const liveSlugs = new Set();
+  const liveLockKeys = new Set();
+  const liveVcppsUuids = new Set(); // real payload.vcppsId if ever stored
+  const liveSimulationSmids = new Set();
+
+  function addName(name, companyId) {
+    const n = String(name || '').trim();
+    if (!n) return;
+    liveNames.add(n.toLowerCase());
+    const slug = slugifySimulationName(n);
+    if (slug) liveSlugs.add(slug);
+    const c = String(companyId || '').trim();
+    if (c && slug) liveLockKeys.add(`${c}:${slug}`);
+  }
 
   const histories = await SimulationHistory.find({})
-    .select('simulationSMID')
+    .select('simulationSMID simulationName companyID')
     .lean();
   for (const row of histories) {
-    if (row.simulationSMID) liveSimulationIds.add(String(row.simulationSMID));
+    if (row.simulationSMID) liveSimulationSmids.add(String(row.simulationSMID));
+    addName(row.simulationName, row.companyID);
   }
 
   const vcpps = await Vcpps.find({})
-    .select('payload.vcppsId payload.simulationSMID')
+    .select(
+      'payload.vcppsId payload.simulationSMID payload.simulationName payload.userFriendlyName payload.companyId payload.companyID',
+    )
     .lean();
   for (const doc of vcpps) {
     const p = doc?.payload || {};
-    if (p.vcppsId) liveVcppsIds.add(String(p.vcppsId));
-    if (p.simulationSMID) liveSimulationIds.add(String(p.simulationSMID));
+    if (p.vcppsId) liveVcppsUuids.add(String(p.vcppsId));
+    if (p.simulationSMID) liveSimulationSmids.add(String(p.simulationSMID));
+    const company = p.companyID || p.companyId;
+    addName(p.simulationName, company);
+    addName(p.userFriendlyName, company);
   }
 
-  return { liveVcppsIds, liveSimulationIds };
+  return { liveNames, liveSlugs, liveLockKeys, liveVcppsUuids, liveSimulationSmids };
 }
 
-function classifyJob(job, liveVcppsIds, liveSimulationIds) {
+function classifyJob(job, live) {
   const status = String(job.status || '');
   const active = ACTIVE_STATUSES.includes(status);
-  const vcppsId = job.vcppsId ? String(job.vcppsId) : '';
-  const simulationId = job.simulationId ? String(job.simulationId) : '';
+  const nameField = job.simulationId ? String(job.simulationId).trim() : '';
+  const slugField = job.vcppsId ? String(job.vcppsId).trim() : '';
+  const lockKey = job.lockKey ? String(job.lockKey).trim() : '';
+
   const simLive =
-    (vcppsId && liveVcppsIds.has(vcppsId)) ||
-    (simulationId && liveSimulationIds.has(simulationId));
+    (nameField && live.liveNames.has(nameField.toLowerCase())) ||
+    (slugField && live.liveSlugs.has(slugField)) ||
+    (lockKey && live.liveLockKeys.has(lockKey)) ||
+    (slugField && live.liveVcppsUuids.has(slugField)) ||
+    (nameField && live.liveSimulationSmids.has(nameField));
 
   return {
     active,
@@ -91,7 +127,7 @@ async function scanGatewayJobs(opts = {}) {
 
   const jobsCol = col('aas_gateway_jobs');
   const all = await jobsCol.find({}).sort({ updatedAt: -1 }).limit(2000).toArray();
-  const { liveVcppsIds, liveSimulationIds } = await buildLiveRefSets();
+  const live = await buildLiveRefSets();
 
   const jobs = [];
   let activeCount = 0;
@@ -100,14 +136,12 @@ async function scanGatewayJobs(opts = {}) {
   let eligibleCount = 0;
 
   for (const job of all) {
-    const c = classifyJob(job, liveVcppsIds, liveSimulationIds);
+    const c = classifyJob(job, live);
     if (c.active) activeCount += 1;
     else if (c.simLive) terminalLiveCount += 1;
     else orphanCount += 1;
 
     const ageOk = c.ageDays >= minAgeDays;
-    // Orphans (sim deleted): eligible when terminal; age filter still applied if minAgeDays>0
-    // Live-sim terminal jobs: only if ageOk AND !onlyOrphaned
     let eligible = false;
     let blockReason = null;
     if (c.active) {
@@ -260,21 +294,36 @@ async function purgeGatewayJobs(jobIds, opts = {}) {
 }
 
 /**
- * Called from delete-simulation: drop terminal + active? 
- * For sim delete we remove ALL gateway jobs for those refs (including stuck active),
- * because the sim is gone and locks must not block future same-name creates forever.
- * Still never touches api_keys.
+ * Called from delete-simulation: remove ALL gateway jobs for that plant name
+ * (including stuck active), so locks do not block re-create. Never touches api_keys.
+ *
+ * Gateway identity = name slug / display name / lockKey — NOT Mongo vcpps UUID.
  */
-async function purgeGatewayJobsForRefs({ vcppsIds = [], simulationSMID = null } = {}) {
+async function purgeGatewayJobsForRefs({
+  vcppsIds = [],
+  simulationSMID = null,
+  simulationName = null,
+  companyID = null,
+} = {}) {
   const vIds = (Array.isArray(vcppsIds) ? vcppsIds : []).map(String).filter(Boolean);
-  const simId = simulationSMID ? String(simulationSMID) : null;
-  if (!vIds.length && !simId) {
-    return { deleted: 0, jobIds: [] };
-  }
+  const simSmid = simulationSMID ? String(simulationSMID) : null;
+  const name = simulationName ? String(simulationName).trim() : '';
+  const slug = name ? slugifySimulationName(name) : '';
+  const company = companyID != null ? String(companyID).trim() : '';
 
   const or = [];
   if (vIds.length) or.push({ vcppsId: { $in: vIds } });
-  if (simId) or.push({ simulationId: simId });
+  if (simSmid) {
+    or.push({ simulationId: simSmid });
+    or.push({ vcppsId: simSmid });
+  }
+  if (name) or.push({ simulationId: name });
+  if (slug) or.push({ vcppsId: slug });
+  if (company && slug) or.push({ lockKey: `${company}:${slug}` });
+
+  if (!or.length) {
+    return { deleted: 0, jobIds: [] };
+  }
 
   const jobs = await col('aas_gateway_jobs').find({ $or: or }).project({ _id: 1 }).toArray();
   const jobIds = jobs.map((j) => j._id);
@@ -296,6 +345,7 @@ async function purgeGatewayJobsForRefs({ vcppsIds = [], simulationSMID = null } 
 
 module.exports = {
   ACTIVE_STATUSES,
+  slugifySimulationName,
   scanGatewayJobs,
   purgeGatewayJobs,
   purgeGatewayJobsForRefs,
