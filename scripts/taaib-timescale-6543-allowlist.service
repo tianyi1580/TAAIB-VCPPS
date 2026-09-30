@@ -1,0 +1,16 @@
+[Unit]
+Description=TAAIB Timescale host port 6543 allowlist (raw PREROUTING before Docker DNAT)
+Documentation=file:///opt/taaib/README.md
+# After Docker so we re-assert if compose rewrote iptables; still safe if Docker is down.
+After=network-online.target docker.service
+Wants=network-online.target
+# Do not hard-Require docker — allowlist should apply even if docker fails to start.
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/taaib-timescale-6543-allowlist.sh
+# Re-apply on stop is unnecessary; rules stay until reboot/iptables flush.
+
+[Install]
+WantedBy=multi-user.target

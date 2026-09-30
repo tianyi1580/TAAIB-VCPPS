@@ -1,5 +1,7 @@
 # AAS Projection Gateway — open points
 
+Platform-wide telemetry / Grafana / firewall items: see [`docu/OPEN_POINTS.md`](../docu/OPEN_POINTS.md).
+
 ## 1. Dashboard proxy does not validate Keycloak JWT (security)
 
 **Status:** open  

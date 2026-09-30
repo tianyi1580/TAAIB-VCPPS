@@ -213,7 +213,9 @@ services:
     # Init SQL runs ONLY on empty volume. Existing DB: run migrations/20260917_align_influx_columns.sql once.
     ports:
       # Publish 6543->5432 (all interfaces). Compose cannot parse ${IP:0.0.0.0}:port:port.
-      # Secure with DatabaseVM firewall: ALLOW 6543 only from ApplicationVM + WebServerVM.
+      # Do NOT bind 127.0.0.1 — App (.82) + Web (.90) need host DNAT.
+      # Lock on Database VM with scripts/timescale-6543-allowlist.sh (raw PREROUTING before DNAT);
+      # see README "TimescaleDB firewall allowlist". Not enforceable from compose.
       - '6543:5432'
     volumes:
       - timescaledb_data:/var/lib/postgresql/data
@@ -267,8 +269,10 @@ services:
       # Without this, first Sign-in creates a second Main-Org user → empty dashboards until refresh.
       - GF_AUTH_OAUTH_ALLOW_INSECURE_EMAIL_LOOKUP=true
       # Keep login form + OAuth button during rollout (do not force OAuth-only yet).
+      # Auto-redirect to Keycloak (no "Sign in with Keycloak" click). Existing Keycloak SSO
+      # session = silent login. Break-glass local admin: /login?disableAutoLogin=true
       - GF_AUTH_DISABLE_LOGIN_FORM=false
-      - GF_AUTH_OAUTH_AUTO_LOGIN=false
+      - GF_AUTH_OAUTH_AUTO_LOGIN=${GRAFANA_OAUTH_AUTO_LOGIN:-true}
       - GF_AUTH_SIGNOUT_REDIRECT_URL=${KEYCLOAK_URL:-https://keycloak.tiemac.com}/realms/${KEYCLOAK_REALM:-TAAIBRealm}/protocol/openid-connect/logout?client_id=${GRAFANA_OAUTH_CLIENT_ID:-grafana}&post_logout_redirect_uri=${GRAFANA_ROOT_URL:-https://grafana.tiemac.com}/login
     restart: always
 

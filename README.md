@@ -61,3 +61,85 @@ firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKE
 firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_2>/32 port protocol=tcp port=4041 accept'
 firewall-cmd --reload
 ```
+
+## TimescaleDB firewall allowlist (TCP `6543`)
+
+**Where:** only on **Database VM** (`45.17.104.83`) — host that publishes `timescaledb` `6543:5432`.  
+Do **not** set these rules on WebServer/Keycloak/App hosts; that does not close Timescale.  
+Do **not** put this in `docker-compose` / bind `127.0.0.1:6543` — App (.82) and Web (.90) must reach the published port.
+
+### Tracked allowlist (prod)
+
+| Source IP | Role | Needs `6543`? | Why |
+|---|---|---|---|
+| `45.17.104.82` | Application (Node-RED, Grafana) | **yes** | dual-write + Grafana Postgres DS |
+| `45.17.104.90` | WebServer (dashboard `server`, intelligence-ws-a) | **yes** | Telemetry Console SQL, schema/DS provision, Intelligence telemetry |
+| `45.17.104.83` | Database | n/a | Timescale listens here (docker network uses `timescaledb:5432` internally) |
+| public / your laptop | — | **no** | browser never talks to 6543; UI goes via WebServer |
+
+Telemetry Console / Dashboard Timescale tab: **Browser → `.90` → `.83:6543`**. Allowing `.90` keeps that working.
+
+### Why `iptables -t raw` (not INPUT / DOCKER-USER `--dport 6543`)
+
+Docker publishes `0.0.0.0:6543` via **DNAT** (`6543 → <container>:5432`). After DNAT the packet’s dest port is **5432**, so:
+
+- firewalld / nft **INPUT** rules on `6543` see **0 packets** (traffic goes **FORWARD**, not INPUT)
+- `DOCKER-USER --dport 6543` also sees **0 packets** (port already rewritten)
+
+Lock must happen in **`raw PREROUTING` before DNAT**, while `--dport 6543` still matches. Script: `scripts/timescale-6543-allowlist.sh`.
+
+### Install + persist on Database VM (openSUSE)
+
+From the repo checkout on `.83` (or copy the two files):
+
+```bash
+# Confirm you are on Database (.83):
+hostname -I | tr ' ' '\n' | grep 45.17.104.83
+ss -lntp | grep 6543
+
+sudo install -m 755 scripts/timescale-6543-allowlist.sh /usr/local/sbin/taaib-timescale-6543-allowlist.sh
+sudo install -m 644 scripts/taaib-timescale-6543-allowlist.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now taaib-timescale-6543-allowlist.service
+
+# Show chain (expect ALLOW .82/.90 then DROP; counters move on traffic):
+sudo iptables -t raw -L TAAIB-TS-6543 -n -v --line-numbers
+# or: sudo iptables-legacy -t raw -L TAAIB-TS-6543 -n -v --line-numbers
+```
+
+**One-shot without systemd** (same effect, lost on reboot until re-run):
+
+```bash
+sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
+# or from repo: sudo bash scripts/timescale-6543-allowlist.sh
+```
+
+**After `docker compose up -d` / Docker restart** on `.83`, re-apply (Docker may rewrite iptables):
+
+```bash
+sudo systemctl start taaib-timescale-6543-allowlist.service
+```
+
+Optional allowlist override: `sudo ALLOW_IPS="45.17.104.82 45.17.104.90" /usr/local/sbin/taaib-timescale-6543-allowlist.sh`
+
+### Verify (safe order)
+
+```bash
+# From Application (.82) and WebServer (.90) — must succeed:
+nc -zv 45.17.104.83 6543
+
+# From your laptop / public — must fail:
+# Test-NetConnection 45.17.104.83 -Port 6543   → TcpTestSucceeded=False
+
+# On .83, DROP/ACCEPT counters should increase:
+sudo iptables -t raw -L TAAIB-TS-6543 -n -v
+
+# Smoke (must still work):
+# - Dashboard → TimescaleDB console → SELECT 1 / list tables
+# - Grafana tenant Overview panels
+# - Node-RED Format Timescale insert logs
+# - docker exec intelligence-ws-a python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/ready').read().decode())"
+#   → telemetry_backend: timescale
+```
+
+firewalld rich-rules / `DOCKER-USER --dport 6543` are **not** sufficient on this stack (DNAT). Prefer the script above.
