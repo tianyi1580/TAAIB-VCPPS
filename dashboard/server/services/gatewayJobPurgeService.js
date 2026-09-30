@@ -118,12 +118,14 @@ function classifyJob(job, live) {
 }
 
 /**
- * @param {{ minAgeDays?: number, onlyOrphaned?: boolean, includeActive?: boolean }} opts
- * includeActive is ignored (always false) — kept for API clarity.
+ * @param {{ minAgeDays?: number, onlyOrphaned?: boolean, allowStuckActive?: boolean }} opts
+ * allowStuckActive: purge stuck ACTIVE jobs only when sim is NOT live and age >= minAgeDays.
+ * Never allows active + live sim (would break a real plant's save lock).
  */
 async function scanGatewayJobs(opts = {}) {
   const minAgeDays = Math.max(0, Number(opts.minAgeDays ?? 30));
   const onlyOrphaned = opts.onlyOrphaned !== false; // default safest: sim already gone
+  const allowStuckActive = opts.allowStuckActive === true;
 
   const jobsCol = col('aas_gateway_jobs');
   const all = await jobsCol.find({}).sort({ updatedAt: -1 }).limit(2000).toArray();
@@ -133,6 +135,7 @@ async function scanGatewayJobs(opts = {}) {
   let activeCount = 0;
   let terminalLiveCount = 0;
   let orphanCount = 0;
+  let stuckActiveOrphanCount = 0;
   let eligibleCount = 0;
 
   for (const job of all) {
@@ -141,11 +144,24 @@ async function scanGatewayJobs(opts = {}) {
     else if (c.simLive) terminalLiveCount += 1;
     else orphanCount += 1;
 
+    const stuckActiveOrphan = c.active && !c.simLive;
+    if (stuckActiveOrphan) stuckActiveOrphanCount += 1;
+
     const ageOk = c.ageDays >= minAgeDays;
     let eligible = false;
     let blockReason = null;
+
     if (c.active) {
-      blockReason = 'active_in_use';
+      if (c.simLive) {
+        blockReason = 'active_sim_live';
+      } else if (!allowStuckActive) {
+        blockReason = 'active_in_use';
+      } else if (!ageOk) {
+        blockReason = 'too_recent';
+      } else {
+        // Stuck test/B1 jobs with no live simulation — override OK
+        eligible = true;
+      }
     } else if (c.simLive && onlyOrphaned) {
       blockReason = 'sim_still_live';
     } else if (!ageOk) {
@@ -172,6 +188,7 @@ async function scanGatewayJobs(opts = {}) {
       active: c.active,
       simLive: c.simLive,
       orphaned: c.orphaned,
+      stuckActiveOrphan,
       eligible,
       blockReason,
     });
@@ -180,12 +197,14 @@ async function scanGatewayJobs(opts = {}) {
   return {
     minAgeDays,
     onlyOrphaned,
+    allowStuckActive,
     activeStatuses: ACTIVE_STATUSES,
     summary: {
       totalJobs: all.length,
       activeCount,
       terminalLiveCount,
       orphanCount,
+      stuckActiveOrphanCount,
       eligibleCount,
     },
     jobs,
@@ -250,8 +269,9 @@ async function purgeGatewayJobs(jobIds, opts = {}) {
 
   const minAgeDays = Math.max(0, Number(opts.minAgeDays ?? 30));
   const onlyOrphaned = opts.onlyOrphaned !== false;
+  const allowStuckActive = opts.allowStuckActive === true;
 
-  const scan = await scanGatewayJobs({ minAgeDays, onlyOrphaned });
+  const scan = await scanGatewayJobs({ minAgeDays, onlyOrphaned, allowStuckActive });
   const byId = new Map(scan.jobs.map((j) => [j.jobId, j]));
 
   const results = [];
@@ -289,6 +309,7 @@ async function purgeGatewayJobs(jobIds, opts = {}) {
     failed,
     minAgeDays,
     onlyOrphaned,
+    allowStuckActive,
     results,
   };
 }

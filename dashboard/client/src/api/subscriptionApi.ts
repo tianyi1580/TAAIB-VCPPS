@@ -150,19 +150,24 @@ export const adminApi = {
     axios.get(`${BASE}/admin/basyx-orphans`, auth()).then((r) => r.data),
   deleteBasyxOrphans: (shellIds: string[]) =>
     axios.post(`${BASE}/admin/basyx-orphans/delete`, { shellIds, confirm: true }, auth()).then((r) => r.data),
-  scanGatewayJobs: (params?: { minAgeDays?: number; onlyOrphaned?: boolean }) =>
+  scanGatewayJobs: (params?: {
+    minAgeDays?: number;
+    onlyOrphaned?: boolean;
+    allowStuckActive?: boolean;
+  }) =>
     axios
       .get(`${BASE}/admin/gateway-jobs`, {
         ...auth(),
         params: {
           minAgeDays: params?.minAgeDays ?? 0,
           onlyOrphaned: params?.onlyOrphaned !== false,
+          allowStuckActive: params?.allowStuckActive === true,
         },
       })
       .then((r) => r.data),
   purgeGatewayJobs: (
     jobIds: string[],
-    opts?: { minAgeDays?: number; onlyOrphaned?: boolean },
+    opts?: { minAgeDays?: number; onlyOrphaned?: boolean; allowStuckActive?: boolean },
   ) =>
     axios
       .post(
@@ -172,6 +177,7 @@ export const adminApi = {
           confirm: true,
           minAgeDays: opts?.minAgeDays ?? 0,
           onlyOrphaned: opts?.onlyOrphaned !== false,
+          allowStuckActive: opts?.allowStuckActive === true,
         },
         auth(),
       )

@@ -710,7 +710,8 @@ router.get('/gateway-jobs', requireWriteAdmin, async (req, res) => {
     const { scanGatewayJobs } = require('../../services/gatewayJobPurgeService');
     const minAgeDays = req.query.minAgeDays != null ? Number(req.query.minAgeDays) : 30;
     const onlyOrphaned = String(req.query.onlyOrphaned ?? 'true').toLowerCase() !== 'false';
-    const result = await scanGatewayJobs({ minAgeDays, onlyOrphaned });
+    const allowStuckActive = String(req.query.allowStuckActive ?? 'false').toLowerCase() === 'true';
+    const result = await scanGatewayJobs({ minAgeDays, onlyOrphaned, allowStuckActive });
     res.json({ status: true, ...result });
   } catch (err) {
     res.status(500).json({ status: false, message: err.message });
@@ -731,8 +732,9 @@ router.post('/gateway-jobs/purge', requireWriteAdmin, async (req, res) => {
     }
     const minAgeDays = req.body?.minAgeDays != null ? Number(req.body.minAgeDays) : 30;
     const onlyOrphaned = req.body?.onlyOrphaned !== false;
+    const allowStuckActive = req.body?.allowStuckActive === true;
     const { purgeGatewayJobs } = require('../../services/gatewayJobPurgeService');
-    const result = await purgeGatewayJobs(jobIds, { minAgeDays, onlyOrphaned });
+    const result = await purgeGatewayJobs(jobIds, { minAgeDays, onlyOrphaned, allowStuckActive });
     await writeAudit({
       actorEmail: req.auth.email,
       actionType: 'gateway_jobs_purge',
@@ -746,6 +748,7 @@ router.post('/gateway-jobs/purge', requireWriteAdmin, async (req, res) => {
         failed: result.failed,
         minAgeDays: result.minAgeDays,
         onlyOrphaned: result.onlyOrphaned,
+        allowStuckActive: result.allowStuckActive,
       },
     });
     res.json({ status: true, ...result });
