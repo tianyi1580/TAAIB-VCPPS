@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
 import ContentManagementAdminTab from './ContentManagementAdminTab.vue';
 import BasyxOrphansAdminTab from './BasyxOrphansAdminTab.vue';
 import GatewayJobsAdminTab from './GatewayJobsAdminTab.vue';
+import {
+  PLATFORM_ADMIN_DEFAULT_PATH,
+  platformAdminSlugToTab,
+  platformAdminTabToPath,
+  type PlatformAdminTab,
+} from '../../config/platformAdminTabRoutes';
 
-type Tab = 'dashboard' | 'account_requests' | 'tenants' | 'upgrades' | 'plans' | 'stripe_mappings' | 'access' | 'payment' | 'legacy_users' | 'industry_starters' | 'basyx_orphans' | 'gateway_jobs' | 'content_management' | 'platform_staff' | 'audit';
+const props = defineProps<{ tabSlug?: string }>();
 
+type Tab = PlatformAdminTab;
+
+const route = useRoute();
+const router = useRouter();
 const activeTab = ref<Tab>('dashboard');
 const industryStartersTab = ref<{ load: () => Promise<void> } | null>(null);
 const contentManagementTab = ref<{ load: () => Promise<void> } | null>(null);
@@ -936,10 +947,7 @@ async function loadAll() {
   await Promise.all([loadAdminProfile(), loadTenants(), loadPlans(), loadAnalytics()]);
 }
 
-onMounted(loadAll);
-
-async function handleTabChange(tab: Tab) {
-  activeTab.value = tab;
+async function loadTabData(tab: Tab) {
   if (tab === 'dashboard') await loadAnalytics();
   if (tab === 'account_requests') await loadAccountRequests();
   if (tab === 'upgrades') await loadUpgradeRequests();
@@ -956,6 +964,51 @@ async function handleTabChange(tab: Tab) {
   if (tab === 'content_management') await contentManagementTab.value?.load();
   if (tab === 'platform_staff') await loadPlatformStaff();
   if (tab === 'audit') await loadAuditLogs();
+}
+
+function routeSlug(): string {
+  const fromParam = route.params.tabSlug;
+  if (typeof fromParam === 'string') return fromParam;
+  if (Array.isArray(fromParam) && fromParam[0]) return fromParam[0];
+  return props.tabSlug ?? '';
+}
+
+async function syncTabFromRoute() {
+  const tab = platformAdminSlugToTab(routeSlug());
+  if (!tab) {
+    if (route.path !== PLATFORM_ADMIN_DEFAULT_PATH) {
+      await router.replace(PLATFORM_ADMIN_DEFAULT_PATH);
+    }
+    return;
+  }
+  if (!tabs.value.some((t) => t.id === tab)) {
+    await router.replace(PLATFORM_ADMIN_DEFAULT_PATH);
+    return;
+  }
+  activeTab.value = tab;
+  await loadTabData(tab);
+}
+
+onMounted(async () => {
+  await loadAll();
+  await syncTabFromRoute();
+});
+
+watch(
+  () => route.params.tabSlug,
+  () => {
+    void syncTabFromRoute();
+  },
+);
+
+async function handleTabChange(tab: Tab) {
+  const path = platformAdminTabToPath(tab);
+  if (route.path !== path) {
+    await router.push(path);
+    return;
+  }
+  activeTab.value = tab;
+  await loadTabData(tab);
 }
 </script>
 
@@ -1892,7 +1945,7 @@ async function handleTabChange(tab: Tab) {
       <h2 class="font-semibold mb-2 text-[#ECBE41]">Invite Platform Staff</h2>
       <p class="text-sm text-gray-400 mb-4">
         Invite Tiemac support / billing / subscription / access admins. Creates a Keycloak login if needed and assigns the selected platform role.
-        They can then open <span class="font-mono text-gray-300">/subscription/admin</span>.
+        They can then open <span class="font-mono text-gray-300">/subscription/admin/dashboard</span>.
       </p>
 
       <div class="p-4 bg-gray-800 rounded mb-6 max-w-xl">

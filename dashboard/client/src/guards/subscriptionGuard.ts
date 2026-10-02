@@ -1,5 +1,6 @@
 import { isPublicNoLayoutPath } from '../config/publicPaths';
 import type { RouteLocationNormalized } from 'vue-router';
+import { PLATFORM_ADMIN_DEFAULT_PATH } from '../config/platformAdminTabRoutes';
 import { SUBSCRIPTION_ENABLED, isPlatformAdmin, setTenantPermissions } from '../config/subscriptionFeature';
 import { tenantApi } from '../api/subscriptionApi';
 import type { TenantLifecycle, TenantPermissions } from '../types/subscription';
@@ -60,7 +61,10 @@ export async function subscriptionGuard(to: RouteLocationNormalized) {
   // Platform admins can always access admin routes; redirect away from tenant-only routes
   if (isPlatformAdmin()) {
     if (isTenantSubscriptionPath(to.path)) {
-      return { path: '/subscription/admin' };
+      return { path: PLATFORM_ADMIN_DEFAULT_PATH };
+    }
+    if (to.path === '/subscription/admin') {
+      return { path: PLATFORM_ADMIN_DEFAULT_PATH };
     }
     return true;
   }

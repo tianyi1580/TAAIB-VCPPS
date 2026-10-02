@@ -261,7 +261,7 @@
           <!-- Admin Panel — only for platform admins -->
           <router-link
               v-if="isPlatformAdmin"
-              to="/subscription/admin"
+              to="/subscription/admin/dashboard"
               class="sidebar-link"
               active-class="active"
               @click="handleNavClick"

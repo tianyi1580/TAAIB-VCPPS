@@ -11,6 +11,7 @@ import Visulizations from '../views/Visulizations.vue'
 import Simulations from '../views/Simulations.vue'
 import { subscriptionGuard } from '../guards/subscriptionGuard'
 import { platformContentRoutes } from '../features/platform-content/integration/platformContentRoutes'
+import { PLATFORM_ADMIN_DEFAULT_PATH } from '../config/platformAdminTabRoutes'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -53,8 +54,13 @@ const router = createRouter({
     },
     {
       path: '/subscription/admin',
+      redirect: PLATFORM_ADMIN_DEFAULT_PATH,
+    },
+    {
+      path: '/subscription/admin/:tabSlug',
       name: 'Subscription Admin',
       component: () => import('../views/subscription/PlatformAdminSubscription.vue'),
+      props: true,
     },
     {
       path: '/subscription/tenant',
