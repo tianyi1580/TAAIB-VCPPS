@@ -97,6 +97,10 @@ header,
   @apply bg-[#2B2623];
 }
 
+.profile-menu-portal {
+  @apply bg-[#2B2623];
+}
+
 .profile-menu a {
   @apply hover:bg-[#9d6843];
 }

@@ -284,63 +284,18 @@
     <div class="flex-1 flex flex-col min-w-0">
       <!-- Header -->
       <header
-          class="h-16 border-b border-gray-700 flex items-center justify-between px-6 header"
+          class="relative z-[200] h-16 border-b border-gray-700 flex items-center justify-between px-6 header"
       >
         <span class="flex items-center gap-4">
           <button @click="toggleSidebar" class="headerButton">☰</button>
           <h1 class="text-xl font-semibold text-white">{{ currentPage }}</h1>
         </span>
         <h2 class="navHeader hidden sm:block ">TAAIB - vCPPS Platform</h2>
-        <!-- Profile Menu -->
-        <Menu as="div" class="relative">
-          <MenuButton
-              class="flex items-center space-x-3 hover:bg-[#9d6843] rounded-lg p-2"
-          >
-            <UserCircleIcon class="h-8 w-8 text-gray-300"/>
-<!--            <span class="hidden lg:block text-gray-300"> {{ state.user?.name }}</span>-->
-          </MenuButton>
-
-          <transition
-              enter-active-class="transition duration-100 ease-out"
-              enter-from-class="transform scale-95 opacity-0"
-              enter-to-class="transform scale-100 opacity-100"
-              leave-active-class="transition duration-75 ease-in"
-              leave-from-class="transform scale-100 opacity-100"
-              leave-to-class="transform scale-95 opacity-0"
-          >
-            <MenuItems
-                class="absolute right-0 mt-2 w-48 origin-top-right rounded-lg bg-gray-800 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none"
-            >
-              <div class="py-1 profile-menu">
-                <MenuItem v-slot="{ active }">
-                  <a
-                      href="#"
-                      :class="[
-                      active ? 'bg-gray-700 text-white' : 'text-gray-300',
-                      'block px-4 py-2 text-sm',
-                    ]"
-                  >
-                    View Profile
-                  </a>
-                </MenuItem>
-                <MenuItem>
-                  <button
-                      type="button"
-                      @click="handleLogout"
-                      :disabled="isLoggingOut"
-                      class="btn-secondary-hover inline-block px-4 py-2 text-sm w-full text-left disabled:opacity-50"
-                  >
-                    {{ isLoggingOut ? 'Logging out…' : 'Logout' }}
-                  </button>
-                </MenuItem>
-              </div>
-            </MenuItems>
-          </transition>
-        </Menu>
+        <ProfileMenu :is-logging-out="isLoggingOut" @logout="handleLogout" />
       </header>
 
       <!-- Main Content Area -->
-      <main class="flex-1 p-6 overflowScroll">
+      <main class="relative z-0 flex-1 p-6 overflowScroll">
         <slot/>
       </main>
     </div>
@@ -357,12 +312,7 @@ export default {}
 </script>
 
 <script setup lang="ts">
-import {
-  Menu,
-  MenuButton,
-  MenuItem,
-  MenuItems,
-} from '@headlessui/vue'
+import ProfileMenu from './ProfileMenu.vue'
 import {
   AdjustmentsHorizontalIcon,
   ArrowUpCircleIcon,
@@ -378,7 +328,6 @@ import {
   HomeIcon,
   PlusCircleIcon,
   TableCellsIcon,
-  UserCircleIcon,
   CircleStackIcon,
   WrenchScrewdriverIcon,
   CreditCardIcon,
