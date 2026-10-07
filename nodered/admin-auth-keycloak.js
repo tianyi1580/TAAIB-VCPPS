@@ -113,26 +113,21 @@ async function userFromToken(rawToken) {
 function httpAdminMiddleware(req, res, next) {
   const token = extractToken(req);
   if (!token) {
-    res
-      .status(401)
-      .type('text/plain')
-      .send('Unauthorized: missing Keycloak access token (oauth2-proxy).');
+    // Generic body — do not leak proxy/role details to the browser.
+    res.status(401).type('text/plain').send('Unauthorized');
     return;
   }
   userFromToken(token)
     .then((user) => {
       if (!user) {
-        res
-          .status(403)
-          .type('text/plain')
-          .send('Forbidden: Node-RED editor requires role platform_super_admin.');
+        res.status(403).type('text/plain').send('Forbidden');
         return;
       }
       next();
     })
     .catch((err) => {
       console.warn('[admin-auth-keycloak] middleware error:', err.message);
-      res.status(500).type('text/plain').send('Auth error');
+      res.status(500).type('text/plain').send('Forbidden');
     });
 }
 
