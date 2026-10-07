@@ -73,9 +73,9 @@ Tenants open **uibuilder / runtime apps** on the same host, not the flow canvas:
 These paths are routed in **`nginxapp/nginx.conf`** with `^~` **directly to `nodered:1880`**, bypassing `oauth2-nodered`. That matches how tenants already work today: they never need the editor to run simulations or open dashboards.
 
 ### Who can open the flow editor (`/`)
-- **Only** Keycloak realm role **`platform_super_admin`** (Tiemac Super Admin).
-- **nginx:** `location /` → `oauth2-nodered` with `OAUTH2_PROXY_PROVIDER=keycloak-oidc` and `OAUTH2_PROXY_ALLOWED_ROLE=platform_super_admin`.
-- **Node-RED:** `adminAuth` in `nodered/settings.js` via `admin-auth-keycloak.js` — validates JWT from `X-Forwarded-Access-Token` (oauth2-proxy `PASS_AUTHORIZATION_HEADER`) and grants `permissions: '*'` only for that role.
+- **Write (Deploy / admin API):** only Keycloak realm role **`platform_super_admin`** (Tiemac Super Admin), enforced in Node-RED `adminAuth` (`nodered/admin-auth-keycloak.js`) from JWT `X-Forwarded-Access-Token`.
+- **nginx:** `location /` → `oauth2-nodered` with generic **`oidc`** (same pattern as mongo/streamsheets). Any logged-in Keycloak user can pass the proxy; without `platform_super_admin` Node-RED admin APIs return 401.
+- **Do not use `keycloak-oidc` + `ALLOWED_ROLE` here** unless Keycloak client `taaib-vcpps` has an Audience mapper so access-token `aud` includes `taaib-vcpps`. Without that, oauth2-proxy v7.6 returns **500 on `/oauth2/callback`** (seen 2026-10-07).
 
 ### Why we do **not** offer read-only editor access (L3+ / `level3`) in Phase 1
 1. **Single shared canvas** — one Node-RED instance for the platform; read-only still exposes all flows, credentials references, and integration URLs to every viewer. That is a higher blast radius than per-tenant Grafana.
