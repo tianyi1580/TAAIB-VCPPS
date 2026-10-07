@@ -36,6 +36,7 @@ Source list from mid-cutover planning; status below is **as of 2026-09-30**.
 - **S2 Grain/Tire** — templates available; large Grain → SKU1-only if Mongo BSON ~16 MB.
 - **Create vCPPS / large plants** — no full AAS `simulationHistoryMetadata` on create; Deploy/search cache merge fix.
 - **G2 manual** — Platform Admin **Gateway Jobs** purge (orphans / aged terminal); delete-simulation cleans linked `aas_gateway_*` (was missing before).
+- **Node-RED editor lock (Phase 1, 2026-10-07)** — Tenants keep using `https://nodered.tiemac.com/preprocessing`, `/dashboard`, `/plc-logic`, `/start-simulation` (nginx → Node-RED direct). Flow editor `/` gated to `platform_super_admin` (oauth2-nodered + `admin-auth-keycloak.js`). **No L3+ read-only editor** — rationale in [`repo-context-and-operations.md`](../repo-context-and-operations.md) → *Node-RED access model*.
 
 ---
 

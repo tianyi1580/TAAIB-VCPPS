@@ -1,6 +1,8 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
+- Date: 2026-10-07
+- **Node-RED access (Phase 1):** flow editor locked to Keycloak `platform_super_admin`; tenant uibuilder URLs stay on direct nginx → Node-RED paths. See **Node-RED access model** below.
 - Date: 2026-04-30
 - Session fixes in `vcpps-api`:
   - `docType` Swagger enum added — renders as dropdown with all 9 valid values
@@ -54,6 +56,40 @@ This context reflects:
   - Keycloak: `https://keycloak.tiemac.com`
   - Node-RED: `https://nodered.tiemac.com`
   - vCPPS API + Swagger: `https://api.tiemac.com/api-docs`
+
+## Node-RED access model (Phase 1, 2026-10-07)
+
+### What tenants use
+Tenants open **uibuilder / runtime apps** on the same host, not the flow canvas:
+
+| Path | Purpose |
+|------|---------|
+| `/preprocessing` | Preprocessing portal (from dashboard / Industry Explorer) |
+| `/dashboard` | Node-RED dashboard UI for a vCPPS |
+| `/plc-logic` | PLC logic UI |
+| `/uibuilder/*` | Static uibuilder assets |
+| `/start-simulation`, `/trigger-plc` | HTTP-in flows (simulation triggers) |
+
+These paths are routed in **`nginxapp/nginx.conf`** with `^~` **directly to `nodered:1880`**, bypassing `oauth2-nodered`. That matches how tenants already work today: they never need the editor to run simulations or open dashboards.
+
+### Who can open the flow editor (`/`)
+- **Only** Keycloak realm role **`platform_super_admin`** (Tiemac Super Admin).
+- **nginx:** `location /` → `oauth2-nodered` with `OAUTH2_PROXY_PROVIDER=keycloak-oidc` and `OAUTH2_PROXY_ALLOWED_ROLE=platform_super_admin`.
+- **Node-RED:** `adminAuth` in `nodered/settings.js` via `admin-auth-keycloak.js` — validates JWT from `X-Forwarded-Access-Token` (oauth2-proxy `PASS_AUTHORIZATION_HEADER`) and grants `permissions: '*'` only for that role.
+
+### Why we do **not** offer read-only editor access (L3+ / `level3`) in Phase 1
+1. **Single shared canvas** — one Node-RED instance for the platform; read-only still exposes all flows, credentials references, and integration URLs to every viewer. That is a higher blast radius than per-tenant Grafana.
+2. **Low product value** — tenants consume **apps on fixed paths** (`/preprocessing`, `/dashboard`, `/plc-logic`); they do not need to browse the wiring editor to operate vCPPS.
+3. **Complexity** — Node-RED read vs write is not a single nginx switch: it needs oauth2 role matrix **plus** `adminAuth` token mapping (`read` vs `*`), Deploy button behaviour, and support when someone with read accidentally uses an API that mutates context. We deferred until there is a clear stakeholder ask.
+4. **Dashboard UX** — “Wiring Workflows” link on Visualizations is shown only when `isFullPlatformAdmin()` (same Super Admin gate), so tenants are not sent to a forbidden editor URL.
+
+### Deploy / ops notes
+- After changes to `nodered/Dockerfile` or `admin-auth-keycloak.js`, CI **`deploy-application`** runs `docker compose … build nodered` then recreates `nodered`, `oauth2-nodered`, `nginxapp`.
+- Keycloak: client **`taaib-vcpps`** (or the client used by oauth2-nodered) must include **realm roles in the access token** so `platform_super_admin` is visible to oauth2-proxy `--allowed-role` and to `admin-auth-keycloak.js`.
+- If Super Admin gets 403 at `/` but apps work: check oauth2-nodered logs and role claim. If editor loads but Deploy fails with 401: check `X-Forwarded-Access-Token` and Node-RED `adminAuth.tokens`.
+
+### Phase 2 (not implemented)
+Optional read-only for `level3`+ would require product sign-off, separate nginx/oauth2 policy, and `adminAuth` `permissions: 'read'` — only if we split flows or accept shared read visibility.
 
 ## Data Model and IDs
 - MongoDB (`vcpps` DB) is shared between dashboard backend and `vcpps-api`.

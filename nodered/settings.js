@@ -73,17 +73,10 @@ module.exports = {
  *  - httpStaticAuth
  ******************************************************************************/
 
-    /** To password protect the Node-RED editor and admin API, the following
-     * property can be used. See https://nodered.org/docs/security.html for details.
+    /** Editor + Admin API: platform_super_admin only (JWT via oauth2-proxy).
+     * Tenant apps (/preprocessing, /dashboard, /plc-logic) bypass oauth2 in nginx — see repo docs.
      */
-    //adminAuth: {
-    //    type: "credentials",
-    //    users: [{
-    //        username: "admin",
-    //        password: "$2a$08$zZWtXTja0fB1pzD4sHCMyOCMYz2Z6dNbM6tl8sJogENOMcxWV9DN.",
-    //        permissions: "*"
-    //    }]
-    //},
+    adminAuth: require('./admin-auth-keycloak.js'),
 
     /** The following property can be used to enable HTTPS
      * This property can be either an object, containing both a (private) key

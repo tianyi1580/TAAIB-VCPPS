@@ -12,11 +12,13 @@ RUN npm install \
     node-red-contrib-simple-gate \
     node-red-contrib-timer \
     node-red-contrib-uibuilder \
-    node-red-mongodb
+    node-red-mongodb \
+    jose
 
 # Copy flows and settings with write permissions for Node-RED runtime.
 COPY --chown=node-red:node-red flows.json /data/flows.json
 COPY --chown=node-red:node-red settings.js /data/settings.js
+COPY --chown=node-red:node-red admin-auth-keycloak.js /data/admin-auth-keycloak.js
 # flows_cred.json is a runtime/volume secret (gitignored) — do not COPY from git
 RUN touch /data/flows_cred.json && chown node-red:node-red /data/flows_cred.json
 RUN mkdir -p /data/uibuilder/preprocessing/src /data/uibuilder/plc-logic/src /data/uibuilder/dashboard/src

@@ -350,7 +350,8 @@ services:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-proxy-new
     environment:
-      - OAUTH2_PROXY_PROVIDER=oidc
+      # keycloak-oidc required for realm-role gate (editor root only; uibuilder paths bypass in nginx)
+      - OAUTH2_PROXY_PROVIDER=keycloak-oidc
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
       - OAUTH2_PROXY_CLIENT_SECRET=28ClHN4XBXvfDKN1S9d0lTrHwA8TLHLZ
@@ -362,12 +363,14 @@ services:
       - OAUTH2_PROXY_COOKIE_CSRF_PER_REQUEST=true
       - OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
       - OAUTH2_PROXY_EMAIL_DOMAINS=*
+      - OAUTH2_PROXY_ALLOWED_ROLE=platform_super_admin
       - OAUTH2_PROXY_OIDC_SKIP_EMAIL_VERIFIED=true
       - OAUTH2_PROXY_OIDC_EMAIL_CLAIM=email
       - OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
-      - OAUTH2_PROXY_LOG_LEVEL=debug
+      - OAUTH2_PROXY_LOG_LEVEL=info
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
       - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
     ports:
       - "4183:4180"
@@ -389,6 +392,7 @@ services:
     volumes:
       - nodered_data:/data:z
       - ./nodered/settings.js:/data/settings.js:z
+      - ./nodered/admin-auth-keycloak.js:/data/admin-auth-keycloak.js:z
     restart: unless-stopped
 
   aas-env:

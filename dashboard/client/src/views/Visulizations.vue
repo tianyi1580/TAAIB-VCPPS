@@ -30,6 +30,7 @@ import Laser from '../assets/laser.png';
 import Process from '../assets/process.png';
 import Processing from '../assets/stream-processing.png';
 import { tenantApi } from '../api/subscriptionApi';
+import { isFullPlatformAdmin } from '../config/subscriptionFeature';
 
 const grafanaReady = ref(false);
 const grafanaOpenUrl = ref('https://grafana.tiemac.com');
@@ -122,35 +123,40 @@ onUnmounted(() => {
   stopPoll();
 });
 
-const menus = computed(() => [
-  {
-    name: 'Open Grafana',
-    icon: Dashboard,
-    link: grafanaOpenUrl.value,
-    target: '_blank',
-    subtitle: grafanaSubtitle.value,
-    disabled: !grafanaReady.value,
-    requireReady: true,
-  },
-  {
-    name: 'Stream Processing',
-    icon: Processing,
-    link: 'https://streamsheets.tiemac.com',
-    target: '_blank',
-  },
-  {
-    name: '3D Dynamic Simulation',
-    icon: Laser,
-    link: 'https://youtu.be/_eHtQsoAUK4',
-    target: '_blank',
-  },
-  {
-    name: 'Wiring Workflows',
-    icon: Process,
-    link: 'https://nodered.tiemac.com',
-    target: '_blank',
-  },
-]);
+const menus = computed(() => {
+  const items = [
+    {
+      name: 'Open Grafana',
+      icon: Dashboard,
+      link: grafanaOpenUrl.value,
+      target: '_blank',
+      subtitle: grafanaSubtitle.value,
+      disabled: !grafanaReady.value,
+      requireReady: true,
+    },
+    {
+      name: 'Stream Processing',
+      icon: Processing,
+      link: 'https://streamsheets.tiemac.com',
+      target: '_blank',
+    },
+    {
+      name: '3D Dynamic Simulation',
+      icon: Laser,
+      link: 'https://youtu.be/_eHtQsoAUK4',
+      target: '_blank',
+    },
+  ];
+  if (isFullPlatformAdmin()) {
+    items.push({
+      name: 'Wiring Workflows (Node-RED editor)',
+      icon: Process,
+      link: 'https://nodered.tiemac.com',
+      target: '_blank',
+    });
+  }
+  return items;
+});
 
 function onMenuClick(menu: { disabled?: boolean; requireReady?: boolean }, ev: Event) {
   if (menu.requireReady && menu.disabled) {
