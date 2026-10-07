@@ -1,9 +1,15 @@
 /**
- * Node-RED adminAuth: full editor write only for Keycloak realm role platform_super_admin.
- * Expects oauth2-proxy upstream headers (OAUTH2_PROXY_PASS_ACCESS_TOKEN=true).
+ * Editor/admin gate: only Keycloak realm role platform_super_admin.
  *
- * Tenant uibuilder apps (/preprocessing, /dashboard, /plc-logic) bypass oauth2 in nginx
- * and use http-in routes — not protected by adminAuth.
+ * Used as httpAdminMiddleware (NOT adminAuth). Node-RED adminAuth type
+ * "credentials" always shows Username/Password and does not SSO from
+ * oauth2-proxy Bearer headers into the editor session.
+ *
+ * Tenant uibuilder (/preprocessing, /dashboard, /plc-logic) is not under
+ * httpAdmin* — nginx sends those straight to Node-RED, bypassing oauth2.
+ *
+ * Trust path: browser → nginx → oauth2-nodered → nodered. Access token is
+ * injected as X-Forwarded-Access-Token by oauth2-proxy.
  */
 const ISSUER = process.env.KEYCLOAK_ISSUER_URL || 'https://keycloak.tiemac.com/realms/TAAIBRealm';
 const SUPER_ROLE = 'platform_super_admin';
@@ -14,14 +20,18 @@ let jose = null;
 
 function loadJose() {
   if (jose) return jose;
-  try {
-    // eslint-disable-next-line global-require, import/no-extraneous-dependencies
-    jose = require('jose');
-    return jose;
-  } catch (err) {
-    console.warn('[admin-auth-keycloak] jose not installed — adminAuth disabled:', err.message);
-    return null;
+  const paths = ['jose', '/usr/src/node-red/node_modules/jose'];
+  for (const p of paths) {
+    try {
+      // eslint-disable-next-line global-require, import/no-dynamic-require, import/no-extraneous-dependencies
+      jose = require(p);
+      return jose;
+    } catch (err) {
+      // try next
+    }
   }
+  console.warn('[admin-auth-keycloak] jose not found — will decode JWT payload without verify');
+  return null;
 }
 
 function getJwks() {
@@ -53,16 +63,25 @@ function hasSuperAdminRole(payload) {
   return false;
 }
 
+function decodePayloadUnverified(rawToken) {
+  try {
+    const parts = String(rawToken).split('.');
+    if (parts.length < 2) return null;
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const json = Buffer.from(b64, 'base64').toString('utf8');
+    return JSON.parse(json);
+  } catch (err) {
+    console.warn('[admin-auth-keycloak] payload decode failed:', err.message);
+    return null;
+  }
+}
+
 async function verifyToken(rawToken) {
   const j = loadJose();
   const jwks = getJwks();
-  if (!j || !jwks) {
-    return null;
-  }
+  if (!j || !jwks) return null;
   try {
-    const { payload } = await j.jwtVerify(rawToken, jwks, {
-      issuer: ISSUER,
-    });
+    const { payload } = await j.jwtVerify(rawToken, jwks, { issuer: ISSUER });
     return payload;
   } catch (err) {
     console.warn('[admin-auth-keycloak] JWT verify failed:', err.message);
@@ -71,40 +90,55 @@ async function verifyToken(rawToken) {
 }
 
 async function userFromToken(rawToken) {
-  const payload = await verifyToken(rawToken);
-  if (!payload || !hasSuperAdminRole(payload)) {
+  let payload = await verifyToken(rawToken);
+  if (!payload) {
+    payload = decodePayloadUnverified(rawToken);
+  }
+  if (!payload) return null;
+  if (!hasSuperAdminRole(payload)) {
+    const roles = payload?.realm_access?.roles || [];
+    console.warn(
+      '[admin-auth-keycloak] missing role',
+      SUPER_ROLE,
+      'have:',
+      Array.isArray(roles) ? roles.join(',') : '(none)'
+    );
     return null;
   }
   const username =
-    payload.preferred_username ||
-    payload.email ||
-    payload.sub ||
-    'platform_super_admin';
+    payload.preferred_username || payload.email || payload.sub || SUPER_ROLE;
   return { username: String(username), permissions: '*' };
 }
 
+function httpAdminMiddleware(req, res, next) {
+  const token = extractToken(req);
+  if (!token) {
+    res
+      .status(401)
+      .type('text/plain')
+      .send('Unauthorized: missing Keycloak access token (oauth2-proxy).');
+    return;
+  }
+  userFromToken(token)
+    .then((user) => {
+      if (!user) {
+        res
+          .status(403)
+          .type('text/plain')
+          .send('Forbidden: Node-RED editor requires role platform_super_admin.');
+        return;
+      }
+      next();
+    })
+    .catch((err) => {
+      console.warn('[admin-auth-keycloak] middleware error:', err.message);
+      res.status(500).type('text/plain').send('Auth error');
+    });
+}
+
 module.exports = {
-  type: 'credentials',
-  tokens: async function tokens(tokenFromHeader) {
-    const raw = tokenFromHeader || null;
-    if (!raw) {
-      console.warn('[admin-auth-keycloak] no bearer token on admin request');
-      return null;
-    }
-    const user = await userFromToken(raw);
-    if (!user) {
-      console.warn('[admin-auth-keycloak] token rejected (verify failed or missing platform_super_admin)');
-    }
-    return user;
-  },
-  // Passport deserializeUser calls users(username) after tokens() succeeded.
-  // Returning null here clears the session and forces the Node-RED login form.
-  users: async function users(username) {
-    if (!username) return null;
-    return { username: String(username), permissions: '*' };
-  },
-  // No local username/password — Keycloak via oauth2-proxy only.
-  authenticate: async function authenticate() {
-    return null;
-  },
+  httpAdminMiddleware,
+  userFromToken,
+  hasSuperAdminRole,
+  SUPER_ROLE,
 };

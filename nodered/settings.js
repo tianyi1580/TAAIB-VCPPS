@@ -73,21 +73,13 @@ module.exports = {
  *  - httpStaticAuth
  ******************************************************************************/
 
-    /** Editor + Admin API: platform_super_admin only (JWT via oauth2-proxy).
-     * Tenant apps (/preprocessing, /dashboard, /plc-logic) bypass oauth2 in nginx — see repo docs.
+    /** No adminAuth — credentials type always shows Username/Password and does not SSO
+     * from oauth2-proxy. Gate editor/admin with middleware (platform_super_admin).
+     * Tenant apps (/preprocessing, /dashboard, /plc-logic) are not under httpAdmin*.
      */
-    adminAuth: require('./admin-auth-keycloak.js'),
+    // adminAuth: disabled — see admin-auth-keycloak.js
 
-    /** oauth2-proxy PASS_AUTHORIZATION_HEADER sends the ID token; roles live on the access token
-     * (X-Forwarded-Access-Token). Prefer access token so adminAuth.tokens() can see realm roles.
-     */
-    httpAdminMiddleware: function (req, res, next) {
-        const access = req.headers['x-forwarded-access-token'];
-        if (access && String(access).trim()) {
-            req.headers.authorization = 'Bearer ' + String(access).trim();
-        }
-        next();
-    },
+    httpAdminMiddleware: require('./admin-auth-keycloak.js').httpAdminMiddleware,
 
     /** The following property can be used to enable HTTPS
      * This property can be either an object, containing both a (private) key
