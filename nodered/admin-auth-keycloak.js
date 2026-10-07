@@ -85,18 +85,26 @@ async function userFromToken(rawToken) {
 
 module.exports = {
   type: 'credentials',
-  tokenHeader: 'x-forwarded-access-token',
   tokens: async function tokens(tokenFromHeader) {
     const raw = tokenFromHeader || null;
-    if (!raw) return null;
-    return userFromToken(raw);
+    if (!raw) {
+      console.warn('[admin-auth-keycloak] no bearer token on admin request');
+      return null;
+    }
+    const user = await userFromToken(raw);
+    if (!user) {
+      console.warn('[admin-auth-keycloak] token rejected (verify failed or missing platform_super_admin)');
+    }
+    return user;
   },
+  // Passport deserializeUser calls users(username) after tokens() succeeded.
+  // Returning null here clears the session and forces the Node-RED login form.
   users: async function users(username) {
-    // oauth2-proxy path: permissions resolved via tokens(); users() unused for Bearer path
     if (!username) return null;
-    return null;
+    return { username: String(username), permissions: '*' };
   },
-  authenticate: async function authenticate(username, password) {
+  // No local username/password — Keycloak via oauth2-proxy only.
+  authenticate: async function authenticate() {
     return null;
   },
 };
