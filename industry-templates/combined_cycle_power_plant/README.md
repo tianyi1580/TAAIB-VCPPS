@@ -1,27 +1,28 @@
 # Combined Cycle Power Plant — SM pack
 
-## Import (recommended)
+## Import (full — all 10 SKUs)
 
-Plant is large (10 SKUs / ~285 machines). Use **SKU1-only** for PLC Logic Import + Save Final (Mongo BSON ~16 MB risk on full pack):
-
-1. Open the marked Industry Starter plant in **PLC Logic** (same source you exported EMPTY from).
+1. Open the marked Industry Starter plant in **PLC Logic**.
 2. **Import Excel/JSON** →  
-   `Smart_Manufacturing_Combined_cycle_power_plant_FILLED_SKU1.xlsx`  
-   (or `.json`)
-3. Walk tabs / **Save Final Configuration**.
+   `Smart_Manufacturing_Combined_cycle_power_plant_FILLED.xlsx`  
+   (or `Smart_Manufacturing_Combined_cycle_power_plant_FILLED.json`)
+3. **Save Final Configuration**.
 
 Do **not** overwrite the EMPTY files — those stay the AI catalog.
 
-## Full pack (optional)
+FILLED full is ~3.6 MB JSON / ~2.2 MB xlsx (lighter than Grain’s huge packs). Use SKU1-only only if Commit hits Mongo BSON ~16 MB.
 
-`*_FILLED.json` / `*_FILLED.xlsx` include all 10 SKUs. Only import if you accept possible Commit/BSON failures (same lesson as Grain).
+## Fallback (SKU1 only)
+
+`*_FILLED_SKU1.*` — CT1 Gross Power only, if full Commit fails.
 
 ## What is filled (contract)
 
-- **Flow:** Process Start → sequential machine chain (P1…P46 on SKU1) → Process End  
-- **Rules:** per machine complementary `gt` / `lt` on sensor0 mid → first actuator `true` / `false`  
-- **BP:** first sensor linked to first actuator; others random; actuators linear/constant  
-- **AMBP:** light MTTF + energy enabled  
+- **SKUs:** SKU1–SKU10 (volumes from EMPTY catalog)
+- **Flow:** Process Start → sequential machine chain → Process End (per SKU)
+- **Rules:** per machine complementary `gt` / `lt` on sensor0 mid → first actuator `true` / `false` (~564 rules)
+- **BP:** first sensor linked to first actuator; others random; actuators linear/constant
+- **AMBP:** light MTTF + energy enabled
 
 Regenerate:
 
@@ -33,7 +34,7 @@ node industry-templates/combined_cycle_power_plant/fill-combined-cycle-empty.js
 
 | File | Role |
 |------|------|
-| `*_EMPTY.json` / `*_EMPTY.xlsx` | Catalog export (AI / regenerate fill) |
-| `*_FILLED_SKU1.*` | **Import this** for runtime |
-| `*_FILLED.*` | All SKUs (heavy) |
+| `*_EMPTY.json` / `*_EMPTY.xlsx` | Catalog (AI / regenerate fill) |
+| `*_FILLED.xlsx` / `*_FILLED.json` | **Import this (full plant)** |
+| `*_FILLED_SKU1.*` | Fallback if BSON blows up |
 | `fill-combined-cycle-empty.js` | Regenerator |
