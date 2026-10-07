@@ -110,7 +110,30 @@ async function userFromToken(rawToken) {
   return { username: String(username), permissions: '*' };
 }
 
+/**
+ * When httpAdminRoot and httpNodeRoot both default to `/`, Node-RED runs
+ * httpAdminMiddleware on HTTP In / uibuilder too (NR issue #2875). Bypass
+ * tenant runtime paths so Create Simulation and portals keep working for all users.
+ */
+const RUNTIME_PATH_BYPASS = [
+  /^\/start-simulation\/?$/i,
+  /^\/trigger-plc\/?$/i,
+  /^\/preprocessing(\/|$)/i,
+  /^\/dashboard(\/|$)/i,
+  /^\/plc-logic(\/|$)/i,
+  /^\/uibuilder(\/|$)/i,
+];
+
+function isRuntimeBypassPath(req) {
+  const raw = String(req.path || req.url || '').split('?')[0];
+  return RUNTIME_PATH_BYPASS.some((re) => re.test(raw));
+}
+
 function httpAdminMiddleware(req, res, next) {
+  if (isRuntimeBypassPath(req)) {
+    next();
+    return;
+  }
   const token = extractToken(req);
   if (!token) {
     // Generic body — do not leak proxy/role details to the browser.

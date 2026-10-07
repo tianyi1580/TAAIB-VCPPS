@@ -75,6 +75,7 @@ These paths are routed in **`nginxapp/nginx.conf`** with `^~` **directly to `nod
 
 ### Who can open the flow editor (`/`)
 - **Write (Deploy / admin API):** only Keycloak realm role **`platform_super_admin`**, enforced by **`httpAdminMiddleware`** (`nodered/admin-auth-keycloak.js`) reading `X-Forwarded-Access-Token`. **No `adminAuth`** — credentials type always shows Username/Password and does not SSO from oauth2-proxy (seen 2026-10-07).
+- **Bypass runtime paths in middleware:** because `httpAdminRoot`/`httpNodeRoot` both `/`, NR applies admin middleware to HTTP In too. Allowlist `/start-simulation`, `/trigger-plc`, `/preprocessing`, `/dashboard`, `/plc-logic`, `/uibuilder` so every tenant can create sims (401 regression 2026-10-07).
 - **nginx:** `location /` → `oauth2-nodered` (`oidc`). Non–super-admin who passes Keycloak gets **403** from middleware on editor routes.
 - **Do not use `keycloak-oidc` + `ALLOWED_ROLE`** unless client `taaib-vcpps` has an Audience mapper (`aud` includes client id); otherwise oauth2-proxy v7.6 **500 on `/oauth2/callback`**.
 
