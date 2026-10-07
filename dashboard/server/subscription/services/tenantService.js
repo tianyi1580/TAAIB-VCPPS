@@ -572,16 +572,10 @@ async function suspendTenant(tenantId, reason, performedBy) {
   if (sub) { sub.suspendedAt = new Date(); sub.subscriptionStatus = 'suspended'; await sub.save(); }
   await writeAudit({ tenantId, actorEmail: performedBy, actionType: 'tenant.suspend', targetEntityType: 'subscription_tenant', targetEntityId: tenantId, summary: reason, details: { previousStatus, reason } });
   try {
-    const { suspendTenantGrafanaAccess } = require('./grafanaService');
-    await suspendTenantGrafanaAccess(tenant, performedBy);
+    const { revokeTenantRuntimeAccess } = require('./tenantAccessRevocationService');
+    await revokeTenantRuntimeAccess(tenant, performedBy, reason || 'tenant_suspended');
   } catch (err) {
-    console.warn('[tenantService] Grafana suspend failed (non-blocking):', err.message);
-  }
-  try {
-    const { setTenantFeatureSystemsStatus } = require('./featureProvisioningService');
-    await setTenantFeatureSystemsStatus(tenant, 'suspended', performedBy, reason || 'tenant_suspended');
-  } catch (err) {
-    console.warn('[tenantService] Feature-system suspend failed (non-blocking):', err.message);
+    console.warn('[tenantService] runtime revoke on suspend failed (non-blocking):', err.message);
   }
   try {
     const { syncSubscriptionGovernanceSubmodel } = require('./basyxSyncService');
@@ -655,12 +649,6 @@ async function expireTenant(tenantId, reason, performedBy) {
   if (!tenant) throw new Error('Tenant not found');
   tenant.lifecycleStatus = TENANT_LIFECYCLE.EXPIRED;
   await tenant.save();
-  try {
-    const { setTenantFeatureSystemsStatus } = require('./featureProvisioningService');
-    await setTenantFeatureSystemsStatus(tenant, 'suspended', performedBy, reason || 'tenant_expired');
-  } catch (err) {
-    console.warn('[tenantService] Feature-system expiry suspend failed (non-blocking):', err.message);
-  }
 
   await TenantSubscription.findOneAndUpdate(
     { tenantId },
@@ -676,6 +664,12 @@ async function expireTenant(tenantId, reason, performedBy) {
     targetEntityId: String(tenantId),
     summary: reason || 'Tenant expired',
   });
+  try {
+    const { revokeTenantRuntimeAccess } = require('./tenantAccessRevocationService');
+    await revokeTenantRuntimeAccess(tenant, performedBy, reason || 'tenant_expired');
+  } catch (err) {
+    console.warn('[tenantService] runtime revoke on expire failed (non-blocking):', err.message);
+  }
   try {
     const { syncGovernanceNonBlocking } = require('./basyxSyncService');
     await syncGovernanceNonBlocking(tenantId, 'tenant.expired');

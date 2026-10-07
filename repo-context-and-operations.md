@@ -2,6 +2,7 @@
 
 ## Last updated
 - Date: 2026-10-07
+- **Trial / subscription expiry side effects:** on expire/suspend → Grafana org revoke + **pause** sims (`running`→`stopped`, no delete) + feature systems suspended. Intelligence gated by nginx `auth_request` → `/api/subscription/internal/edge-access`. See **Trial expiry & edge hosts** below.
 - **Node-RED access (Phase 1):** flow editor locked to Keycloak `platform_super_admin`; tenant uibuilder URLs stay on direct nginx → Node-RED paths. See **Node-RED access model** below.
 - Date: 2026-04-30
 - Session fixes in `vcpps-api`:
@@ -90,6 +91,30 @@ These paths are routed in **`nginxapp/nginx.conf`** with `^~` **directly to `nod
 
 ### Phase 2 (not implemented)
 Optional read-only for `level3`+ would require product sign-off, separate nginx/oauth2 policy, and `adminAuth` `permissions: 'read'` — only if we split flows or accept shared read visibility.
+
+## Trial expiry & edge hosts (2026-10-07)
+
+### Product rule
+Trial/term expire or suspend = **pause**, not delete. Same starter `simulationSMID` stays in Mongo/AAS; after upgrade, Run baseline can set `running` again.
+
+### What auto-runs on expire / suspend
+`tenantAccessRevocationService.revokeTenantRuntimeAccess` (from lifecycle cron, `expireTenant`, `suspendTenant`):
+1. `suspendTenantGrafanaAccess` — remove users from tenant Grafana org
+2. Pause sims — `payload.status` / history `running` → `stopped` (Node-RED cyclic stops picking them up)
+3. Feature-system provisioning rows → `suspended`
+
+### Why Grafana / Intelligence still worked before
+OIDC hosts only checked **Keycloak login**, not Mongo trial status. Dashboard UI locked execution; direct URLs did not.
+
+### Intelligence gate
+- oauth2-intelligence still does Keycloak
+- Then `intelligence` gateway nginx `auth_request` → `GET https://client.tiemac.com/api/subscription/internal/edge-access` with `X-Forwarded-Email` + `EDGE_ACCESS_API_KEY` (defaults to `GRAFANA_INTERNAL_API_KEY`)
+- Expired / suspended / cancelled / inactive trial → browser gets plain **`Forbidden`**
+- Platform admin roles always allowed
+- Ops: `GRAFANA_INTERNAL_API_KEY` (or `EDGE_ACCESS_API_KEY`) must be set on **Web** (dashboard server) and **Application** (intelligence container)
+
+### Follow-up (not yet)
+Same `auth_request` pattern for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `spark-master.tiemac.com` if product wants parity. Grafana is covered by org revoke, not edge-access.
 
 ## Data Model and IDs
 - MongoDB (`vcpps` DB) is shared between dashboard backend and `vcpps-api`.

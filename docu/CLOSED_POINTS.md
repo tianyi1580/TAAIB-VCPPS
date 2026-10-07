@@ -37,6 +37,7 @@ Source list from mid-cutover planning; status below is **as of 2026-09-30**.
 - **Create vCPPS / large plants** — no full AAS `simulationHistoryMetadata` on create; Deploy/search cache merge fix.
 - **G2 manual** — Platform Admin **Gateway Jobs** purge (orphans / aged terminal); delete-simulation cleans linked `aas_gateway_*` (was missing before).
 - **Node-RED editor lock (Phase 1, 2026-10-07)** — Tenants: `/preprocessing`, `/dashboard`, `/plc-logic`, `/start-simulation` (nginx → Node-RED direct). Editor: oauth2 **`oidc`** + **`httpAdminMiddleware`** (`platform_super_admin`); **no `adminAuth`** (credentials form never SSO’d). Avoid `keycloak-oidc` without KC audience mapper (500 callback). **No L3+ read-only** — [`repo-context-and-operations.md`](../repo-context-and-operations.md).
+- **Trial expiry runtime revoke (2026-10-07)** — Expire/suspend: Grafana org revoke + pause sims (`stopped`, keep starter) + feature suspend. Intelligence: gateway `auth_request` → `/api/subscription/internal/edge-access`. Streamsheets/LLM/Spark edge gate still open follow-up.
 
 ---
 

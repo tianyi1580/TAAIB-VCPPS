@@ -320,6 +320,7 @@ module.exports = {
   refreshTenantUsageSnapshot,
   currentPeriodKey,
   resolveTenantByCompanyId,
+  isEntitlementActiveLifecycle,
   isLegacyBypassEnabled,
   ACTIVE_STATUSES,
 };

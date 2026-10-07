@@ -113,6 +113,11 @@ const grafanaInternalRoutes = require('./subscription/routes/grafanaInternalRout
 app.use('/api/internal/grafana', grafanaInternalRoutes);
 app.use('/internal/grafana', grafanaInternalRoutes);
 
+// Edge hosts (intelligence, …): nginx auth_request after oauth2-proxy
+const edgeAccessRoutes = require('./subscription/routes/edgeAccessRoutes');
+app.use('/api/subscription/internal', edgeAccessRoutes);
+app.use('/subscription/internal', edgeAccessRoutes);
+
 app.get('/api', (req, res) => {
     res.send('Hello from Node.js with MongoDB!');
 });

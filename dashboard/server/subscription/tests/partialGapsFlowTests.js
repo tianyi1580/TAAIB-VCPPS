@@ -298,9 +298,17 @@ test('initSubscriptionModule starts grafana worker', () => {
   const src = read('../index.js');
   assert.ok(src.includes('startGrafanaOutboxWorker'));
 });
-test('suspendTenant calls Grafana suspend', () => {
+test('suspendTenant revokes runtime access (Grafana + pause sims)', () => {
   const src = read('../services/tenantService.js');
-  assert.ok(src.includes('suspendTenantGrafanaAccess'));
+  assert.ok(src.includes('revokeTenantRuntimeAccess'));
+});
+test('lifecycle cron + expire revoke runtime access', () => {
+  const cron = read('../services/lifecycleCronService.js');
+  const tenant = read('../services/tenantService.js');
+  assert.ok(cron.includes('revokeTenantRuntimeAccess'));
+  assert.ok(tenant.includes('revokeTenantRuntimeAccess'));
+  assert.ok(read('../services/tenantAccessRevocationService.js').includes('pauseTenantSimulations'));
+  assert.ok(read('../routes/edgeAccessRoutes.js').includes('edge-access'));
 });
 test('deleteTenant also removes Grafana, Node-RED simulations, Influx, and Timescale', () => {
   const src = read('../services/tenantService.js');

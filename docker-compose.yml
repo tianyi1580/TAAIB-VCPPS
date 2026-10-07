@@ -569,6 +569,11 @@ services:
         VITE_ENABLE_MANUAL_TENANT_FALLBACK: "false"
         VITE_ENABLE_DEV_FALLBACK_DATA: "false"
     container_name: intelligence
+    environment:
+      # nginx auth_request → dashboard edge-access (active trial / subscription)
+      - EDGE_ACCESS_CHECK_URL=${EDGE_ACCESS_CHECK_URL:-https://client.tiemac.com/api/subscription/internal/edge-access}
+      # Must match Web dashboard GRAFANA_INTERNAL_API_KEY (or set EDGE_ACCESS_API_KEY explicitly)
+      - EDGE_ACCESS_API_KEY=${EDGE_ACCESS_API_KEY:-${GRAFANA_INTERNAL_API_KEY}}
     depends_on:
       ws-a:
         condition: service_healthy
