@@ -44,9 +44,6 @@ spark-api/.env
 
 /temp/*
 
-# Local project documentation (handover, orientation, requirements — not committed)
-/docs/
-
 # Local subscription QA / planning notes (do not push)
 SUBSCRIPTION_REMAINING_GAPS.md
 SUBSCRIPTION_MANUAL_DEMO_GUIDE.md

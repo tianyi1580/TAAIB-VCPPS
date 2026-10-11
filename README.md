@@ -1,5 +1,7 @@
 # BaSyx TAAIB Setup
 
+For comprehensive system architecture, data models, APIs, security, and design specifications, see the [Platform Documentation](docs/README.md).
+
 ## 3-server deployment (with overrides)
 
 - Database server:
