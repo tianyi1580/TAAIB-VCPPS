@@ -169,6 +169,70 @@ test('storage writes immutable original and rejects traversal keys', async () =>
   await fs.promises.rm(root, { recursive: true, force: true });
 });
 
+console.log('\nPhase C upload validation:');
+const { validateUploadDeclaration } = require('../services/starterDocuments/starterDocumentUploadValidation');
+const { attachmentToAdminDto } = require('../services/starterDocuments/starterDocumentAdminDto');
+
+test('rejects path segments in filename', () => {
+  assert.throws(
+    () => validateUploadDeclaration({
+      filename: '../evil.pdf',
+      byteLength: 100,
+      claimedMime: 'application/pdf',
+    }),
+    (err) => err.code === 'INVALID_FILENAME'
+  );
+});
+
+test('rejects mime/extension mismatch', () => {
+  assert.throws(
+    () => validateUploadDeclaration({
+      filename: 'report.pdf',
+      byteLength: 100,
+      claimedMime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }),
+    (err) => err.code === 'MIME_MISMATCH'
+  );
+});
+
+test('admin DTO omits storage keys and sha256', () => {
+  const dto = attachmentToAdminDto(
+    {
+      id: 'att1',
+      useCaseId: 'tpl1',
+      title: 'T',
+      description: '',
+      category: 'general',
+      sortOrder: 0,
+      visibility: 'public',
+      publication: 'draft',
+      activeRevisionId: null,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    [
+      {
+        id: 'rev1',
+        ordinal: 1,
+        originalName: 'a.pdf',
+        mime: 'application/pdf',
+        sizeBytes: 10,
+        sha256: 'abc',
+        originalStorageKey: 'originals/secret',
+        previewStorageKey: 'previews/secret',
+        scanStatus: 'pending',
+        previewStatus: 'pending',
+        status: 'staged',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]
+  );
+  const json = JSON.stringify(dto);
+  assert.ok(!json.includes('originalStorageKey'));
+  assert.ok(!json.includes('previewStorageKey'));
+  assert.ok(!json.includes('"sha256"'));
+});
+
 console.log('\nModule wiring:');
 test('starterDocuments index exports repository and storage', () => {
   const mod = require('../services/starterDocuments');

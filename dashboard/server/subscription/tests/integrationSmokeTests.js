@@ -65,6 +65,15 @@ test('starterDocuments module loads', () => {
   assert.ok(mod.LinuxManagedDocumentStorage);
 });
 
+test('starter document admin routes load', () => {
+  const routes = require('../routes/starterDocumentAdminRoutes');
+  assert.ok(routes);
+  const worker = require('../services/starterDocuments/starterDocumentProcessingWorker');
+  assert.ok(worker.startStarterDocumentProcessingWorker);
+  const adminSrc = fs.readFileSync(path.join(__dirname, '../routes/adminRoutes.js'), 'utf8');
+  assert.ok(adminSrc.includes("'/starter-use-cases/:templateId/documents'"));
+});
+
 test('all middleware modules load', () => {
   const auth = require('../middleware/subscriptionAuth');
   assert.ok(auth.requireAuth);
@@ -224,10 +233,11 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes('gatewayProxy'));
 });
 
-test('subscription init starts lifecycle cron and grafana worker', () => {
+test('subscription init starts lifecycle cron and background workers', () => {
   const src = fs.readFileSync(path.join(__dirname, '../index.js'), 'utf8');
   assert.ok(src.includes('startLifecycleCron'));
   assert.ok(src.includes('startGrafanaOutboxWorker'));
+  assert.ok(src.includes('startStarterDocumentProcessingWorker'));
 });
 
 console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

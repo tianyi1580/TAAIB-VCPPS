@@ -123,6 +123,10 @@ class LinuxManagedDocumentStorage {
     return this.readObject(previewStorageKey, 'previews', MAX_PREVIEW_BYTES);
   }
 
+  streamOriginalForWorker(originalStorageKey) {
+    return this.readObject(originalStorageKey, 'originals', MAX_ORIGINAL_BYTES);
+  }
+
   async removeTemporaryObject(generatedStorageKey) {
     const target = await this.filePath(generatedStorageKey);
     try {

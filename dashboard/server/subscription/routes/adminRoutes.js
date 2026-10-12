@@ -783,6 +783,12 @@ router.get('/industry-templates/simulations', async (req, res) => {
   }
 });
 
+const starterDocumentAdminRoutes = require('./starterDocumentAdminRoutes');
+router.use(
+  '/starter-use-cases/:templateId/documents',
+  starterDocumentAdminRoutes
+);
+
 router.get('/industry-templates/:id', async (req, res) => {
   try {
     const industryTemplateService = require('../services/industryTemplateService');

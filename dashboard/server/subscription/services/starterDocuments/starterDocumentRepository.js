@@ -188,13 +188,118 @@ async function activateRevision({ attachmentId, revisionId, expectedAttachmentUp
   }
 }
 
+async function getAttachmentForTemplate(attachmentId, templateId) {
+  const doc = await StarterUseCaseDocumentAttachment.findOne({
+    attachmentId,
+    templateId: String(templateId).trim(),
+  }).lean();
+  if (!doc) throw new StarterDocumentDomainError('NOT_FOUND', 'Attachment not found');
+  return attachmentToRecord(doc);
+}
+
+async function listRevisionsByAttachmentId(attachmentId) {
+  const docs = await StarterUseCaseDocumentRevision.find({ attachmentId })
+    .sort({ ordinal: -1 })
+    .lean();
+  return docs.map(revisionToRecord);
+}
+
+async function claimNextProcessingJob(workerId, leaseMs = 600000) {
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + leaseMs);
+  const job = await StarterUseCaseDocumentProcessingJob.findOneAndUpdate(
+    {
+      status: 'pending',
+      $or: [{ leaseExpiresAt: null }, { leaseExpiresAt: { $lt: now } }],
+    },
+    {
+      $set: {
+        status: 'claimed',
+        leaseOwner: workerId,
+        leaseExpiresAt: leaseUntil,
+        attemptCount: 1,
+      },
+    },
+    { sort: { createdAt: 1 }, new: true }
+  ).lean();
+  if (!job) return null;
+
+  const revisionDoc = await StarterUseCaseDocumentRevision.findOne({ revisionId: job.revisionId }).lean();
+  if (!revisionDoc || revisionDoc.status !== 'staged') {
+    await StarterUseCaseDocumentProcessingJob.updateOne(
+      { jobId: job.jobId },
+      { $set: { status: 'failed', lastError: 'revision_not_eligible' } }
+    );
+    return null;
+  }
+  const attachmentDoc = await StarterUseCaseDocumentAttachment.findOne({
+    attachmentId: revisionDoc.attachmentId,
+  }).lean();
+  if (!attachmentDoc) {
+    await StarterUseCaseDocumentProcessingJob.updateOne(
+      { jobId: job.jobId },
+      { $set: { status: 'failed', lastError: 'attachment_missing' } }
+    );
+    return null;
+  }
+  return {
+    claimToken: job.jobId,
+    revision: revisionToRecord(revisionDoc),
+    templateId: attachmentDoc.templateId,
+    ownerTenantId: attachmentDoc.ownerTenantId,
+  };
+}
+
+async function markProcessingJobReady(claimToken, input) {
+  const job = await StarterUseCaseDocumentProcessingJob.findOneAndUpdate(
+    { jobId: claimToken, status: 'claimed' },
+    { $set: { status: 'ready', lastError: '' } },
+    { new: true }
+  );
+  if (!job) throw new StarterDocumentDomainError('CONFLICT', 'Processing claim lost');
+  await StarterUseCaseDocumentRevision.updateOne(
+    { revisionId: input.revisionId },
+    {
+      $set: {
+        scanStatus: 'clean',
+        previewStatus: 'ready',
+        previewMime: 'application/pdf',
+        previewStorageKey: input.previewKey,
+      },
+    }
+  );
+}
+
+async function markProcessingJobFailed(claimToken, input) {
+  const job = await StarterUseCaseDocumentProcessingJob.findOneAndUpdate(
+    { jobId: claimToken, status: 'claimed' },
+    { $set: { status: 'failed', lastError: input.reason } },
+    { new: true }
+  );
+  if (!job) throw new StarterDocumentDomainError('CONFLICT', 'Processing claim lost');
+  await StarterUseCaseDocumentRevision.updateOne(
+    { revisionId: input.revisionId },
+    {
+      $set: {
+        scanStatus: input.scanStatus,
+        previewStatus: 'failed',
+      },
+    }
+  );
+}
+
 module.exports = {
   createAttachment,
   listAttachmentsByTemplateId,
   getAttachmentById,
+  getAttachmentForTemplate,
   updateAttachmentMetadata,
   createRevision,
   getRevisionById,
+  listRevisionsByAttachmentId,
   updateRevisionProcessingState,
   activateRevision,
+  claimNextProcessingJob,
+  markProcessingJobReady,
+  markProcessingJobFailed,
 };
