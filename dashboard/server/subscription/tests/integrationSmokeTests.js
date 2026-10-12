@@ -59,6 +59,12 @@ test('all service modules load', () => {
   }
 });
 
+test('starterDocuments module loads', () => {
+  const mod = require('../services/starterDocuments');
+  assert.ok(mod.createAttachment);
+  assert.ok(mod.LinuxManagedDocumentStorage);
+});
+
 test('all middleware modules load', () => {
   const auth = require('../middleware/subscriptionAuth');
   assert.ok(auth.requireAuth);

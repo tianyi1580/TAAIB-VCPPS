@@ -1,0 +1,250 @@
+/**
+ * Starter document publishing — Phase B unit tests (domain + storage; optional Mongo).
+ * Run: node subscription/tests/starterDocumentTests.js
+ * DB integration: RUN_STARTER_DOC_DB_TESTS=1 MONGODB_URI=... node subscription/tests/starterDocumentTests.js
+ */
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const {
+  assessPublicDocument,
+  planRevisionActivation,
+  toPublicDocument,
+} = require('../services/starterDocuments/starterDocumentDomain');
+const {
+  LinuxManagedDocumentStorage,
+  newManagedStorageKey,
+} = require('../services/starterDocuments/starterDocumentStorage');
+const { storageKeyParts } = require('../services/starterDocuments/starterDocumentIdentifiers');
+const { StarterDocumentDomainError } = require('../services/starterDocuments/starterDocumentErrors');
+
+let passed = 0;
+let failed = 0;
+const pending = [];
+
+function test(name, fn) {
+  try {
+    const result = fn();
+    if (result && typeof result.then === 'function') {
+      pending.push(
+        result
+          .then(() => {
+            passed++;
+            console.log(`  ✓ ${name}`);
+          })
+          .catch((err) => {
+            failed++;
+            console.error(`  ✗ ${name}: ${err.message}`);
+          })
+      );
+      return;
+    }
+    passed++;
+    console.log(`  ✓ ${name}`);
+  } catch (err) {
+    failed++;
+    console.error(`  ✗ ${name}: ${err.message}`);
+  }
+}
+
+console.log('\n=== Starter Document Phase B Tests ===\n');
+
+console.log('Domain policy:');
+test('draft document fails public assessment', () => {
+  const useCase = {
+    id: 'tpl_demo',
+    ownerTenantId: 'co1',
+    publication: 'published',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const document = {
+    id: 'doc1',
+    useCaseId: 'tpl_demo',
+    ownerTenantId: 'co1',
+    publication: 'draft',
+    visibility: 'public',
+    activeRevisionId: 'rev1',
+  };
+  const revision = {
+    id: 'rev1',
+    attachmentId: 'doc1',
+    status: 'active',
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: 'previews/00000000-0000-4000-8000-000000000001',
+    ordinal: 1,
+  };
+  const d = assessPublicDocument({ useCase, document, revision });
+  assert.strictEqual(d.allowed, false);
+  assert.strictEqual(d.reason, 'DOCUMENT_NOT_PUBLISHED');
+});
+
+test('published document with ready preview passes public assessment', () => {
+  const useCase = {
+    id: 'tpl_demo',
+    ownerTenantId: 'co1',
+    publication: 'published',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const document = {
+    id: 'doc1',
+    useCaseId: 'tpl_demo',
+    ownerTenantId: 'co1',
+    title: 'Pack',
+    description: '',
+    category: 'general',
+    sortOrder: 0,
+    publication: 'published',
+    visibility: 'public',
+    activeRevisionId: 'rev1',
+  };
+  const revision = {
+    id: 'rev1',
+    attachmentId: 'doc1',
+    status: 'active',
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: 'previews/00000000-0000-4000-8000-000000000001',
+    ordinal: 1,
+  };
+  const d = assessPublicDocument({ useCase, document, revision });
+  assert.strictEqual(d.allowed, true);
+  const pub = toPublicDocument({ useCase, document, revision });
+  assert.ok(pub.previewUrl.includes('tpl_demo'));
+});
+
+test('planRevisionActivation retires previous active revision', () => {
+  const document = {
+    id: 'doc1',
+    useCaseId: 'tpl_x',
+    ownerTenantId: 'co1',
+    activeRevisionId: 'rev1',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const previous = {
+    id: 'rev1',
+    attachmentId: 'doc1',
+    status: 'active',
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: 'previews/00000000-0000-4000-8000-000000000001',
+    ordinal: 1,
+  };
+  const candidate = {
+    id: 'rev2',
+    attachmentId: 'doc1',
+    status: 'staged',
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: 'previews/00000000-0000-4000-8000-000000000002',
+    ordinal: 2,
+  };
+  const planned = planRevisionActivation(document, candidate, previous, '2026-02-01T00:00:00.000Z');
+  assert.strictEqual(planned.candidate.status, 'active');
+  assert.strictEqual(planned.previous.status, 'retired');
+  assert.strictEqual(planned.attachment.activeRevisionId, 'rev2');
+});
+
+console.log('\nLinux storage:');
+test('storage writes immutable original and rejects traversal keys', async () => {
+  const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'starter-doc-'));
+  const store = await LinuxManagedDocumentStorage.open(root);
+  const key = newManagedStorageKey('originals');
+  storageKeyParts(key, 'originals');
+  async function* body() {
+    yield Buffer.from('%PDF-1.4\n');
+  }
+  const written = await store.putStagedOriginal({ generatedStorageKey: key, input: body(), maxBytes: 1024 });
+  assert.ok(written.sha256.length === 64);
+  assert.throws(
+    () => storageKeyParts('originals/../etc/passwd'),
+    (err) => err instanceof StarterDocumentDomainError && err.code === 'INVALID_STORAGE_KEY'
+  );
+  await fs.promises.rm(root, { recursive: true, force: true });
+});
+
+console.log('\nModule wiring:');
+test('starterDocuments index exports repository and storage', () => {
+  const mod = require('../services/starterDocuments');
+  assert.strictEqual(typeof mod.createAttachment, 'function');
+  assert.strictEqual(typeof mod.openDocumentStorage, 'function');
+  assert.strictEqual(typeof mod.assessPublicDocument, 'function');
+});
+
+async function runDbTests() {
+  if (process.env.RUN_STARTER_DOC_DB_TESTS !== '1') {
+    console.log('\nMongo repository tests: skipped (set RUN_STARTER_DOC_DB_TESTS=1)\n');
+    return;
+  }
+  const mongoose = require('mongoose');
+  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/taaib_starter_doc_test';
+  await mongoose.connect(uri);
+  const IndustryUseCaseTemplate = require('../models/IndustryUseCaseTemplate');
+  const {
+    createAttachment,
+    createRevision,
+    activateRevision,
+    updateRevisionProcessingState,
+  } = require('../services/starterDocuments');
+
+  const templateId = `tpl_test_${Date.now()}`;
+  await IndustryUseCaseTemplate.create({
+    templateId,
+    displayName: 'Test Starter',
+    sourceCompanyId: 'test-co',
+    sourceSimulationId: `sim-${Date.now()}`,
+    status: 'active',
+    starterPublication: 'published',
+    starterPublishedAt: new Date(),
+  });
+
+  const attachment = await createAttachment({
+    templateId,
+    ownerTenantId: 'test-co',
+    title: 'Spec',
+    createdBySubject: 'test',
+  });
+  const key = newManagedStorageKey('originals');
+  const rev = await createRevision({
+    attachmentId: attachment.id,
+    originalName: 'spec.pdf',
+    mime: 'application/pdf',
+    sizeBytes: 12,
+    sha256: 'a'.repeat(64),
+    originalStorageKey: key,
+    createdBySubject: 'test',
+  });
+  await updateRevisionProcessingState(rev.id, {
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: newManagedStorageKey('previews'),
+  });
+  const activated = await activateRevision({
+    attachmentId: attachment.id,
+    revisionId: rev.id,
+    expectedAttachmentUpdatedAt: attachment.updatedAt,
+  });
+  assert.strictEqual(activated.attachment.activeRevisionId, rev.id);
+  await IndustryUseCaseTemplate.deleteOne({ templateId });
+  await mongoose.disconnect();
+  passed++;
+  console.log('  ✓ repository activateRevision (Mongo)');
+}
+
+Promise.all(pending)
+  .then(() => runDbTests())
+  .then(() => {
+    console.log(`\n${passed} passed, ${failed} failed\n`);
+    process.exit(failed > 0 ? 1 : 0);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
