@@ -1,0 +1,1 @@
+export { createTaaibStarterDocumentAdminApi } from './taaibAdminApi';

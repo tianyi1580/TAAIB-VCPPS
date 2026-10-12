@@ -8,8 +8,14 @@ const repository = require('../services/starterDocuments/starterDocumentReposito
 const { uploadRevisionStream } = require('../services/starterDocuments/starterDocumentStreamUpload');
 const { openDocumentStorage } = require('../services/starterDocuments');
 const { attachmentToAdminDto } = require('../services/starterDocuments/starterDocumentAdminDto');
+const { isWriteAdmin } = require('../services/platformAdminPermissions');
 
 const router = express.Router({ mergeParams: true });
+
+function listCapabilities(req) {
+  const write = isWriteAdmin(req.auth?.roles || []);
+  return { canManage: write, canPublish: write };
+}
 
 function mapError(err, res) {
   if (err.statusCode === 409 || err.code === 'CONFLICT') {
@@ -42,7 +48,7 @@ router.get('/', async (req, res) => {
         return attachmentToAdminDto(a, revisions);
       })
     );
-    res.json({ status: true, documents, templateId });
+    res.json({ status: true, documents, templateId, capabilities: listCapabilities(req) });
   } catch (err) {
     mapError(err, res);
   }

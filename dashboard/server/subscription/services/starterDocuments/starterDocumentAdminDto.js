@@ -1,6 +1,9 @@
 function revisionToAdminDto(rev) {
+  const readyForActivation =
+    rev.status === 'staged' && rev.scanStatus === 'clean' && rev.previewStatus === 'ready';
   return {
     id: rev.id,
+    attachmentId: rev.attachmentId,
     ordinal: rev.ordinal,
     originalName: rev.originalName,
     mime: rev.mime,
@@ -9,6 +12,7 @@ function revisionToAdminDto(rev) {
     previewStatus: rev.previewStatus,
     status: rev.status,
     createdAt: rev.createdAt,
+    readyForActivation,
   };
 }
 
