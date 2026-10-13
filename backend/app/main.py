@@ -1560,23 +1560,8 @@ def get_plant_hierarchy_v2(
     timeRangeEndUtc: Optional[str] = Query(default=None),
     runId: Optional[str] = Query(default=None),
 ):
-    """Returns normalized, OT-facing hierarchy for workflow scoping while preserving v1 compatibility."""
+    """Returns the vCPPS document hierarchy. Telemetry is used only when that document is missing."""
     basyx_candidate: Optional[PlantHierarchyV2Response] = None
-    try:
-        basyx_candidate = build_live_operator_plant_hierarchy_v2(
-            tenant=tenant,
-            vcpps=vcpps,
-            sku=sku,
-            horizon=horizon,
-            time_window_start_utc=timeRangeStartUtc,
-            time_window_end_utc=timeRangeEndUtc,
-            run_id=runId,
-        )
-        if basyx_candidate is not None and basyx_candidate.source == "live":
-            return basyx_candidate
-    except Exception as exc:
-        logger.warning("Plant hierarchy v2 BaSyx build failed; trying payload fallback path (%s)", exc)
-
     payload: Optional[dict] = None
     storage_backend = "demo_file"
     warning: Optional[str] = None
@@ -1615,7 +1600,22 @@ def get_plant_hierarchy_v2(
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
-        logger.warning("Plant hierarchy v2 Mongo read failed; using demo fallback (%s)", exc)
+        logger.warning("Plant hierarchy v2 Mongo read failed; trying telemetry then demo (%s)", exc)
+
+    try:
+        basyx_candidate = build_live_operator_plant_hierarchy_v2(
+            tenant=tenant,
+            vcpps=vcpps,
+            sku=sku,
+            horizon=horizon,
+            time_window_start_utc=timeRangeStartUtc,
+            time_window_end_utc=timeRangeEndUtc,
+            run_id=runId,
+        )
+        if basyx_candidate is not None and basyx_candidate.source == "live":
+            return basyx_candidate
+    except Exception as exc:
+        logger.warning("Plant hierarchy v2 telemetry build failed; trying demo payload (%s)", exc)
 
     try:
         payload, warning = _resolve_fallback_payload(

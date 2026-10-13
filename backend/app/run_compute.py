@@ -1136,6 +1136,23 @@ def _zone_cards_from_frame(
     return cards
 
 
+def _throughput_units_from_sku_production(
+    vcpps_id: str,
+    sku_values: list[str],
+    window_seconds: float,
+) -> Optional[float]:
+    """Window target from Mongo ``skuProduction``. None keeps the telemetry card."""
+    from .telemetry_adapter import load_vcpps_sku_production
+    from .vcpps_sku import sku_production_window_units
+
+    try:
+        production = load_vcpps_sku_production(vcpps_id)
+    except Exception as exc:
+        logger.warning("skuProduction throughput skipped for %s: %s", vcpps_id, exc)
+        return None
+    return sku_production_window_units(production, sku_values, window_seconds)
+
+
 def _resolve_sku_scope(ctx: Dict[str, Any]) -> tuple[str, list[str], Dict[str, Any]]:
     sku_values = normalize_sku_values(ctx.get("sku_values") or [], ctx.get("sku"))
     sku_mode, sku_mode_info = resolve_sku_mode(ctx.get("sku_mode"), sku_values)
@@ -2405,6 +2422,9 @@ def compute_and_persist_run_dashboard(
     downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
     oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
 
+    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    throughput_from_document = document_window_units is not None
+
     confidence_score = float((live_forecast_summary or {}).get("reliabilityScore") or 0.0) if forecast_selected else 0.0
     forecast_starts_utc = next(
         (str(item.get("timestampUtc")) for item in points if str(item.get("phase") or "").startswith("forecast") and item.get("timestampUtc")),
@@ -2417,12 +2437,12 @@ def compute_and_persist_run_dashboard(
             {
                 "id": "throughput",
                 "label": "Throughput",
-                "value": round(kpi_proxy["throughput"], 2),
-                "unit": "units/hr",
+                "value": round(float(document_window_units) if throughput_from_document else kpi_proxy["throughput"], 2),
+                "unit": "units" if throughput_from_document else "units/hr",
                 "deltaValue": 0.0,
-                "deltaLabel": "" if throughput_available else throughput_note,
-                "status": "neutral" if throughput_available else "warning",
-                "sourceMode": "estimated" if throughput_is_proxy else "measured",
+                "deltaLabel": "From vCPPS skuProduction" if throughput_from_document else ("" if throughput_available else throughput_note),
+                "status": "neutral" if (throughput_from_document or throughput_available) else "warning",
+                "sourceMode": "measured" if throughput_from_document else ("estimated" if throughput_is_proxy else "measured"),
             },
             {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
             {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
@@ -2465,6 +2485,7 @@ def compute_and_persist_run_dashboard(
         "throughput_column_used": throughput_col_used or None,
         "quality_column_used": quality_col_used or None,
         "downtime_column_used": downtime_col_used or None,
+        "sku_production_window_units": document_window_units,
         "kpi_payload_before_save": kpi_payload_before_save,
         "model_output_count": {
             "zone_status_items": int(len(zone_cards)),
@@ -2486,7 +2507,9 @@ def compute_and_persist_run_dashboard(
         "throughput_by_machine_scope": throughput_by_machine_scope,
         "production_throughput_signal": production_metrics.get("signal_name"),
         "production_throughput_status": production_metrics.get("signal_status"),
-        "production_throughput_note": throughput_note,
+        "production_throughput_note": "From vCPPS skuProduction" if throughput_from_document else throughput_note,
+        "sku_production_window_units": document_window_units,
+        "sku_production_throughput_applied": throughput_from_document,
         "production_units_total": float(production_metrics.get("produced_units_total") or 0.0),
         "production_counter_resets": int(production_metrics.get("counter_resets") or 0),
         "forecast_scope_level": "run_level",

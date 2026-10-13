@@ -46,3 +46,62 @@ def sku_ids_from_vcpps_payload(payload: Optional[Dict[str, Any]]) -> List[str]:
         _dict_keys(payload.get("skuProduction")),
         active_sku=payload.get("activeSku"),
     )
+
+
+_DAY_SECONDS = 86400.0
+
+
+def _finite_number(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number
+
+
+def _daily_units(entry: Any) -> Optional[float]:
+    """``dailyTarget`` when present, otherwise ``dailyVolume``."""
+    if not isinstance(entry, dict):
+        return None
+    daily_target = _finite_number(entry.get("dailyTarget"))
+    if daily_target is not None:
+        return daily_target
+    return _finite_number(entry.get("dailyVolume"))
+
+
+def sku_production_window_units(
+    sku_production: Optional[Dict[str, Any]],
+    sku_ids: Optional[Iterable[str]],
+    window_seconds: float,
+) -> Optional[float]:
+    """Target units for the selected run window.
+
+    Sums ``dailyTarget`` (else ``dailyVolume``) and scales by
+    ``window_seconds / 86400``. An empty SKU list means every key.
+    A SKU with neither daily field is skipped. ``volume`` is not used.
+    Returns None when the window is not positive or no selected SKU
+    has a daily figure.
+    """
+    if not isinstance(sku_production, dict) or not sku_production:
+        return None
+    window = _finite_number(window_seconds)
+    if window is None or window <= 0:
+        return None
+
+    requested = [str(item).strip() for item in (sku_ids or []) if str(item or "").strip()]
+    keys = requested or [str(key) for key in sku_production.keys()]
+    daily_total = 0.0
+    found = False
+    for key in keys:
+        daily = _daily_units(sku_production.get(key))
+        if daily is None:
+            continue
+        daily_total += daily
+        found = True
+    if not found:
+        return None
+    return daily_total * (window / _DAY_SECONDS)

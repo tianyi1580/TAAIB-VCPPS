@@ -3206,8 +3206,8 @@ def build_live_plant_hierarchy(
 ) -> Optional[PlantHierarchyResponse]:
     """Builds hierarchy from active BaSyx proxy data. Returns None if no zones are available."""
     zones_response = get_basyx_zones()
-    if not zones_response.items:
-        logger.warning("Plant hierarchy live builder found zero BaSyx zones")
+    if zones_response.source == "fallback" or not zones_response.items:
+        logger.warning("Plant hierarchy live builder skipped BaSyx fallback or empty zones")
         return None
 
     process_areas: List[PlantHierarchyProcessArea] = []
@@ -3412,6 +3412,13 @@ def _detail_items_from_element_summaries(element_summaries: List[Dict[str, Any]]
             )
         )
     return items
+
+
+def _payload_collection_count(value: Any) -> int:
+    """Full sensor or actuator count. The detail list may be shorter."""
+    if isinstance(value, dict) or isinstance(value, list):
+        return len(value)
+    return 0
 
 
 def _detail_items_from_payload(value: Any, default_label_prefix: str, limit: int = 8) -> List[PlantHierarchyV2DetailItem]:
@@ -3821,8 +3828,8 @@ def build_operator_plant_hierarchy_v2_from_payload(
                     label=machine_name,
                     status=status,
                     kind=_humanize_operator_label(_to_text(machine.get("machineKind") or machine.get("type")), fallback="Machine asset"),
-                    sensor_count=len(sensor_items),
-                    actuator_count=len(actuator_items),
+                    sensor_count=_payload_collection_count(machine.get("sensors") or []),
+                    actuator_count=_payload_collection_count(machine.get("actuators") or []),
                     detail_sections_available=detail_sections_available,
                     detail=detail,
                 )

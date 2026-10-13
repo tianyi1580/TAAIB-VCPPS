@@ -34,7 +34,9 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
-| CP01 Timescale parity, CP02 paged hierarchy, durable job, Mongo `skuProduction` KPIs | not started |
+| CP01 Timescale parity, CP02 paged hierarchy, durable job | not started |
+| Throughput card from Mongo `skuProduction` | coded 2026-10-13; not verified on the live CCPP dashboard. OEE, downtime, and quality yield are still the telemetry proxy. |
+| AAS / plant hierarchy source | coded 2026-10-13. `plant-hierarchy/v2` reads Mongo `data.processAreas` before any telemetry scan. BaSyx milling fallback is not returned as the plant. Not verified on the live CCPP dashboard. |
 | Small-plant regression | not retested in this log |
 
 ## 2026-10-13 — Run compute 504 on CCPP (browser)
@@ -207,6 +209,24 @@ Not a CP01 PASS. Grafana parity, tenant mapping, and bounded SQL are still open.
 - Card source and the bullet now follow `source_fields_for_backend`.
 - The overview treats `live_timescale` as live data and prints `Source: Timescale` or `Source: Influx`.
 - The available-data line includes that same provider name.
+
+## 2026-10-13 — Throughput card reads skuProduction
+
+The overview throughput card no longer uses `_kpi_proxy_from_frame` when the live vCPPS document has daily production figures.
+
+- `sku_production_window_units` sums `dailyTarget` for the selected SKUs, or `dailyVolume` when `dailyTarget` is missing. `volume` is not used. An empty SKU list (mode `all`) sums every key.
+- The daily total is scaled by `window_seconds / 86400`, so a `dailyTarget` of 960 over the 4-hour CCPP window is 160 units for that window, not 960 units/hr. The card unit is `units` and the note is `From vCPPS skuProduction`.
+- `load_vcpps_sku_production` uses the same vCPPS match as `list_vcpps_sku_ids` and projects only `skuProduction`.
+- OEE, downtime, and quality yield still come from the telemetry proxy. Those fields are not on `skuProduction`. If the document or the daily figures are missing, the throughput card stays on the previous telemetry value.
+
+## 2026-10-13 — Hierarchy uses the vCPPS document, not the telemetry scan
+
+`GET /api/plant-hierarchy/v2` was calling `build_live_operator_plant_hierarchy_v2` first. That function does not read BaSyx. It groups telemetry rows into process areas, sets every actuator count to 0, and keeps only the first 12 sensor names. Because that result is marked `source=live`, the endpoint returned it and never reached Mongo `data.processAreas`.
+
+- The v2 endpoint now loads the vCPPS document first and builds the hierarchy from `data.processAreas` (areas, machines, sensors, actuators).
+- The telemetry scan runs only when that document is missing.
+- Sensor and actuator counts use the full lists on the machine. The detail pane still shows at most 8 sensor rows.
+- `build_live_plant_hierarchy` returns nothing when BaSyx answers with the milling demo fallback, so that demo is not shown as the selected plant.
 
 ## Next evidence still missing
 

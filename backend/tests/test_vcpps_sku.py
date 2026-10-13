@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.vcpps_sku import sku_ids_from_vcpps_payload
+from backend.app.vcpps_sku import sku_ids_from_vcpps_payload, sku_production_window_units
 
 
 class VcppsSkuIdsTest(unittest.TestCase):
@@ -22,6 +22,34 @@ class VcppsSkuIdsTest(unittest.TestCase):
     def test_empty_payload_does_not_invent_demo_ids(self):
         self.assertEqual(sku_ids_from_vcpps_payload({}), [])
         self.assertEqual(sku_ids_from_vcpps_payload(None), [])
+
+
+class SkuProductionWindowUnitsTest(unittest.TestCase):
+    def test_scales_daily_target_to_the_selected_window(self):
+        production = {"SKU1": {"volume": 28800, "dailyTarget": 960, "dailyVolume": 1}}
+        four_hours = 4 * 3600
+        self.assertEqual(sku_production_window_units(production, ["SKU1"], four_hours), 160.0)
+
+    def test_uses_daily_volume_when_target_is_missing(self):
+        production = {"SKU2": {"volume": 960, "dailyVolume": 48}}
+        self.assertEqual(sku_production_window_units(production, ["SKU2"], 86400), 48.0)
+
+    def test_empty_sku_list_sums_every_key(self):
+        production = {
+            "SKU1": {"dailyTarget": 24},
+            "SKU2": {"dailyTarget": 48},
+        }
+        self.assertEqual(sku_production_window_units(production, [], 43200), 36.0)
+
+    def test_skips_a_sku_with_neither_daily_field(self):
+        production = {"SKU1": {"volume": 28800}, "SKU2": {"dailyTarget": 24}}
+        self.assertEqual(sku_production_window_units(production, ["SKU1", "SKU2"], 86400), 24.0)
+
+    def test_missing_selection_does_not_invent_a_number(self):
+        production = {"SKU1": {"dailyTarget": 960}}
+        self.assertIsNone(sku_production_window_units(production, ["SKU9"], 14400))
+        self.assertIsNone(sku_production_window_units({}, [], 14400))
+        self.assertIsNone(sku_production_window_units(production, ["SKU1"], 0))
 
 
 if __name__ == "__main__":

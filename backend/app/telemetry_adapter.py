@@ -768,3 +768,63 @@ def list_vcpps_sku_ids(vcpps_id: str) -> List[str]:
     )
     logger.info("vCPPS SKU list for %s: %s", safe_vcpps, sku_ids)
     return sku_ids
+
+
+def load_vcpps_sku_production(vcpps_id: str) -> Dict[str, Any]:
+    """``skuProduction`` from the live vCPPS document.
+
+    Returns that object only. Does not load the plant tree.
+    Prefers ``payload.skuProduction``, then ``payload.payload.skuProduction``.
+    """
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return {}
+
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS skuProduction skipped for %s: %s", safe_vcpps, err)
+        return {}
+
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "skuProduction": "$payload.skuProduction",
+                "nestedSkuProduction": "$payload.payload.skuProduction",
+            }
+        },
+    ]
+
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS skuProduction failed for %s: %s", safe_vcpps, exc)
+        return {}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    if not doc:
+        logger.info("vCPPS skuProduction found no document for %s", safe_vcpps)
+        return {}
+
+    production = doc.get("skuProduction")
+    if not isinstance(production, dict) or not production:
+        production = doc.get("nestedSkuProduction")
+    if not isinstance(production, dict):
+        return {}
+    logger.info("vCPPS skuProduction for %s: %s", safe_vcpps, list(production.keys()))
+    return production
