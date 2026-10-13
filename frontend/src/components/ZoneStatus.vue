@@ -7,6 +7,7 @@ import { isOperationalLiveSource } from '../utils/sourceState'
 const props = defineProps<{
   zones: ZoneCard[]
   loading?: boolean
+  deferHealth?: boolean
   context?: ModelingContextContract | null
   unavailableMessage?: string | null
 }>()
@@ -15,6 +16,9 @@ const props = defineProps<{
 const zoneHealth = ref<Record<string, { score: number; risk: string }>>({}) 
 
 async function loadZoneHealthOverlay() {
+  if (props.deferHealth) {
+    return
+  }
   if (!props.context?.runId) {
     zoneHealth.value = {}
     return
@@ -60,6 +64,7 @@ watch(
     props.context?.workflowScope?.focusedMachineId,
     props.context?.workflowScope?.focusedMachineScopeKey,
     props.context?.workflowScope?.appliedAt,
+    props.deferHealth,
   ],
   () => {
     void loadZoneHealthOverlay()

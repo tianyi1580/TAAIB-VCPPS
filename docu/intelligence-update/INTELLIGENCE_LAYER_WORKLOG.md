@@ -15,9 +15,11 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 |---|---|
 | CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
 | CP00 server trace (ws-a log, correlation id, which SQL ran) | not captured |
+| NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
+| SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
-| SKU list for CCPP | broken: UI sent demo SKU-001..SKU-004 |
-| Code change | none yet |
+| SKU list for CCPP | still broken: UI sent demo SKU-001..SKU-004. Next change. |
+| CP01 Timescale parity, CP02 paged hierarchy, durable job, Mongo `skuProduction` KPIs | not started |
 | Small-plant regression | not retested in this log |
 
 ## 2026-10-13 — Run compute 504 on CCPP (browser)
@@ -115,15 +117,51 @@ Do not raise the public nginx timeout as the fix. The requirements deck forbids 
 3. Hierarchy and telemetry reads used to open the dashboard must not `SELECT` the whole window into one pandas frame. `query_sensor_telemetry` and `_build_telemetry_operator_plant_hierarchy_v2` currently do that. Mongo `data.processAreas` is the hierarchy source that already matches the plant.
 4. KPI cards from `_kpi_proxy_from_frame` in `backend/app/run_compute.py` are a telemetry placeholder. Production numbers for this plant live on the vCPPS document in `skuProduction` (volume, dailyTarget).
 
-## 2026-10-13 — Save and compute split (implemented, not deployed)
+## 2026-10-13 — Deployed save/compute split, then chart flicker
 
-The 60s nginx cut is handled by moving compute off the POST. No timeout change.
+Commit `1dd5a6e` is on `main`. After `deploy-webserver`, `intelligence` and `intelligence-ws-a` were recreated (about 27 minutes up at the check). `oauth2-intelligence` was not recreated.
+
+Observed on CCPP (`VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`):
+
+- Open Dashboard no longer waits inside `POST /api/modeling-context`. The overview opens and shows "Run compute is still in progress."
+- A forecast chart did render on a later poll (about 09:25–10:45 local). The plot is only the last 24 buckets (`tail(24)` in `backend/app/run_compute.py`), not the full 04:08–08:08 UTC window.
+- While polling, `GET /api/dashboard` 504s cleared that chart and the panel fell back to "Building forecast...". The next successful poll drew it again.
+- The same screen fired repeated `health-monitoring` and `behavior-profiles` calls, many of them 504. Cause: `showHealthSection` / `showBehaviorSection` mounted those panels whenever `isLoading` was true, and each 4s poll set `isLoading`. `ZoneStatus` also calls health monitoring on mount.
+- Anomaly on that run failed closed: container is missing `/app/models/live/anomaly/trained_model.pkl` and `scaler.pkl`. Forecast did not depend on those files.
+
+## 2026-10-13 — Keep the chart, stop the side-panel storm
+
+Follow-up pushed after `1dd5a6e`. Same rule: public nginx timeout stays at 60s.
+
+- `useDashboardData` keeps the last good dashboard when a later poll returns 504, and a quiet poll does not set `loading` when a chart is already on screen.
+- An in-progress payload with no forecast points does not replace a chart that is already visible.
+- Health and behavior panels mount only after `run_compute_in_progress` is false. `ZoneStatus` skips its health overlay while compute is in progress (`defer-health`).
+
+## 2026-10-13 — Save and compute split (deployed in 1dd5a6e)
+
+The 60s nginx cut on the save button is handled by moving compute off the POST. No timeout change.
 
 - `POST /api/modeling-context` saves the session and returns `run_id`. `start_run_compute` in `backend/app/run_jobs.py` runs `compute_and_persist_run_dashboard` on a daemon thread in the one uvicorn worker.
 - `GET /api/dashboard` does not run that compute inside the request. While the job is `queued` or `running` it returns `meta.run_compute_in_progress=true`. The UI polls every 4s (`frontend/src/composables/useDashboardData.ts`). A finished result is read from the existing cache (`blocking=False`). A failed job sets `meta.run_compute_terminal=true` so the UI does not restart it in a loop.
 - `GET /api/optimization/comparison` also refuses to compute inside the request while a job is active.
 
 Not durable across a process restart. Not the SKU fix (`SKU-001`..`SKU-004` still goes out when `available_skus` is empty). Plant hierarchy can still be a separate slow request.
+
+## Alignment with the requirements deck
+
+Matches now:
+
+- Slide 25 / SCL-12, first half: configuration save returns on its own. The browser is not held for the whole compute.
+- NFR-04 for the Open Dashboard POST: that call is no longer the 60s 504.
+- Slide 28 / SCL-19, this follow-up: a drawn forecast stays on screen when a later poll fails. Health and behavior do not start while compute is still marked in progress.
+
+Does not match yet:
+
+- The job is a thread inside the one `uvicorn` process (`intelligence-ws-a`). Slide 25 also requires a durable job record, resume after restart, and an idempotency key stored outside that process. Mongo `modeling_context_sessions` (`run_id` unique) and `run_dashboard_outputs` are the stores to use. A restart still drops a job that has not written its result.
+- CP01 Timescale parity (one CCPP series compared with Grafana) is not evidenced.
+- CP02 manifest / paged hierarchy is not started. Opening the plant can still 504 on `vcpps-context` or `telemetry-window`.
+- SKU scope is still the demo list `SKU-001`..`SKU-004` when `available_skus` is empty. CCPP template keys are `SKU1`..`SKU10`.
+- Forecast display is capped at 24 buckets. A longer selected window does not draw more points until that cap changes.
 
 ## Next evidence still missing
 

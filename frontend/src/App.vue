@@ -238,8 +238,9 @@ const maintenanceUnavailableMessage = computed(() => {
   }
   return null
 })
-const showHealthSection = computed(() => showHealthOutputs.value && (isLoading.value || hasHealthData.value))
-const showBehaviorSection = computed(() => showBehaviorOutputs.value && (isLoading.value || hasBehaviorData.value))
+const computeInProgress = computed(() => Boolean(dashboardData.value?.meta?.run_compute_in_progress))
+const showHealthSection = computed(() => showHealthOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
+const showBehaviorSection = computed(() => showBehaviorOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
 const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || maintenanceForDisplay.value.length > 0))
 const kpiUnavailableMessage = computed(() => {
   if (isLoading.value || dashboardError.value || kpis.value.length > 0) return null
@@ -624,6 +625,7 @@ const loadingLabel = computed(() => {
               :key="zonesRenderKey"
               :zones="zones"
               :loading="isLoading"
+              :defer-health="computeInProgress"
               :context="context"
               :unavailable-message="zoneUnavailableMessage"
               @select-zone="(zoneId) => selectRootCauseZone(zoneId)"

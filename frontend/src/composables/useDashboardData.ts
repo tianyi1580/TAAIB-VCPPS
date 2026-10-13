@@ -70,8 +70,13 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
 
     const requestToken = ++latestRequestToken
     clearPoll()
-    loading.value = true
-    error.value = null
+    // A background poll must not flip the chart back to "Building forecast..."
+    // or remount the health and behavior panels.
+    const quietPoll = !forceRefresh && Boolean(data.value)
+    if (!quietPoll) {
+      loading.value = true
+      error.value = null
+    }
     try {
       const skuValues = context.value.skuValues?.length
         ? context.value.skuValues.join(',')
@@ -140,9 +145,17 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
       if ((context.value?.runId || '') !== currentRunId) {
         return
       }
-      data.value = nextData
+      const keepVisibleForecast = Boolean(
+        isComputeInProgress(nextData)
+        && data.value?.forecast?.points?.length
+        && !nextData.forecast?.points?.length
+      )
+      if (!keepVisibleForecast) {
+        data.value = nextData
+      }
       activeRunId.value = currentRunId
-      if (isComputeInProgress(nextData)) {
+      error.value = null
+      if (isComputeInProgress(nextData) || keepVisibleForecast) {
         pollTimer = setTimeout(() => {
           if ((context.value?.runId || '') === currentRunId) {
             void load(false)
@@ -153,10 +166,19 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
       if (requestToken !== latestRequestToken) {
         return
       }
-      error.value = e instanceof Error ? e.message : 'Failed to load dashboard'
-      // Prevent stale cards from older successful loads from staying visible.
-      data.value = null
       activeRunId.value = currentRunId
+      const keepChart = Boolean(data.value)
+      if (!keepChart) {
+        error.value = e instanceof Error ? e.message : 'Failed to load dashboard'
+      }
+      // A 504 on a later poll must leave the chart that already rendered.
+      if (data.value?.meta?.run_compute_in_progress) {
+        pollTimer = setTimeout(() => {
+          if ((context.value?.runId || '') === currentRunId) {
+            void load(false)
+          }
+        }, 4000)
+      }
     } finally {
       if (requestToken === latestRequestToken) {
         loading.value = false
