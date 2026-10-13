@@ -16,7 +16,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | MIG-19 label checked on CCPP: process-area cards say `Source: Timescale`. Grafana parity, tenant mapping, and bounded SQL are not done. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | MIG-19 label checked. Grafana `P10M1S4` is 320 rows; Intelligence machine `P10M1` shows 5 channels and 1,600 rows (5 × 320) from `timescale.sensor_telemetry`. Value parity (min/max/avg) is not on any Intelligence screen. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
@@ -35,7 +35,7 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
 | Production KPI cards / throughput from `skuProduction` | owned by the other developer. Do not edit `_kpi_proxy_from_frame` on this track. |
-| CP01 remainder (Grafana parity, bounded SQL), CP02 paged hierarchy, durable job | not started. Next on this track is CP01 evidence, not the KPI cards. |
+| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Values 5.44 / 25 / 19.4 are still only in Grafana. KPI cards stay with the other developer. |
 | Small-plant regression | not retested in this log |
 
 ## 2026-10-13 — Run compute 504 on CCPP (browser)
@@ -244,7 +244,21 @@ Datasource `TAAIB Timescale (Jamaica Public Service Company)`, table `taaib_tena
 |---|---|---|---|---|---|---|
 | `VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720` | 320 | 2026-10-13 11:45:41 | 2026-10-13 15:44:56 | 5.44 | 25 | 19.4 |
 
-This is the Grafana/Timescale reference for that sensor and window. It is not yet an Intelligence read of the same rows. The earlier Intelligence plant id ended `179136778728` (`962a` / `0486d2f6dea5`). This row ends `1791367718720` (`9b2a` / `8486d2f6dea5`). Those are different vCPPS ids. The green Grafana line (about 25, down to about 5, back toward 18) matches this min/max/avg. Intelligence Trend Outlook is throughput and is not this sensor.
+This is the Grafana/Timescale reference for that sensor and window. The earlier Intelligence plant id ended `179136778728` (`962a` / `0486d2f6dea5`). This row ends `1791367718720` (`9b2a` / `8486d2f6dea5`). Those are different vCPPS ids. The green Grafana line (about 25, down to about 5, back toward 18) matches this min/max/avg. Intelligence Trend Outlook is throughput and is not this sensor.
+
+## 2026-10-13 — Intelligence scope row count for P10M1
+
+Workflow scope on the same form window, machine `P10M1` selected. Screenshot: `docu/intelligence-update/evidence/2026-10-13-intelligence-scope-P10M1.png`.
+
+The detail panel says: 5 sensor channels, 1,600 telemetry rows, source `timescale.sensor_telemetry`, sensors `P10M1S1`–`P10M1S5`. The count is `len(machine_group)` in `_build_telemetry_operator_plant_hierarchy_v2` (`backend/app/services.py`). The sentence says "in process area P10"; the number is the selected machine, not the whole area.
+
+`1,600 / 5 = 320`. That is the Grafana count for `P10M1S4` in `2026-10-13 11:45:00+02`–`15:45:00+02`. Row-count parity for this machine holds when the form is that plant (`…1791367718720`) and that window. This screen does not print the vCPPS id or the clock, and it does not show min 5.44 / max 25 / avg 19.4. CP01 stays open on value parity.
+
+## 2026-10-13 — Throughput 44,800 is not parts produced
+
+The overview card `44,800 units/hr` is not Node-RED parts and not Mongo `skuProduction`. CCPP sensor ids (`P10M1S4` and the rest) do not match `_PRODUCTION_SIGNAL_HINTS` (`produced_units`, `part_counter`, and the other counter names) in `backend/app/run_compute.py`. With no counter, the KPI mean falls through to `throughput_proxy`.
+
+`influx_native_pipeline.py` sets that column to the bucket's telemetry `row_count` multiplied by `3600 / bucket_seconds`. It is samples per hour, labeled units/hr. One sensor in this window is 320 points over about four hours, about 80 samples/hour. Node-RED `0` parts produced is the production fact. This card stays with the other developer (`skuProduction`). Do not use it to judge CP01.
 
 ## Next evidence still missing
 
