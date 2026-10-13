@@ -50,7 +50,7 @@ Audited on 11 Oct 2026 against this repository (`main` at `2e86692`, which conta
 | Identity | ws-a `/api/session` resolves the user and tenant from the JWT or `X-Forwarded-Email`. ws-a `/api/vcpps-list` returns only the tenant's vCPPS (fixed 23 Sep, `ea09f80`). | `backend/app/main.py:767`, `:1178` |
 | Tests and CI | Backend: 15 pytest tests in 2 files. ws-b, ws-c, ws-d: no tests. Frontend: `vue-tsc -b && vite build` only. GitLab CI has deploy jobs only. | `backend/tests/`, `frontend/package.json`, `.gitlab-ci.yml` |
 | Security | `backend/app/llm.py` contains a **hard-coded LLM URL and bearer token**. | `backend/app/llm.py` (value not reproduced here) |
-| Seed v1.0.0 | Overlay package `taaib_workbench` (28 tests) plus a Vue module. Every port and source binding is **empty by default**. Its "Q001–Q100 100/100 PASS" uses `MatrixFixtureDirector`, which reads the expected sources from the matrix, so it tests the harness, not a real Director. The Vue module fails `vue-tsc` with 4 errors as shipped. | `Client Files/…Seed-v1.0.0-FINAL.zip`; fix noted in `delivery-plan.md` task W-04 |
+| Seed v1.0.0 | Overlay package `taaib_workbench` (28 tests) plus a Vue module. Every port and source binding is **empty by default**. Its "Q001–Q100 100/100 PASS" uses `MatrixFixtureDirector`, which reads the expected sources from the matrix, so it tests the harness, not a real Director. The Vue module fails `vue-tsc` with 4 errors as shipped. | Seed package from Tiemac (`TAAIB-vCPPS-Five-Source-Adapter-Workbench-GT-Track1-Development-Seed-v1.0.0-FINAL.zip`); fix noted in `delivery-plan.md` task W-04 |
 
 **What this means.** Workbench v2 s.18 describes the work as "close gaps in an inherited RAG baseline". For documents, the gap is the whole pipeline: registry, parsing, chunking, embeddings, vector index and scoped retrieval. That pipeline is the critical path of the MVP.
 
@@ -166,14 +166,14 @@ From Kickoff p.24, p.42, p.123 and Seed CP05 §3-6.
 
 ## 8. Sources and traceability
 
-**Client material** (`Client Files/`):
+**Client material** (provided by Tiemac; not stored in this repository):
 - **Kickoff**: TAAIB vCPPS Phase 2 GT Kickoff Development Guide
 - **Workbench v2**: Five-Source Adapter Workbench Deck v2, 75 slides; the earlier 61-slide deck is a subset
 - **Seed**: Seed v1.0.0 zip, including `FINAL_STUDENT_HANDOFF_GUIDE`, `CP05_SECURITY_AND_PRODUCTION_BOUNDARIES` and `KNOWN_LIMITATIONS_AND_FINISHING_WORK`
 - **ERP guide**: ERP Source-5 RAG API guide (PDF, ERP 8.4.8) and the v2 summary in `ERP Platform RAG API Integration Guide.md` (ERP 8.5.2, contract 1.1)
 - `taaib_vcpps_phase_2_development_guide.md`
 
-**Team material** (`Team Files/`):
+**Team material** (team course deliverables; not stored in this repository):
 - Iteration Plan, with user stories US1-US12
 - Detailed Design v1 (DD v1)
 - User Research report, with requirements R-01…R-61
