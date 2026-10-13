@@ -101,7 +101,7 @@ class ModelingContextEcho(BaseModel):
 
 
 class TelemetryWindowResponse(BaseModel):
-    source: str  # live_influx | fallback
+    source: str  # live_timescale | live_influx | fallback
     vcppsId: str
     available_start_utc: Optional[str] = None
     available_end_utc: Optional[str] = None

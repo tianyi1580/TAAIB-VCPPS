@@ -1,4 +1,6 @@
 const LIVE_SOURCE_HINTS = [
+  'live_timescale',
+  'timescale',
   'live_influx',
   'live',
   'influx',

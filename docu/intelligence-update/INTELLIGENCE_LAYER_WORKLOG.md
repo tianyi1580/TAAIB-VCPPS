@@ -1,0 +1,289 @@
+# Intelligence Layer work log
+
+Living log for the Timescale conformance and large-plant scalability initiative.
+Audience: the next developer and the next coding agent. Append a dated entry. Do not rewrite history.
+
+Governing requirements (local, not the source of truth for status):
+`docu/intelligence-update/TAAIB-vCPPS-Intelligence-Layer-TimescaleDB-Conformance-Large-Plant-Scalability-Development-Requirements-v1.pptx`
+
+Tracked companions: `docu/OPEN_POINTS.md`, `docu/CLOSED_POINTS.md`.
+The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit exception in `.gitignore`.
+
+## Completion against slide 34
+
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **15%**.
+
+| Checkpoint | Deck asks | Where we are |
+|---|---|---|
+| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | MIG-19 label checked. Grafana `P10M1S4` is 320 rows; Intelligence machine `P10M1` shows 5 channels and 1,600 rows (5 × 320) from `timescale.sensor_telemetry`. Value parity (min/max/avg) is not on any Intelligence screen. Not a PASS. |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
+| CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
+
+Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 still wants a computing state that is not the no-data sentence.
+
+## Status
+
+| Item | State |
+|---|---|
+| CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | not captured |
+| NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
+| SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
+| Timescale vs Influx on this exact request | not proven from the browser capture |
+| SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
+| Production KPI cards / throughput from `skuProduction` | owned by the other developer. Read the handoff section below before editing the 44,800 card. Do not edit `_kpi_proxy_from_frame` on this track. |
+| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Scope tree now comes from the vCPPS document when `data.processAreas` exists, so opening scope does not `SELECT` the window. Compute still loads the full window. KPI cards stay with the other developer. |
+
+## Handoff — production KPI cards
+
+For the developer taking throughput from Mongo `skuProduction`. This track does not edit `_kpi_proxy_from_frame`, `influx_native_pipeline.py` throughput columns, or the KPI card component.
+
+The overview number **44,800 units/hr** is not parts produced. On this CCPP run Node-RED shows **0 parts**. Those two numbers are allowed to disagree, and the plant document is the one that should win.
+
+What the card does today:
+
+- `run_compute.py` looks for a counter whose name matches `_PRODUCTION_SIGNAL_HINTS` (`produced_units`, `good_units`, `part_counter`, `part_count`, `unit_count`, `output_count`, `cycle_count`).
+- CCPP sensor ids are `P10M1S1` … `P10M1S5` (and the same pattern on the other machines). None of those names match, so no production counter is selected.
+- The KPI then uses the mean of `throughput_proxy` from `influx_native_pipeline.py`. That column is the telemetry `row_count` in a time bucket, multiplied by `3600 / bucket_seconds`. It is samples per hour, displayed as units/hr.
+- One sensor in the checked window (`P10M1S4`, 11:45–15:45 +02) is 320 points, about 80 samples per hour. 44,800 is that rate summed across the series that entered the compute.
+- OEE 100% and quality 100% are the same placeholder. Quality is the share of non-null telemetry values. Utilization is `min(1, throughput / 720)`, so any proxy above 720 becomes 100% OEE. Slide 17 forbids fabricated successful scores.
+
+Where the real production numbers are: Mongo `payload.skuProduction` (`volume`, `dailyVolume`, `dailyTarget`, `total` / parts). Node-RED already writes that. The card should read it. Do not treat Timescale `signal_value` on `P*M*S*` sensors as a part counter.
+| Small-plant regression | not retested in this log |
+
+## 2026-10-13 — Run compute 504 on CCPP (browser)
+
+Operator: Jesco Spica. Plant already existed. No new simulation was started for this capture.
+
+### What failed
+
+Only one request failed. The other four in the same Network panel stayed successful (not marked red):
+
+- `GET .../history?tenant=6a03bb…` (tenant id truncated in the screenshot)
+- `GET .../vcpps-context?vcppsId=VCPPS-20121a09-da1e-…`
+- `GET .../vcpps-simulation-state?vcppsId=VCPPS-20121a09-…`
+- `GET .../telemetry-window?vcppsId=VCPPS-20121a09-…`
+- `POST /intelligence/api/modeling-context` — **504**
+
+Failed call:
+
+- URL: `POST https://intelligence.tiemac.com/intelligence/api/modeling-context`
+- Status: `504 Gateway Time-out`
+- Response body: nginx HTML error page, `nginx/1.27.3`, `Content-Type: text/html`, `Content-Length: 160`
+- Remote address: `45.17.104.90:443`
+- Response `Date`: `Tue, 13 Oct 2026 10:11:06 GMT`
+- Timing: stalled 0.42 ms, request sent 0.24 ms, **waiting for server response 1 min**, content download 0.77 ms
+- UI copy that followed: "Could not save configuration to the server." / "Run compute did not complete for this context." / "API 504: Gateway Time-out"
+
+The 60-second wait matches the public vhost. `dashboard/client/nginx.conf` server `intelligence.tiemac.com` location `/` proxies to `oauth2-intelligence:4180` and does not set `proxy_read_timeout`, so nginx uses 60s. Inner timeouts are longer: `OAUTH2_PROXY_UPSTREAM_TIMEOUT=500s` on `oauth2-intelligence`, and `proxy_read_timeout 300s` on `intelligence/gateway` location `/intelligence/api/`. The browser never received the FastAPI body. A backend 503 ("configuration saved, compute failed") would only appear if the handler returned inside that 60s.
+
+Handler that the POST hits: `create_modeling_context` in `backend/app/main.py`. It writes the session, then calls `compute_and_persist_run_dashboard(run_id, force_refresh=True)` in the same request. That path runs Spark/pandas materialization (`backend/app/run_compute.py`), which loads the telemetry window through `query_sensor_telemetry` (`backend/app/telemetry_adapter.py`).
+
+### Request body that was sent
+
+Readable fields from the Payload panel. Tenant id and user id were truncated in the screenshot; do not invent the missing characters.
+
+- `vcpps`: `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`
+- `tenant`: prefix `6a03bb3e76f8` (rest truncated)
+- `user_display_name`: `Jesco Spica`
+- `sku_mode`: `all`
+- `sku`: `""`
+- `sku_values`: `["SKU-001", "SKU-002", "SKU-003", "SKU-004"]`
+- `target_skus`: same four ids
+- `stream`: `stream-1`
+- `horizon`: `shift`
+- `modeling_type`: `agentic_orchestration`
+- `agentic_enabled`: `true`
+- `selected_descriptive_models`: `anomaly_detection`, `predictive_maintenance`, `forecasting`
+- `goals`: `anomaly_detection`, `constraint_lookup`, `draft_control_logic`, `explain_system_behavior`
+- `time_window.start_utc`: `2026-10-13T04:08:00.000Z`
+- `time_window.end_utc`: `2026-10-13T08:08:00.000Z`
+
+UI time pickers showed `10/13/2026 06:08 AM`–`10/13/2026 10:08 AM`, which is that UTC window in UTC+2.
+
+UI scope line: "Selected scope: All SKUs: SKU-001, SKU-002, SKU-003, SKU-004".
+
+### What this capture does not prove
+
+- It does not show the earlier video failure where "Available Data: 8,437,578" sat next to a 504. In this capture `telemetry-window` completed.
+- It does not show whether ws-a was still computing after nginx closed the client connection.
+- It does not show the Timescale schema, the SQL, or an Influx call. `CLOSED_POINTS.md` already records prod `/ready` as `telemetry_backend: timescale`. That is a different check from this POST.
+
+## 2026-10-13 — SKU list is the demo constant
+
+CCPP template `industry-templates/combined_cycle_power_plant/Smart_Manufacturing_Combined_cycle_power_plant_FILLED.json` has `SKU1`–`SKU10` under `skuProduction` and `data.processAreas` (10 SKUs, 46 process-area names, 285 machines, 1625 sensors, 996 actuators).
+
+The Run POST sent `SKU-001`..`SKU-004`. Those four strings are hardcoded:
+
+```109:114:frontend/src/views/ContextSelector.vue
+const DEFAULT_SKU_OPTIONS = [
+  { id: 'SKU-001', label: 'SKU-001' },
+  { id: 'SKU-002', label: 'SKU-002' },
+  { id: 'SKU-003', label: 'SKU-003' },
+  { id: 'SKU-004', label: 'SKU-004' },
+]
+```
+
+`toSkuOptions` keeps that list whenever `available_skus` is empty:
+
+```496:498:frontend/src/views/ContextSelector.vue
+function toSkuOptions(values: string[], fallback: Array<{ id: string; label: string }>) {
+  if (!values.length) return [...fallback]
+  return values.map((value) => ({ id: value, label: value }))
+}
+```
+
+`vcpps-context` in this capture was not a 504, and the UI still showed the four demo ids. The context response therefore arrived with an empty `available_skus` (confirm by opening that response Preview). `build_vcpps_context` in `backend/app/services.py` fills `available_skus` from Mongo `data.processAreas` keys and `skuProduction` keys, and only then from telemetry. An empty list means that lookup did not see `SKU1`–`SKU10` on the live document.
+
+Mode `all` then submits every option in `skuOptions`, so the compute scope is the demo list, not the plant.
+
+## Code map for the next change
+
+Do not raise the public nginx timeout as the fix. The requirements deck forbids that as the primary remedy.
+
+1. `POST /api/modeling-context` must acknowledge the saved configuration and return a run id without waiting for `compute_and_persist_run_dashboard`. Compute status has to be a separate read. This is the 504 on this capture.
+2. SKU options must be the plant's `SKU1`–`SKU10` (or whatever the live vCPPS actually stores). Remove the silent fallback to `SKU-001`..`SKU-004` when the plant context is loaded.
+3. Hierarchy and telemetry reads used to open the dashboard must not `SELECT` the whole window into one pandas frame. `query_sensor_telemetry` and `_build_telemetry_operator_plant_hierarchy_v2` currently do that. Mongo `data.processAreas` is the hierarchy source that already matches the plant.
+4. KPI cards from `_kpi_proxy_from_frame` in `backend/app/run_compute.py` are a telemetry placeholder. Production numbers for this plant live on the vCPPS document in `skuProduction` (volume, dailyTarget).
+
+## 2026-10-13 — Deployed save/compute split, then chart flicker
+
+Commit `1dd5a6e` is on `main`. After `deploy-webserver`, `intelligence` and `intelligence-ws-a` were recreated (about 27 minutes up at the check). `oauth2-intelligence` was not recreated.
+
+Observed on CCPP (`VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`):
+
+- Open Dashboard no longer waits inside `POST /api/modeling-context`. The overview opens and shows "Run compute is still in progress."
+- A forecast chart did render on a later poll (about 09:25–10:45 local). The plot is only the last 24 buckets (`tail(24)` in `backend/app/run_compute.py`), not the full 04:08–08:08 UTC window.
+- While polling, `GET /api/dashboard` 504s cleared that chart and the panel fell back to "Building forecast...". The next successful poll drew it again.
+- The same screen fired repeated `health-monitoring` and `behavior-profiles` calls, many of them 504. Cause: `showHealthSection` / `showBehaviorSection` mounted those panels whenever `isLoading` was true, and each 4s poll set `isLoading`. `ZoneStatus` also calls health monitoring on mount.
+- Anomaly on that run failed closed: container is missing `/app/models/live/anomaly/trained_model.pkl` and `scaler.pkl`. Forecast did not depend on those files.
+
+## 2026-10-13 — Keep the chart, stop the side-panel storm
+
+Follow-up pushed after `1dd5a6e`. Same rule: public nginx timeout stays at 60s.
+
+- `useDashboardData` keeps the last good dashboard when a later poll returns 504, and a quiet poll does not set `loading` when a chart is already on screen.
+- An in-progress payload with no forecast points does not replace a chart that is already visible.
+- Health and behavior panels mount only after `run_compute_in_progress` is false. `ZoneStatus` skips its health overlay while compute is in progress (`defer-health`).
+
+## 2026-10-13 — Save and compute split (deployed in 1dd5a6e)
+
+The 60s nginx cut on the save button is handled by moving compute off the POST. No timeout change.
+
+- `POST /api/modeling-context` saves the session and returns `run_id`. `start_run_compute` in `backend/app/run_jobs.py` runs `compute_and_persist_run_dashboard` on a daemon thread in the one uvicorn worker.
+- `GET /api/dashboard` does not run that compute inside the request. While the job is `queued` or `running` it returns `meta.run_compute_in_progress=true`. The UI polls every 4s (`frontend/src/composables/useDashboardData.ts`). A finished result is read from the existing cache (`blocking=False`). A failed job sets `meta.run_compute_terminal=true` so the UI does not restart it in a loop.
+- `GET /api/optimization/comparison` also refuses to compute inside the request while a job is active.
+
+Not durable across a process restart. Not the SKU fix (`SKU-001`..`SKU-004` still goes out when `available_skus` is empty). Plant hierarchy can still be a separate slow request.
+
+## Alignment with the requirements deck
+
+Matches now:
+
+- Slide 25 / SCL-12, first half: configuration save returns on its own. The browser is not held for the whole compute.
+- NFR-04 for the Open Dashboard POST: that call is no longer the 60s 504.
+- Slide 28 / SCL-19, this follow-up: a drawn forecast stays on screen when a later poll fails. Health and behavior do not start while compute is still marked in progress.
+
+Does not match yet:
+
+- The job is a thread inside the one `uvicorn` process (`intelligence-ws-a`). Slide 25 also requires a durable job record, resume after restart, and an idempotency key stored outside that process. Mongo `modeling_context_sessions` (`run_id` unique) and `run_dashboard_outputs` are the stores to use. A restart still drops a job that has not written its result.
+- CP01 Timescale parity (one CCPP series compared with Grafana) is not evidenced.
+- CP02 manifest / paged hierarchy is not started. Opening the plant can still 504 on `vcpps-context` or `telemetry-window`.
+- SKU scope is still the demo list `SKU-001`..`SKU-004` when `available_skus` is empty. CCPP template keys are `SKU1`..`SKU10`.
+- Forecast display is capped at 24 buckets. A longer selected window does not draw more points until that cap changes.
+
+## 2026-10-13 — SKU ids from the vCPPS document (pushed after f03dd46)
+
+The requirements deck does not list `SKU-001`..`SKU-004`. Slide 32 says the large CCPP proof is a four-SKU, four-hour run, with a correct Timescale read and no save/compute coupling or 504. Slide 9 says MongoDB stays the configuration source. The browser capture showed the form sending the demo ids because `available_skus` was empty. Mode `all` ignores that list inside compute, so this did not by itself cause the 504. It does make the scope line, and any single-SKU run, the wrong plant ids.
+
+- `build_vcpps_context` used to read SKU keys only from the sample file. A live CCPP is not in that file, so `available_skus` came back empty.
+- The UI then substituted `DEFAULT_SKU_OPTIONS` (`SKU-001`..`SKU-004`) in `ContextSelector.vue`. Mode `all` still ignores that list inside compute (`all_mode_ignores_sku_filter` in `run_compute.py`), but the scope line and any single-SKU run were the demo ids.
+- The old empty-list fallback called `query_available_skus`, which `SELECT`s the telemetry window into pandas just to list `activeSku`. That call is no longer on the context path.
+- Live keys now come from Mongo `vcpps` via `list_vcpps_sku_ids`: key names only, from `payload.data.processAreas`, `payload.processAreas`, and `payload.skuProduction` (plus a nested `payload.payload` copy). The plant tree is not loaded.
+- After a plant context loads, an empty key list stays empty. The demo four ids remain only on the form before a plant is chosen.
+
+## 2026-10-13 — Open Dashboard shows a no-data shell while compute runs
+
+SKU check on CCPP `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`: `GET vcpps-context` returned `available_skus` `SKU1` through `SKU10` and `warnings: ["SKU options were read from the live vCPPS document."]`. `active_sku` was null. That part matches the document.
+
+Open Dashboard switched immediately and the overview stayed empty except "Run compute is still in progress." Process Area Status said "No process area status is available for this run yet." Minutes later the same page filled in one step: OEE 100.0%, throughput 44,800 units/hr, downtime 0.0 min, quality yield 100.0%, Process Area P1 with 3 alerts. A following SKU1 run showed the same empty shell again.
+
+Slide 28 / SCL-19 requires six distinct states: loading hierarchy, loading telemetry, computing, partial output, failure, and no-data. Slide 10 says show the containers early, stream status, and render results progressively. Slide 28 also says process-area cards appear immediately and partial results stay labeled so the user can browse while compute continues. The empty sentence is the no-data state. Showing it during `run_compute_in_progress` mixes computing with no-data. The page does open immediately, which is the "containers early" part. It does not keep a computing label on the process-area block, and it does not paint area cards before the job finishes.
+
+The numbers that appeared are still `_kpi_proxy_from_frame` in `backend/app/run_compute.py` (coverage and gap proxies). Slide 17 forbids fabricated successful model scores. `skuProduction` on the vCPPS document is still not the KPI source.
+
+## 2026-10-13 — CP01 attribution slice (MIG-19)
+
+Not a CP01 PASS. Grafana parity, tenant mapping, and bounded SQL are still open.
+
+`_zone_cards_from_frame` stamped every process-area card `source=live_influx` and the bullet `Source: Influx`, including when `telemetry_backend()` is Timescale. The overview then hid any card whose source was `live_timescale`, and the configuration time-window line rendered only for `live_influx`. Slide 18 / MIG-19: the provider label has to match the runtime source.
+
+- Card source and the bullet now follow `source_fields_for_backend`.
+- The overview treats `live_timescale` as live data and prints `Source: Timescale` or `Source: Influx`.
+- The available-data line includes that same provider name.
+
+## 2026-10-13 — Timescale label seen on CCPP; KPI cards handed off
+
+Overview for `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728` after `e4e266a`: Process Area P1, P10, and P11 show `Source: Timescale` on the badge and in the bullet. That matches MIG-19 for the label.
+
+The same cards still say `Live telemetry (heuristic)`, severity Critical, 3 alerts, recency 7303s. In `_zone_cards_from_frame`, recency at or above 600s is mapped to critical and `alertsCount` 3. That is the heuristic, not a signed-off plant alarm, and not the production KPI.
+
+The other developer is taking production KPI cards and throughput from Mongo `skuProduction`. This track leaves `_kpi_proxy_from_frame` and the KPI card payload alone.
+
+Next on this track, still CP01, still not a PASS: one CCPP series compared with Grafana (same tenant, time window, row count). Slide 20 Gate A stays in front of hierarchy paging and the 10k scale work.
+
+## 2026-10-13 — Grafana screenshots for one CCPP series
+
+Saved under `docu/intelligence-update/evidence/`. Not a CP01 PASS. The windows are not the same four hours.
+
+- Intelligence form: 13 Oct 2026 11:45–15:45 local, available range 7 Oct 12:32–13 Oct 17:45, 10,507,788 points, label Timescale. File: `2026-10-13-intelligence-time-window.png`.
+- Grafana Overview, Jamaica Public Service Company, picker `Combined cycle power plant - 1791367718720`, sensor `P10M1S4`. File kept: `2026-10-13-grafana-sensor-P10M1S4.png`. The Last-4-hours overview and the Trend Outlook shot were removed; that chart is throughput, not this sensor.
+- Datasources: Influx `TAAIB Telemetry` and PostgreSQL `TAAIB Timescale` (default). File: `2026-10-13-grafana-datasources.png`.
+- `information_schema.tables` lists `taaib_tenant_6ac61f6b.sensor_telemetry` and `taaib_tenant_6ac61f6b.vcpps_labels`. The character after `61` is hex `f`, not the digit `1` and not the letter `l`. A query spelled with the digit fails: relation does not exist. File: `2026-10-13-grafana-schema-sensor-telemetry.png`.
+
+Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`. This Grafana schema is `taaib_tenant_6ac61f6b` and the picker suffix is `1791367718720`. The count query shows those are different vCPPS ids.
+
+Overlap of the two clocks, if both are UTC+2: about 13:50–15:45. The SQL below pins 11:45–15:45+02 so the count matches the Intelligence form, not Grafana "Last 4 hours".
+
+## 2026-10-13 — Schema confirmed, comparison window pinned to the form
+
+`information_schema` shows `taaib_tenant_6ac61f6b.sensor_telemetry` (hex `f` after `61`). The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
+
+## 2026-10-13 — Reference series P10M1S4 from Timescale
+
+Datasource `TAAIB Timescale (Jamaica Public Service Company)`, table `taaib_tenant_6ac61f6b.sensor_telemetry`. Window `2026-10-13 11:45:00+02` to `15:45:00+02`. Sensor `P10M1S4`. Screenshot: `docu/intelligence-update/evidence/2026-10-13-grafana-P10M1S4-counts.png`.
+
+| vcpps_id | points | first_point | last_point | min | max | avg |
+|---|---|---|---|---|---|---|
+| `VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720` | 320 | 2026-10-13 11:45:41 | 2026-10-13 15:44:56 | 5.44 | 25 | 19.4 |
+
+This is the Grafana/Timescale reference for that sensor and window. The earlier Intelligence plant id ended `179136778728` (`962a` / `0486d2f6dea5`). This row ends `1791367718720` (`9b2a` / `8486d2f6dea5`). Those are different vCPPS ids. The green Grafana line (about 25, down to about 5, back toward 18) matches this min/max/avg. Intelligence Trend Outlook is throughput and is not this sensor.
+
+## 2026-10-13 — Intelligence scope row count for P10M1
+
+Workflow scope on the same form window, machine `P10M1` selected. Screenshot: `docu/intelligence-update/evidence/2026-10-13-intelligence-scope-P10M1.png`.
+
+The detail panel says: 5 sensor channels, 1,600 telemetry rows, source `timescale.sensor_telemetry`, sensors `P10M1S1`–`P10M1S5`. The count is `len(machine_group)` in `_build_telemetry_operator_plant_hierarchy_v2` (`backend/app/services.py`). The sentence says "in process area P10"; the number is the selected machine, not the whole area.
+
+`1,600 / 5 = 320`. That is the Grafana count for `P10M1S4` in `2026-10-13 11:45:00+02`–`15:45:00+02`. Row-count parity for this machine holds when the form is that plant (`…1791367718720`) and that window. This screen does not print the vCPPS id or the clock, and it does not show min 5.44 / max 25 / avg 19.4. CP01 stays open on value parity.
+
+## 2026-10-13 — Throughput 44,800 is not parts produced
+
+The overview card `44,800 units/hr` is not Node-RED parts and not Mongo `skuProduction`. CCPP sensor ids (`P10M1S4` and the rest) do not match `_PRODUCTION_SIGNAL_HINTS` (`produced_units`, `part_counter`, and the other counter names) in `backend/app/run_compute.py`. With no counter, the KPI mean falls through to `throughput_proxy`.
+
+`influx_native_pipeline.py` sets that column to the bucket's telemetry `row_count` multiplied by `3600 / bucket_seconds`. It is samples per hour, labeled units/hr. One sensor in this window is 320 points over about four hours, about 80 samples/hour. Node-RED `0` parts produced is the production fact. This card stays with the other developer (`skuProduction`). Do not use it to judge CP01. The handoff section at the top of this log is the note for that developer.
+
+## 2026-10-13 — Scope tree from the vCPPS document
+
+`GET /api/plant-hierarchy/v2` used to call `_build_telemetry_operator_plant_hierarchy_v2` first. That function `SELECT`s every sensor row in the window (`query_sensor_telemetry`) and builds the tree in pandas. On CCPP that is the scope screen the operator opened (1,600 rows on `P10M1`, source `timescale.sensor_telemetry`).
+
+When the Mongo document has `data.processAreas` (or root `processAreas`), the handler now returns `build_operator_plant_hierarchy_v2_from_payload` and does not issue that scan. Timescale remains the fallback only when the document has no process areas. Compute (`run_compute`) still loads the full window. That is the next bound on this track, not KPI cards and not CP02 paging.
+
+## Next evidence still missing
+
+Open the successful `vcpps-context` response for this same plant and paste `available_skus`. That confirms the empty-list conclusion above.
+
+Server log for ws-a around `2026-10-13 10:11:06 GMT` for this POST: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark. That shows whether nginx cut a live compute or the upstream was already dead.

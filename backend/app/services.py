@@ -1035,6 +1035,8 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
             "Telemetry was found, but none of the rows passed validation for this run. "
             "Check required fields such as timestamps, sensor values, and scope columns."
         )
+    if normalized in {"queued", "running"}:
+        return "Run compute is still in progress. Results will appear on this page when the job finishes."
     if normalized.startswith("invalid_time_window"):
         return "The selected time window is invalid. Please choose a start time that is earlier than the end time."
     if normalized.startswith("context_missing_fields"):
@@ -1226,23 +1228,6 @@ def _query_influx_zone_rows(
         return None
     keep = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in df.columns]
     return df[keep] if keep else df
-
-
-def _query_influx_available_skus(
-    vcpps_id: str,
-    tenant_id: Optional[str],
-    *,
-    lookback_hours: int = 168,
-    limit: int = 64,
-) -> List[str]:
-    from .telemetry_adapter import query_available_skus
-
-    return query_available_skus(
-        vcpps_id,
-        tenant_hint=tenant_id,
-        lookback_hours=lookback_hours,
-        limit=limit,
-    )
 
 
 def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> Optional[List[ZoneCard]]:
@@ -2620,29 +2605,29 @@ def build_vcpps_context(vcpps_id: str, tenant_id: Optional[str] = None) -> VCPPS
     active_sku: Optional[str] = None
 
     if payload:
+        from .vcpps_sku import process_area_sku_ids, sku_ids_from_vcpps_payload
+
         active_sku = payload.get("activeSku")
-        process_areas = ((payload.get("data") or {}).get("processAreas") or {})
-        sku_production = payload.get("skuProduction") or {}
-
-        for key in list(process_areas.keys()) + list(sku_production.keys()):
-            if key and key not in available_skus:
-                available_skus.append(str(key))
-
-        for sku_key in process_areas.keys():
+        available_skus = sku_ids_from_vcpps_payload(payload)
+        for sku_key in process_area_sku_ids(payload):
             if isinstance(sku_key, str) and "-" in sku_key:
                 family = sku_key.split("-")[0].strip()
                 if family and family not in product_families:
                     product_families.append(family)
 
-    if not available_skus and active_sku:
-        available_skus = [str(active_sku)]
     if not available_skus:
-        influx_skus = _query_influx_available_skus(vcpps_id, resolved_tenant)
-        for sku in influx_skus:
+        # The sample file does not contain a live plant. Read key names from Mongo.
+        # Do not SELECT the telemetry window here: that loads every row just to list SKUs.
+        from .telemetry_adapter import list_vcpps_sku_ids
+
+        for sku in list_vcpps_sku_ids(vcpps_id):
             if sku not in available_skus:
                 available_skus.append(sku)
-        if influx_skus:
-            warnings.append("SKU options were derived from scoped live telemetry because payload metadata had no SKU keys.")
+        if available_skus:
+            warnings.append("SKU options were read from the live vCPPS document.")
+
+    if not available_skus:
+        warnings.append("No SKU keys were found on the vCPPS document.")
 
     if not product_families:
         product_families = ["Default Family"]
@@ -3780,7 +3765,9 @@ def build_operator_plant_hierarchy_v2_from_payload(
 ) -> PlantHierarchyV2Response:
     tenant = str(payload.get("companyId", "")) or requested_tenant
     vcpps = str(payload.get("vcppsId", "")) or requested_vcpps
-    process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
+    process_areas_by_sku = process_areas_by_sku_from_payload(payload)
     areas_for_sku = process_areas_by_sku.get(resolved_sku) or []
     paused_machines = set(payload.get("pausedMachines") or [])
 

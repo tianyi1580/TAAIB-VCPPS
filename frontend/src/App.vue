@@ -23,6 +23,7 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
+import { isOperationalLiveSource } from './utils/sourceState'
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -167,6 +168,9 @@ function humanizeUnavailableReason(rawReason?: string | null): string | null {
   if (normalized.includes('context_missing_fields')) {
     return 'This run is missing required context such as tenant, plant, stream, or time window.'
   }
+  if (normalized === 'queued' || normalized === 'running') {
+    return 'Run compute is still in progress. Results will appear on this page when the job finishes.'
+  }
   if (normalized.includes('invalid_time_window')) {
     return 'The selected time window is invalid. Please choose a start time that is earlier than the end time.'
   }
@@ -179,7 +183,7 @@ const zones = computed(() => dashboardData.value?.zoneStatus ?? [])
 const forecast = computed(() => dashboardData.value?.forecast ?? null)
 const maintenance = computed(() => dashboardData.value?.maintenance ?? [])
 const runComputeFallback = computed(() => Boolean(dashboardData.value?.meta?.run_compute_fallback))
-const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => zone.source === 'live_influx'))
+const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => isOperationalLiveSource(zone.source)))
 const hasOnlyFallbackZones = computed(() => zones.value.length > 0 && zones.value.every((zone) => zone.source === 'fallback'))
 const insightAvailable = computed(() => {
   const raw = dashboardData.value?.insight
@@ -235,8 +239,9 @@ const maintenanceUnavailableMessage = computed(() => {
   }
   return null
 })
-const showHealthSection = computed(() => showHealthOutputs.value && (isLoading.value || hasHealthData.value))
-const showBehaviorSection = computed(() => showBehaviorOutputs.value && (isLoading.value || hasBehaviorData.value))
+const computeInProgress = computed(() => Boolean(dashboardData.value?.meta?.run_compute_in_progress))
+const showHealthSection = computed(() => showHealthOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
+const showBehaviorSection = computed(() => showBehaviorOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
 const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || maintenanceForDisplay.value.length > 0))
 const kpiUnavailableMessage = computed(() => {
   if (isLoading.value || dashboardError.value || kpis.value.length > 0) return null
@@ -245,6 +250,7 @@ const kpiUnavailableMessage = computed(() => {
 })
 const runScopeFailureNotice = computed(() => {
   const meta = dashboardData.value?.meta
+  if (meta?.run_compute_in_progress) return null
   if (!meta?.served_from_previous_successful_run) return null
   const rawReason = String(meta.run_compute_status ?? meta.kpi_unavailable_reason ?? '').trim()
   const reason = rawReason.length > 240 ? `${rawReason.slice(0, 240)}…` : rawReason
@@ -620,6 +626,7 @@ const loadingLabel = computed(() => {
               :key="zonesRenderKey"
               :zones="zones"
               :loading="isLoading"
+              :defer-health="computeInProgress"
               :context="context"
               :unavailable-message="zoneUnavailableMessage"
               @select-zone="(zoneId) => selectRootCauseZone(zoneId)"

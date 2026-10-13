@@ -402,7 +402,7 @@ export function stopVcppsSimulation(vcppsId: string, tenantId?: string): Promise
 }
 
 export type TelemetryWindowResponse = {
-  source: 'live_influx' | 'fallback'
+  source: 'live_timescale' | 'live_influx' | 'fallback'
   vcppsId: string
   available_start_utc?: string | null
   available_end_utc?: string | null
