@@ -684,3 +684,87 @@ def query_available_skus(
         .tolist()
     )
     return values[: max(1, int(limit))]
+
+
+def _object_keys_expr(path: str) -> Dict[str, Any]:
+    """Mongo expression: object keys, or [] when the field is missing or not an object."""
+    return {
+        "$cond": [
+            {"$eq": [{"$type": path}, "object"]},
+            {
+                "$map": {
+                    "input": {"$objectToArray": path},
+                    "as": "kv",
+                    "in": "$$kv.k",
+                }
+            },
+            [],
+        ]
+    }
+
+
+def list_vcpps_sku_ids(vcpps_id: str) -> List[str]:
+    """SKU ids from the live vCPPS document. Returns key names only, not the plant tree."""
+    from .vcpps_sku import merge_sku_ids
+
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return []
+
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS SKU list skipped for %s: %s", safe_vcpps, err)
+        return []
+
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "dataProcessAreaKeys": _object_keys_expr("$payload.data.processAreas"),
+                "rootProcessAreaKeys": _object_keys_expr("$payload.processAreas"),
+                "skuProductionKeys": _object_keys_expr("$payload.skuProduction"),
+                "nestedDataProcessAreaKeys": _object_keys_expr("$payload.payload.data.processAreas"),
+                "nestedRootProcessAreaKeys": _object_keys_expr("$payload.payload.processAreas"),
+                "nestedSkuProductionKeys": _object_keys_expr("$payload.payload.skuProduction"),
+                "activeSku": {"$ifNull": ["$payload.activeSku", "$payload.payload.activeSku"]},
+            }
+        },
+    ]
+
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS SKU list failed for %s: %s", safe_vcpps, exc)
+        return []
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    if not doc:
+        logger.info("vCPPS SKU list found no document for %s", safe_vcpps)
+        return []
+
+    sku_ids = merge_sku_ids(
+        doc.get("dataProcessAreaKeys") or [],
+        doc.get("nestedDataProcessAreaKeys") or [],
+        doc.get("rootProcessAreaKeys") or [],
+        doc.get("nestedRootProcessAreaKeys") or [],
+        doc.get("skuProductionKeys") or [],
+        doc.get("nestedSkuProductionKeys") or [],
+        active_sku=doc.get("activeSku"),
+    )
+    logger.info("vCPPS SKU list for %s: %s", safe_vcpps, sku_ids)
+    return sku_ids

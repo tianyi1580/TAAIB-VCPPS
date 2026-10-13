@@ -570,7 +570,8 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
   horizonOptions.value = toSkuOptions(horizonHints, DEFAULT_HORIZON_OPTIONS)
 
   const skuHints = uniqueStrings(contextPayload.available_skus ?? [])
-  skuOptions.value = toSkuOptions(skuHints, DEFAULT_SKU_OPTIONS)
+  // A loaded plant keeps the document's SKU ids. Demo SKU-001..SKU-004 are only the empty form before a plant is chosen.
+  skuOptions.value = skuHints.map((value) => ({ id: value, label: value }))
   if (skuHints.length === 0 || skuMode.value === 'single') {
     skuMode.value = 'all'
   }
@@ -587,7 +588,7 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
   if (contextPayload.active_sku && skuOptions.value.some((item) => item.id === contextPayload.active_sku)) {
     singleSku.value = contextPayload.active_sku
   } else if (!skuOptions.value.some((item) => item.id === singleSku.value)) {
-    singleSku.value = skuOptions.value[0]?.id ?? DEFAULT_SKU_OPTIONS[0].id
+    singleSku.value = skuOptions.value[0]?.id ?? ''
   }
 
   multiSkus.value = uniqueStrings(multiSkus.value.filter((item) => skuOptions.value.some((sku) => sku.id === item)))
@@ -1574,6 +1575,9 @@ async function handleProduce() {
               5. SKU Selection Mode <span class="text-red-500">*</span>
             </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-3">Choose whether this run targets one SKU, one product family, or all SKUs.</div>
+            <p v-if="selectedVcppsContext && skuOptions.length === 0" class="mb-3 text-sm text-amber-700 dark:text-amber-300">
+              This plant document did not return SKU keys. All SKUs mode runs without a SKU filter.
+            </p>
             <div class="space-y-2">
               <label
                 v-for="mode in SKU_MODE_OPTIONS"

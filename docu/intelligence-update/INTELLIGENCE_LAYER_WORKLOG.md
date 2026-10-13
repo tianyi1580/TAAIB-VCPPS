@@ -18,7 +18,7 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
-| SKU list for CCPP | still broken: UI sent demo SKU-001..SKU-004. Next change. |
+| SKU list for CCPP | pushed after `f03dd46`. Slide 32 asks for a four-SKU CCPP run. The deck does not name `SKU-001`..`SKU-004`; those were the hardcoded UI fallback. |
 | CP01 Timescale parity, CP02 paged hierarchy, durable job, Mongo `skuProduction` KPIs | not started |
 | Small-plant regression | not retested in this log |
 
@@ -162,6 +162,16 @@ Does not match yet:
 - CP02 manifest / paged hierarchy is not started. Opening the plant can still 504 on `vcpps-context` or `telemetry-window`.
 - SKU scope is still the demo list `SKU-001`..`SKU-004` when `available_skus` is empty. CCPP template keys are `SKU1`..`SKU10`.
 - Forecast display is capped at 24 buckets. A longer selected window does not draw more points until that cap changes.
+
+## 2026-10-13 — SKU ids from the vCPPS document (pushed after f03dd46)
+
+The requirements deck does not list `SKU-001`..`SKU-004`. Slide 32 says the large CCPP proof is a four-SKU, four-hour run, with a correct Timescale read and no save/compute coupling or 504. Slide 9 says MongoDB stays the configuration source. The browser capture showed the form sending the demo ids because `available_skus` was empty. Mode `all` ignores that list inside compute, so this did not by itself cause the 504. It does make the scope line, and any single-SKU run, the wrong plant ids.
+
+- `build_vcpps_context` used to read SKU keys only from the sample file. A live CCPP is not in that file, so `available_skus` came back empty.
+- The UI then substituted `DEFAULT_SKU_OPTIONS` (`SKU-001`..`SKU-004`) in `ContextSelector.vue`. Mode `all` still ignores that list inside compute (`all_mode_ignores_sku_filter` in `run_compute.py`), but the scope line and any single-SKU run were the demo ids.
+- The old empty-list fallback called `query_available_skus`, which `SELECT`s the telemetry window into pandas just to list `activeSku`. That call is no longer on the context path.
+- Live keys now come from Mongo `vcpps` via `list_vcpps_sku_ids`: key names only, from `payload.data.processAreas`, `payload.processAreas`, and `payload.skuProduction` (plus a nested `payload.payload` copy). The plant tree is not loaded.
+- After a plant context loads, an empty key list stays empty. The demo four ids remain only on the form before a plant is chosen.
 
 ## Next evidence still missing
 
