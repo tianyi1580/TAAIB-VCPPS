@@ -224,22 +224,17 @@ Next on this track, still CP01, still not a PASS: one CCPP series compared with 
 Saved under `docu/intelligence-update/evidence/`. Not a CP01 PASS. The windows are not the same four hours.
 
 - Intelligence form: 13 Oct 2026 11:45–15:45 local, available range 7 Oct 12:32–13 Oct 17:45, 10,507,788 points, label Timescale. File: `2026-10-13-intelligence-time-window.png`.
-- Grafana Overview, Jamaica Public Service Company, picker `Combined cycle power plant - 1791367718720`, time mode Last 4 hours, axis about 13:50–17:40. Files: `2026-10-13-grafana-ccpp-last-4h.png`, sensor filter `P10M1S4` in `2026-10-13-grafana-sensor-P10M1S4.png`.
-- Datasources on that org: Influx `TAAIB Telemetry` at `45.17.104.83:8086`, and PostgreSQL `TAAIB Timescale` at `45.17.104.83:6543` marked default. Datasource uid in the Explore URL is `taaib_ts_6ac6116b`, so the tenant schema to query is `taaib_tenant_6ac6116b`. File: `2026-10-13-grafana-datasources.png`.
-- Explore `SELECT vcpps_id FROM vcpps_labels LIMIT 50` returned no rows. That name is unqualified. The table lives at `taaib_tenant_6ac6116b.vcpps_labels`. File: `2026-10-13-grafana-explore-vcpps-labels-empty.png`.
-- Intelligence Trend Outlook (`2026-10-13-intelligence-trend-outlook.png`) is throughput units/hr for about 15:00–16:20 local. It is not sensor `P10M1S4`. Do not compare that orange line to the Grafana sensor line.
+- Grafana Overview, Jamaica Public Service Company, picker `Combined cycle power plant - 1791367718720`, sensor `P10M1S4`. File kept: `2026-10-13-grafana-sensor-P10M1S4.png`. The Last-4-hours overview and the Trend Outlook shot were removed; that chart is throughput, not this sensor.
+- Datasources: Influx `TAAIB Telemetry` and PostgreSQL `TAAIB Timescale` (default). File: `2026-10-13-grafana-datasources.png`.
+- `information_schema.tables` lists `taaib_tenant_6ac6116b.sensor_telemetry` and `taaib_tenant_6ac6116b.vcpps_labels`. File: `2026-10-13-grafana-schema-sensor-telemetry.png`. The unqualified `vcpps_labels` shot and the first failed schema shot were removed.
 
 Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`. This Grafana org is datasource `6ac6116b` and picker suffix `1791367718720`. Confirm those are the same plant before calling the series a match.
 
 Overlap of the two clocks, if both are UTC+2: about 13:50–15:45. The SQL below pins 11:45–15:45+02 so the count matches the Intelligence form, not Grafana "Last 4 hours".
 
-## 2026-10-13 — Guessed Timescale schema does not exist
+## 2026-10-13 — Schema confirmed, comparison window pinned to the form
 
-`SELECT ... FROM taaib_tenant_6ac6116b.sensor_telemetry` on datasource `TAAIB Timescale (Jamaica Public Service Company)` failed: `relation "taaib_tenant_6ac6116b.sensor_telemetry" does not exist`. Screenshot: `docu/intelligence-update/evidence/2026-10-13-grafana-schema-missing.png`.
-
-`taaib_ts_6ac6116b` is the Grafana datasource uid (`timescaleDatasourceUid`), not a proven Postgres schema. The next query has to list `information_schema.tables` for `sensor_telemetry` instead of assuming `taaib_tenant_{uid}`.
-
-Grafana Overview template sets `timezone: 'browser'`. The Last 4 hours axis ended near 17:40, the same hour as the operator's wall clock (about 17:45, UTC+2). That axis is already local. The Intelligence form 11:45–15:45 is two hours earlier. The gap equals UTC+2, but it is not a display conversion of one window.
+`information_schema` shows `taaib_tenant_6ac6116b.sensor_telemetry`. The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
 
 ## Next evidence still missing
 
