@@ -1,5 +1,11 @@
 node_modules/
 temporario
+# macOS metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
 
 grafana.db
 
@@ -41,12 +47,9 @@ spark-api/.env
 # Living checklists for agents / ops (tracked; rest of docu stays local)
 !/docu/OPEN_POINTS.md
 !/docu/CLOSED_POINTS.md
-!/docu/GEORGIA_TECH_BRANCH.md
+
 
 /temp/*
-
-# Local project documentation (handover, orientation, requirements — not committed)
-/docs/
 
 # Local subscription QA / planning notes (do not push)
 SUBSCRIPTION_REMAINING_GAPS.md

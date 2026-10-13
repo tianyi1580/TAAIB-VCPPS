@@ -1,6 +1,9 @@
 # TAAIB-vCPPS — Working Context (Code + Docs)
 
 ## Last updated
+- Date: 2026-10-07
+- **Trial / subscription expiry side effects:** on expire/suspend → Grafana org revoke + **pause** sims (`running`→`stopped`, no delete) + feature systems suspended. Intelligence gated by nginx `auth_request` → `/api/subscription/internal/edge-access`. See **Trial expiry & edge hosts** below.
+- **Node-RED access (Phase 1):** flow editor locked to Keycloak `platform_super_admin`; tenant uibuilder URLs stay on direct nginx → Node-RED paths. See **Node-RED access model** below.
 - Date: 2026-04-30
 - Session fixes in `vcpps-api`:
   - `docType` Swagger enum added — renders as dropdown with all 9 valid values
@@ -54,6 +57,65 @@ This context reflects:
   - Keycloak: `https://keycloak.tiemac.com`
   - Node-RED: `https://nodered.tiemac.com`
   - vCPPS API + Swagger: `https://api.tiemac.com/api-docs`
+
+## Node-RED access model (Phase 1, 2026-10-07)
+
+### What tenants use
+Tenants open **uibuilder / runtime apps** on the same host, not the flow canvas:
+
+| Path | Purpose |
+|------|---------|
+| `/preprocessing` | Preprocessing portal (from dashboard / Industry Explorer) |
+| `/dashboard` | Node-RED dashboard UI for a vCPPS |
+| `/plc-logic` | PLC logic UI |
+| `/uibuilder/*` | Static uibuilder assets |
+| `/start-simulation`, `/trigger-plc` | HTTP-in flows (simulation triggers) |
+
+These paths are routed in **`nginxapp/nginx.conf`** with `^~` **directly to `nodered:1880`**, bypassing `oauth2-nodered`. That matches how tenants already work today: they never need the editor to run simulations or open dashboards.
+
+### Who can open the flow editor (`/`)
+- **Write (Deploy / admin API):** only Keycloak realm role **`platform_super_admin`**, enforced by **`httpAdminMiddleware`** (`nodered/admin-auth-keycloak.js`) reading `X-Forwarded-Access-Token`. **No `adminAuth`** — credentials type always shows Username/Password and does not SSO from oauth2-proxy (seen 2026-10-07).
+- **Bypass runtime paths in middleware:** because `httpAdminRoot`/`httpNodeRoot` both `/`, NR applies admin middleware to HTTP In too. Allowlist `/start-simulation`, `/trigger-plc`, `/preprocessing`, `/dashboard`, `/plc-logic`, `/uibuilder` so every tenant can create sims (401 regression 2026-10-07).
+- **nginx:** `location /` → `oauth2-nodered` (`oidc`). Non–super-admin who passes Keycloak gets **403** from middleware on editor routes.
+- **Do not use `keycloak-oidc` + `ALLOWED_ROLE`** unless client `taaib-vcpps` has an Audience mapper (`aud` includes client id); otherwise oauth2-proxy v7.6 **500 on `/oauth2/callback`**.
+
+### Why we do **not** offer read-only editor access (L3+ / `level3`) in Phase 1
+1. **Single shared canvas** — one Node-RED instance for the platform; read-only still exposes all flows, credentials references, and integration URLs to every viewer. That is a higher blast radius than per-tenant Grafana.
+2. **Low product value** — tenants consume **apps on fixed paths** (`/preprocessing`, `/dashboard`, `/plc-logic`); they do not need to browse the wiring editor to operate vCPPS.
+3. **Complexity** — Node-RED read vs write is not a single nginx switch: it needs oauth2 role matrix **plus** `adminAuth` token mapping (`read` vs `*`), Deploy button behaviour, and support when someone with read accidentally uses an API that mutates context. We deferred until there is a clear stakeholder ask.
+4. **Dashboard UX** — “Wiring Workflows” link on Visualizations is shown only when `isFullPlatformAdmin()` (same Super Admin gate), so tenants are not sent to a forbidden editor URL.
+
+### Deploy / ops notes
+- After changes to `nodered/Dockerfile` or `admin-auth-keycloak.js`, CI **`deploy-application`** runs `docker compose … build nodered` then recreates `nodered`, `oauth2-nodered`, `nginxapp`.
+- Keycloak: client **`taaib-vcpps`** (or the client used by oauth2-nodered) must include **realm roles in the access token** so `platform_super_admin` is visible to oauth2-proxy `--allowed-role` and to `admin-auth-keycloak.js`.
+- If Super Admin gets 403 at `/` but apps work: check oauth2-nodered logs and role claim. If editor loads but Deploy fails with 401: check `X-Forwarded-Access-Token` and Node-RED `adminAuth.tokens`.
+
+### Phase 2 (not implemented)
+Optional read-only for `level3`+ would require product sign-off, separate nginx/oauth2 policy, and `adminAuth` `permissions: 'read'` — only if we split flows or accept shared read visibility.
+
+## Trial expiry & edge hosts (2026-10-07)
+
+### Product rule
+Trial/term expire or suspend = **pause**, not delete. Same starter `simulationSMID` stays in Mongo/AAS; after upgrade, Run baseline can set `running` again.
+
+### What auto-runs on expire / suspend
+`tenantAccessRevocationService.revokeTenantRuntimeAccess` (from lifecycle cron, `expireTenant`, `suspendTenant`):
+1. `suspendTenantGrafanaAccess` — remove users from tenant Grafana org
+2. Pause sims — `payload.status` / history `running` → `stopped` (Node-RED cyclic stops picking them up)
+3. Feature-system provisioning rows → `suspended`
+
+### Why Grafana / Intelligence still worked before
+OIDC hosts only checked **Keycloak login**, not Mongo trial status. Dashboard UI locked execution; direct URLs did not.
+
+### Intelligence gate
+- oauth2-intelligence still does Keycloak
+- Then `intelligence` gateway nginx `auth_request` → `GET https://client.tiemac.com/api/subscription/internal/edge-access` with `X-Forwarded-Email` + `EDGE_ACCESS_API_KEY` (defaults to `GRAFANA_INTERNAL_API_KEY`)
+- Expired / suspended / cancelled / inactive trial → browser gets plain **`Forbidden`**
+- Platform admin roles always allowed
+- Ops: `GRAFANA_INTERNAL_API_KEY` (or `EDGE_ACCESS_API_KEY`) must be set on **Web** (dashboard server) and **Application** (intelligence container)
+
+### Follow-up (not yet)
+Same `auth_request` pattern for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `spark-master.tiemac.com` if product wants parity. Grafana is covered by org revoke, not edge-access.
 
 ## Data Model and IDs
 - MongoDB (`vcpps` DB) is shared between dashboard backend and `vcpps-api`.

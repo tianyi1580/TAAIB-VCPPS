@@ -1,0 +1,136 @@
+upstream ws_a {
+    server ws-a:8000;
+}
+
+upstream ws_b {
+    server ws-b:8001;
+}
+
+upstream ws_c {
+    server ws-c:8002;
+}
+
+# After oauth2-proxy: require active (non-expired) subscription for editor/API/SPA.
+# EDGE_ACCESS_* substituted by nginx image envsubst on container start.
+map $http_x_forwarded_email $edge_email {
+    default $http_x_forwarded_email;
+    ""      $http_x_auth_request_email;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    location = /_edge_access {
+        internal;
+        proxy_pass ${EDGE_ACCESS_CHECK_URL};
+        proxy_ssl_server_name on;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Forwarded-Email $edge_email;
+        proxy_set_header X-Forwarded-Preferred-Username $http_x_forwarded_preferred_username;
+        proxy_set_header X-Edge-Access-Key ${EDGE_ACCESS_API_KEY};
+        proxy_set_header X-Internal-Api-Key ${EDGE_ACCESS_API_KEY};
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 10s;
+    }
+
+    # Unified externally visible health endpoints (no subscription gate).
+    location = /intelligence/health {
+        proxy_pass http://ws_a/health;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+    }
+
+    location = /intelligence/ready {
+        proxy_pass http://ws_a/ready;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+    }
+
+    location ~ ^/intelligence/api/rag/(.*)$ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        return 308 /intelligence/rag/$1$is_args$args;
+    }
+
+    location ~ ^/intelligence/api/agentic/(.*)$ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        return 308 /intelligence/agentic/$1$is_args$args;
+    }
+
+    location /intelligence/api/ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        proxy_pass http://ws_a/api/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Forwarded-User $http_x_forwarded_user;
+        proxy_set_header X-Forwarded-Email $http_x_forwarded_email;
+        proxy_set_header X-Forwarded-Preferred-Username $http_x_forwarded_preferred_username;
+        proxy_connect_timeout 300s;
+        proxy_send_timeout 300s;
+        proxy_read_timeout 300s;
+        send_timeout 300s;
+    }
+
+    location ^~ /intelligence/rag/ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        proxy_pass http://ws_b/rag/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+    }
+
+    location ^~ /intelligence/agentic/ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        proxy_pass http://ws_c/agentic/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-ID $request_id;
+    }
+
+    location = /intelligence {
+        return 302 /intelligence/;
+    }
+
+    location ^~ /intelligence/assets/ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        root /usr/share/nginx/html;
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    location ^~ /intelligence/ {
+        auth_request /_edge_access;
+        error_page 401 403 = @edge_forbidden;
+        root /usr/share/nginx/html;
+        try_files $uri $uri/ /intelligence/index.html;
+    }
+
+    location @edge_forbidden {
+        default_type text/plain;
+        return 403 'Forbidden';
+    }
+}

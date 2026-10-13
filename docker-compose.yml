@@ -350,6 +350,9 @@ services:
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
     container_name: oauth2-proxy-new
     environment:
+      # Use generic oidc (same as mongo/streamsheets/…). keycloak-oidc + ALLOWED_ROLE
+      # 500s on /oauth2/callback: access-token aud often lacks client id (KC audience mapper).
+      # Role gate for editor write: nodered/admin-auth-keycloak.js (platform_super_admin).
       - OAUTH2_PROXY_PROVIDER=oidc
       - OAUTH2_PROXY_OIDC_ISSUER_URL=https://keycloak.tiemac.com/realms/TAAIBRealm
       - OAUTH2_PROXY_CLIENT_ID=taaib-vcpps
@@ -368,6 +371,10 @@ services:
       - OAUTH2_PROXY_LOG_LEVEL=debug
       - OAUTH2_PROXY_SET_XAUTHREQUEST=true
       - OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      - OAUTH2_PROXY_USER_ID_CLAIM=sub
+      - OAUTH2_PROXY_PASS_USER_HEADERS=true
+      - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
+      - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
       - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
     ports:
       - "4183:4180"
@@ -389,6 +396,7 @@ services:
     volumes:
       - nodered_data:/data:z
       - ./nodered/settings.js:/data/settings.js:z
+      - ./nodered/admin-auth-keycloak.js:/data/admin-auth-keycloak.js:z
     restart: unless-stopped
 
   aas-env:
@@ -561,6 +569,11 @@ services:
         VITE_ENABLE_MANUAL_TENANT_FALLBACK: "false"
         VITE_ENABLE_DEV_FALLBACK_DATA: "false"
     container_name: intelligence
+    environment:
+      # nginx auth_request → dashboard edge-access (active trial / subscription)
+      - EDGE_ACCESS_CHECK_URL=${EDGE_ACCESS_CHECK_URL:-https://client.tiemac.com/api/subscription/internal/edge-access}
+      # Must match Web dashboard GRAFANA_INTERNAL_API_KEY (or set EDGE_ACCESS_API_KEY explicitly)
+      - EDGE_ACCESS_API_KEY=${EDGE_ACCESS_API_KEY:-${GRAFANA_INTERNAL_API_KEY}}
     depends_on:
       ws-a:
         condition: service_healthy

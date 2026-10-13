@@ -7,6 +7,7 @@ import { isOperationalLiveSource } from '../utils/sourceState'
 const props = defineProps<{
   zones: ZoneCard[]
   loading?: boolean
+  deferHealth?: boolean
   context?: ModelingContextContract | null
   unavailableMessage?: string | null
 }>()
@@ -15,6 +16,9 @@ const props = defineProps<{
 const zoneHealth = ref<Record<string, { score: number; risk: string }>>({}) 
 
 async function loadZoneHealthOverlay() {
+  if (props.deferHealth) {
+    return
+  }
   if (!props.context?.runId) {
     zoneHealth.value = {}
     return
@@ -60,6 +64,7 @@ watch(
     props.context?.workflowScope?.focusedMachineId,
     props.context?.workflowScope?.focusedMachineScopeKey,
     props.context?.workflowScope?.appliedAt,
+    props.deferHealth,
   ],
   () => {
     void loadZoneHealthOverlay()
@@ -85,7 +90,8 @@ function formatTime(isoString: string): string {
 }
 
 function formatSource(source?: string): string {
-  if (source === 'live_influx') return 'Live Data'
+  if (source === 'live_timescale') return 'Timescale'
+  if (source === 'live_influx') return 'Influx'
   if (source === 'fallback') return 'Fallback'
   return 'Unknown'
 }
@@ -104,7 +110,7 @@ function formatThroughput(value: number): string {
   return throughputFormatter.format(Math.round(normalized))
 }
 
-const liveZones = computed(() => props.zones.filter((zone) => zone.source === 'live_influx'))
+const liveZones = computed(() => props.zones.filter((zone) => isOperationalLiveSource(zone.source)))
 const hasLiveZones = computed(() => liveZones.value.length > 0)
 const hasFallbackZones = computed(() => props.zones.some((zone) => zone.source === 'fallback'))
 const isAllFallback = computed(() => hasFallbackZones.value && !hasLiveZones.value)
