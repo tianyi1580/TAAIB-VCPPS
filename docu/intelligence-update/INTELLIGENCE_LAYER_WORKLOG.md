@@ -233,6 +233,14 @@ Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`
 
 Overlap of the two clocks, if both are UTC+2: about 13:50–15:45. The SQL below pins 11:45–15:45+02 so the count matches the Intelligence form, not Grafana "Last 4 hours".
 
+## 2026-10-13 — Guessed Timescale schema does not exist
+
+`SELECT ... FROM taaib_tenant_6ac6116b.sensor_telemetry` on datasource `TAAIB Timescale (Jamaica Public Service Company)` failed: `relation "taaib_tenant_6ac6116b.sensor_telemetry" does not exist`. Screenshot: `docu/intelligence-update/evidence/2026-10-13-grafana-schema-missing.png`.
+
+`taaib_ts_6ac6116b` is the Grafana datasource uid (`timescaleDatasourceUid`), not a proven Postgres schema. The next query has to list `information_schema.tables` for `sensor_telemetry` instead of assuming `taaib_tenant_{uid}`.
+
+Grafana Overview template sets `timezone: 'browser'`. The Last 4 hours axis ended near 17:40, the same hour as the operator's wall clock (about 17:45, UTC+2). That axis is already local. The Intelligence form 11:45–15:45 is two hours earlier. The gap equals UTC+2, but it is not a display conversion of one window.
+
 ## Next evidence still missing
 
 Open the successful `vcpps-context` response for this same plant and paste `available_skus`. That confirms the empty-list conclusion above.
