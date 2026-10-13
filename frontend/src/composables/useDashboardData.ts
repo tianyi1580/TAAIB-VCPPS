@@ -8,6 +8,18 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
   const error = ref<string | null>(null)
   const activeRunId = ref<string>('')
   let latestRequestToken = 0
+  let pollTimer: ReturnType<typeof setTimeout> | null = null
+
+  function clearPoll() {
+    if (pollTimer) {
+      clearTimeout(pollTimer)
+      pollTimer = null
+    }
+  }
+
+  function isComputeInProgress(nextData: DashboardResponse): boolean {
+    return Boolean(nextData.meta?.run_compute_in_progress)
+  }
 
   function contextSignature(): string {
     const ctx = context.value
@@ -57,6 +69,7 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
     }
 
     const requestToken = ++latestRequestToken
+    clearPoll()
     loading.value = true
     error.value = null
     try {
@@ -99,6 +112,8 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
       let nextData = await fetchDashboard(params)
       const shouldForceRecompute =
         !forceRefresh
+        && !isComputeInProgress(nextData)
+        && !nextData.meta?.run_compute_terminal
         && (
           (
             Array.isArray(nextData.kpis)
@@ -127,6 +142,13 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
       }
       data.value = nextData
       activeRunId.value = currentRunId
+      if (isComputeInProgress(nextData)) {
+        pollTimer = setTimeout(() => {
+          if ((context.value?.runId || '') === currentRunId) {
+            void load(false)
+          }
+        }, 4000)
+      }
     } catch (e) {
       if (requestToken !== latestRequestToken) {
         return
@@ -146,6 +168,7 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
     () => contextSignature(),
     (signature) => {
       if (!signature) {
+        clearPoll()
         data.value = null
         error.value = null
         activeRunId.value = ''

@@ -1829,16 +1829,21 @@ def _is_cache_fresh(existing: Dict[str, Any], ttl_seconds: int) -> bool:
     return age_seconds <= max(ttl_seconds, 0)
 
 
-def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) -> Tuple[Optional[Dict[str, Any]], str]:
+def compute_and_persist_run_dashboard(
+    run_id: str,
+    force_refresh: bool = False,
+    *,
+    blocking: bool = True,
+) -> Tuple[Optional[Dict[str, Any]], str]:
     runtime_lifecycle = build_runtime_model_lifecycle_meta()
     existing, status = _store.get(run_id)
     cache_ttl_seconds = int(os.getenv("RUN_OUTPUT_CACHE_TTL_SECONDS", "120"))
-    if (
-        not force_refresh
-        and existing
-        and isinstance(existing.get("payload"), dict)
-        and _is_cache_fresh(existing, cache_ttl_seconds)
-    ):
+    stored_payload = existing.get("payload") if isinstance(existing, dict) else None
+    cache_is_fresh = isinstance(existing, dict) and _is_cache_fresh(existing, cache_ttl_seconds)
+    # A dashboard read must show the saved result after the short freshness window.
+    # A new calculation starts only from an explicit refresh (force_refresh=True).
+    serve_stored = (not force_refresh) and isinstance(stored_payload, dict) and (cache_is_fresh or not blocking)
+    if serve_stored:
         payload = dict(existing["payload"])
         ctx, _ = _load_modeling_context(run_id)
         effective_selected_models = normalize_selected_descriptive_models(ctx, default_to_all=True) if ctx else normalize_selected_descriptive_models({}, default_to_all=True)
@@ -1851,6 +1856,9 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         payload_meta.setdefault("runtime_model_lifecycle", runtime_lifecycle)
         payload["meta"] = payload_meta
         return payload, "cached"
+
+    if not blocking:
+        return None, "run_compute_not_ready"
 
     ctx, ctx_status = _load_modeling_context(run_id)
     if not ctx:

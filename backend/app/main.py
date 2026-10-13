@@ -33,6 +33,7 @@ from .model_selection import (
 )
 from .model_compatibility import build_model_compatibility_report
 from .run_compute import compute_and_persist_run_dashboard
+from .run_jobs import peek_run_compute, start_run_compute
 from .run_pipeline_store import RunPipelineStore
 from .agentic_service import AgenticService
 from .sku_mode import normalize_sku_values, resolve_sku_mode
@@ -919,6 +920,31 @@ def get_forecast(
 
 # ─── Dashboard (combined) ─────────────────────────────────────────────────────
 
+def _dashboard_while_compute_runs(
+    context: dict[str, Any],
+    frontend_selected_hint: list[str],
+    status: str,
+) -> DashboardResponse:
+    """Return the dashboard shell while compute is off the request thread."""
+    dashboard = build_dashboard(context)
+    dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
+    meta = dict(dashboard_payload.get("meta") or {})
+    meta["run_compute_status"] = status
+    meta["run_compute_in_progress"] = status in {"queued", "running"}
+    if meta["run_compute_in_progress"]:
+        meta["run_compute_fallback"] = False
+        if not dashboard_payload.get("kpis"):
+            message = "Run compute is still in progress. Results will appear on this page when the job finishes."
+            meta["kpi_unavailable_reason"] = message
+            meta["insight_unavailable_reason"] = message
+            meta["forecast_unavailable_reason"] = message
+            meta["maintenance_unavailable_reason"] = message
+            meta["data_reason"] = message
+    dashboard_payload["meta"] = meta
+    dashboard_payload = enrich_dashboard_payload_for_rca(dashboard_payload, context)
+    return DashboardResponse(**dashboard_payload)
+
+
 @app.get("/api/dashboard", response_model=DashboardResponse)
 def get_dashboard(
     tenantId: Optional[str] = Query(default=None),
@@ -963,26 +989,43 @@ def get_dashboard(
     logger.warning("Dashboard request selected vcppsId: %s", context.get("vcppsId"))
     try:
         if runId:
-            payload, status = compute_and_persist_run_dashboard(runId, force_refresh=refresh)
-            if not payload and not refresh:
-                retry_payload, retry_status = compute_and_persist_run_dashboard(runId, force_refresh=True)
-                if retry_payload:
-                    payload = retry_payload
-                    status = f"retry_success:{retry_status}"
-                else:
-                    status = f"{status}; retry_failed:{retry_status}"
+            job = peek_run_compute(runId)
+            if job and job.get("status") in {"queued", "running"}:
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(job.get("status") or "running"),
+                )
+            if refresh:
+                started = start_run_compute(runId, force_refresh=True)
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(started.get("status") or "queued"),
+                )
+            payload, status = compute_and_persist_run_dashboard(runId, force_refresh=False, blocking=False)
+            if not payload and not (job and job.get("status") == "failed"):
+                started = start_run_compute(runId, force_refresh=True)
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(started.get("status") or "queued"),
+                )
             if payload:
                 logger.warning("Dashboard served from run compute path: runId=%s status=%s", runId, status)
                 payload = _attach_dashboard_selection_meta(dict(payload), context, frontend_selected_hint)
                 payload = apply_context_filters_to_dashboard_payload(payload, context)
                 payload = enrich_dashboard_payload_for_rca(payload, context)
                 return DashboardResponse(**payload)
+            if job and job.get("status") == "failed":
+                context["run_compute_status"] = str(job.get("detail") or "run_compute_failed")
+            else:
+                context["run_compute_status"] = status
             logger.warning(
                 "Dashboard run compute unavailable; using fallback build path: runId=%s status=%s",
                 runId,
-                status,
+                context.get("run_compute_status"),
             )
-            context["run_compute_status"] = status
         dashboard = build_dashboard(context)
         dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
         if runId and context.get("run_compute_status"):
@@ -992,6 +1035,8 @@ def get_dashboard(
                 dashboard_payload["meta"]["run_compute_fallback"] = False
             else:
                 dashboard_payload["meta"]["run_compute_fallback"] = True
+            if job and job.get("status") == "failed":
+                dashboard_payload["meta"]["run_compute_terminal"] = True
         dashboard_payload = enrich_dashboard_payload_for_rca(dashboard_payload, context)
         first_source = dashboard.zoneStatus[0].source if dashboard.zoneStatus else "none"
         logger.warning("Dashboard zoneStatus source resolved: %s (zones=%s)", first_source, len(dashboard.zoneStatus))
@@ -1082,7 +1127,14 @@ def get_optimization_comparison(
     try:
         response = build_optimization_comparison(context)
         if str(getattr(response, "source", "")).strip().lower().startswith("unavailable") and runId:
-            payload, compute_status = compute_and_persist_run_dashboard(runId, force_refresh=False)
+            active_job = peek_run_compute(runId)
+            if active_job and active_job.get("status") in {"queued", "running"}:
+                return response
+            payload, compute_status = compute_and_persist_run_dashboard(
+                runId,
+                force_refresh=False,
+                blocking=False,
+            )
             if payload:
                 logger.info(
                     "Optimization comparison recovered via on-demand run compute: runId=%s status=%s",
@@ -1701,29 +1753,12 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     record["persistence_status"] = status
     record["warnings"] = list(warnings or [])
 
-    # Step-0 contract submission must materialize run-scoped model outputs immediately.
-    payload, compute_status = compute_and_persist_run_dashboard(run_id, force_refresh=True)
-    if not payload:
-        human_status = _humanize_unavailable_reason(compute_status)
-        record["warnings"].append(f"Run compute failed: {compute_status}")
-        logger.warning(
-            "Modeling context compute failed: run_id=%s tenant=%s vcpps=%s compute_status=%s",
-            run_id,
-            body.tenant,
-            body.vcpps,
-            compute_status,
-        )
-        record["warnings"].append(
-            "Run compute is currently unavailable; configuration was saved and can be retried."
-        )
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Modeling context saved, but run compute did not complete. "
-                f"{human_status}"
-            ),
-        )
-    record["warnings"].append(f"Run compute status: {compute_status}")
+    # Save and return inside the gateway budget. Compute continues on a background thread.
+    job = start_run_compute(run_id, force_refresh=True)
+    record["warnings"].append(
+        f"Run compute {job.get('status') or 'queued'}: configuration saved. "
+        "Dashboard results appear when the job finishes."
+    )
 
     logger.info(
         "Modeling context created: run_id=%s tenant=%s vcpps=%s storage=%s status=%s compute_status=%s",
@@ -1732,7 +1767,7 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         body.vcpps,
         backend,
         status,
-        compute_status,
+        job.get("status"),
     )
 
     return ModelingContextRecord(**record)

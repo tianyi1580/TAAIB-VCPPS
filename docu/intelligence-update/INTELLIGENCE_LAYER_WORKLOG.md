@@ -1,0 +1,132 @@
+# Intelligence Layer work log
+
+Living log for the Timescale conformance and large-plant scalability initiative.
+Audience: the next developer and the next coding agent. Append a dated entry. Do not rewrite history.
+
+Governing requirements (local, not the source of truth for status):
+`docu/intelligence-update/TAAIB-vCPPS-Intelligence-Layer-TimescaleDB-Conformance-Large-Plant-Scalability-Development-Requirements-v1.pptx`
+
+Tracked companions: `docu/OPEN_POINTS.md`, `docu/CLOSED_POINTS.md`.
+The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit exception in `.gitignore`.
+
+## Status
+
+| Item | State |
+|---|---|
+| CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | not captured |
+| Timescale vs Influx on this exact request | not proven from the browser capture |
+| SKU list for CCPP | broken: UI sent demo SKU-001..SKU-004 |
+| Code change | none yet |
+| Small-plant regression | not retested in this log |
+
+## 2026-10-13 — Run compute 504 on CCPP (browser)
+
+Operator: Jesco Spica. Plant already existed. No new simulation was started for this capture.
+
+### What failed
+
+Only one request failed. The other four in the same Network panel stayed successful (not marked red):
+
+- `GET .../history?tenant=6a03bb…` (tenant id truncated in the screenshot)
+- `GET .../vcpps-context?vcppsId=VCPPS-20121a09-da1e-…`
+- `GET .../vcpps-simulation-state?vcppsId=VCPPS-20121a09-…`
+- `GET .../telemetry-window?vcppsId=VCPPS-20121a09-…`
+- `POST /intelligence/api/modeling-context` — **504**
+
+Failed call:
+
+- URL: `POST https://intelligence.tiemac.com/intelligence/api/modeling-context`
+- Status: `504 Gateway Time-out`
+- Response body: nginx HTML error page, `nginx/1.27.3`, `Content-Type: text/html`, `Content-Length: 160`
+- Remote address: `45.17.104.90:443`
+- Response `Date`: `Tue, 13 Oct 2026 10:11:06 GMT`
+- Timing: stalled 0.42 ms, request sent 0.24 ms, **waiting for server response 1 min**, content download 0.77 ms
+- UI copy that followed: "Could not save configuration to the server." / "Run compute did not complete for this context." / "API 504: Gateway Time-out"
+
+The 60-second wait matches the public vhost. `dashboard/client/nginx.conf` server `intelligence.tiemac.com` location `/` proxies to `oauth2-intelligence:4180` and does not set `proxy_read_timeout`, so nginx uses 60s. Inner timeouts are longer: `OAUTH2_PROXY_UPSTREAM_TIMEOUT=500s` on `oauth2-intelligence`, and `proxy_read_timeout 300s` on `intelligence/gateway` location `/intelligence/api/`. The browser never received the FastAPI body. A backend 503 ("configuration saved, compute failed") would only appear if the handler returned inside that 60s.
+
+Handler that the POST hits: `create_modeling_context` in `backend/app/main.py`. It writes the session, then calls `compute_and_persist_run_dashboard(run_id, force_refresh=True)` in the same request. That path runs Spark/pandas materialization (`backend/app/run_compute.py`), which loads the telemetry window through `query_sensor_telemetry` (`backend/app/telemetry_adapter.py`).
+
+### Request body that was sent
+
+Readable fields from the Payload panel. Tenant id and user id were truncated in the screenshot; do not invent the missing characters.
+
+- `vcpps`: `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`
+- `tenant`: prefix `6a03bb3e76f8` (rest truncated)
+- `user_display_name`: `Jesco Spica`
+- `sku_mode`: `all`
+- `sku`: `""`
+- `sku_values`: `["SKU-001", "SKU-002", "SKU-003", "SKU-004"]`
+- `target_skus`: same four ids
+- `stream`: `stream-1`
+- `horizon`: `shift`
+- `modeling_type`: `agentic_orchestration`
+- `agentic_enabled`: `true`
+- `selected_descriptive_models`: `anomaly_detection`, `predictive_maintenance`, `forecasting`
+- `goals`: `anomaly_detection`, `constraint_lookup`, `draft_control_logic`, `explain_system_behavior`
+- `time_window.start_utc`: `2026-10-13T04:08:00.000Z`
+- `time_window.end_utc`: `2026-10-13T08:08:00.000Z`
+
+UI time pickers showed `10/13/2026 06:08 AM`–`10/13/2026 10:08 AM`, which is that UTC window in UTC+2.
+
+UI scope line: "Selected scope: All SKUs: SKU-001, SKU-002, SKU-003, SKU-004".
+
+### What this capture does not prove
+
+- It does not show the earlier video failure where "Available Data: 8,437,578" sat next to a 504. In this capture `telemetry-window` completed.
+- It does not show whether ws-a was still computing after nginx closed the client connection.
+- It does not show the Timescale schema, the SQL, or an Influx call. `CLOSED_POINTS.md` already records prod `/ready` as `telemetry_backend: timescale`. That is a different check from this POST.
+
+## 2026-10-13 — SKU list is the demo constant
+
+CCPP template `industry-templates/combined_cycle_power_plant/Smart_Manufacturing_Combined_cycle_power_plant_FILLED.json` has `SKU1`–`SKU10` under `skuProduction` and `data.processAreas` (10 SKUs, 46 process-area names, 285 machines, 1625 sensors, 996 actuators).
+
+The Run POST sent `SKU-001`..`SKU-004`. Those four strings are hardcoded:
+
+```109:114:frontend/src/views/ContextSelector.vue
+const DEFAULT_SKU_OPTIONS = [
+  { id: 'SKU-001', label: 'SKU-001' },
+  { id: 'SKU-002', label: 'SKU-002' },
+  { id: 'SKU-003', label: 'SKU-003' },
+  { id: 'SKU-004', label: 'SKU-004' },
+]
+```
+
+`toSkuOptions` keeps that list whenever `available_skus` is empty:
+
+```496:498:frontend/src/views/ContextSelector.vue
+function toSkuOptions(values: string[], fallback: Array<{ id: string; label: string }>) {
+  if (!values.length) return [...fallback]
+  return values.map((value) => ({ id: value, label: value }))
+}
+```
+
+`vcpps-context` in this capture was not a 504, and the UI still showed the four demo ids. The context response therefore arrived with an empty `available_skus` (confirm by opening that response Preview). `build_vcpps_context` in `backend/app/services.py` fills `available_skus` from Mongo `data.processAreas` keys and `skuProduction` keys, and only then from telemetry. An empty list means that lookup did not see `SKU1`–`SKU10` on the live document.
+
+Mode `all` then submits every option in `skuOptions`, so the compute scope is the demo list, not the plant.
+
+## Code map for the next change
+
+Do not raise the public nginx timeout as the fix. The requirements deck forbids that as the primary remedy.
+
+1. `POST /api/modeling-context` must acknowledge the saved configuration and return a run id without waiting for `compute_and_persist_run_dashboard`. Compute status has to be a separate read. This is the 504 on this capture.
+2. SKU options must be the plant's `SKU1`–`SKU10` (or whatever the live vCPPS actually stores). Remove the silent fallback to `SKU-001`..`SKU-004` when the plant context is loaded.
+3. Hierarchy and telemetry reads used to open the dashboard must not `SELECT` the whole window into one pandas frame. `query_sensor_telemetry` and `_build_telemetry_operator_plant_hierarchy_v2` currently do that. Mongo `data.processAreas` is the hierarchy source that already matches the plant.
+4. KPI cards from `_kpi_proxy_from_frame` in `backend/app/run_compute.py` are a telemetry placeholder. Production numbers for this plant live on the vCPPS document in `skuProduction` (volume, dailyTarget).
+
+## 2026-10-13 — Save and compute split (implemented, not deployed)
+
+The 60s nginx cut is handled by moving compute off the POST. No timeout change.
+
+- `POST /api/modeling-context` saves the session and returns `run_id`. `start_run_compute` in `backend/app/run_jobs.py` runs `compute_and_persist_run_dashboard` on a daemon thread in the one uvicorn worker.
+- `GET /api/dashboard` does not run that compute inside the request. While the job is `queued` or `running` it returns `meta.run_compute_in_progress=true`. The UI polls every 4s (`frontend/src/composables/useDashboardData.ts`). A finished result is read from the existing cache (`blocking=False`). A failed job sets `meta.run_compute_terminal=true` so the UI does not restart it in a loop.
+- `GET /api/optimization/comparison` also refuses to compute inside the request while a job is active.
+
+Not durable across a process restart. Not the SKU fix (`SKU-001`..`SKU-004` still goes out when `available_skus` is empty). Plant hierarchy can still be a separate slow request.
+
+## Next evidence still missing
+
+Open the successful `vcpps-context` response for this same plant and paste `available_skus`. That confirms the empty-list conclusion above.
+
+Server log for ws-a around `2026-10-13 10:11:06 GMT` for this POST: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark. That shows whether nginx cut a live compute or the upstream was already dead.

@@ -167,6 +167,9 @@ function humanizeUnavailableReason(rawReason?: string | null): string | null {
   if (normalized.includes('context_missing_fields')) {
     return 'This run is missing required context such as tenant, plant, stream, or time window.'
   }
+  if (normalized === 'queued' || normalized === 'running') {
+    return 'Run compute is still in progress. Results will appear on this page when the job finishes.'
+  }
   if (normalized.includes('invalid_time_window')) {
     return 'The selected time window is invalid. Please choose a start time that is earlier than the end time.'
   }
@@ -245,6 +248,7 @@ const kpiUnavailableMessage = computed(() => {
 })
 const runScopeFailureNotice = computed(() => {
   const meta = dashboardData.value?.meta
+  if (meta?.run_compute_in_progress) return null
   if (!meta?.served_from_previous_successful_run) return null
   const rawReason = String(meta.run_compute_status ?? meta.kpi_unavailable_reason ?? '').trim()
   const reason = rawReason.length > 240 ? `${rawReason.slice(0, 240)}…` : rawReason

@@ -1035,6 +1035,8 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
             "Telemetry was found, but none of the rows passed validation for this run. "
             "Check required fields such as timestamps, sensor values, and scope columns."
         )
+    if normalized in {"queued", "running"}:
+        return "Run compute is still in progress. Results will appear on this page when the job finishes."
     if normalized.startswith("invalid_time_window"):
         return "The selected time window is invalid. Please choose a start time that is earlier than the end time."
     if normalized.startswith("context_missing_fields"):
