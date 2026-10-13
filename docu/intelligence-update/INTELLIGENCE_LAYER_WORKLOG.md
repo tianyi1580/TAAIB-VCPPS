@@ -226,7 +226,7 @@ Saved under `docu/intelligence-update/evidence/`. Not a CP01 PASS. The windows a
 - Intelligence form: 13 Oct 2026 11:45–15:45 local, available range 7 Oct 12:32–13 Oct 17:45, 10,507,788 points, label Timescale. File: `2026-10-13-intelligence-time-window.png`.
 - Grafana Overview, Jamaica Public Service Company, picker `Combined cycle power plant - 1791367718720`, sensor `P10M1S4`. File kept: `2026-10-13-grafana-sensor-P10M1S4.png`. The Last-4-hours overview and the Trend Outlook shot were removed; that chart is throughput, not this sensor.
 - Datasources: Influx `TAAIB Telemetry` and PostgreSQL `TAAIB Timescale` (default). File: `2026-10-13-grafana-datasources.png`.
-- `information_schema.tables` lists `taaib_tenant_6ac6116b.sensor_telemetry` and `taaib_tenant_6ac6116b.vcpps_labels`. File: `2026-10-13-grafana-schema-sensor-telemetry.png`. The unqualified `vcpps_labels` shot and the first failed schema shot were removed.
+- `information_schema.tables` lists `taaib_tenant_6ac61l6b.sensor_telemetry` and `taaib_tenant_6ac61l6b.vcpps_labels`. The character after `61` is the letter `l`, not the digit `1`. A query spelled with the digit fails: relation does not exist. File: `2026-10-13-grafana-schema-sensor-telemetry.png`.
 
 Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`. This Grafana org is datasource `6ac6116b` and picker suffix `1791367718720`. Confirm those are the same plant before calling the series a match.
 
@@ -234,7 +234,7 @@ Overlap of the two clocks, if both are UTC+2: about 13:50–15:45. The SQL below
 
 ## 2026-10-13 — Schema confirmed, comparison window pinned to the form
 
-`information_schema` shows `taaib_tenant_6ac6116b.sensor_telemetry`. The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
+`information_schema` shows `taaib_tenant_6ac61l6b.sensor_telemetry` (letter `l` after `61`). The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
 
 ## Next evidence still missing
 
