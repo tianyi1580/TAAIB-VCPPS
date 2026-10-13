@@ -226,15 +226,25 @@ Saved under `docu/intelligence-update/evidence/`. Not a CP01 PASS. The windows a
 - Intelligence form: 13 Oct 2026 11:45–15:45 local, available range 7 Oct 12:32–13 Oct 17:45, 10,507,788 points, label Timescale. File: `2026-10-13-intelligence-time-window.png`.
 - Grafana Overview, Jamaica Public Service Company, picker `Combined cycle power plant - 1791367718720`, sensor `P10M1S4`. File kept: `2026-10-13-grafana-sensor-P10M1S4.png`. The Last-4-hours overview and the Trend Outlook shot were removed; that chart is throughput, not this sensor.
 - Datasources: Influx `TAAIB Telemetry` and PostgreSQL `TAAIB Timescale` (default). File: `2026-10-13-grafana-datasources.png`.
-- `information_schema.tables` lists `taaib_tenant_6ac61l6b.sensor_telemetry` and `taaib_tenant_6ac61l6b.vcpps_labels`. The character after `61` is the letter `l`, not the digit `1`. A query spelled with the digit fails: relation does not exist. File: `2026-10-13-grafana-schema-sensor-telemetry.png`.
+- `information_schema.tables` lists `taaib_tenant_6ac61f6b.sensor_telemetry` and `taaib_tenant_6ac61f6b.vcpps_labels`. The character after `61` is hex `f`, not the digit `1` and not the letter `l`. A query spelled with the digit fails: relation does not exist. File: `2026-10-13-grafana-schema-sensor-telemetry.png`.
 
-Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`. This Grafana org is datasource `6ac6116b` and picker suffix `1791367718720`. Confirm those are the same plant before calling the series a match.
+Earlier Intelligence plant id ended `179136778728` with tenant prefix `6a03bb3e`. This Grafana schema is `taaib_tenant_6ac61f6b` and the picker suffix is `1791367718720`. The count query shows those are different vCPPS ids.
 
 Overlap of the two clocks, if both are UTC+2: about 13:50–15:45. The SQL below pins 11:45–15:45+02 so the count matches the Intelligence form, not Grafana "Last 4 hours".
 
 ## 2026-10-13 — Schema confirmed, comparison window pinned to the form
 
-`information_schema` shows `taaib_tenant_6ac61l6b.sensor_telemetry` (letter `l` after `61`). The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
+`information_schema` shows `taaib_tenant_6ac61f6b.sensor_telemetry` (hex `f` after `61`). The comparison query uses the Intelligence form window, `2026-10-13 11:45:00+02` through `15:45:00+02`, not Grafana Last 4 hours. Grafana's time picker can stay on Last 4 hours; the SQL does not use it.
+
+## 2026-10-13 — Reference series P10M1S4 from Timescale
+
+Datasource `TAAIB Timescale (Jamaica Public Service Company)`, table `taaib_tenant_6ac61f6b.sensor_telemetry`. Window `2026-10-13 11:45:00+02` to `15:45:00+02`. Sensor `P10M1S4`. Screenshot: `docu/intelligence-update/evidence/2026-10-13-grafana-P10M1S4-counts.png`.
+
+| vcpps_id | points | first_point | last_point | min | max | avg |
+|---|---|---|---|---|---|---|
+| `VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720` | 320 | 2026-10-13 11:45:41 | 2026-10-13 15:44:56 | 5.44 | 25 | 19.4 |
+
+This is the Grafana/Timescale reference for that sensor and window. It is not yet an Intelligence read of the same rows. The earlier Intelligence plant id ended `179136778728` (`962a` / `0486d2f6dea5`). This row ends `1791367718720` (`9b2a` / `8486d2f6dea5`). Those are different vCPPS ids. The green Grafana line (about 25, down to about 5, back toward 18) matches this min/max/avg. Intelligence Trend Outlook is throughput and is not this sensor.
 
 ## Next evidence still missing
 
