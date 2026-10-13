@@ -16,7 +16,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Attribution slice only (MIG-19). Zone cards and the telemetry-window line name Timescale when that backend is configured. Grafana parity is not done. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | MIG-19 label checked on CCPP: process-area cards say `Source: Timescale`. Grafana parity, tenant mapping, and bounded SQL are not done. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
@@ -34,7 +34,8 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
-| CP01 Timescale parity, CP02 paged hierarchy, durable job, Mongo `skuProduction` KPIs | not started |
+| Production KPI cards / throughput from `skuProduction` | owned by the other developer. Do not edit `_kpi_proxy_from_frame` on this track. |
+| CP01 remainder (Grafana parity, bounded SQL), CP02 paged hierarchy, durable job | not started. Next on this track is CP01 evidence, not the KPI cards. |
 | Small-plant regression | not retested in this log |
 
 ## 2026-10-13 — Run compute 504 on CCPP (browser)
@@ -207,6 +208,16 @@ Not a CP01 PASS. Grafana parity, tenant mapping, and bounded SQL are still open.
 - Card source and the bullet now follow `source_fields_for_backend`.
 - The overview treats `live_timescale` as live data and prints `Source: Timescale` or `Source: Influx`.
 - The available-data line includes that same provider name.
+
+## 2026-10-13 — Timescale label seen on CCPP; KPI cards handed off
+
+Overview for `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728` after `e4e266a`: Process Area P1, P10, and P11 show `Source: Timescale` on the badge and in the bullet. That matches MIG-19 for the label.
+
+The same cards still say `Live telemetry (heuristic)`, severity Critical, 3 alerts, recency 7303s. In `_zone_cards_from_frame`, recency at or above 600s is mapped to critical and `alertsCount` 3. That is the heuristic, not a signed-off plant alarm, and not the production KPI.
+
+The other developer is taking production KPI cards and throughput from Mongo `skuProduction`. This track leaves `_kpi_proxy_from_frame` and the KPI card payload alone.
+
+Next on this track, still CP01, still not a PASS: one CCPP series compared with Grafana (same tenant, time window, row count). Slide 20 Gate A stays in front of hierarchy paging and the 10k scale work.
 
 ## Next evidence still missing
 
