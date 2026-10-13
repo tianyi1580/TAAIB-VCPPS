@@ -9,6 +9,21 @@ Governing requirements (local, not the source of truth for status):
 Tracked companions: `docu/OPEN_POINTS.md`, `docu/CLOSED_POINTS.md`.
 The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit exception in `.gitignore`.
 
+## Completion against slide 34
+
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **15%**.
+
+| Checkpoint | Deck asks | Where we are |
+|---|---|---|
+| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Not started. Grafana comparison not done. |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
+| CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
+
+Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 still wants a computing state that is not the no-data sentence.
+
 ## Status
 
 | Item | State |
@@ -18,7 +33,7 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
-| SKU list for CCPP | pushed after `f03dd46`. Slide 32 asks for a four-SKU CCPP run. The deck does not name `SKU-001`..`SKU-004`; those were the hardcoded UI fallback. |
+| SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
 | CP01 Timescale parity, CP02 paged hierarchy, durable job, Mongo `skuProduction` KPIs | not started |
 | Small-plant regression | not retested in this log |
 
@@ -172,6 +187,16 @@ The requirements deck does not list `SKU-001`..`SKU-004`. Slide 32 says the larg
 - The old empty-list fallback called `query_available_skus`, which `SELECT`s the telemetry window into pandas just to list `activeSku`. That call is no longer on the context path.
 - Live keys now come from Mongo `vcpps` via `list_vcpps_sku_ids`: key names only, from `payload.data.processAreas`, `payload.processAreas`, and `payload.skuProduction` (plus a nested `payload.payload` copy). The plant tree is not loaded.
 - After a plant context loads, an empty key list stays empty. The demo four ids remain only on the form before a plant is chosen.
+
+## 2026-10-13 — Open Dashboard shows a no-data shell while compute runs
+
+SKU check on CCPP `VCPPS-20121a09-da1e-4bf6-962a-0486d2f6dea5-179136778728`: `GET vcpps-context` returned `available_skus` `SKU1` through `SKU10` and `warnings: ["SKU options were read from the live vCPPS document."]`. `active_sku` was null. That part matches the document.
+
+Open Dashboard switched immediately and the overview stayed empty except "Run compute is still in progress." Process Area Status said "No process area status is available for this run yet." Minutes later the same page filled in one step: OEE 100.0%, throughput 44,800 units/hr, downtime 0.0 min, quality yield 100.0%, Process Area P1 with 3 alerts. A following SKU1 run showed the same empty shell again.
+
+Slide 28 / SCL-19 requires six distinct states: loading hierarchy, loading telemetry, computing, partial output, failure, and no-data. Slide 10 says show the containers early, stream status, and render results progressively. Slide 28 also says process-area cards appear immediately and partial results stay labeled so the user can browse while compute continues. The empty sentence is the no-data state. Showing it during `run_compute_in_progress` mixes computing with no-data. The page does open immediately, which is the "containers early" part. It does not keep a computing label on the process-area block, and it does not paint area cards before the job finishes.
+
+The numbers that appeared are still `_kpi_proxy_from_frame` in `backend/app/run_compute.py` (coverage and gap proxies). Slide 17 forbids fabricated successful model scores. `skuProduction` on the vCPPS document is still not the KPI source.
 
 ## Next evidence still missing
 
