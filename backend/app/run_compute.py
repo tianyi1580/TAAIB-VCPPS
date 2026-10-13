@@ -1088,8 +1088,12 @@ def _zone_cards_from_frame(
     vcpps_id: str,
     throughput_by_process_area: Optional[Dict[str, float]] = None,
 ) -> list[Dict[str, Any]]:
+    from .telemetry_adapter import telemetry_backend
+    from .telemetry_source import source_fields_for_backend
+
     now_utc = pd.Timestamp.now(tz="UTC")
     cards: list[Dict[str, Any]] = []
+    source, provider = source_fields_for_backend(telemetry_backend())
     for pa, group in frame.groupby("pa"):
         zone_df = group.sort_values("time")
         latest = zone_df.iloc[-1]
@@ -1116,10 +1120,10 @@ def _zone_cards_from_frame(
                 "zoneName": f"Process Area {pa}",
                 "statusLabel": "Live telemetry (heuristic)",
                 "severity": severity,
-                "source": "live_influx",
+                "source": source,
                 "alertsCount": alerts_count,
                 "bullets": [
-                    f"Source: Influx ({vcpps_id})",
+                    f"Source: {provider} ({vcpps_id})",
                     f"Latest value: {latest_value:.3f}",
                     f"Avg/std: {avg:.3f}/{std:.3f}, z={z:.2f}",
                     f"Recency: {int(recency_s)}s",

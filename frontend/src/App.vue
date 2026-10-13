@@ -23,6 +23,7 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
+import { isOperationalLiveSource } from './utils/sourceState'
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -182,7 +183,7 @@ const zones = computed(() => dashboardData.value?.zoneStatus ?? [])
 const forecast = computed(() => dashboardData.value?.forecast ?? null)
 const maintenance = computed(() => dashboardData.value?.maintenance ?? [])
 const runComputeFallback = computed(() => Boolean(dashboardData.value?.meta?.run_compute_fallback))
-const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => zone.source === 'live_influx'))
+const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => isOperationalLiveSource(zone.source)))
 const hasOnlyFallbackZones = computed(() => zones.value.length > 0 && zones.value.every((zone) => zone.source === 'fallback'))
 const insightAvailable = computed(() => {
   const raw = dashboardData.value?.insight

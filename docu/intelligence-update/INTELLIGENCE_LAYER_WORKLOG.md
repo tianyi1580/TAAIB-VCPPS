@@ -16,7 +16,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Not started. Grafana comparison not done. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Attribution slice only (MIG-19). Zone cards and the telemetry-window line name Timescale when that backend is configured. Grafana parity is not done. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
@@ -197,6 +197,16 @@ Open Dashboard switched immediately and the overview stayed empty except "Run co
 Slide 28 / SCL-19 requires six distinct states: loading hierarchy, loading telemetry, computing, partial output, failure, and no-data. Slide 10 says show the containers early, stream status, and render results progressively. Slide 28 also says process-area cards appear immediately and partial results stay labeled so the user can browse while compute continues. The empty sentence is the no-data state. Showing it during `run_compute_in_progress` mixes computing with no-data. The page does open immediately, which is the "containers early" part. It does not keep a computing label on the process-area block, and it does not paint area cards before the job finishes.
 
 The numbers that appeared are still `_kpi_proxy_from_frame` in `backend/app/run_compute.py` (coverage and gap proxies). Slide 17 forbids fabricated successful model scores. `skuProduction` on the vCPPS document is still not the KPI source.
+
+## 2026-10-13 — CP01 attribution slice (MIG-19)
+
+Not a CP01 PASS. Grafana parity, tenant mapping, and bounded SQL are still open.
+
+`_zone_cards_from_frame` stamped every process-area card `source=live_influx` and the bullet `Source: Influx`, including when `telemetry_backend()` is Timescale. The overview then hid any card whose source was `live_timescale`, and the configuration time-window line rendered only for `live_influx`. Slide 18 / MIG-19: the provider label has to match the runtime source.
+
+- Card source and the bullet now follow `source_fields_for_backend`.
+- The overview treats `live_timescale` as live data and prints `Source: Timescale` or `Source: Influx`.
+- The available-data line includes that same provider name.
 
 ## Next evidence still missing
 

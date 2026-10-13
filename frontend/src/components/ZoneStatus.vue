@@ -90,7 +90,8 @@ function formatTime(isoString: string): string {
 }
 
 function formatSource(source?: string): string {
-  if (source === 'live_influx') return 'Live Data'
+  if (source === 'live_timescale') return 'Timescale'
+  if (source === 'live_influx') return 'Influx'
   if (source === 'fallback') return 'Fallback'
   return 'Unknown'
 }
@@ -109,7 +110,7 @@ function formatThroughput(value: number): string {
   return throughputFormatter.format(Math.round(normalized))
 }
 
-const liveZones = computed(() => props.zones.filter((zone) => zone.source === 'live_influx'))
+const liveZones = computed(() => props.zones.filter((zone) => isOperationalLiveSource(zone.source)))
 const hasLiveZones = computed(() => liveZones.value.length > 0)
 const hasFallbackZones = computed(() => props.zones.some((zone) => zone.source === 'fallback'))
 const isAllFallback = computed(() => hasFallbackZones.value && !hasLiveZones.value)

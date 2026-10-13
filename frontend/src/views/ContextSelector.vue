@@ -464,6 +464,12 @@ function formatCount(value?: number | null): string {
   return numberFormatter.format(value)
 }
 
+function telemetryProviderLabel(source?: string | null): string {
+  if (source === 'live_timescale') return 'Timescale'
+  if (source === 'live_influx') return 'Influx'
+  return ''
+}
+
 function formatTelemetryRange(start?: string | null, end?: string | null): string {
   if (!start || !end) return 'No telemetry range available yet.'
   return `${formatDateTime(start)} - ${formatDateTime(end)}`
@@ -1634,8 +1640,8 @@ async function handleProduce() {
             </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
               <span v-if="telemetryWindowLoading">Checking available telemetry…</span>
-              <span v-else-if="telemetryWindow?.source === 'live_influx' && telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc">
-                Available data range: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }} (data points: {{ formatCount(telemetryWindow.row_count) }})
+              <span v-else-if="telemetryProviderLabel(telemetryWindow?.source) && telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc">
+                Available data range: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }} (data points: {{ formatCount(telemetryWindow.row_count) }}, {{ telemetryProviderLabel(telemetryWindow?.source) }})
               </span>
               <span v-else-if="telemetryWindowError">Telemetry window unavailable ({{ telemetryWindowError }}). You can still proceed, but results may fall back.</span>
               <span v-else class="text-gray-400 dark:text-slate-500">Select a Plant Instance (vCPPS) to validate available telemetry window.</span>
