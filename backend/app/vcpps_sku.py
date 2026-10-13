@@ -28,6 +28,25 @@ def _dict_keys(value: Any) -> List[str]:
     return []
 
 
+def process_areas_by_sku_from_payload(payload: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """SKU-keyed process areas from the vCPPS document.
+
+    ``data.processAreas`` is the stored shape. A pack that still has the
+    map at the payload root is accepted so the scope tree does not fall
+    through to a full Timescale scan.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    areas = data.get("processAreas")
+    if isinstance(areas, dict) and areas:
+        return areas
+    root = payload.get("processAreas")
+    if isinstance(root, dict) and root:
+        return root
+    return {}
+
+
 def process_area_sku_ids(payload: Optional[Dict[str, Any]]) -> List[str]:
     if not isinstance(payload, dict):
         return []

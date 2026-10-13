@@ -3765,7 +3765,9 @@ def build_operator_plant_hierarchy_v2_from_payload(
 ) -> PlantHierarchyV2Response:
     tenant = str(payload.get("companyId", "")) or requested_tenant
     vcpps = str(payload.get("vcppsId", "")) or requested_vcpps
-    process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
+    process_areas_by_sku = process_areas_by_sku_from_payload(payload)
     areas_for_sku = process_areas_by_sku.get(resolved_sku) or []
     paused_machines = set(payload.get("pausedMachines") or [])
 

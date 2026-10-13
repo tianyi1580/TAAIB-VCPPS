@@ -34,8 +34,24 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
-| Production KPI cards / throughput from `skuProduction` | owned by the other developer. Do not edit `_kpi_proxy_from_frame` on this track. |
-| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Values 5.44 / 25 / 19.4 are still only in Grafana. KPI cards stay with the other developer. |
+| Production KPI cards / throughput from `skuProduction` | owned by the other developer. Read the handoff section below before editing the 44,800 card. Do not edit `_kpi_proxy_from_frame` on this track. |
+| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Scope tree now comes from the vCPPS document when `data.processAreas` exists, so opening scope does not `SELECT` the window. Compute still loads the full window. KPI cards stay with the other developer. |
+
+## Handoff — production KPI cards
+
+For the developer taking throughput from Mongo `skuProduction`. This track does not edit `_kpi_proxy_from_frame`, `influx_native_pipeline.py` throughput columns, or the KPI card component.
+
+The overview number **44,800 units/hr** is not parts produced. On this CCPP run Node-RED shows **0 parts**. Those two numbers are allowed to disagree, and the plant document is the one that should win.
+
+What the card does today:
+
+- `run_compute.py` looks for a counter whose name matches `_PRODUCTION_SIGNAL_HINTS` (`produced_units`, `good_units`, `part_counter`, `part_count`, `unit_count`, `output_count`, `cycle_count`).
+- CCPP sensor ids are `P10M1S1` … `P10M1S5` (and the same pattern on the other machines). None of those names match, so no production counter is selected.
+- The KPI then uses the mean of `throughput_proxy` from `influx_native_pipeline.py`. That column is the telemetry `row_count` in a time bucket, multiplied by `3600 / bucket_seconds`. It is samples per hour, displayed as units/hr.
+- One sensor in the checked window (`P10M1S4`, 11:45–15:45 +02) is 320 points, about 80 samples per hour. 44,800 is that rate summed across the series that entered the compute.
+- OEE 100% and quality 100% are the same placeholder. Quality is the share of non-null telemetry values. Utilization is `min(1, throughput / 720)`, so any proxy above 720 becomes 100% OEE. Slide 17 forbids fabricated successful scores.
+
+Where the real production numbers are: Mongo `payload.skuProduction` (`volume`, `dailyVolume`, `dailyTarget`, `total` / parts). Node-RED already writes that. The card should read it. Do not treat Timescale `signal_value` on `P*M*S*` sensors as a part counter.
 | Small-plant regression | not retested in this log |
 
 ## 2026-10-13 — Run compute 504 on CCPP (browser)
@@ -258,7 +274,13 @@ The detail panel says: 5 sensor channels, 1,600 telemetry rows, source `timescal
 
 The overview card `44,800 units/hr` is not Node-RED parts and not Mongo `skuProduction`. CCPP sensor ids (`P10M1S4` and the rest) do not match `_PRODUCTION_SIGNAL_HINTS` (`produced_units`, `part_counter`, and the other counter names) in `backend/app/run_compute.py`. With no counter, the KPI mean falls through to `throughput_proxy`.
 
-`influx_native_pipeline.py` sets that column to the bucket's telemetry `row_count` multiplied by `3600 / bucket_seconds`. It is samples per hour, labeled units/hr. One sensor in this window is 320 points over about four hours, about 80 samples/hour. Node-RED `0` parts produced is the production fact. This card stays with the other developer (`skuProduction`). Do not use it to judge CP01.
+`influx_native_pipeline.py` sets that column to the bucket's telemetry `row_count` multiplied by `3600 / bucket_seconds`. It is samples per hour, labeled units/hr. One sensor in this window is 320 points over about four hours, about 80 samples/hour. Node-RED `0` parts produced is the production fact. This card stays with the other developer (`skuProduction`). Do not use it to judge CP01. The handoff section at the top of this log is the note for that developer.
+
+## 2026-10-13 — Scope tree from the vCPPS document
+
+`GET /api/plant-hierarchy/v2` used to call `_build_telemetry_operator_plant_hierarchy_v2` first. That function `SELECT`s every sensor row in the window (`query_sensor_telemetry`) and builds the tree in pandas. On CCPP that is the scope screen the operator opened (1,600 rows on `P10M1`, source `timescale.sensor_telemetry`).
+
+When the Mongo document has `data.processAreas` (or root `processAreas`), the handler now returns `build_operator_plant_hierarchy_v2_from_payload` and does not issue that scan. Timescale remains the fallback only when the document has no process areas. Compute (`run_compute`) still loads the full window. That is the next bound on this track, not KPI cards and not CP02 paging.
 
 ## Next evidence still missing
 
