@@ -1922,6 +1922,16 @@ def _is_cache_fresh(existing: Dict[str, Any], ttl_seconds: int) -> bool:
     return age_seconds <= max(ttl_seconds, 0)
 
 
+def _note_run_stage(run_id: str, stage: str) -> None:
+    """Tell the overview which sentence to show. The telemetry read itself is unchanged."""
+    try:
+        from .run_jobs import note_run_stage
+
+        note_run_stage(run_id, stage)
+    except Exception:
+        logger.exception("Could not record run stage: run_id=%s stage=%s", run_id, stage)
+
+
 def compute_and_persist_run_dashboard(
     run_id: str,
     force_refresh: bool = False,
@@ -2005,6 +2015,7 @@ def compute_and_persist_run_dashboard(
     spark_required = str(os.getenv("RUN_COMPUTE_SPARK_REQUIRED", "1")).strip().lower() in {"1", "true", "yes", "on"}
     allow_pandas_fallback = str(os.getenv("RUN_COMPUTE_ALLOW_PANDAS_FALLBACK", "0")).strip().lower() in {"1", "true", "yes", "on"}
     machine_ids = _machine_ids_for_run(ctx)
+    _note_run_stage(run_id, "reading")
     spark_ok, spark_status, spark_output = _run_spark_materialization_if_enabled(
         run_id=run_id,
         tenant=tenant,
@@ -2033,6 +2044,7 @@ def compute_and_persist_run_dashboard(
             return None, f"spark_materialized_layers_unavailable: {spark_load_status}"
         return None, f"pandas_fallback_disabled_or_unimplemented: {spark_load_status}"
 
+    _note_run_stage(run_id, "scoring")
     bronze_df = spark_layers["bronze_telemetry"].copy()
     silver_long_df = spark_layers["silver_long"].copy()
     silver_wide_df = spark_layers["silver_wide"].copy()

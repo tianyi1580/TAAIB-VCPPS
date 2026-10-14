@@ -94,6 +94,44 @@ class RunJobTests(unittest.TestCase):
         self.assertEqual(finished["status"], "completed")
         self.assertEqual(store.sessions["run-r"]["run_compute_job"]["idempotency_key"], "run-r")
 
+    def test_stage_moves_from_queued_to_reading_to_scoring(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-s"] = {"run_id": "run-s"}
+        started_read = threading.Event()
+        release = threading.Event()
+        seen = []
+
+        def slow(run_id, force_refresh=False):
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "reading")
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "scoring")
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "percent")
+            started_read.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            first = run_jobs.start_run_compute("run-s", force_refresh=True)
+            self.assertEqual(first["status"], "queued")
+            self.assertEqual(first["stage"], "queued")
+            self.assertTrue(started_read.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-s")
+            release.set()
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-s")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(seen, ["queued", "reading", "scoring"])
+        self.assertEqual(while_scoring["stage"], "scoring")
+        self.assertEqual(finished["status"], "completed")
+        run_jobs.note_run_stage("run-s", "reading")
+        self.assertEqual(run_jobs.peek_run_compute("run-s")["stage"], "scoring")
+        self.assertEqual(store.sessions["run-s"]["run_compute_job"]["stage"], "scoring")
+
 
 class ModelingContextJobStoreTests(unittest.TestCase):
     def test_patch_and_idempotency_key_round_trip(self):

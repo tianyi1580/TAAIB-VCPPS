@@ -116,9 +116,13 @@ def job_store_for_tests() -> _MemoryJobStore:
     return store
 
 
+_STAGES = {"queued", "reading", "scoring"}
+
+
 def _stamp(status: str, *, detail: str = "", force_refresh: bool = False, idempotency_key: str = "") -> Dict[str, Any]:
     return {
         "status": status,
+        "stage": "queued",
         "detail": detail,
         "force_refresh": bool(force_refresh),
         "idempotency_key": idempotency_key,
@@ -165,6 +169,25 @@ def _ensure_recovered() -> None:
         failed["updated_at"] = datetime.now(timezone.utc).isoformat()
         _remember(run_id, failed)
         logger.info("Marked interrupted run compute failed after restart: run_id=%s", run_id)
+
+
+def note_run_stage(run_id: str, stage: str) -> None:
+    """Record queued, reading, or scoring. This does not change the Timescale read."""
+    key = str(run_id or "").strip()
+    normalized = str(stage or "").strip().lower()
+    if not key or normalized not in _STAGES:
+        return
+    _ensure_recovered()
+    with _lock:
+        job = _jobs.get(key)
+        if not job or job.get("status") not in _ACTIVE:
+            return
+        if str(job.get("stage") or "") == normalized:
+            return
+        job["stage"] = normalized
+        job["updated_at"] = datetime.now(timezone.utc).isoformat()
+        stored = dict(job)
+    _persist(key, stored)
 
 
 def peek_run_compute(run_id: str) -> Optional[Dict[str, Any]]:

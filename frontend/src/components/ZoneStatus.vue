@@ -13,6 +13,7 @@ const props = defineProps<{
   unavailableMessage?: string | null
   runState?: OverviewRunState | null
   familiarPlant?: boolean
+  progressNote?: string | null
 }>()
 
 // Per-zone worst health lookup
@@ -135,11 +136,12 @@ const statusBanner = computed(() => {
     case 'loading-telemetry':
       return 'Loading telemetry for the selected run...'
     case 'computing':
+      if (props.progressNote) return props.progressNote
       return documentZones.value.length
         ? 'Still reading telemetry. These areas stay on screen from the plant document.'
         : 'Still reading telemetry.'
     case 'partial':
-      return 'Partial results. Compute is still running, and cards already filled stay on screen.'
+      return props.progressNote || 'Partial results. Compute is still running, and cards already filled stay on screen.'
     case 'failure':
       return props.unavailableMessage || 'This run failed before process area status was available.'
     case 'no-data':

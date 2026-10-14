@@ -199,7 +199,7 @@ const insightAvailable = computed(() => {
 })
 const insightUnavailableMessage = computed(() => {
   if (insightAvailable.value) return null
-  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
+  if (computeInProgress.value) return runStageSentence.value
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.insight_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -224,7 +224,7 @@ const forecastForDisplay = computed(() => {
 const forecastUnavailableMessage = computed(() => {
   if (!showForecastOutputs.value) return null
   if (forecastForDisplay.value?.points?.length) return null
-  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
+  if (computeInProgress.value) return runStageSentence.value
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.forecast_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -238,7 +238,7 @@ const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : ma
 const maintenanceUnavailableMessage = computed(() => {
   if (!showMaintenanceOutputs.value) return null
   if (maintenanceForDisplay.value.length > 0) return null
-  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
+  if (computeInProgress.value) return runStageSentence.value
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.maintenance_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -252,6 +252,13 @@ const maintenanceUnavailableMessage = computed(() => {
   return null
 })
 const computeInProgress = computed(() => Boolean(dashboardData.value?.meta?.run_compute_in_progress))
+const runStageSentence = computed(() => {
+  if (!computeInProgress.value) return ''
+  const stage = String(dashboardData.value?.meta?.run_compute_stage ?? 'queued').trim().toLowerCase()
+  if (stage === 'reading') return 'Reading the selected window.'
+  if (stage === 'scoring') return 'Scoring the selected window.'
+  return 'Queued. This run has not started reading yet.'
+})
 const showHealthSection = computed(() => showHealthOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
 const showBehaviorSection = computed(() => showBehaviorOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
 const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || computeInProgress.value || maintenanceForDisplay.value.length > 0))
@@ -357,9 +364,7 @@ const overviewZones = computed(() => {
 const zonePanelState = computed(() => (smallPlant.value && waitingForZoneStatus.value ? null : zoneRunState.value))
 const kpiUnavailableMessage = computed(() => {
   if (dashboardError.value || kpis.value.length > 0) return null
-  if (computeInProgress.value && !smallPlant.value) {
-    return 'Still reading telemetry.'
-  }
+  if (computeInProgress.value) return runStageSentence.value
   if (isLoading.value) return null
   if (computeFailed.value) {
     return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
@@ -809,6 +814,9 @@ const loadingLabel = computed(() => {
                 Retry this run
               </button>
             </div>
+            <p v-if="runStageSentence" class="mt-4 text-[15px] text-gray-700 dark:text-slate-200">
+              {{ runStageSentence }}
+            </p>
             <div
               v-if="!smallPlant && computeInProgress"
               class="mt-4 h-1 overflow-hidden rounded-full bg-amber-200/50 dark:bg-amber-500/20"
@@ -848,6 +856,7 @@ const loadingLabel = computed(() => {
               :context="context"
               :run-state="zonePanelState"
               :familiar-plant="smallPlant"
+              :progress-note="runStageSentence"
               :unavailable-message="zoneUnavailableMessage"
               @select-zone="(zoneId) => selectRootCauseZone(zoneId)"
               @navigate-to-root-cause="(zoneId) => openRootCause(zoneId)"

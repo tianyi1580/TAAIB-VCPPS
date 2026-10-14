@@ -962,21 +962,32 @@ def get_forecast(
 
 # ─── Dashboard (combined) ─────────────────────────────────────────────────────
 
+def _run_stage_sentence(stage: str) -> str:
+    normalized = str(stage or "").strip().lower()
+    if normalized == "reading":
+        return "Reading the selected window."
+    if normalized == "scoring":
+        return "Scoring the selected window."
+    return "Queued. This run has not started reading yet."
+
+
 def _dashboard_while_compute_runs(
     context: dict[str, Any],
     frontend_selected_hint: list[str],
     status: str,
+    stage: str = "queued",
 ) -> DashboardResponse:
     """Return the dashboard shell while compute is off the request thread."""
     dashboard = build_dashboard(context)
     dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
     meta = dict(dashboard_payload.get("meta") or {})
     meta["run_compute_status"] = status
+    meta["run_compute_stage"] = stage if stage in {"queued", "reading", "scoring"} else "queued"
     meta["run_compute_in_progress"] = status in {"queued", "running"}
     if meta["run_compute_in_progress"]:
         meta["run_compute_fallback"] = False
         if not dashboard_payload.get("kpis"):
-            message = "Run compute is still in progress. Results will appear on this page when the job finishes."
+            message = _run_stage_sentence(str(meta["run_compute_stage"]))
             meta["kpi_unavailable_reason"] = message
             meta["insight_unavailable_reason"] = message
             meta["forecast_unavailable_reason"] = message
@@ -1038,6 +1049,7 @@ def get_dashboard(
                     context,
                     frontend_selected_hint,
                     str(job.get("status") or "running"),
+                    str(job.get("stage") or "queued"),
                 )
             if refresh:
                 started = start_run_compute(runId, force_refresh=True)
@@ -1045,6 +1057,7 @@ def get_dashboard(
                     context,
                     frontend_selected_hint,
                     str(started.get("status") or "queued"),
+                    str(started.get("stage") or "queued"),
                 )
             payload, status = compute_and_persist_run_dashboard(runId, force_refresh=False, blocking=False)
             if not payload and not (job and job.get("status") == "failed"):
@@ -1053,6 +1066,7 @@ def get_dashboard(
                     context,
                     frontend_selected_hint,
                     str(started.get("status") or "queued"),
+                    str(started.get("stage") or "queued"),
                 )
             if payload:
                 logger.warning("Dashboard served from run compute path: runId=%s status=%s", runId, status)

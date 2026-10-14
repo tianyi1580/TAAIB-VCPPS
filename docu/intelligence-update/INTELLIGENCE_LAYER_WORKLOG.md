@@ -458,3 +458,11 @@ The trend chart kept `tail(24)` history buckets, then a shift horizon cut that l
 - The horizon limit still caps only the future forecast points. It no longer drops history inside the selected window.
 - The Timescale read and the plant-hierarchy pages are unchanged.
 
+## 2026-10-15 — Overview names the run stage
+
+Slide 10 asks the page to say what the run is doing. A long job stayed on one Computing line until the whole result appeared.
+
+- The overview sentence is one of three: queued, reading the selected window, or scoring the selected window.
+- There is no percent. The large-plant Computing chip stays. A plant with 4 machines or fewer does not get that chip.
+- The Timescale read and the plant-hierarchy pages are unchanged.
+
