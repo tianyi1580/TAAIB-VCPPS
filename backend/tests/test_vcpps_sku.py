@@ -1,6 +1,7 @@
 import unittest
 
 from backend.app.vcpps_sku import (
+    apply_document_production_kpis,
     process_areas_by_sku_from_payload,
     sku_ids_from_vcpps_payload,
     sku_production_window_units,
@@ -68,6 +69,31 @@ class SkuProductionWindowUnitsTest(unittest.TestCase):
         self.assertIsNone(sku_production_window_units(production, ["SKU9"], 14400))
         self.assertIsNone(sku_production_window_units({}, [], 14400))
         self.assertIsNone(sku_production_window_units(production, ["SKU1"], 0))
+
+
+class DocumentProductionKpiCardsTest(unittest.TestCase):
+    def _cards(self):
+        return [
+            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": 100.0, "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+            {"id": "throughput", "label": "Throughput", "value": 44800.0, "unit": "units/hr", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+            {"id": "downtime", "label": "Downtime", "value": 0.0, "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+            {"id": "quality-yield", "label": "Quality Yield", "value": 100.0, "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+        ]
+
+    def test_document_throughput_hides_placeholder_scores(self):
+        cards = apply_document_production_kpis(self._cards(), 160.0)
+        by_id = {card["id"]: card for card in cards}
+        self.assertEqual(by_id["throughput"]["value"], 160.0)
+        self.assertEqual(by_id["throughput"]["unit"], "units")
+        self.assertEqual(by_id["throughput"]["sourceMode"], "measured")
+        for kpi_id in ("oee", "downtime", "quality-yield"):
+            self.assertEqual(by_id[kpi_id]["sourceMode"], "unavailable")
+            self.assertEqual(by_id[kpi_id]["deltaLabel"], "Not on the vCPPS document")
+            self.assertNotEqual(by_id[kpi_id]["value"], 100.0)
+
+    def test_missing_document_keeps_the_telemetry_cards(self):
+        original = self._cards()
+        self.assertEqual(apply_document_production_kpis(original, None), original)
 
 
 if __name__ == "__main__":

@@ -124,3 +124,52 @@ def sku_production_window_units(
     if not found:
         return None
     return daily_total * (window / _DAY_SECONDS)
+
+
+_NOT_ON_DOCUMENT = "Not on the vCPPS document"
+_PROXY_KPI_IDS = {"oee", "downtime", "quality-yield"}
+
+
+def apply_document_production_kpis(
+    cards: List[Dict[str, Any]],
+    document_window_units: Optional[float],
+) -> List[Dict[str, Any]]:
+    """Use the plant document for throughput.
+
+    OEE, downtime, and quality yield are not stored on ``skuProduction``.
+    When the document supplies throughput, those cards must not keep the
+    telemetry placeholder scores.
+    """
+    if document_window_units is None:
+        return cards
+    updated: List[Dict[str, Any]] = []
+    for card in cards:
+        kpi_id = str(card.get("id") or "")
+        if kpi_id == "throughput":
+            updated.append(
+                {
+                    **card,
+                    "value": round(float(document_window_units), 2),
+                    "unit": "units",
+                    "deltaValue": 0.0,
+                    "deltaLabel": "From vCPPS skuProduction",
+                    "status": "neutral",
+                    "sourceMode": "measured",
+                }
+            )
+            continue
+        if kpi_id in _PROXY_KPI_IDS:
+            updated.append(
+                {
+                    **card,
+                    "value": 0.0,
+                    "unit": "",
+                    "deltaValue": 0.0,
+                    "deltaLabel": _NOT_ON_DOCUMENT,
+                    "status": "neutral",
+                    "sourceMode": "unavailable",
+                }
+            )
+            continue
+        updated.append(card)
+    return updated

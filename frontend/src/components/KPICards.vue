@@ -23,7 +23,12 @@ const wholeNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionD
 const oneDecimalFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const twoDecimalFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
+function isUnavailable(kpi: KPIStat): boolean {
+  return String(kpi.sourceMode ?? '').toLowerCase() === 'unavailable'
+}
+
 function formatKpiValue(kpi: KPIStat): string {
+  if (isUnavailable(kpi)) return '—'
   const value = Number(kpi.value ?? 0)
   const unit = (kpi.unit ?? '').toLowerCase()
   if (!Number.isFinite(value)) return '0'
@@ -104,7 +109,7 @@ function hasDeltaNote(kpi: KPIStat): boolean {
       <div class="text-[12px] uppercase tracking-wide text-[#7f6a5b] dark:text-[#bfa898] mb-2">{{ displayKpiLabel(kpi) }}</div>
       <div :class="['text-[34px] leading-tight font-semibold mb-1.5 text-gray-900 dark:text-slate-50', statusValueClass(kpi.status)]">
         {{ formatKpiValue(kpi) }}
-        <span v-if="kpi.unit" class="text-[14px] text-[#7f6a5b] dark:text-[#bfa898] ml-1">{{ kpi.unit }}</span>
+        <span v-if="kpi.unit && !isUnavailable(kpi)" class="text-[14px] text-[#7f6a5b] dark:text-[#bfa898] ml-1">{{ kpi.unit }}</span>
       </div>
       <div
         v-if="isMeaningfulDelta(kpi)"

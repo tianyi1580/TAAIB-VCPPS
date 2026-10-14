@@ -22,7 +22,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
-Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 still wants a computing state that is not the no-data sentence.
+Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is implemented on the feature branch and is not on `main`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
 
 ## Status
 
@@ -34,7 +34,8 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
-| Production KPI cards / throughput from `skuProduction` | coded on `intelligence-vcpps-throughput-hierarchy`. Throughput uses `dailyTarget` scaled to the run window. OEE, downtime, and quality yield are still the telemetry proxy. Not on `main`. Read the handoff below for why 44,800 is not parts produced. |
+| Production KPI cards / throughput from `skuProduction` | throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. Not on `main`. |
+| SCL-19 overview states (slide 28) | Computing is separate from no-data. Process-area cards from the vCPPS document stay visible while compute runs. Not on `main`. |
 | CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Scope tree now comes from the vCPPS document when process areas exist, so opening scope does not `SELECT` the window. Compute still loads the full window. Value parity is not done. |
 | Small-plant regression | not retested in this log |
 
@@ -299,6 +300,20 @@ The overview card `44,800 units/hr` is not Node-RED parts and not Mongo `skuProd
 `GET /api/plant-hierarchy/v2` used to call `_build_telemetry_operator_plant_hierarchy_v2` first. That function `SELECT`s every sensor row in the window (`query_sensor_telemetry`) and builds the tree in pandas. On CCPP that is the scope screen the operator opened (1,600 rows on `P10M1`, source `timescale.sensor_telemetry`).
 
 When the Mongo document has `data.processAreas` (or root `processAreas`), the handler now returns `build_operator_plant_hierarchy_v2_from_payload` and does not issue that scan. Timescale remains the fallback only when the document has no process areas. Compute (`run_compute`) still loads the full window. That is the next bound on this track, not KPI cards and not CP02 paging.
+
+## 2026-10-14 — KPI card no longer shows placeholder OEE and quality as production
+
+The 44,800 units/hr figure is the telemetry sample-rate proxy. When `skuProduction` has a daily target, the throughput card keeps the window-scaled document value. OEE, downtime, and quality yield are not on that document, so those three cards are `sourceMode=unavailable` with the note "Not on the vCPPS document" instead of 100%, 0 min, and 100%. The telemetry placeholders remain only when the document has no daily figure. `_kpi_proxy_from_frame` is still used by the model path.
+
+## 2026-10-14 — Overview keeps a computing state while the run is in progress
+
+Slide 28 / SCL-19. The empty sentence "No process area status is available for this run yet." is the no-data state. Showing it while `run_compute_in_progress` is set mixed computing with no-data.
+
+- The overview badge says Computing while that flag is set.
+- KPI, insight, trend, and maintenance copy says the run is still computing. After the job finishes with nothing to show, the no-data sentence remains.
+- A failed run says the run failed, including when the page is serving the previous successful result.
+- Process-area cards for the wait come from `GET /api/plant-hierarchy/v2` (the vCPPS document). They are labeled Source: vCPPS document and "Telemetry still computing". They are not telemetry scores. Live cards replace them when compute returns zone status. If some live cards are already present, the block is labeled Partial.
+- This does not change `run_compute` or the Timescale window load.
 
 ## Next evidence still missing
 

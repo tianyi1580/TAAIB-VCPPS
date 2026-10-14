@@ -36,6 +36,7 @@ from .parquet_io import read_parquet
 from .run_pipeline_store import RunPipelineStore
 from .run_output_store import RunOutputStore
 from .sku_mode import ALLOWED_SKU_MODES, normalize_sku_values, resolve_sku_mode
+from .vcpps_sku import apply_document_production_kpis
 
 logger = logging.getLogger(__name__)
 
@@ -2432,21 +2433,24 @@ def compute_and_persist_run_dashboard(
     )
 
     payload = {
-        "kpis": [
-            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
-            {
-                "id": "throughput",
-                "label": "Throughput",
-                "value": round(float(document_window_units) if throughput_from_document else kpi_proxy["throughput"], 2),
-                "unit": "units" if throughput_from_document else "units/hr",
-                "deltaValue": 0.0,
-                "deltaLabel": "From vCPPS skuProduction" if throughput_from_document else ("" if throughput_available else throughput_note),
-                "status": "neutral" if (throughput_from_document or throughput_available) else "warning",
-                "sourceMode": "measured" if throughput_from_document else ("estimated" if throughput_is_proxy else "measured"),
-            },
-            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
-            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
-        ],
+        "kpis": apply_document_production_kpis(
+            [
+                {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
+                {
+                    "id": "throughput",
+                    "label": "Throughput",
+                    "value": round(kpi_proxy["throughput"], 2),
+                    "unit": "units/hr",
+                    "deltaValue": 0.0,
+                    "deltaLabel": "" if throughput_available else throughput_note,
+                    "status": "neutral" if throughput_available else "warning",
+                    "sourceMode": "estimated" if throughput_is_proxy else "measured",
+                },
+                {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
+                {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
+            ],
+            document_window_units,
+        ),
         "zoneStatus": zone_cards,
         "insight": payload_insight,
         "forecast": {
