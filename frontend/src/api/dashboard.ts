@@ -484,7 +484,7 @@ type ModelingContextHistoryResponse = {
   warnings: string[]
 }
 
-export async function createModelingContext(ctx: ModelingContextContract): Promise<ModelingContextContract> {
+export async function createModelingContext(ctx: ModelingContextContract, idempotencyKey?: string): Promise<ModelingContextContract> {
   const skuValues = ctx.skuValues?.length ? ctx.skuValues : (ctx.sku ? [ctx.sku] : [])
   const resolvedSkuMode = resolveBackendSkuMode(ctx.skuMode, skuValues)
   const payload = {
@@ -507,6 +507,7 @@ export async function createModelingContext(ctx: ModelingContextContract): Promi
     notes: ctx.notes,
     user_id: ctx.userId,
     user_display_name: ctx.userDisplayName,
+    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
   }
 
   const res = await fetch(apiUrl('/api/modeling-context'), {

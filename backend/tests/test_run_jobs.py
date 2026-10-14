@@ -7,6 +7,9 @@ from backend.app import run_jobs
 
 
 class RunJobTests(unittest.TestCase):
+    def setUp(self):
+        run_jobs.reset_run_jobs_for_tests()
+
     def tearDown(self):
         run_jobs.reset_run_jobs_for_tests()
 
@@ -41,6 +44,81 @@ class RunJobTests(unittest.TestCase):
         self.assertEqual(finished["status"], "completed")
         self.assertEqual(finished["detail"], "ok")
         self.assertEqual(calls["n"], 1)
+
+    def test_restart_keeps_the_failure_on_the_saved_run(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-r"] = {
+            "run_id": "run-r",
+            "run_compute_job": {
+                "status": "running",
+                "detail": "",
+                "process_token": "previous-process",
+                "idempotency_key": "run-r",
+            },
+        }
+        failed = run_jobs.peek_run_compute("run-r")
+        self.assertIsNotNone(failed)
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("restarted", failed["detail"].lower())
+        with run_jobs._lock:
+            run_jobs._jobs.clear()
+        again = run_jobs.peek_run_compute("run-r")
+        self.assertEqual(again["status"], "failed")
+        self.assertEqual(store.sessions["run-r"]["run_compute_job"]["status"], "failed")
+
+    def test_retry_uses_the_same_saved_run(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-r"] = {
+            "run_id": "run-r",
+            "run_compute_job": {
+                "status": "failed",
+                "detail": run_jobs.PROCESS_RESTART_DETAIL,
+                "process_token": "previous-process",
+                "idempotency_key": "run-r",
+            },
+        }
+
+        def done(run_id, force_refresh=False):
+            return {"kpis": [{"id": "throughput"}]}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", done):
+            started = run_jobs.start_run_compute("run-r", force_refresh=True)
+            self.assertEqual(started["status"], "queued")
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-r")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertIsNotNone(finished)
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(store.sessions["run-r"]["run_compute_job"]["idempotency_key"], "run-r")
+
+
+class ModelingContextJobStoreTests(unittest.TestCase):
+    def test_patch_and_idempotency_key_round_trip(self):
+        import tempfile
+        from pathlib import Path
+
+        from backend.app.modeling_context_store import ModelingContextStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ModelingContextStore()
+            store._mongo_uri = None
+            store._mongo_collection = None
+            store._file_path = Path(tmp) / "sessions.json"
+            record = {
+                "run_id": "run-1",
+                "tenant": "tenant-a",
+                "vcpps": "plant-a",
+                "idempotency_key": "submit-1",
+                "created_at": "2026-10-14T00:00:00+00:00",
+            }
+            store.create_session(record)
+            self.assertTrue(store.patch_session("run-1", {"run_compute_job": {"status": "failed", "detail": "stopped"}}))
+            found, _backend, status, _warnings = store.find_session_by_idempotency_key("submit-1")
+            self.assertEqual(found["run_compute_job"]["detail"], "stopped")
+            self.assertEqual(found["tenant"], "tenant-a")
 
 
 if __name__ == "__main__":

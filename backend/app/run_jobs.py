@@ -1,62 +1,235 @@
-"""In-process run-compute jobs.
+"""Background run-compute jobs with a durable status record.
 
 The public Intelligence nginx closes a request after 60 seconds. Saving a
 modeling context must return before that, so the heavy compute runs on a
-background thread in this single uvicorn worker. A later GET reads the status
-or the cached result. This is not a durable queue: a process restart drops a
-job that has not finished writing its result.
+background thread in this single uvicorn worker. The saved setup stays in the
+modeling-context session. Job status is written onto that same session, so a
+process restart does not forget a run that had not finished: the run is marked
+failed, the reason is kept, and a later retry uses the same setup.
+
+This does not change which Timescale rows the compute reads.
 """
 
 from __future__ import annotations
 
 import logging
 import threading
-from typing import Any, Dict, Optional
+import uuid
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional, Protocol
 
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
 _jobs: Dict[str, Dict[str, Any]] = {}
 _ACTIVE = {"queued", "running"}
+_PROCESS_TOKEN = uuid.uuid4().hex
+_recovered = False
+_job_store: Optional["_JobStore"] = None
+
+PROCESS_RESTART_DETAIL = (
+    "The server restarted before this run finished. The saved setup is still here."
+)
+
+
+class _JobStore(Protocol):
+    def read_job(self, run_id: str) -> Optional[Dict[str, Any]]:
+        ...
+
+    def write_job(self, run_id: str, job: Dict[str, Any]) -> None:
+        ...
+
+    def interrupted(self) -> list[tuple[str, Dict[str, Any]]]:
+        ...
+
+
+class _MemoryJobStore:
+    """Test stand-in. Production uses the modeling-context session store."""
+
+    def __init__(self) -> None:
+        self.sessions: Dict[str, Dict[str, Any]] = {}
+
+    def read_job(self, run_id: str) -> Optional[Dict[str, Any]]:
+        doc = self.sessions.get(run_id)
+        job = doc.get("run_compute_job") if isinstance(doc, dict) else None
+        return dict(job) if isinstance(job, dict) else None
+
+    def write_job(self, run_id: str, job: Dict[str, Any]) -> None:
+        doc = self.sessions.get(run_id)
+        if not isinstance(doc, dict):
+            return
+        doc["run_compute_job"] = dict(job)
+
+    def interrupted(self) -> list[tuple[str, Dict[str, Any]]]:
+        rows: list[tuple[str, Dict[str, Any]]] = []
+        for run_id, doc in self.sessions.items():
+            job = doc.get("run_compute_job") if isinstance(doc, dict) else None
+            if isinstance(job, dict) and job.get("status") in _ACTIVE:
+                rows.append((run_id, dict(job)))
+        return rows
+
+
+class _SessionJobStore:
+    def __init__(self) -> None:
+        from .modeling_context_store import ModelingContextStore
+
+        self._sessions = ModelingContextStore()
+
+    def read_job(self, run_id: str) -> Optional[Dict[str, Any]]:
+        doc, _backend, _status, _warnings = self._sessions.get_session(run_id)
+        job = doc.get("run_compute_job") if isinstance(doc, dict) else None
+        return dict(job) if isinstance(job, dict) else None
+
+    def write_job(self, run_id: str, job: Dict[str, Any]) -> None:
+        self._sessions.patch_session(run_id, {"run_compute_job": dict(job)})
+
+    def interrupted(self) -> list[tuple[str, Dict[str, Any]]]:
+        rows: list[tuple[str, Dict[str, Any]]] = []
+        for doc in self._sessions.list_sessions_with_job_status(set(_ACTIVE)):
+            run_id = str(doc.get("run_id") or "").strip()
+            job = doc.get("run_compute_job")
+            if run_id and isinstance(job, dict):
+                rows.append((run_id, dict(job)))
+        return rows
+
+
+def _store() -> _JobStore:
+    global _job_store
+    if _job_store is None:
+        _job_store = _SessionJobStore()
+    return _job_store
 
 
 def reset_run_jobs_for_tests() -> None:
+    global _job_store, _recovered, _PROCESS_TOKEN
     with _lock:
         _jobs.clear()
+    _job_store = _MemoryJobStore()
+    _recovered = False
+    _PROCESS_TOKEN = uuid.uuid4().hex
+
+
+def job_store_for_tests() -> _MemoryJobStore:
+    store = _store()
+    if not isinstance(store, _MemoryJobStore):
+        raise RuntimeError("Test job store is not installed. Call reset_run_jobs_for_tests() first.")
+    return store
+
+
+def _stamp(status: str, *, detail: str = "", force_refresh: bool = False, idempotency_key: str = "") -> Dict[str, Any]:
+    return {
+        "status": status,
+        "detail": detail,
+        "force_refresh": bool(force_refresh),
+        "idempotency_key": idempotency_key,
+        "process_token": _PROCESS_TOKEN,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _persist(run_id: str, job: Dict[str, Any]) -> None:
+    try:
+        _store().write_job(run_id, job)
+    except Exception:
+        logger.exception("Could not store run compute status: run_id=%s", run_id)
+
+
+def _remember(run_id: str, job: Dict[str, Any]) -> Dict[str, Any]:
+    stored = dict(job)
+    with _lock:
+        _jobs[run_id] = stored
+    _persist(run_id, stored)
+    return dict(stored)
+
+
+def _ensure_recovered() -> None:
+    """A restarted process has no thread for jobs this process did not start."""
+    global _recovered
+    with _lock:
+        if _recovered:
+            return
+        _recovered = True
+    try:
+        interrupted = _store().interrupted()
+    except Exception:
+        logger.exception("Could not scan unfinished run compute jobs")
+        return
+    for run_id, job in interrupted:
+        if str(job.get("process_token") or "") == _PROCESS_TOKEN:
+            continue
+        if job.get("status") not in _ACTIVE:
+            continue
+        failed = dict(job)
+        failed["status"] = "failed"
+        failed["detail"] = PROCESS_RESTART_DETAIL
+        failed["updated_at"] = datetime.now(timezone.utc).isoformat()
+        _remember(run_id, failed)
+        logger.info("Marked interrupted run compute failed after restart: run_id=%s", run_id)
 
 
 def peek_run_compute(run_id: str) -> Optional[Dict[str, Any]]:
+    _ensure_recovered()
     key = str(run_id or "").strip()
     if not key:
         return None
     with _lock:
         current = _jobs.get(key)
-        return dict(current) if current else None
+        if current:
+            return dict(current)
+    try:
+        durable = _store().read_job(key)
+    except Exception:
+        logger.exception("Could not read stored run compute status: run_id=%s", key)
+        return None
+    if not durable:
+        return None
+    if durable.get("status") in _ACTIVE and str(durable.get("process_token") or "") != _PROCESS_TOKEN:
+        failed = dict(durable)
+        failed["status"] = "failed"
+        failed["detail"] = PROCESS_RESTART_DETAIL
+        failed["updated_at"] = datetime.now(timezone.utc).isoformat()
+        return _remember(key, failed)
+    with _lock:
+        _jobs[key] = dict(durable)
+    return dict(durable)
 
 
 def start_run_compute(run_id: str, *, force_refresh: bool = False) -> Dict[str, Any]:
     """Start compute unless this run already has a queued or running job."""
+    _ensure_recovered()
     key = str(run_id or "").strip()
     if not key:
         return {"status": "failed", "detail": "missing_run_id", "force_refresh": force_refresh}
+
+    try:
+        durable = _store().read_job(key)
+    except Exception:
+        logger.exception("Could not read stored run compute status: run_id=%s", key)
+        durable = None
 
     with _lock:
         current = _jobs.get(key)
         if current and current.get("status") in _ACTIVE:
             return dict(current)
-        state = {
-            "status": "queued",
-            "detail": "",
-            "force_refresh": bool(force_refresh),
-        }
+        if (
+            not current
+            and durable
+            and durable.get("status") in _ACTIVE
+            and str(durable.get("process_token") or "") == _PROCESS_TOKEN
+        ):
+            _jobs[key] = dict(durable)
+            return dict(durable)
+        state = _stamp("queued", force_refresh=force_refresh, idempotency_key=key)
         _jobs[key] = state
-        threading.Thread(
-            target=_execute,
-            args=(key,),
-            name=f"run-compute-{key[:24]}",
-            daemon=True,
-        ).start()
-        return dict(state)
+        persisted = dict(state)
+    _persist(key, persisted)
+    threading.Thread(
+        target=_execute,
+        args=(key,),
+        name=f"run-compute-{key[:24]}",
+        daemon=True,
+    ).start()
+    return dict(persisted)
 
 
 def _compute_and_persist(run_id: str, *, force_refresh: bool) -> tuple[Any, str]:
@@ -75,7 +248,10 @@ def _execute(run_id: str) -> None:
         if not job:
             return
         job["status"] = "running"
+        job["updated_at"] = datetime.now(timezone.utc).isoformat()
+        running = dict(job)
         force_refresh = bool(job.get("force_refresh"))
+    _persist(run_id, running)
 
     try:
         payload, status = _compute_and_persist(run_id, force_refresh=force_refresh)
@@ -93,9 +269,12 @@ def _execute(run_id: str) -> None:
         else:
             job["status"] = "failed"
             job["detail"] = str(status or "run_compute_failed")
+        job["updated_at"] = datetime.now(timezone.utc).isoformat()
+        finished = dict(job)
         logger.info(
             "Background run compute finished: run_id=%s status=%s detail=%s",
             run_id,
             job["status"],
             job["detail"],
         )
+    _persist(run_id, finished)

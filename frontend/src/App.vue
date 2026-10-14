@@ -158,6 +158,9 @@ function humanizeUnavailableReason(rawReason?: string | null): string | null {
   if (!raw) return null
   const normalized = raw.toLowerCase()
 
+  if (normalized.includes('restarted before this run finished')) {
+    return 'The server restarted before this run finished. Your saved setup is still here.'
+  }
   if (normalized.includes('no_rows_after_scope_validation') || normalized.includes('empty_query_result')) {
     return 'No telemetry rows matched the selected tenant, plant, SKU scope, and time window. Try widening the time window or loosening the SKU filter.'
   }
@@ -305,9 +308,12 @@ watch(
 )
 
 const liveZones = computed(() => zones.value.filter((zone) => isOperationalLiveSource(zone.source)))
-const computeFailed = computed(() => isComputeFailureStatus(
-  dashboardData.value?.meta?.run_compute_status,
-  dashboardData.value?.meta?.served_from_previous_successful_run,
+const computeFailed = computed(() => (
+  Boolean(dashboardData.value?.meta?.run_compute_terminal)
+  || isComputeFailureStatus(
+    dashboardData.value?.meta?.run_compute_status,
+    dashboardData.value?.meta?.served_from_previous_successful_run,
+  )
 ))
 const zoneRunState = computed(() => classifyOverviewRunState({
   hierarchyLoading: hierarchyLoading.value,
@@ -356,7 +362,8 @@ const kpiUnavailableMessage = computed(() => {
   }
   if (isLoading.value) return null
   if (computeFailed.value) {
-    return 'This run failed before KPI results were available.'
+    return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
+      || 'This run failed before KPI results were available. Your saved setup is still here.'
   }
   const scopedReason = String(dashboardData.value?.meta?.kpi_unavailable_reason ?? '').trim()
   return humanizeUnavailableReason(scopedReason) || 'No KPI data is available for this run yet.'
@@ -374,9 +381,20 @@ const runScopeFailureNotice = computed(() => {
   }
   return `Showing latest successful scoped run${servedRunLabel} while current run is still unavailable.`
 })
+const savedRunFailureNotice = computed(() => {
+  if (computeInProgress.value || !computeFailed.value || runScopeFailureNotice.value) return null
+  return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
+    || 'This run failed. Your saved setup is still here.'
+})
+const headerBadge = computed(() => {
+  if (!smallPlant.value && computeInProgress.value) return 'Computing'
+  if (isLoading.value) return 'Refreshing'
+  if (computeFailed.value) return 'Failed'
+  return 'Current'
+})
 const zoneUnavailableMessage = computed(() => {
   if (zoneRunState.value === 'failure') {
-    return 'This run failed before process area status was available.'
+    return 'This run failed before process area status was available. Your saved setup is still here.'
   }
   if (zoneRunState.value === 'no-data') {
     return 'No process area status is available for this run yet.'
@@ -707,12 +725,12 @@ const loadingLabel = computed(() => {
                 <span
                   :class="[
                     'inline-flex items-center rounded-full border px-3 py-1.5 font-medium',
-                    (!smallPlant && computeInProgress) || isLoading
+                    (!smallPlant && computeInProgress) || isLoading || computeFailed
                       ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-300'
                       : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/20 dark:text-emerald-300',
                   ]"
                 >
-                  {{ !smallPlant && computeInProgress ? 'Computing' : isLoading ? 'Refreshing' : 'Current' }}
+                  {{ headerBadge }}
                 </span>
                 <span class="inline-flex items-center rounded-full border border-gray-300 dark:border-slate-600 px-3 py-1.5 font-medium text-gray-600 dark:text-slate-300">
                   Active run
@@ -723,7 +741,24 @@ const loadingLabel = computed(() => {
               {{ dashboardError }}
             </div>
             <div v-else-if="runScopeFailureNotice" class="mt-4 rounded-lg border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-base text-amber-800 dark:text-amber-300">
-              {{ runScopeFailureNotice }}
+              <p>{{ runScopeFailureNotice }}</p>
+              <button
+                type="button"
+                class="mt-3 rounded-lg border border-amber-400 bg-white px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                @click="refresh(true)"
+              >
+                Retry this run
+              </button>
+            </div>
+            <div v-else-if="savedRunFailureNotice" class="mt-4 rounded-lg border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-base text-amber-800 dark:text-amber-300">
+              <p>{{ savedRunFailureNotice }}</p>
+              <button
+                type="button"
+                class="mt-3 rounded-lg border border-amber-400 bg-white px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                @click="refresh(true)"
+              >
+                Retry this run
+              </button>
             </div>
           </div>
 

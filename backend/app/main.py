@@ -1700,6 +1700,24 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     and returns the persisted modeling context contract record.
     """
     created_at = datetime.now(timezone.utc).isoformat()
+    idempotency_key = str(body.idempotency_key or "").strip()
+    if idempotency_key:
+        existing, _backend, _status, _warnings = context_store.find_session_by_idempotency_key(idempotency_key)
+        if existing and existing.get("tenant") == body.tenant and existing.get("vcpps") == body.vcpps:
+            try:
+                replay = dict(existing)
+                warnings = list(replay.get("warnings") or [])
+                warnings.append("Returned the saved setup for this submit. A second submit did not start another run.")
+                replay["warnings"] = warnings
+                logger.info(
+                    "Modeling context replayed: idempotency_key=%s run_id=%s",
+                    idempotency_key,
+                    replay.get("run_id"),
+                )
+                return ModelingContextRecord.model_validate(replay)
+            except Exception:
+                logger.exception("Stored idempotency match could not be returned: key=%s", idempotency_key)
+
     run_id = _generate_run_id(body.tenant, body.vcpps)
 
     sku_values = normalize_sku_values(body.sku_values or body.target_skus, body.sku)
@@ -1748,6 +1766,8 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         "user_type": body.user_type,
         "warnings": [],
     }
+    if idempotency_key:
+        record["idempotency_key"] = idempotency_key
     if sku_mode_info.get("legacy_mapped"):
         record["warnings"].append(
             "Legacy sku_mode was normalized to a supported mode before run compute."

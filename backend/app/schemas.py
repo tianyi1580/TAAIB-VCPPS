@@ -162,6 +162,7 @@ class ModelingContextCreateRequest(BaseModel):
     target_skus: Optional[List[str]] = None
     time_window: Optional[ModelingContextTimeWindow] = None
     notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, validation_alias=AliasChoices("idempotency_key", "idempotencyKey"))
     user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     user_display_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_display_name", "userDisplayName"))
     user_type: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_type", "userType", "userRole"))

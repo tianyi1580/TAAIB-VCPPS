@@ -18,7 +18,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows on both the Intelligence clock line and `COUNT(*)` (sensors and actuators, whole plant). `P10M1S4` remains the 320-point spot check. Value parity is not on an Intelligence screen. Machine checkboxes still do not change the count. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. Timescale scope is not bounded. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -356,3 +356,13 @@ Still open, and this is the next code change:
 - Do not shrink the set to avoid a 504. Do not raise the public nginx timeout. Do not put min/max/avg on the hierarchy screen. KPI cards stay with the other developer.
 
 Server log for ws-a around `2026-10-13 10:11:06 GMT` is still missing: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark.
+
+## 2026-10-14 — Saved run survives a restart
+
+Slide 25, the saved-run half. The configuration was already stored before compute finished. The job status lived only in the worker process, so a restart dropped a run that had not written a result.
+
+- The job status is now stored on the same modeling-context session (`run_compute_job`). The Timescale read inside `compute_and_persist_run_dashboard` is unchanged.
+- A repeated submit sends `idempotency_key`. The second submit returns the saved setup and does not start another run.
+- After a restart, a job left queued or running is marked failed with "The server restarted before this run finished. The saved setup is still here."
+- The overview shows that reason and **Retry this run**. Retry calls the same run id. The form does not have to be filled in again.
+- This is not a checkpoint PASS. The worker is still one thread, and the compute still loads the window the way it did before.

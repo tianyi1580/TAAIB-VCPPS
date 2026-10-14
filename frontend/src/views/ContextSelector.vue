@@ -259,6 +259,7 @@ const telemetryWindowLoading = ref(false)
 const telemetryWindowError = ref('')
 const errors = ref<string[]>([])
 const submitting = ref(false)
+const saveIdempotencyKey = ref('')
 const settingsOpen = ref(false)
 const recentSessions = ref<ModelingContextHistoryItem[]>([])
 const showAllRecentSessions = ref(false)
@@ -1064,8 +1065,12 @@ watch(
 async function submitContract(contract: ModelingContextContract) {
   submitting.value = true
   submitNotice.value = ''
+  if (!saveIdempotencyKey.value) {
+    saveIdempotencyKey.value = globalThis.crypto?.randomUUID?.() ?? `save-${Date.now()}`
+  }
   try {
-    const persisted = await createModelingContext(contract)
+    const persisted = await createModelingContext(contract, saveIdempotencyKey.value)
+    saveIdempotencyKey.value = ''
     submitNotice.value = 'Configuration saved. Opening dashboard with the selected setup.'
     window.localStorage.removeItem(DRAFT_STORAGE_KEY)
     emit('setContext', persisted)
