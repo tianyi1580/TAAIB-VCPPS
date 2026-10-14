@@ -986,11 +986,16 @@ def _dashboard_while_compute_runs(
         dashboard_payload["kpis"] = ready["kpis"]
     if ready.get("zoneStatus"):
         dashboard_payload["zoneStatus"] = ready["zoneStatus"]
+    ready_forecast = ready.get("forecast") if isinstance(ready.get("forecast"), dict) else None
+    if ready_forecast and ready_forecast.get("points"):
+        dashboard_payload["forecast"] = ready_forecast
     meta = dict(dashboard_payload.get("meta") or {})
     meta["run_compute_status"] = status
     meta["run_compute_stage"] = stage if stage in {"queued", "reading", "scoring"} else "queued"
     meta["run_compute_in_progress"] = status in {"queued", "running"}
-    meta["run_compute_partial"] = bool(ready.get("kpis") or ready.get("zoneStatus"))
+    meta["run_compute_partial"] = bool(
+        ready.get("kpis") or ready.get("zoneStatus") or (ready_forecast and ready_forecast.get("points"))
+    )
     if meta["run_compute_in_progress"]:
         meta["run_compute_fallback"] = False
         if not dashboard_payload.get("kpis"):

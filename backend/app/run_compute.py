@@ -21,7 +21,7 @@ from .influx_native_pipeline import (
     summarize_layer_frames,
 )
 from .grasp_rl_loop import optimize_grasp_rl_recommendations
-from .forecast_window import history_frame_for_window
+from .forecast_window import history_frame_for_window, history_points_for_window
 from .live_anomaly_model import score_live_gold_frame
 from .live_forecast_model import score_live_forecast_frame
 from .live_pdm_model import score_live_pdm_frame
@@ -38,7 +38,7 @@ from .run_pipeline_store import RunPipelineStore
 from .run_output_store import RunOutputStore
 from .sku_mode import ALLOWED_SKU_MODES, normalize_sku_values, resolve_sku_mode
 from .telemetry_batches import machine_ids_from_context
-from .vcpps_sku import apply_document_production_kpis, document_signal_ids, signals_with_zero_rows
+from .vcpps_sku import apply_document_production_kpis, document_signal_ids, document_throughput_cards, signals_with_zero_rows
 
 logger = logging.getLogger(__name__)
 
@@ -1989,6 +1989,46 @@ def _ready_production_kpis(
     return cards, document_window_units, document_window_units is not None, throughput_note
 
 
+def _history_forecast_while_scoring(
+    gold_df: pd.DataFrame,
+    *,
+    start_ts: pd.Timestamp,
+    end_ts: pd.Timestamp,
+    horizon: str,
+) -> Optional[Dict[str, Any]]:
+    """History buckets for the selected window. The future line is still scoring."""
+    try:
+        from .live_forecast_model import _build_feature_frame
+
+        feature_df, _target_col, _target_mode = _build_feature_frame(gold_df)
+    except Exception:
+        logger.exception("Could not build forecast history before scoring")
+        return None
+    points = history_points_for_window(
+        feature_df,
+        "bucket_start_utc",
+        "throughput_model_target",
+        start_ts,
+        end_ts,
+    )
+    if not points:
+        return None
+    actuals = [float(item.get("actual") or 0.0) for item in points]
+    return {
+        "points": points,
+        "summary": "History for the selected window is on the chart. The future line is still scoring.",
+        "metricLabel": "Throughput forecast",
+        "unit": "units/hr",
+        "avgActual": round(sum(actuals) / len(actuals), 2),
+        "avgPredicted": 0.0,
+        "avgResidual": 0.0,
+        "trend": "uncertain",
+        "horizon": horizon,
+        "historyPoints": len(points),
+        "futurePoints": 0,
+    }
+
+
 def _note_run_partial(run_id: str, *, kpis: list[Dict[str, Any]], zone_cards: list[Dict[str, Any]]) -> None:
     """Show the cards that are ready. Scoring continues after this."""
     if not kpis and not zone_cards:
@@ -1999,6 +2039,18 @@ def _note_run_partial(run_id: str, *, kpis: list[Dict[str, Any]], zone_cards: li
         note_run_partial(run_id, {"kpis": kpis, "zoneStatus": zone_cards})
     except Exception:
         logger.exception("Could not record partial dashboard cards: run_id=%s", run_id)
+
+
+def _note_run_partial_forecast(run_id: str, forecast: Dict[str, Any]) -> None:
+    """Add history points without dropping cards already on screen."""
+    if not forecast.get("points"):
+        return
+    try:
+        from .run_jobs import note_run_partial
+
+        note_run_partial(run_id, {"forecast": forecast})
+    except Exception:
+        logger.exception("Could not record forecast history: run_id=%s", run_id)
 
 
 def _note_run_stage(run_id: str, stage: str) -> None:
@@ -2095,6 +2147,11 @@ def compute_and_persist_run_dashboard(
     allow_pandas_fallback = str(os.getenv("RUN_COMPUTE_ALLOW_PANDAS_FALLBACK", "0")).strip().lower() in {"1", "true", "yes", "on"}
     machine_ids = _machine_ids_for_run(ctx)
     _note_run_stage(run_id, "reading")
+    early_kpis = document_throughput_cards(
+        _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    )
+    if early_kpis:
+        _note_run_partial(run_id, kpis=early_kpis, zone_cards=[])
     spark_ok, spark_status, spark_output = _run_spark_materialization_if_enabled(
         run_id=run_id,
         tenant=tenant,
@@ -2383,6 +2440,14 @@ def compute_and_persist_run_dashboard(
         "detail": "Forecasting not selected for this run.",
     }
     if forecast_selected:
+        history_forecast = _history_forecast_while_scoring(
+            gold_df,
+            start_ts=start_ts,
+            end_ts=end_ts,
+            horizon=horizon,
+        )
+        if history_forecast:
+            _note_run_partial_forecast(run_id, history_forecast)
         try:
             scored_forecast_df, live_forecast_summary = score_live_forecast_frame(
                 gold_df,

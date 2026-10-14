@@ -475,3 +475,20 @@ Slide 10 and slide 28. The stage line said scoring, but the KPI cards and proces
 - The partial copy is dropped when the job finishes or fails. It is not the saved result after a restart.
 - The Timescale read and the plant-hierarchy pages are unchanged.
 
+## 2026-10-15 — Document throughput shows while the window is still being read
+
+Slide 10. The Partial cards waited until scoring. On a large plant the long wait is the read, and the throughput number is already on the plant document.
+
+- While the overview says "Reading the selected window.", the throughput card uses the document figure for that window.
+- OEE, downtime, and quality yield stay unavailable. No telemetry placeholder is shown before the read finishes.
+- When the document has no daily figure, those cards wait until the read, the same as before.
+- The Timescale read and the plant-hierarchy pages are unchanged.
+
+## 2026-10-15 — Forecast history draws while scoring continues
+
+Slide 10 and slide 28. The selected window was already kept on the finished chart. That history line still waited until the future score finished.
+
+- Once the window has been read, the history buckets draw while scoring continues.
+- The future line is not on that early chart. It appears when scoring finishes.
+- Cards already on screen stay. The Timescale read and the plant-hierarchy pages are unchanged.
+

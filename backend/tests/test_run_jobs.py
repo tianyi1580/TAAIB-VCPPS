@@ -167,6 +167,40 @@ class RunJobTests(unittest.TestCase):
         run_jobs.note_run_partial("run-p", {"kpis": [{"id": "throughput"}]})
         self.assertNotIn("partial_payload", run_jobs.peek_run_compute("run-p"))
 
+    def test_forecast_history_keeps_the_cards_already_ready(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-h"] = {"run_id": "run-h"}
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow(run_id, force_refresh=False):
+            run_jobs.note_run_partial(run_id, {
+                "kpis": [{"id": "throughput", "value": 234.67}],
+                "zoneStatus": [{"zoneId": "P1"}],
+            })
+            run_jobs.note_run_partial(run_id, {
+                "forecast": {"points": [{"phase": "history_actual", "actual": 1.0}], "futurePoints": 0},
+            })
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            run_jobs.start_run_compute("run-h", force_refresh=True)
+            self.assertTrue(started.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-h")
+            release.set()
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-h")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        partial = while_scoring["partial_payload"]
+        self.assertEqual(partial["kpis"][0]["value"], 234.67)
+        self.assertEqual(partial["zoneStatus"][0]["zoneId"], "P1")
+        self.assertEqual(partial["forecast"]["points"][0]["phase"], "history_actual")
+        self.assertEqual(partial["forecast"]["futurePoints"], 0)
+
 
 class ModelingContextJobStoreTests(unittest.TestCase):
     def test_patch_and_idempotency_key_round_trip(self):

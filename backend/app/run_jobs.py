@@ -180,17 +180,23 @@ def note_run_partial(run_id: str, payload: Dict[str, Any]) -> None:
     key = str(run_id or "").strip()
     if not key or not isinstance(payload, dict):
         return
-    if not payload.get("kpis") and not payload.get("zoneStatus"):
+    forecast = payload.get("forecast") if isinstance(payload.get("forecast"), dict) else None
+    has_history = bool(forecast and forecast.get("points"))
+    if not payload.get("kpis") and not payload.get("zoneStatus") and not has_history:
         return
     _ensure_recovered()
     with _lock:
         job = _jobs.get(key)
         if not job or job.get("status") not in _ACTIVE:
             return
-        job["partial_payload"] = {
-            "kpis": list(payload.get("kpis") or []),
-            "zoneStatus": list(payload.get("zoneStatus") or []),
-        }
+        current = job.get("partial_payload") if isinstance(job.get("partial_payload"), dict) else {}
+        kpis = list(payload["kpis"]) if "kpis" in payload else list(current.get("kpis") or [])
+        zones = list(payload["zoneStatus"]) if "zoneStatus" in payload else list(current.get("zoneStatus") or [])
+        stored_forecast = forecast if has_history else current.get("forecast")
+        partial_payload: Dict[str, Any] = {"kpis": kpis, "zoneStatus": zones}
+        if isinstance(stored_forecast, dict) and stored_forecast.get("points"):
+            partial_payload["forecast"] = stored_forecast
+        job["partial_payload"] = partial_payload
         job["updated_at"] = datetime.now(timezone.utc).isoformat()
         stored = dict(job)
     _persist(key, stored)

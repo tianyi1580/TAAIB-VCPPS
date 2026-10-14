@@ -175,6 +175,23 @@ def apply_document_production_kpis(
     return updated
 
 
+def document_throughput_cards(document_window_units: Optional[float]) -> List[Dict[str, Any]]:
+    """Throughput from the plant document, before the telemetry read finishes.
+
+    An empty list means the document has no daily figure, so the overview
+    waits instead of showing a telemetry placeholder.
+    """
+    if document_window_units is None:
+        return []
+    shells: List[Dict[str, Any]] = [
+        {"id": "oee", "label": "Overall Equipment Effectiveness", "value": 0.0, "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+        {"id": "throughput", "label": "Throughput", "value": 0.0, "unit": "units/hr", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+        {"id": "downtime", "label": "Downtime", "value": 0.0, "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+        {"id": "quality-yield", "label": "Quality Yield", "value": 0.0, "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated"},
+    ]
+    return apply_document_production_kpis(shells, document_window_units)
+
+
 def _signal_id(item: Any) -> str:
     if isinstance(item, dict):
         return str(item.get("id") or item.get("idShort") or "").strip()

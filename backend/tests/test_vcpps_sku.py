@@ -3,6 +3,7 @@ import unittest
 from backend.app.vcpps_sku import (
     apply_document_production_kpis,
     document_signal_ids,
+    document_throughput_cards,
     process_areas_by_sku_from_payload,
     signals_with_zero_rows,
     sku_ids_from_vcpps_payload,
@@ -96,6 +97,17 @@ class DocumentProductionKpiCardsTest(unittest.TestCase):
     def test_missing_document_keeps_the_telemetry_cards(self):
         original = self._cards()
         self.assertEqual(apply_document_production_kpis(original, None), original)
+
+    def test_reading_cards_use_the_document_and_hide_the_other_three(self):
+        cards = document_throughput_cards(234.67)
+        by_id = {card["id"]: card for card in cards}
+        self.assertEqual(by_id["throughput"]["value"], 234.67)
+        self.assertEqual(by_id["throughput"]["unit"], "units")
+        self.assertEqual(by_id["throughput"]["deltaLabel"], "From vCPPS skuProduction")
+        for kpi_id in ("oee", "downtime", "quality-yield"):
+            self.assertEqual(by_id[kpi_id]["sourceMode"], "unavailable")
+            self.assertEqual(by_id[kpi_id]["deltaLabel"], "Not on the vCPPS document")
+        self.assertEqual(document_throughput_cards(None), [])
 
 
 class DocumentSignalGapTest(unittest.TestCase):

@@ -27,6 +27,33 @@ def history_frame_for_window(
     return windowed.copy()
 
 
+def history_points_for_window(
+    frame: pd.DataFrame,
+    ts_col: str,
+    value_col: str,
+    start_ts: Any,
+    end_ts: Any,
+) -> List[Dict[str, Any]]:
+    """History points for the selected window. Future forecast points are not included."""
+    if frame is None or frame.empty or ts_col not in frame.columns or value_col not in frame.columns:
+        return []
+    history_df = history_frame_for_window(frame, ts_col, start_ts, end_ts)
+    points: List[Dict[str, Any]] = []
+    for _, row in history_df.iterrows():
+        bucket_ts = pd.to_datetime(row.get(ts_col), utc=True, errors="coerce")
+        value = pd.to_numeric(row.get(value_col), errors="coerce")
+        points.append(
+            {
+                "timestampUtc": bucket_ts.isoformat() if not pd.isna(bucket_ts) else str(row.get(ts_col)),
+                "phase": "history_actual",
+                "actual": float(value) if not pd.isna(value) else 0.0,
+                "predicted": None,
+                "residual": None,
+            }
+        )
+    return points
+
+
 def trim_phased_forecast_points(
     points: List[Dict[str, Any]],
     future_limit: Optional[int],
