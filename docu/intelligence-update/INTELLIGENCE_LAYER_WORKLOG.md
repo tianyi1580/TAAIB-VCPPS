@@ -450,3 +450,11 @@ Slide 22 SCL-01 and SCL-02. Slide 28 SCL-19 keeps the familiar screen for a smal
 - A plant with 4 machines or fewer still calls `GET /api/plant-hierarchy/v2` and keeps the full cards.
 - This does not change which signals a run analyzes. An empty machine list remains the whole plant. A subset still limits the read to those machines.
 
+## 2026-10-15 — Forecast chart draws the selected window
+
+The trend chart kept `tail(24)` history buckets, then a shift horizon cut that list again. A 4-hour window could not draw its own buckets.
+
+- History points are the buckets inside Start and End. A window longer than 24 buckets stays on the chart.
+- The horizon limit still caps only the future forecast points. It no longer drops history inside the selected window.
+- The Timescale read and the plant-hierarchy pages are unchanged.
+

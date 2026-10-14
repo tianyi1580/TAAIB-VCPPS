@@ -21,6 +21,7 @@ from .influx_native_pipeline import (
     summarize_layer_frames,
 )
 from .grasp_rl_loop import optimize_grasp_rl_recommendations
+from .forecast_window import history_frame_for_window
 from .live_anomaly_model import score_live_gold_frame
 from .live_forecast_model import score_live_forecast_frame
 from .live_pdm_model import score_live_pdm_frame
@@ -2420,7 +2421,7 @@ def compute_and_persist_run_dashboard(
         forecast_summary = "Forecasting was not selected in Configuration."
     elif scored_forecast_df is not None and live_forecast_summary and live_forecast_summary.get("status") == "ok":
         ts_col = "bucket_start_utc" if "bucket_start_utc" in scored_forecast_df.columns else "bucket_ts"
-        history_df = scored_forecast_df.sort_values(ts_col).tail(24).copy()
+        history_df = history_frame_for_window(scored_forecast_df, ts_col, start_ts, end_ts)
         points = []
         for _, row in history_df.iterrows():
             bucket_ts = pd.to_datetime(row.get(ts_col), utc=True, errors="coerce")

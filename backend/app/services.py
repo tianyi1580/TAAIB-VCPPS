@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 # Live Influx data → run output persistence
-from .run_output_store import RunOutputStore
+from .forecast_window import trim_phased_forecast_points
 
 from .data_loader import (
     load_vcpps_sample,
@@ -291,12 +291,7 @@ def _apply_horizon_to_forecast_payload(payload: Dict[str, Any], context: Optiona
     limit = _horizon_point_limit((context or {}).get("horizon"))
     has_phased_series = any(isinstance(item, dict) and str(item.get("phase") or "").strip() for item in points)
     if has_phased_series:
-        history = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("history")]
-        future = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("forecast")]
-        if limit:
-            history = history[-limit:] if len(history) > limit else history
-            future = future[:limit] if len(future) > limit else future
-        trimmed_points = history + future
+        history, future, trimmed_points = trim_phased_forecast_points(points, limit)
         forecast["points"] = trimmed_points
         forecast["historyPoints"] = len(history)
         forecast["futurePoints"] = len(future)
