@@ -315,6 +315,10 @@ Slide 28 / SCL-19. The empty sentence "No process area status is available for t
 - Process-area cards for the wait come from `GET /api/plant-hierarchy/v2` (the vCPPS document). They are labeled Source: vCPPS document and "Telemetry still computing". They are not telemetry scores. Live cards replace them when compute returns zone status. If some live cards are already present, the block is labeled Partial.
 - This does not change `run_compute` or the Timescale window load.
 
+## 2026-10-14 — Clock count uses the form window
+
+`GET /api/telemetry-window` used a 168-hour lookback for `row_count`. The Start/End fields and the machine checkboxes did not affect that number. The form now sends Start and End. `row_count` is `COUNT(*)` for that interval: sensors and actuators, the whole plant, no machine filter. `available_start_utc` / `available_end_utc` stay the lookback discovery range so the pickers can still clamp. The run path is unchanged: it already uses Start/End, still ignores machine checkboxes, and still loads every sensor in one query.
+
 ## Next evidence still missing
 
 Open the successful `vcpps-context` response for this same plant and paste `available_skus`. That confirms the empty-list conclusion above.

@@ -761,10 +761,19 @@ watch(vcppsId, async (next) => {
     vcppsContextLoading.value = false
   }
 
+})
+
+watch([vcppsId, timeStart, timeEnd], async ([next]) => {
+  telemetryWindowError.value = ''
+  if (!next) {
+    telemetryWindow.value = null
+    return
+  }
   telemetryWindowLoading.value = true
   try {
-    telemetryWindow.value = await fetchTelemetryWindow(next, 168)
-    // Clamp selected range into available window when live is present.
+    const startUtc = timeStart.value ? new Date(timeStart.value).toISOString() : undefined
+    const endUtc = timeEnd.value ? new Date(timeEnd.value).toISOString() : undefined
+    telemetryWindow.value = await fetchTelemetryWindow(next, 168, startUtc, endUtc)
     const start = telemetryWindow.value.available_start_utc ? new Date(telemetryWindow.value.available_start_utc) : null
     const end = telemetryWindow.value.available_end_utc ? new Date(telemetryWindow.value.available_end_utc) : null
     if (start && end) {
@@ -1102,7 +1111,7 @@ async function handleProduce() {
   if (!timeStart.value || !timeEnd.value) errs.push('Please set a time window.')
   if (timeStart.value >= timeEnd.value) errs.push('Start time must be before end time.')
   if (vcppsId.value && !telemetryWindowLoading.value && telemetryWindow.value && Number(telemetryWindow.value.row_count ?? 0) <= 0) {
-    errs.push('Selected plant has no live telemetry in the discovery window. Choose another plant instance.')
+    errs.push('The selected time window has no telemetry rows. Widen Start and End inside the available data range.')
   }
   if (telemetryWindow.value?.available_start_utc && telemetryWindow.value?.available_end_utc) {
     const minLocal = new Date(telemetryWindow.value.available_start_utc)
@@ -1287,8 +1296,8 @@ async function handleProduce() {
               <div v-if="!vcppsId" class="text-[15px] text-gray-600 dark:text-slate-300">Select a plant instance to view available data.</div>
               <div v-else-if="vcppsContextLoading || telemetryWindowLoading" class="text-[15px] text-gray-600 dark:text-slate-300">Loading available data...</div>
               <div v-else-if="telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc" class="space-y-1">
-                <div class="text-[15px] text-gray-800 dark:text-slate-100">Records found: {{ formatCount(telemetryWindow.row_count) }}</div>
-                <div class="text-[15px] text-gray-700 dark:text-slate-200 break-words">{{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}</div>
+                <div class="text-[15px] text-gray-800 dark:text-slate-100">Selected window records: {{ formatCount(telemetryWindow.row_count) }}</div>
+                <div class="text-[15px] text-gray-700 dark:text-slate-200 break-words">Available data: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}</div>
               </div>
               <div v-else class="space-y-1">
                 <div class="text-[15px] text-gray-800 dark:text-slate-100">Records found: 0</div>
@@ -1641,7 +1650,7 @@ async function handleProduce() {
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
               <span v-if="telemetryWindowLoading">Checking available telemetry…</span>
               <span v-else-if="telemetryProviderLabel(telemetryWindow?.source) && telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc">
-                Available data range: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }} (data points: {{ formatCount(telemetryWindow.row_count) }}, {{ telemetryProviderLabel(telemetryWindow?.source) }})
+                Selected window: {{ formatCount(telemetryWindow.row_count) }} data points, sensors and actuators, whole plant ({{ telemetryProviderLabel(telemetryWindow?.source) }}). Available data: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}.
               </span>
               <span v-else-if="telemetryWindowError">Telemetry window unavailable ({{ telemetryWindowError }}). You can still proceed, but results may fall back.</span>
               <span v-else class="text-gray-400 dark:text-slate-500">Select a Plant Instance (vCPPS) to validate available telemetry window.</span>

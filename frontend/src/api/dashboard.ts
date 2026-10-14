@@ -410,8 +410,18 @@ export type TelemetryWindowResponse = {
   detail: string
 }
 
-export async function fetchTelemetryWindow(vcppsId: string, lookbackHours = 24): Promise<TelemetryWindowResponse> {
-  const res = await fetch(apiUrl('/api/telemetry-window', { vcppsId, lookbackHours: String(lookbackHours) }))
+export async function fetchTelemetryWindow(
+  vcppsId: string,
+  lookbackHours = 24,
+  timeRangeStartUtc?: string,
+  timeRangeEndUtc?: string,
+): Promise<TelemetryWindowResponse> {
+  const params: Record<string, string> = { vcppsId, lookbackHours: String(lookbackHours) }
+  if (timeRangeStartUtc && timeRangeEndUtc) {
+    params.timeRangeStartUtc = timeRangeStartUtc
+    params.timeRangeEndUtc = timeRangeEndUtc
+  }
+  const res = await fetch(apiUrl('/api/telemetry-window', params))
   if (!res.ok) {
     let detail = res.statusText
     try {

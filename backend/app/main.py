@@ -1859,10 +1859,18 @@ def api_telemetry_window(
     vcppsId: str = Query(...),
     lookbackHours: int = Query(default=24, ge=1, le=168),
     tenantId: Optional[str] = Query(default=None),
+    timeRangeStartUtc: Optional[str] = Query(default=None),
+    timeRangeEndUtc: Optional[str] = Query(default=None),
 ):
-    """Returns available telemetry time bounds for a vCPPS (Timescale preferred; Influx fallback)."""
+    """Available bounds stay on the lookback. row_count follows Start/End when both are set."""
     return TelemetryWindowResponse(
-        **get_telemetry_window(vcppsId, lookback_hours=lookbackHours, tenant_hint=tenantId)
+        **get_telemetry_window(
+            vcppsId,
+            lookback_hours=lookbackHours,
+            tenant_hint=tenantId,
+            time_window_start_utc=timeRangeStartUtc,
+            time_window_end_utc=timeRangeEndUtc,
+        )
     )
 
 

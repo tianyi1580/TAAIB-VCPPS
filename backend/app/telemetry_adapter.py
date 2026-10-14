@@ -566,10 +566,53 @@ def _candidate_lookbacks(requested_hours: int) -> list[int]:
     return list(dict.fromkeys(candidates))
 
 
+def _count_vcpps_rows_in_window(
+    *,
+    backend: str,
+    vcpps_id: str,
+    tenant_hint: Optional[str],
+    start_utc: str,
+    end_utc: str,
+) -> Tuple[Optional[int], Optional[str]]:
+    """Count every sensor and actuator row for one plant in the form window."""
+    if backend == "timescale":
+        schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+        if not schema or not _SCHEMA_RE.match(schema):
+            return None, f"Could not resolve Timescale schema ({how})"
+        sql = f"""
+        SELECT COUNT(*)::int AS row_count
+        FROM {_quote_ident(schema)}.sensor_telemetry
+        WHERE vcpps_id = %s
+          AND time >= %s::timestamptz
+          AND time <= %s::timestamptz
+        """.strip()
+        df, err = _query_timescale_df(sql, (str(vcpps_id), start_utc, end_utc))
+    else:
+        safe_vcpps = _safe_sql_literal(vcpps_id)
+        table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+        start = _safe_sql_literal(start_utc)
+        end = _safe_sql_literal(end_utc)
+        sql = f"""
+        SELECT COUNT(*) AS row_count
+        FROM {table}
+        WHERE "vcppsId" = '{safe_vcpps}'
+          AND time >= TIMESTAMP '{start}'
+          AND time <= TIMESTAMP '{end}'
+        """.strip()
+        df, err = _query_influx_df(sql)
+    if err:
+        return None, err
+    if df is None or df.empty:
+        return 0, None
+    return int(df.iloc[0].get("row_count") or 0), None
+
+
 def get_telemetry_window(
     vcpps_id: str,
     lookback_hours: int = 24,
     tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Returns min/max timestamps available for a vCPPS within a discovery lookback.
@@ -642,19 +685,37 @@ def get_telemetry_window(
             return None
         return ts.isoformat()
 
-    row_count = int(row.get("row_count") or 0)
+    discovered_count = int(row.get("row_count") or 0)
     source_label = "live_timescale" if backend == "timescale" else "live_influx"
+    start = str(time_window_start_utc or "").strip()
+    end = str(time_window_end_utc or "").strip()
+    row_count = discovered_count
+    detail = (
+        f"ok (resolved discovery lookback={resolved_lookback}h)"
+        if discovered_count > 0
+        else f"No telemetry rows found in lookback window (resolved discovery lookback={resolved_lookback}h)."
+    )
+    if start and end:
+        window_count, window_err = _count_vcpps_rows_in_window(
+            backend=backend,
+            vcpps_id=vcpps_id,
+            tenant_hint=tenant_hint,
+            start_utc=start,
+            end_utc=end,
+        )
+        if window_err:
+            row_count = 0
+            detail = f"Selected window count failed: {window_err}"
+        else:
+            row_count = int(window_count or 0)
+            detail = "ok (row_count is the selected window, sensors and actuators, whole plant)"
     return {
         "source": source_label,
         "vcppsId": vcpps_id,
         "available_start_utc": _to_iso(row.get("min_time")),
         "available_end_utc": _to_iso(row.get("max_time")),
         "row_count": row_count,
-        "detail": (
-            f"ok (resolved discovery lookback={resolved_lookback}h)"
-            if row_count > 0
-            else f"No telemetry rows found in lookback window (resolved discovery lookback={resolved_lookback}h)."
-        ),
+        "detail": detail,
     }
 
 
