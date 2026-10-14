@@ -16,13 +16,13 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | MIG-19 label checked. Grafana `P10M1S4` is 320 rows; Intelligence machine `P10M1` shows 5 channels and 1,600 rows (5 × 320) from `timescale.sensor_telemetry`. Value parity (min/max/avg) is not on any Intelligence screen. Not a PASS. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows on both the Intelligence clock line and `COUNT(*)` (sensors and actuators, whole plant). `P10M1S4` remains the 320-point spot check. Value parity is not on an Intelligence screen. Machine checkboxes still do not change the count. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job is an in-process thread, not durable. Timescale scope not bounded. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
-Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is implemented on the feature branch and is not on `main`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
+Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
 
 ## Status
 
@@ -34,9 +34,10 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
-| Production KPI cards / throughput from `skuProduction` | throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. Not on `main`. |
-| SCL-19 overview states (slide 28) | Computing is separate from no-data. Process-area cards from the vCPPS document stay visible while compute runs. Not on `main`. |
-| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | row count for `P10M1` matches Grafana. Scope tree now comes from the vCPPS document when process areas exist, so opening scope does not `SELECT` the window. Compute still loads the full window. Value parity is not done. |
+| Production KPI cards / throughput from `skuProduction` | on `main` in `7c97d20`. Throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. |
+| SCL-19 overview states (slide 28) | on `main` in `7c97d20`. Computing is separate from no-data. Process-area cards from the vCPPS document stay visible while compute runs. |
+| Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
+| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | `P10M1S4` is 320 points; the form count above is the whole plant. Scope tree comes from the vCPPS document when process areas exist. Compute still loads every sensor in one query and ignores machine checkboxes. Value parity is not on a screen. |
 | Small-plant regression | not retested in this log |
 
 ## Handoff — production KPI cards
@@ -319,8 +320,35 @@ Slide 28 / SCL-19. The empty sentence "No process area status is available for t
 
 `GET /api/telemetry-window` used a 168-hour lookback for `row_count`. The Start/End fields and the machine checkboxes did not affect that number. The form now sends Start and End. `row_count` is `COUNT(*)` for that interval: sensors and actuators, the whole plant, no machine filter. `available_start_utc` / `available_end_utc` stay the lookback discovery range so the pickers can still clamp. The run path is unchanged: it already uses Start/End, still ignores machine checkboxes, and still loads every sensor in one query.
 
-## Next evidence still missing
+## 2026-10-14 — Form window count matches Timescale
 
-Open the successful `vcpps-context` response for this same plant and paste `available_skus`. That confirms the empty-list conclusion above.
+Checked after `596ebf3` on plant `VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720`. Form Start/End `2026-10-13 11:45`–`15:45` local (UTC+2). Available-data line stayed the lookback range: Oct 7, 2026 2:25 PM – Oct 14, 2026 2:23 PM.
 
-Server log for ws-a around `2026-10-13 10:11:06 GMT` for this POST: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark. That shows whether nginx cut a live compute or the upstream was already dead.
+Intelligence step 7: **289,920** data points, sensors and actuators, whole plant (Timescale). Screenshot: `docu/intelligence-update/evidence/2026-10-14-intelligence-window-289920.png`.
+
+Same window in Grafana, datasource `TAAIB Timescale (Jamaica Public Service Company)`:
+
+```sql
+SELECT COUNT(*) AS points
+FROM taaib_tenant_6ac61f6b.sensor_telemetry
+WHERE vcpps_id = 'VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720'
+  AND time >= TIMESTAMPTZ '2026-10-13 11:45:00+02'
+  AND time <= TIMESTAMPTZ '2026-10-13 15:45:00+02';
+```
+
+Result: **289920**. Screenshot: `docu/intelligence-update/evidence/2026-10-14-grafana-window-count-289920.png`.
+
+The two numbers match. This is the whole plant, every signal type, not one sensor. `P10M1S4` in this same window is still 320 points. `289920 / 320 = 906`, so about 906 signals have that cadence. The clock line does not show min/max/avg, and machine checkboxes still do not change it. CP01 stays open.
+
+## Next on this track
+
+The clock check is done. Do not repeat it.
+
+Still open, and this is the next code change:
+
+- The analysis that starts on Open Dashboard (`compute_and_persist_run_dashboard`) already uses Start/End, still ignores machine checkboxes, still reads sensors only (`signal_type="sensor"`), still loads that set in one query, and still does not list document signals that have zero rows.
+- When the whole plant is selected, that job must read every applicable signal in the form window, actuators included, in batches. Chunking changes how the rows are fetched, not which signals are kept.
+- When a narrower machine selection is checked, the count and the job must use only those signals.
+- Do not shrink the set to avoid a 504. Do not raise the public nginx timeout. Do not put min/max/avg on the hierarchy screen. KPI cards stay with the other developer.
+
+Server log for ws-a around `2026-10-13 10:11:06 GMT` is still missing: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark.
