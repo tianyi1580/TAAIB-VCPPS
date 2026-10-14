@@ -1560,7 +1560,9 @@ def get_plant_hierarchy_v2(
     timeRangeEndUtc: Optional[str] = Query(default=None),
     runId: Optional[str] = Query(default=None),
 ):
-    """Returns the vCPPS document hierarchy. Telemetry is used only when that document is missing."""
+    """Scope tree from the vCPPS document. Timescale is scanned only when that document has no process areas."""
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
     basyx_candidate: Optional[PlantHierarchyV2Response] = None
     payload: Optional[dict] = None
     storage_backend = "demo_file"
@@ -1569,16 +1571,19 @@ def get_plant_hierarchy_v2(
 
     try:
         payload, mongo_available = _read_vcpps_payload_from_mongo(tenant, vcpps)
-        if payload:
+        if payload and process_areas_by_sku_from_payload(payload):
             storage_backend = "mongodb"
-            process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+            process_areas_by_sku = process_areas_by_sku_from_payload(payload)
             resolved_sku, sku_warning = _resolve_sku(
                 process_areas_by_sku,
                 requested_sku=sku,
                 active_sku=payload.get("activeSku"),
                 strict=True,
             )
-            warning = _merge_warning(warning, sku_warning)
+            warning = _merge_warning(
+                sku_warning,
+                "Workflow scope is the vCPPS document. Timescale was not scanned to build this tree.",
+            )
             return build_operator_plant_hierarchy_v2_from_payload(
                 payload=payload,
                 requested_tenant=tenant,
@@ -1592,15 +1597,15 @@ def get_plant_hierarchy_v2(
                 run_id=runId,
                 warning=warning,
             )
-        if mongo_available:
+        if mongo_available and not payload:
             warning = _merge_warning(
                 warning,
-                "No Mongo vCPPS document matched the selected tenant/vCPPS; attempting context-matched fallback payload.",
+                "No Mongo vCPPS document matched the selected tenant/vCPPS; attempting telemetry scope.",
             )
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
-        logger.warning("Plant hierarchy v2 Mongo read failed; trying telemetry then demo (%s)", exc)
+        logger.warning("Plant hierarchy v2 Mongo read failed; trying telemetry scope (%s)", exc)
 
     try:
         basyx_candidate = build_live_operator_plant_hierarchy_v2(
@@ -1615,7 +1620,7 @@ def get_plant_hierarchy_v2(
         if basyx_candidate is not None and basyx_candidate.source == "live":
             return basyx_candidate
     except Exception as exc:
-        logger.warning("Plant hierarchy v2 telemetry build failed; trying demo payload (%s)", exc)
+        logger.warning("Plant hierarchy v2 telemetry scope failed; trying payload fallback path (%s)", exc)
 
     try:
         payload, warning = _resolve_fallback_payload(
@@ -1624,7 +1629,7 @@ def get_plant_hierarchy_v2(
             allow_implicit_single_payload=False,
         )
         storage_backend = "demo_file"
-        process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+        process_areas_by_sku = process_areas_by_sku_from_payload(payload)
         resolved_sku, sku_warning = _resolve_sku(
             process_areas_by_sku,
             requested_sku=sku,
