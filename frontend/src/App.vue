@@ -24,7 +24,7 @@ import TenantLogo from './components/TenantLogo.vue'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
 import { isOperationalLiveSource } from './utils/sourceState'
-import { classifyOverviewRunState, documentProcessAreaCards, isComputeFailureStatus } from './utils/overviewRunState'
+import { classifyOverviewRunState, documentProcessAreaCards, isComputeFailureStatus, plantScale, totalMachineCount } from './utils/overviewRunState'
 import type { PlantHierarchyV2ProcessArea } from './types'
 
 const activePage = ref('Overview')
@@ -196,7 +196,7 @@ const insightAvailable = computed(() => {
 })
 const insightUnavailableMessage = computed(() => {
   if (insightAvailable.value) return null
-  if (computeInProgress.value) return 'AI insight is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'AI insight is still computing for this run.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.insight_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -221,7 +221,7 @@ const forecastForDisplay = computed(() => {
 const forecastUnavailableMessage = computed(() => {
   if (!showForecastOutputs.value) return null
   if (forecastForDisplay.value?.points?.length) return null
-  if (computeInProgress.value) return 'Trend outlook is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'Trend outlook is still computing for this run.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.forecast_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -235,7 +235,7 @@ const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : ma
 const maintenanceUnavailableMessage = computed(() => {
   if (!showMaintenanceOutputs.value) return null
   if (maintenanceForDisplay.value.length > 0) return null
-  if (computeInProgress.value) return 'Predictive maintenance is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'Predictive maintenance is still computing for this run.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.maintenance_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -319,6 +319,12 @@ const zoneRunState = computed(() => classifyOverviewRunState({
   liveZoneCount: liveZones.value.length,
   hasModelOutput: false,
 }))
+const hierarchyMachineAreas = computed(() => hierarchyAreas.value.map((area) => ({
+  machine_count: area.machine_count,
+  machine_ids: area.machines.map((machine) => machine.id),
+})))
+const smallPlant = computed(() => plantScale(totalMachineCount(hierarchyMachineAreas.value)) === 'small')
+const largePlant = computed(() => plantScale(totalMachineCount(hierarchyMachineAreas.value)) === 'large')
 const documentZones = computed(() => documentProcessAreaCards(
   hierarchyAreas.value.map((area) => ({
     id: area.id,
@@ -328,17 +334,24 @@ const documentZones = computed(() => documentProcessAreaCards(
   })),
   context.value?.workflowScope?.selectedProcessAreaIds ?? [],
   context.value?.workflowScope?.selectedMachineIds ?? [],
+  smallPlant.value,
+))
+const waitingForZoneStatus = computed(() => (
+  zoneRunState.value === 'computing'
+  || zoneRunState.value === 'partial'
+  || zoneRunState.value === 'loading-telemetry'
+  || zoneRunState.value === 'loading-hierarchy'
 ))
 const overviewZones = computed(() => {
   if (liveZones.value.length > 0) return liveZones.value
-  if (zoneRunState.value === 'computing' || zoneRunState.value === 'partial' || zoneRunState.value === 'loading-telemetry') {
-    return documentZones.value
-  }
+  if (!waitingForZoneStatus.value) return []
+  if (smallPlant.value || largePlant.value) return documentZones.value
   return []
 })
+const zonePanelState = computed(() => (smallPlant.value && waitingForZoneStatus.value ? null : zoneRunState.value))
 const kpiUnavailableMessage = computed(() => {
   if (dashboardError.value || kpis.value.length > 0) return null
-  if (computeInProgress.value) {
+  if (computeInProgress.value && !smallPlant.value) {
     return 'Run compute is still in progress. KPI results will appear here when the job finishes.'
   }
   if (isLoading.value) return null
@@ -373,7 +386,7 @@ const zoneUnavailableMessage = computed(() => {
 const rootCauseZones = computed(() => zones.value)
 const zonesRenderKey = computed(() => {
   const first = overviewZones.value[0]
-  return `${zoneRunState.value}|${overviewZones.value.length}|${first?.zoneId ?? 'none'}|${first?.zoneName ?? 'none'}|${first?.source ?? 'none'}`
+  return `${zonePanelState.value ?? 'familiar'}|${overviewZones.value.length}|${first?.zoneId ?? 'none'}|${first?.zoneName ?? 'none'}|${first?.source ?? 'none'}`
 })
 watch(
   [
@@ -694,12 +707,12 @@ const loadingLabel = computed(() => {
                 <span
                   :class="[
                     'inline-flex items-center rounded-full border px-3 py-1.5 font-medium',
-                    computeInProgress || isLoading
+                    (!smallPlant && computeInProgress) || isLoading
                       ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-300'
                       : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/20 dark:text-emerald-300',
                   ]"
                 >
-                  {{ computeInProgress ? 'Computing' : isLoading ? 'Refreshing' : 'Current' }}
+                  {{ !smallPlant && computeInProgress ? 'Computing' : isLoading ? 'Refreshing' : 'Current' }}
                 </span>
                 <span class="inline-flex items-center rounded-full border border-gray-300 dark:border-slate-600 px-3 py-1.5 font-medium text-gray-600 dark:text-slate-300">
                   Active run
@@ -719,7 +732,7 @@ const loadingLabel = computed(() => {
               <h3 class="text-base font-semibold text-[#9d6843] dark:text-[#ecbe41]">Production Snapshot</h3>
               <p class="text-sm text-gray-600 dark:text-slate-300">Core KPIs for throughput, quality, and utilization in the active run.</p>
             </div>
-            <KPICards :stats="kpis" :loading="isLoading && !computeInProgress" :error="dashboardError" :unavailable-message="kpiUnavailableMessage" />
+            <KPICards :stats="kpis" :loading="isLoading && (!computeInProgress || smallPlant)" :error="dashboardError" :unavailable-message="kpiUnavailableMessage" />
           </div>
 
           <div v-if="showAnomalyOutputs" class="tiemac-feature-shell space-y-3 p-5">
@@ -734,7 +747,8 @@ const loadingLabel = computed(() => {
               :loading="isLoading"
               :defer-health="computeInProgress"
               :context="context"
-              :run-state="zoneRunState"
+              :run-state="zonePanelState"
+              :familiar-plant="smallPlant"
               :unavailable-message="zoneUnavailableMessage"
               @select-zone="(zoneId) => selectRootCauseZone(zoneId)"
               @navigate-to-root-cause="(zoneId) => openRootCause(zoneId)"

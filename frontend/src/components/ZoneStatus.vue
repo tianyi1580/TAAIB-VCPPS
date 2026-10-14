@@ -12,6 +12,7 @@ const props = defineProps<{
   context?: ModelingContextContract | null
   unavailableMessage?: string | null
   runState?: OverviewRunState | null
+  familiarPlant?: boolean
 }>()
 
 // Per-zone worst health lookup
@@ -172,7 +173,7 @@ const severityStyles: Record<string, { accentColor: string; textColor: string; i
 }
 
 function cardAccent(zone: ZoneCard): string {
-  if (isDocumentCard(zone)) return 'border-amber-500'
+  if (isDocumentCard(zone) && !props.familiarPlant) return 'border-amber-500'
   return severityStyles[zone.severity]?.accentColor ?? 'border-gray-400'
 }
 
@@ -189,14 +190,14 @@ function onClick(zone: ZoneCard) {
     <div class="flex flex-wrap items-center gap-2">
       <div class="text-[14px] uppercase tracking-wide font-semibold text-[#ff720d] dark:text-[#ecbe41]">Process Area Status</div>
       <span
-        v-if="props.runState === 'computing' || props.runState === 'partial'"
+        v-if="!props.familiarPlant && (props.runState === 'computing' || props.runState === 'partial')"
         class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
       >
         {{ props.runState === 'partial' ? 'Partial' : 'Computing' }}
       </span>
     </div>
     <div class="text-[15px] text-[#7f6a5b] dark:text-[#bfa898] mt-1 mb-4">
-      {{ documentOnly ? 'These cards are the plant document. Telemetry status fills in when compute finishes.' : 'Select a process area card to focus Root Cause Analysis.' }}
+      {{ documentOnly && !props.familiarPlant ? 'These cards are the plant document. Telemetry status fills in when compute finishes.' : 'Select a process area card to focus Root Cause Analysis.' }}
     </div>
     <div
       v-if="statusBanner"
@@ -258,7 +259,10 @@ function onClick(zone: ZoneCard) {
             </div>
             <div class="flex flex-wrap items-center gap-2 text-[13px] text-[#7f6a5b] dark:text-[#bfa898] mb-2.5">
               <span v-if="formatTime(zone.updatedAt)">Last Updated: {{ formatTime(zone.updatedAt) }}</span>
-              <span class="px-1.5 py-0.5 rounded bg-[#ffe8d7] text-[#9d6843] dark:bg-[#4a352a]/70 dark:text-[#ecbe41]">
+              <span
+                v-if="!(props.familiarPlant && isDocumentCard(zone))"
+                class="px-1.5 py-0.5 rounded bg-[#ffe8d7] text-[#9d6843] dark:bg-[#4a352a]/70 dark:text-[#ecbe41]"
+              >
                 Source: {{ formatSource(zone.source) }}
               </span>
               <span

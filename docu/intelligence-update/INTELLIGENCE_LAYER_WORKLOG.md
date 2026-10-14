@@ -35,10 +35,10 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | Timescale vs Influx on this exact request | not proven from the browser capture |
 | SKU list for CCPP | verified on the server after `ab65855`: `available_skus` is `SKU1`–`SKU10`, warning says the keys were read from the live vCPPS document. |
 | Production KPI cards / throughput from `skuProduction` | on `main` in `7c97d20`. Throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. |
-| SCL-19 overview states (slide 28) | on `main` in `7c97d20`. Computing is separate from no-data. Process-area cards from the vCPPS document stay visible while compute runs. |
+| SCL-19 overview states (slide 28) | on `main`. A larger plant keeps the computing state and document cards (`7c97d20`). A plant with 4 machines or fewer keeps the familiar process-area cards. |
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
 | CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | `P10M1S4` is 320 points; the form count above is the whole plant. Scope tree comes from the vCPPS document when process areas exist. Compute still loads every sensor in one query and ignores machine checkboxes. Value parity is not on a screen. |
-| Small-plant regression | not retested in this log |
+| Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
 
 ## Handoff — production KPI cards
 
@@ -315,6 +315,10 @@ Slide 28 / SCL-19. The empty sentence "No process area status is available for t
 - A failed run says the run failed, including when the page is serving the previous successful result.
 - Process-area cards for the wait come from `GET /api/plant-hierarchy/v2` (the vCPPS document). They are labeled Source: vCPPS document and "Telemetry still computing". They are not telemetry scores. Live cards replace them when compute returns zone status. If some live cards are already present, the block is labeled Partial.
 - This does not change `run_compute` or the Timescale window load.
+
+## 2026-10-14 — Four-machine overview stays on the familiar cards
+
+Slide 28, the 4-machine half. A plant with 4 machines or fewer still gets process-area cards immediately, using the existing card wording and the existing Root Cause click once live status arrives. It does not get the large-plant Computing chip or the "browse the plant document" line. Plants with more than 4 machines keep that computing state. Machine, sensor, and actuator expansion stays on the Plant Hierarchy page. `run_compute` is unchanged.
 
 ## 2026-10-14 — Clock count uses the form window
 
