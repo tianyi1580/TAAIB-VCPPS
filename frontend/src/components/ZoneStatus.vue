@@ -141,7 +141,7 @@ const statusBanner = computed(() => {
         ? 'Still reading telemetry. These areas stay on screen from the plant document.'
         : 'Still reading telemetry.'
     case 'partial':
-      return props.progressNote || 'Partial results. Compute is still running, and cards already filled stay on screen.'
+      return 'Partial results. Compute is still running, and cards already filled stay on screen.'
     case 'failure':
       return props.unavailableMessage || 'This run failed before process area status was available.'
     case 'no-data':

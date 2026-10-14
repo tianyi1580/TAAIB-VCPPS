@@ -976,14 +976,21 @@ def _dashboard_while_compute_runs(
     frontend_selected_hint: list[str],
     status: str,
     stage: str = "queued",
+    partial: dict[str, Any] | None = None,
 ) -> DashboardResponse:
     """Return the dashboard shell while compute is off the request thread."""
     dashboard = build_dashboard(context)
     dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
+    ready = partial if isinstance(partial, dict) else {}
+    if ready.get("kpis"):
+        dashboard_payload["kpis"] = ready["kpis"]
+    if ready.get("zoneStatus"):
+        dashboard_payload["zoneStatus"] = ready["zoneStatus"]
     meta = dict(dashboard_payload.get("meta") or {})
     meta["run_compute_status"] = status
     meta["run_compute_stage"] = stage if stage in {"queued", "reading", "scoring"} else "queued"
     meta["run_compute_in_progress"] = status in {"queued", "running"}
+    meta["run_compute_partial"] = bool(ready.get("kpis") or ready.get("zoneStatus"))
     if meta["run_compute_in_progress"]:
         meta["run_compute_fallback"] = False
         if not dashboard_payload.get("kpis"):
@@ -1050,6 +1057,7 @@ def get_dashboard(
                     frontend_selected_hint,
                     str(job.get("status") or "running"),
                     str(job.get("stage") or "queued"),
+                    job.get("partial_payload") if isinstance(job.get("partial_payload"), dict) else None,
                 )
             if refresh:
                 started = start_run_compute(runId, force_refresh=True)

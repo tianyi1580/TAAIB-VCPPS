@@ -132,6 +132,41 @@ class RunJobTests(unittest.TestCase):
         self.assertEqual(run_jobs.peek_run_compute("run-s")["stage"], "scoring")
         self.assertEqual(store.sessions["run-s"]["run_compute_job"]["stage"], "scoring")
 
+    def test_partial_cards_stay_while_scoring_and_drop_when_the_job_ends(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-p"] = {"run_id": "run-p"}
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow(run_id, force_refresh=False):
+            run_jobs.note_run_partial(run_id, {
+                "kpis": [{"id": "throughput", "value": 234.67}],
+                "zoneStatus": [{"zoneId": "P1"}],
+            })
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": [{"id": "throughput", "value": 234.67}]}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            run_jobs.start_run_compute("run-p", force_refresh=True)
+            self.assertTrue(started.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-p")
+            release.set()
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-p")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(while_scoring["status"], "running")
+        self.assertEqual(while_scoring["partial_payload"]["kpis"][0]["value"], 234.67)
+        self.assertEqual(while_scoring["partial_payload"]["zoneStatus"][0]["zoneId"], "P1")
+        self.assertEqual(finished["status"], "completed")
+        self.assertNotIn("partial_payload", finished)
+        self.assertNotIn("partial_payload", store.sessions["run-p"]["run_compute_job"])
+        run_jobs.note_run_partial("run-p", {"kpis": [{"id": "throughput"}]})
+        self.assertNotIn("partial_payload", run_jobs.peek_run_compute("run-p"))
+
 
 class ModelingContextJobStoreTests(unittest.TestCase):
     def test_patch_and_idempotency_key_round_trip(self):

@@ -171,6 +171,31 @@ def _ensure_recovered() -> None:
         logger.info("Marked interrupted run compute failed after restart: run_id=%s", run_id)
 
 
+def note_run_partial(run_id: str, payload: Dict[str, Any]) -> None:
+    """Keep cards that are already ready while scoring is still going.
+
+    The finished dashboard is still written by the compute itself. This copy
+    is dropped when the job ends, so a restart cannot show it as the result.
+    """
+    key = str(run_id or "").strip()
+    if not key or not isinstance(payload, dict):
+        return
+    if not payload.get("kpis") and not payload.get("zoneStatus"):
+        return
+    _ensure_recovered()
+    with _lock:
+        job = _jobs.get(key)
+        if not job or job.get("status") not in _ACTIVE:
+            return
+        job["partial_payload"] = {
+            "kpis": list(payload.get("kpis") or []),
+            "zoneStatus": list(payload.get("zoneStatus") or []),
+        }
+        job["updated_at"] = datetime.now(timezone.utc).isoformat()
+        stored = dict(job)
+    _persist(key, stored)
+
+
 def note_run_stage(run_id: str, stage: str) -> None:
     """Record queued, reading, or scoring. This does not change the Timescale read."""
     key = str(run_id or "").strip()
@@ -309,6 +334,7 @@ def _execute(run_id: str) -> None:
         else:
             job["status"] = "failed"
             job["detail"] = str(status or "run_compute_failed")
+        job.pop("partial_payload", None)
         job["updated_at"] = datetime.now(timezone.utc).isoformat()
         finished = dict(job)
         logger.info(

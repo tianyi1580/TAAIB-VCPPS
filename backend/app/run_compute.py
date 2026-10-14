@@ -1922,6 +1922,85 @@ def _is_cache_fresh(existing: Dict[str, Any], ttl_seconds: int) -> bool:
     return age_seconds <= max(ttl_seconds, 0)
 
 
+def _ready_production_kpis(
+    *,
+    kpi_proxy: Dict[str, float],
+    gold_df: pd.DataFrame,
+    production_metrics: Dict[str, Any],
+    throughput_alignment_source: str,
+    throughput_col_used: str,
+    quality_col_used: str,
+    downtime_col_used: str,
+    vcpps: str,
+    sku_values: list[str],
+    window_seconds: float,
+) -> tuple[list[Dict[str, Any]], Optional[float], bool, str]:
+    """KPI cards that can be shown before model scoring finishes."""
+    throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
+    throughput_note = str(production_metrics.get("signal_note") or "").strip()
+    if not throughput_note:
+        if throughput_col_used == "throughput_proxy":
+            throughput_note = "Estimated from available plant data."
+        elif throughput_col_used == "throughput_kpi_units_per_hour":
+            throughput_note = "Calculated from available production data."
+        elif throughput_col_used == "throughput_units_per_hour":
+            throughput_note = "Calculated from production readings."
+        else:
+            throughput_note = "Estimated from available plant data."
+    throughput_is_proxy = (
+        "proxy" in str(throughput_alignment_source or "").lower()
+        or str(production_metrics.get("signal_status") or "").lower() != "ok"
+    )
+    quality_source_mode = ""
+    if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
+        quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
+        if not quality_modes.empty:
+            quality_source_mode = str(quality_modes.value_counts().idxmax())
+    quality_is_proxy = (
+        quality_col_used == "derived_from_missing_data_rate"
+        or bool(quality_source_mode and "real_counter_yield" not in quality_source_mode.lower())
+    )
+    downtime_source_mode = ""
+    if "downtime_kpi_source" in gold_df.columns and not gold_df.empty:
+        downtime_modes = gold_df["downtime_kpi_source"].dropna().astype(str)
+        if not downtime_modes.empty:
+            downtime_source_mode = str(downtime_modes.value_counts().idxmax())
+    downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
+    oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
+    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    cards = apply_document_production_kpis(
+        [
+            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
+            {
+                "id": "throughput",
+                "label": "Throughput",
+                "value": round(kpi_proxy["throughput"], 2),
+                "unit": "units/hr",
+                "deltaValue": 0.0,
+                "deltaLabel": "" if throughput_available else throughput_note,
+                "status": "neutral" if throughput_available else "warning",
+                "sourceMode": "estimated" if throughput_is_proxy else "measured",
+            },
+            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
+            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
+        ],
+        document_window_units,
+    )
+    return cards, document_window_units, document_window_units is not None, throughput_note
+
+
+def _note_run_partial(run_id: str, *, kpis: list[Dict[str, Any]], zone_cards: list[Dict[str, Any]]) -> None:
+    """Show the cards that are ready. Scoring continues after this."""
+    if not kpis and not zone_cards:
+        return
+    try:
+        from .run_jobs import note_run_partial
+
+        note_run_partial(run_id, {"kpis": kpis, "zoneStatus": zone_cards})
+    except Exception:
+        logger.exception("Could not record partial dashboard cards: run_id=%s", run_id)
+
+
 def _note_run_stage(run_id: str, stage: str) -> None:
     """Tell the overview which sentence to show. The telemetry read itself is unchanged."""
     try:
@@ -2270,6 +2349,19 @@ def compute_and_persist_run_dashboard(
     compatibility = build_model_compatibility_report(vcpps, lookback_hours=72)
     gold_layer.update(_build_gold_layer(scoped_clean_df, kpi_proxy, zone_cards, maintenance_items, points, model_lifecycle))
     gold_layer["model_compatibility"] = compatibility
+    production_kpis, document_window_units, throughput_from_document, throughput_note = _ready_production_kpis(
+        kpi_proxy=kpi_proxy,
+        gold_df=gold_df,
+        production_metrics=production_metrics,
+        throughput_alignment_source=throughput_alignment_source,
+        throughput_col_used=throughput_col_used,
+        quality_col_used=quality_col_used,
+        downtime_col_used=downtime_col_used,
+        vcpps=vcpps,
+        sku_values=sku_values,
+        window_seconds=window_seconds,
+    )
+    _note_run_partial(run_id, kpis=production_kpis, zone_cards=zone_cards)
     scored_gold_df = None
     live_model_summary: Dict[str, Any] = {
         "status": "skipped_not_selected",
@@ -2490,41 +2582,6 @@ def compute_and_persist_run_dashboard(
     gold_layer["maintenance"] = maintenance_items
     gold_layer["forecast_tail"] = points[-20:] if len(points) > 20 else points
 
-    throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
-    throughput_note = str(production_metrics.get("signal_note") or "").strip()
-    if not throughput_note:
-        if throughput_col_used == "throughput_proxy":
-            throughput_note = "Estimated from available plant data."
-        elif throughput_col_used == "throughput_kpi_units_per_hour":
-            throughput_note = "Calculated from available production data."
-        elif throughput_col_used == "throughput_units_per_hour":
-            throughput_note = "Calculated from production readings."
-        else:
-            throughput_note = "Estimated from available plant data."
-    throughput_is_proxy = (
-        "proxy" in str(throughput_alignment_source or "").lower()
-        or str(production_metrics.get("signal_status") or "").lower() != "ok"
-    )
-    quality_source_mode = ""
-    if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
-        quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
-        if not quality_modes.empty:
-            quality_source_mode = str(quality_modes.value_counts().idxmax())
-    quality_is_proxy = (
-        quality_col_used == "derived_from_missing_data_rate"
-        or bool(quality_source_mode and "real_counter_yield" not in quality_source_mode.lower())
-    )
-    downtime_source_mode = ""
-    if "downtime_kpi_source" in gold_df.columns and not gold_df.empty:
-        downtime_modes = gold_df["downtime_kpi_source"].dropna().astype(str)
-        if not downtime_modes.empty:
-            downtime_source_mode = str(downtime_modes.value_counts().idxmax())
-    downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
-    oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
-
-    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
-    throughput_from_document = document_window_units is not None
-
     confidence_score = float((live_forecast_summary or {}).get("reliabilityScore") or 0.0) if forecast_selected else 0.0
     forecast_starts_utc = next(
         (str(item.get("timestampUtc")) for item in points if str(item.get("phase") or "").startswith("forecast") and item.get("timestampUtc")),
@@ -2532,24 +2589,7 @@ def compute_and_persist_run_dashboard(
     )
 
     payload = {
-        "kpis": apply_document_production_kpis(
-            [
-                {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
-                {
-                    "id": "throughput",
-                    "label": "Throughput",
-                    "value": round(kpi_proxy["throughput"], 2),
-                    "unit": "units/hr",
-                    "deltaValue": 0.0,
-                    "deltaLabel": "" if throughput_available else throughput_note,
-                    "status": "neutral" if throughput_available else "warning",
-                    "sourceMode": "estimated" if throughput_is_proxy else "measured",
-                },
-                {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
-                {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
-            ],
-            document_window_units,
-        ),
+        "kpis": production_kpis,
         "zoneStatus": zone_cards,
         "insight": payload_insight,
         "forecast": {

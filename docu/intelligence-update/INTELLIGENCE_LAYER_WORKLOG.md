@@ -466,3 +466,12 @@ Slide 10 asks the page to say what the run is doing. A long job stayed on one Co
 - There is no percent. The large-plant Computing chip stays. A plant with 4 machines or fewer does not get that chip.
 - The Timescale read and the plant-hierarchy pages are unchanged.
 
+## 2026-10-15 — Partial cards stay on screen while scoring continues
+
+Slide 10 and slide 28. The stage line said scoring, but the KPI cards and process-area scores still arrived in one step at the end.
+
+- Once those cards are ready, the overview keeps them and labels the block Partial. Scoring continues.
+- A plant document throughput still replaces the telemetry placeholder. OEE, downtime, and quality yield stay unavailable when that document value is present.
+- The partial copy is dropped when the job finishes or fails. It is not the saved result after a restart.
+- The Timescale read and the plant-hierarchy pages are unchanged.
+

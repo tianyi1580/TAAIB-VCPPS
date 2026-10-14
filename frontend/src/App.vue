@@ -330,7 +330,7 @@ const zoneRunState = computed(() => classifyOverviewRunState({
   computeInProgress: computeInProgress.value,
   computeFailed: computeFailed.value,
   liveZoneCount: liveZones.value.length,
-  hasModelOutput: false,
+  hasModelOutput: Boolean(dashboardData.value?.meta?.run_compute_partial) && kpis.value.length > 0,
 }))
 const hierarchyMachineAreas = computed(() => hierarchyAreas.value.map((area) => ({
   machine_count: area.machine_count,

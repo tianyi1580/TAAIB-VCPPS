@@ -150,12 +150,28 @@ export function useDashboardData(context: { value: ModelingContextContract | nul
         && data.value?.forecast?.points?.length
         && !nextData.forecast?.points?.length
       )
-      if (!keepVisibleForecast) {
+      const keepHeldPartial = Boolean(
+        isComputeInProgress(nextData)
+        && data.value?.meta?.run_compute_partial
+        && !nextData.meta?.run_compute_partial
+      )
+      if (keepHeldPartial && data.value) {
+        data.value = {
+          ...data.value,
+          meta: {
+            ...data.value.meta,
+            run_compute_in_progress: true,
+            run_compute_partial: true,
+            run_compute_stage: nextData.meta?.run_compute_stage ?? data.value.meta?.run_compute_stage,
+            run_compute_status: nextData.meta?.run_compute_status ?? data.value.meta?.run_compute_status,
+          },
+        }
+      } else if (!keepVisibleForecast) {
         data.value = nextData
       }
       activeRunId.value = currentRunId
       error.value = null
-      if (isComputeInProgress(nextData) || keepVisibleForecast) {
+      if (isComputeInProgress(nextData) || keepVisibleForecast || keepHeldPartial) {
         pollTimer = setTimeout(() => {
           if ((context.value?.runId || '') === currentRunId) {
             void load(false)
