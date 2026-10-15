@@ -1,4 +1,4 @@
-import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, DashboardResponse, HealthMonitoringResponse, ModelingContextContract, OptimizationComparisonResponse, PlantHierarchyResponse, PlantHierarchyV2Response, PlatformJsonObject, TenantsResponse, VCPPSContextResponse, VCPPSListResponse, VCPPSSimulationControlResponse, VCPPSSimulationStateResponse } from '../types'
+import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, DashboardResponse, HealthMonitoringResponse, ModelingContextContract, OptimizationComparisonResponse, PlantHierarchyResponse, PlantHierarchyV2Response, PlantMachineDetailResponse, PlantMachinePageResponse, PlantManifestResponse, PlantScopeKeyPageResponse, PlatformJsonObject, TenantsResponse, VCPPSContextResponse, VCPPSListResponse, VCPPSSimulationControlResponse, VCPPSSimulationStateResponse } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -231,6 +231,100 @@ export async function fetchPlantHierarchyV2(query: PlantHierarchyV2Query): Promi
   if (query.runId) params.runId = query.runId
 
   const res = await fetch(apiUrl('/api/plant-hierarchy/v2', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantManifest(query: PlantHierarchyV2Query): Promise<PlantManifestResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+  }
+  if (query.sku) params.sku = query.sku
+  const res = await fetch(apiUrl('/api/plant-hierarchy/manifest', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantMachinePage(query: PlantHierarchyV2Query & {
+  areaId: string
+  cursor?: string
+  pageSize?: number
+}): Promise<PlantMachinePageResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+  }
+  if (query.sku) params.sku = query.sku
+  if (query.cursor) params.cursor = query.cursor
+  if (query.pageSize) params.pageSize = String(query.pageSize)
+  const res = await fetch(apiUrl(`/api/plant-hierarchy/areas/${encodeURIComponent(query.areaId)}/machines`, params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantScopeKeys(query: PlantHierarchyV2Query & {
+  cursor?: string
+  pageSize?: number
+}): Promise<PlantScopeKeyPageResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+    pageSize: String(query.pageSize || 100),
+  }
+  if (query.sku) params.sku = query.sku
+  if (query.cursor) params.cursor = query.cursor
+  const res = await fetch(apiUrl('/api/plant-hierarchy/scope-keys', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantMachineDetail(query: PlantHierarchyV2Query & {
+  scopeKey: string
+}): Promise<PlantMachineDetailResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+    scopeKey: query.scopeKey,
+  }
+  if (query.sku) params.sku = query.sku
+  const res = await fetch(apiUrl('/api/plant-hierarchy/machine', params))
   if (!res.ok) {
     let detail = res.statusText
     try {

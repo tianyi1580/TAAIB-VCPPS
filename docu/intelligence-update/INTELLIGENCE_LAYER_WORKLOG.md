@@ -11,13 +11,13 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **18%**. Gate A is not closed.
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **24%**. Gate A is not closed. The move from 18% is slide 22 SCL-01 and SCL-02 in code, plus the live inventory the operator opened on 2026-10-15.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01 and SCL-02 are in code. The first hierarchy response for a plant with more than 4 machines is area counts. Machines load 20 at a time, and one machine's signals load when that card is opened. A plant with 4 machines or fewer still uses the full hierarchy. Not a PASS. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is one batch of machines at a time, sensors and actuators. Apply on Plant Hierarchy stores the machine ids and starts that read again. Select all keeps the whole plant. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
@@ -38,7 +38,7 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 overview states (slide 28) | on `main`. A larger plant keeps the computing state and document cards (`7c97d20`). A plant with 4 machines or fewer keeps the familiar process-area cards. |
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
 | P10M1S4 value check | checked 2026-10-15 on the live API. 320 points, min 5.4442, max 25, avg 19.4161. Grafana showed 5.44 / 25 / 19.4 for the same window. |
-| CP01 remainder, CP02 paged hierarchy | One signal matches. A finished run stores the zero-row count, and the overview shows that sentence even when the count is zero. Hierarchy paging is not started. Compute reads sensors and actuators in machine batches. |
+| CP01 remainder, CP02 paged hierarchy | One signal matches. A finished run stores the zero-row count, and the overview shows that sentence even when the count is zero. Plants with more than 4 machines load a manifest, then machine pages. Compute reads sensors and actuators in machine batches. |
 | Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
 
 ## Handoff — production KPI cards
@@ -431,3 +431,18 @@ Slide 20 A-G05. The 13 Oct 504 is the browser capture: nginx closed `POST /api/m
 Slide 17 MIG-16 and slide 20 A-G03. A missing model file is reported as unavailable. The compatibility text no longer tells the operator to read Influx when the profile source is Timescale. The overview line on a new run says the window was read from Timescale and the Influx event tables were not used.
 
 Gate A is not PASS. A-G04 still needs a live 4-machine plant check. The anomaly model file is still absent, so no anomaly score exists.
+
+## 2026-10-15 — Live inventory confirms the Timescale contract
+
+The operator opened `GET /api/telemetry-access` on the running site. The body says `backend: timescale`, `influxEventTables: skipped`, and anomaly, forecast, and maintenance models are `unavailable`. The analytical paths are the window count, the one-signal stats check, and the batched sensor/actuator read. The Influx event tables and the label-input helper are classified as skipped. Both gateway timeouts are in that body: the 13 Oct nginx 504, and the earlier large-count 504 as the same request-budget class. This is the running-process inventory for A-G01 and the classification for A-G05. It is not a Gate A PASS.
+
+## 2026-10-15 — Hierarchy manifest and machine pages
+
+Slide 22 SCL-01 and SCL-02. Slide 28 SCL-19 keeps the familiar screen for a small plant.
+
+- `GET /api/plant-hierarchy/manifest` returns area ids, labels, and machine/sensor/actuator counts. It does not return machine cards or signal lists.
+- A plant with more than 4 machines uses that manifest first. **Show machines** loads 20 cards. **Load more machines** uses the next cursor. Opening a card loads that machine's sensors and actuators.
+- **Select all** loads selection keys in pages of 100. Those keys do not include signal lists. Apply still stores an empty machine list when every machine is selected, so the Timescale read stays the whole window.
+- A plant with 4 machines or fewer still calls `GET /api/plant-hierarchy/v2` and keeps the full cards.
+- This does not change which signals a run analyzes. An empty machine list remains the whole plant. A subset still limits the read to those machines.
+

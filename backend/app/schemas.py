@@ -376,6 +376,67 @@ class PlantHierarchyV2Response(BaseModel):
     process_areas: List[PlantHierarchyV2ProcessArea] = Field(default_factory=list)
 
 
+class PlantManifestArea(BaseModel):
+    id: str
+    label: str
+    machineCount: int
+    sensorCount: int
+    actuatorCount: int
+
+
+class PlantManifestResponse(BaseModel):
+    tenant: str
+    vcpps: str
+    sku: str
+    source: str
+    storage_backend: str
+    revision: str
+    totalAreas: int
+    totalMachines: int
+    totalSensors: int
+    totalActuators: int
+    smallPlant: bool
+    warning: Optional[str] = None
+    areas: List[PlantManifestArea] = Field(default_factory=list)
+
+
+class PlantMachineCard(BaseModel):
+    id: str
+    label: str
+    status: str
+    kind: str
+    sensorCount: int
+    actuatorCount: int
+
+
+class PlantMachinePageResponse(BaseModel):
+    areaId: str
+    revision: str
+    offset: int
+    pageSize: int
+    totalMachines: int
+    nextCursor: Optional[str] = None
+    machines: List[PlantMachineCard] = Field(default_factory=list)
+
+
+class PlantScopeKeyPageResponse(BaseModel):
+    revision: str
+    offset: int
+    pageSize: int
+    totalMachines: int
+    nextCursor: Optional[str] = None
+    scopeKeys: List[str] = Field(default_factory=list)
+
+
+class PlantMachineDetailResponse(BaseModel):
+    id: str
+    label: str
+    areaId: str
+    summary: str
+    sensors: List[PlantHierarchyV2DetailItem] = Field(default_factory=list)
+    actuators: List[PlantHierarchyV2DetailItem] = Field(default_factory=list)
+
+
 class DashboardResponse(BaseModel):
     kpis: List[KPIStat]
     zoneStatus: List[ZoneCard]

@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { fetchPlantHierarchyV2, updateModelingContextMachineScope } from '../api/dashboard'
+import { fetchPlantHierarchyV2, fetchPlantMachineDetail, fetchPlantMachinePage, fetchPlantManifest, fetchPlantScopeKeys, updateModelingContextMachineScope } from '../api/dashboard'
 import { useModelingContext } from '../composables/useModelingContext'
 import { formatLocalTimeRange } from '../utils/displayLabels'
 import type {
   ModelingContextContract,
   PlantHierarchyV2DetailItem,
   PlantHierarchyV2Machine,
+  PlantHierarchyV2MachineDetail,
   PlantHierarchyV2ProcessArea,
   PlantHierarchyV2Response,
+  PlantMachineCard,
+  PlantManifestResponse,
 } from '../types'
 
 type MachineSectionKey = 'nameplate' | 'sensors' | 'actuators' | 'technical' | 'operating' | 'safety' | 'documentation'
@@ -32,6 +35,10 @@ const { setContext } = useModelingContext()
 const hierarchy = ref<PlantHierarchyV2Response | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
+const pagedMode = ref(false)
+const areaNextCursor = ref<Record<string, string | null>>({})
+const areaPageLoading = ref<string | null>(null)
+const scopeLoading = ref(false)
 const selectedAreaIds = ref<string[]>([])
 const selectedMachineScopeKeys = ref<string[]>([])
 const focusedMachineScopeKey = ref<string | null>(null)
@@ -53,7 +60,11 @@ const contextWindow = computed(() => {
 })
 
 const totalAreas = computed(() => hierarchy.value?.process_areas.length ?? 0)
-const totalMachines = computed(() => hierarchy.value?.process_areas.reduce((sum, area) => sum + area.machines.length, 0) ?? 0)
+const totalMachines = computed(() => {
+  const documented = hierarchy.value?.selection_summary.total_machines
+  if (pagedMode.value && typeof documented === 'number') return documented
+  return hierarchy.value?.process_areas.reduce((sum, area) => sum + area.machines.length, 0) ?? 0
+})
 const selectedAreaCount = computed(() => selectedAreaIds.value.length)
 const selectedMachineCount = computed(() => selectedMachineScopeKeys.value.length)
 
@@ -190,9 +201,22 @@ function setMachineSelection(area: PlantHierarchyV2ProcessArea, machineId: strin
   selectedAreaIds.value = Array.from(areaSet)
 }
 
-function handleAreaCheck(area: PlantHierarchyV2ProcessArea, event: Event) {
+async function handleAreaCheck(area: PlantHierarchyV2ProcessArea, event: Event) {
   const checked = (event.target as HTMLInputElement | null)?.checked ?? false
-  setAreaSelection(area, checked)
+  let target = area
+  if (pagedMode.value && checked && areaNextCursor.value[area.id] !== null) {
+    scopeLoading.value = true
+    try {
+      await ensureAreaMachines(area.id)
+      target = hierarchy.value?.process_areas.find((item) => item.id === area.id) ?? area
+    } catch (e) {
+      applyNotice.value = e instanceof Error ? e.message : 'Could not load machines for this area.'
+      return
+    } finally {
+      scopeLoading.value = false
+    }
+  }
+  setAreaSelection(target, checked)
 }
 
 function handleMachineCheck(area: PlantHierarchyV2ProcessArea, machineId: string, event: Event) {
@@ -200,9 +224,37 @@ function handleMachineCheck(area: PlantHierarchyV2ProcessArea, machineId: string
   setMachineSelection(area, machineId, checked)
 }
 
-function focusMachine(area: PlantHierarchyV2ProcessArea, machineId: string) {
+async function focusMachine(area: PlantHierarchyV2ProcessArea, machineId: string) {
   focusedMachineScopeKey.value = machineScopeKey(area.id, machineId)
   applyNotice.value = null
+  if (!pagedMode.value || !props.context.tenantId || !props.context.vcppsId) return
+  const current = area.machines.find((item) => item.id === machineId)
+  if (!current || current.detail.summary) return
+  try {
+    const detail = await fetchPlantMachineDetail({
+      tenant: props.context.tenantId,
+      vcpps: props.context.vcppsId,
+      sku: requestedSku(),
+      scopeKey: machineId,
+    })
+    const latest = hierarchy.value?.process_areas.find((item) => item.id === area.id)
+    if (!latest) return
+    replaceAreaMachines(area.id, latest.machines.map((item) => (
+      item.id === machineId
+        ? {
+          ...item,
+          detail: {
+            ...item.detail,
+            summary: detail.summary,
+            sensors: detail.sensors,
+            actuators: detail.actuators,
+          },
+        }
+        : item
+    )))
+  } catch (e) {
+    applyNotice.value = e instanceof Error ? e.message : 'Could not load this machine.'
+  }
 }
 
 function machineSectionItems(machine: PlantHierarchyV2Machine, key: MachineSectionKey): PlantHierarchyV2DetailItem[] {
@@ -225,10 +277,148 @@ function formatMachineDetailValue(item: PlantHierarchyV2DetailItem): string | nu
   return text
 }
 
-function selectAllScope() {
+function requestedSku(): string | undefined {
+  if (props.context.skuMode === 'all') return undefined
+  return props.context.sku || props.context.skuValues?.[0]
+}
+
+function emptyMachineDetail(): PlantHierarchyV2MachineDetail {
+  return {
+    summary: '',
+    nameplate: [],
+    sensors: [],
+    actuators: [],
+    technical: [],
+    operating: [],
+    safety: [],
+    documentation: [],
+    unavailable_sections: [],
+    technical_details: {},
+  }
+}
+
+function cardFromPage(row: PlantMachineCard): PlantHierarchyV2Machine {
+  return {
+    id: row.id,
+    label: row.label,
+    status: row.status,
+    kind: row.kind,
+    sensor_count: row.sensorCount,
+    actuator_count: row.actuatorCount,
+    detail_sections_available: [],
+    detail: emptyMachineDetail(),
+  }
+}
+
+function manifestToHierarchy(manifest: PlantManifestResponse): PlantHierarchyV2Response {
+  return {
+    source: manifest.source,
+    storage_backend: manifest.storage_backend,
+    warning: manifest.warning,
+    warnings: manifest.warning ? [manifest.warning] : [],
+    context: {
+      tenant: manifest.tenant,
+      vcpps: manifest.vcpps,
+      sku: manifest.sku,
+      horizon: props.context.horizon,
+      time_window_start_utc: props.context.timeRangeStartUtc,
+      time_window_end_utc: props.context.timeRangeEndUtc,
+      run_id: props.context.runId,
+    },
+    selection_summary: {
+      total_process_areas: manifest.totalAreas,
+      total_machines: manifest.totalMachines,
+      default_selected_process_areas: 0,
+      default_selected_machines: 0,
+    },
+    process_areas: manifest.areas.map((area) => ({
+      id: area.id,
+      label: area.label,
+      status: 'ready',
+      machine_count: area.machineCount,
+      selected_default: false,
+      machines: [],
+    })),
+  }
+}
+
+function replaceAreaMachines(areaId: string, machines: PlantHierarchyV2Machine[]) {
   if (!hierarchy.value) return
-  selectedAreaIds.value = hierarchy.value.process_areas.map((area) => area.id)
-  selectedMachineScopeKeys.value = allMachineScopeKeys()
+  hierarchy.value = {
+    ...hierarchy.value,
+    process_areas: hierarchy.value.process_areas.map((area) => (
+      area.id === areaId ? { ...area, machines } : area
+    )),
+  }
+}
+
+async function loadAreaPage(areaId: string) {
+  if (!hierarchy.value || !props.context.tenantId || !props.context.vcppsId) return
+  if (areaNextCursor.value[areaId] === null) return
+  const area = hierarchy.value.process_areas.find((item) => item.id === areaId)
+  if (!area || area.machine_count === 0) {
+    areaNextCursor.value = { ...areaNextCursor.value, [areaId]: null }
+    return
+  }
+  areaPageLoading.value = areaId
+  try {
+    const page = await fetchPlantMachinePage({
+      tenant: props.context.tenantId,
+      vcpps: props.context.vcppsId,
+      sku: requestedSku(),
+      areaId,
+      cursor: areaNextCursor.value[areaId] || undefined,
+      pageSize: 20,
+    })
+    const current = hierarchy.value.process_areas.find((item) => item.id === areaId)
+    replaceAreaMachines(areaId, [...(current?.machines ?? []), ...page.machines.map(cardFromPage)])
+    areaNextCursor.value = { ...areaNextCursor.value, [areaId]: page.nextCursor ?? null }
+  } finally {
+    areaPageLoading.value = null
+  }
+}
+
+async function ensureAreaMachines(areaId: string) {
+  let guard = 0
+  while (guard < 200 && areaNextCursor.value[areaId] !== null) {
+    await loadAreaPage(areaId)
+    guard += 1
+  }
+}
+
+async function selectAllScope() {
+  if (!hierarchy.value || !props.context.tenantId || !props.context.vcppsId) return
+  if (!pagedMode.value) {
+    selectedAreaIds.value = hierarchy.value.process_areas.map((area) => area.id)
+    selectedMachineScopeKeys.value = allMachineScopeKeys()
+    return
+  }
+  scopeLoading.value = true
+  applyNotice.value = null
+  try {
+    const keys: string[] = []
+    let cursor: string | undefined
+    let guard = 0
+    while (guard < 500) {
+      const page = await fetchPlantScopeKeys({
+        tenant: props.context.tenantId,
+        vcpps: props.context.vcppsId,
+        sku: requestedSku(),
+        cursor,
+        pageSize: 100,
+      })
+      keys.push(...page.scopeKeys)
+      if (!page.nextCursor) break
+      cursor = page.nextCursor
+      guard += 1
+    }
+    selectedAreaIds.value = hierarchy.value.process_areas.map((area) => area.id)
+    selectedMachineScopeKeys.value = keys
+  } catch (e) {
+    applyNotice.value = e instanceof Error ? e.message : 'Could not load the machine list.'
+  } finally {
+    scopeLoading.value = false
+  }
 }
 
 function clearScopeSelection() {
@@ -238,6 +428,18 @@ function clearScopeSelection() {
 
 function initializeSelectionFromContext() {
   if (!hierarchy.value) return
+
+  if (pagedMode.value) {
+    const allAreaIds = hierarchy.value.process_areas.map((area) => area.id)
+    const existingScope = props.context.workflowScope
+    const scopedAreaIds = existingScope?.selectedProcessAreaIds ?? []
+    const scopedMachineScopeKeys = existingScope?.selectedMachineScopeKeys ?? []
+    selectedAreaIds.value = scopedAreaIds.filter((id) => allAreaIds.includes(id))
+    selectedMachineScopeKeys.value = [...scopedMachineScopeKeys]
+    focusedMachineScopeKey.value = existingScope?.focusedMachineScopeKey ?? null
+    applyNotice.value = null
+    return
+  }
 
   const allAreaIds = hierarchy.value.process_areas.map((area) => area.id)
   const allScopeKeys = allMachineScopeKeys()
@@ -356,19 +558,29 @@ async function loadHierarchy() {
   loading.value = true
   error.value = null
   showTechnicalDetails.value = false
+  pagedMode.value = false
+  areaNextCursor.value = {}
   try {
-    const requestedSku = props.context.skuMode === 'all'
-      ? undefined
-      : (props.context.sku || props.context.skuValues?.[0])
-    hierarchy.value = await fetchPlantHierarchyV2({
+    const sku = requestedSku()
+    const manifest = await fetchPlantManifest({
       tenant: props.context.tenantId,
       vcpps: props.context.vcppsId,
-      sku: requestedSku,
-      horizon: props.context.horizon,
-      timeRangeStartUtc: props.context.timeRangeStartUtc,
-      timeRangeEndUtc: props.context.timeRangeEndUtc,
-      runId: props.context.runId,
+      sku,
     })
+    if (manifest.smallPlant) {
+      hierarchy.value = await fetchPlantHierarchyV2({
+        tenant: props.context.tenantId,
+        vcpps: props.context.vcppsId,
+        sku,
+        horizon: props.context.horizon,
+        timeRangeStartUtc: props.context.timeRangeStartUtc,
+        timeRangeEndUtc: props.context.timeRangeEndUtc,
+        runId: props.context.runId,
+      })
+    } else {
+      pagedMode.value = true
+      hierarchy.value = manifestToHierarchy(manifest)
+    }
     initializeSelectionFromContext()
   } catch (e) {
     error.value = e instanceof Error ? e.message : 'Failed to load plant hierarchy'
@@ -415,6 +627,9 @@ watch(
           <h2 class="text-xl md:text-2xl font-bold text-slate-900 dark:text-slate-100">Plant Workflow Scope</h2>
           <p class="text-sm md:text-base text-slate-600 dark:text-slate-300 mt-1">
             Choose process areas and machines for this Intelligence Layer run.
+          </p>
+          <p v-if="pagedMode" class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Area counts are loaded. Machine cards load 20 at a time. Opening a machine loads its signals.
           </p>
         </div>
         <div
@@ -489,9 +704,10 @@ watch(
             <button
               type="button"
               class="tiemac-btn-secondary rounded-lg px-3 py-2 text-sm font-medium"
+              :disabled="scopeLoading"
               @click="selectAllScope"
             >
-              Select all
+              {{ scopeLoading ? 'Loading machines…' : 'Select all' }}
             </button>
             <button
               type="button"
@@ -595,10 +811,36 @@ watch(
               </button>
 
               <div
-                v-if="!area.machines.length"
+                v-if="!area.machines.length && pagedMode && area.machine_count > 0"
+                class="rounded-xl border border-dashed border-slate-300 dark:border-slate-600 px-3 py-4 text-sm text-slate-600 dark:text-slate-300"
+              >
+                <button
+                  type="button"
+                  class="tiemac-btn-secondary rounded-lg px-3 py-2 text-sm font-medium"
+                  :disabled="areaPageLoading === area.id"
+                  @click="loadAreaPage(area.id)"
+                >
+                  {{ areaPageLoading === area.id ? 'Loading machines…' : `Show machines (${area.machine_count})` }}
+                </button>
+              </div>
+              <div
+                v-else-if="!area.machines.length"
                 class="rounded-xl border border-dashed border-slate-300 dark:border-slate-600 px-3 py-4 text-sm text-slate-500 dark:text-slate-400"
               >
                 No machines available for this process area.
+              </div>
+              <div
+                v-if="pagedMode && area.machines.length && areaNextCursor[area.id]"
+                class="lg:col-span-2"
+              >
+                <button
+                  type="button"
+                  class="tiemac-btn-secondary rounded-lg px-3 py-2 text-sm font-medium"
+                  :disabled="areaPageLoading === area.id"
+                  @click="loadAreaPage(area.id)"
+                >
+                  {{ areaPageLoading === area.id ? 'Loading machines…' : 'Load more machines' }}
+                </button>
               </div>
             </div>
           </div>

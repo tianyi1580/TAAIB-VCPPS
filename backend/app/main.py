@@ -70,6 +70,10 @@ from .schemas import (
     PlantHierarchyV2ContextSummary,
     PlantHierarchyV2Response,
     PlantHierarchyV2SelectionSummary,
+    PlantMachineDetailResponse,
+    PlantMachinePageResponse,
+    PlantManifestResponse,
+    PlantScopeKeyPageResponse,
     OptimizationComparisonResponse,
     RAGQueryRequest,
     RAGQueryResponse,
@@ -1728,6 +1732,141 @@ def get_plant_hierarchy_v2(
             basyx_candidate.warnings = fallback_warnings
             return basyx_candidate
         raise HTTPException(status_code=500, detail=f"Plant hierarchy v2 build failed: {exc!s}")
+
+
+def _hierarchy_document(tenant: str, vcpps: str, sku: Optional[str]):
+    """The same vCPPS document the full hierarchy uses, without building every machine card."""
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
+    warning: Optional[str] = None
+    payload, mongo_available = _read_vcpps_payload_from_mongo(tenant, vcpps)
+    storage_backend = "mongodb"
+    if not payload or not process_areas_by_sku_from_payload(payload):
+        if mongo_available and not payload:
+            warning = "No Mongo vCPPS document matched the selected tenant/vCPPS."
+        payload, warning = _resolve_fallback_payload(
+            tenant,
+            vcpps,
+            allow_implicit_single_payload=False,
+        )
+        storage_backend = "demo_file"
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=404, detail="No vCPPS document found for requested tenant/vcpps")
+    areas = process_areas_by_sku_from_payload(payload)
+    resolved_sku, sku_warning = _resolve_sku(
+        areas,
+        requested_sku=sku,
+        active_sku=payload.get("activeSku"),
+        strict=storage_backend == "mongodb",
+    )
+    return payload, resolved_sku, storage_backend, _merge_warning(warning, sku_warning)
+
+
+@app.get("/api/plant-hierarchy/manifest", response_model=PlantManifestResponse)
+def get_plant_hierarchy_manifest(
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+):
+    """Slide 22 SCL-01. Area counts only. Machines stay on the page endpoint."""
+    from .hierarchy_pages import build_plant_manifest
+
+    try:
+        payload, resolved_sku, storage_backend, warning = _hierarchy_document(tenant, vcpps, sku)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Plant manifest failed: {exc!s}") from exc
+    manifest = build_plant_manifest(payload, resolved_sku)
+    return PlantManifestResponse(
+        tenant=str(payload.get("companyId") or tenant),
+        vcpps=str(payload.get("vcppsId") or vcpps),
+        sku=resolved_sku,
+        source="live" if storage_backend == "mongodb" else "fallback",
+        storage_backend=storage_backend,
+        warning=warning,
+        **manifest,
+    )
+
+
+@app.get("/api/plant-hierarchy/areas/{area_id}/machines", response_model=PlantMachinePageResponse)
+def get_plant_hierarchy_area_machines(
+    area_id: str,
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+    cursor: Optional[str] = Query(default=None),
+    pageSize: int = Query(default=20, ge=1, le=100),
+):
+    """Slide 22 SCL-02. One page of machine cards. Signal lists are not included."""
+    from .hierarchy_pages import page_area_machines
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        paused_raw = payload.get("pausedMachines") or []
+        paused = {str(item) for item in paused_raw} if isinstance(paused_raw, list) else set()
+        page = page_area_machines(
+            payload,
+            resolved_sku,
+            area_id,
+            cursor=cursor,
+            page_size=pageSize,
+            paused_machines=paused,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Process area {area_id} was not found")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Machine page failed: {exc!s}") from exc
+    return PlantMachinePageResponse(**page)
+
+
+@app.get("/api/plant-hierarchy/scope-keys", response_model=PlantScopeKeyPageResponse)
+def get_plant_hierarchy_scope_keys(
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+    cursor: Optional[str] = Query(default=None),
+    pageSize: int = Query(default=100, ge=1, le=100),
+):
+    """Slide 22 SCL-02. Machine selection keys, paged. No sensor or actuator bodies."""
+    from .hierarchy_pages import page_scope_keys
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        page = page_scope_keys(payload, resolved_sku, cursor=cursor, page_size=pageSize)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Scope key page failed: {exc!s}") from exc
+    return PlantScopeKeyPageResponse(**page)
+
+
+@app.get("/api/plant-hierarchy/machine", response_model=PlantMachineDetailResponse)
+def get_plant_hierarchy_machine(
+    scopeKey: str = Query(...),
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+):
+    """Slide 22 SCL-02. Sensors and actuators for the one machine the operator opened."""
+    from .hierarchy_pages import machine_signal_detail
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        detail = machine_signal_detail(payload, resolved_sku, scopeKey)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Machine was not found on this plant")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Machine detail failed: {exc!s}") from exc
+    return PlantMachineDetailResponse(**detail)
 
 
 # ─── Modeling Context Contract (Sprint 1) ───────────────────────────────────
