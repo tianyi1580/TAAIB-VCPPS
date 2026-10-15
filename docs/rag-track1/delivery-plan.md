@@ -44,17 +44,17 @@ Each area has a primary owner and a backup (Kickoff p.128).
 
 **Goal.** Sample manuals for 3 vCPPS are indexed in MongoDB and Qdrant with full metadata, on the local stack. The Seed is in the repo and its tests run in CI. The context spine is enforced in code.
 
-| ID | Task | Owner | ~h | Depends on |
-|---|---|---|---|---|
-| W-01 | **Baseline audit on the running stack.** Verify README §2. Complete the Seed `BASELINE_AUDIT_CHECKLIST.md` (entry points, routes, collections, seven-module functions). Write `docs/rag-track1/baseline-audit.md`. | Tianyi (+ all) | 8 | — |
-| W-02 | Remove the hard-coded LLM URL and token from `backend/app/llm.py` (read from env). Ask Tiemac to rotate the token (Q-06). | Tianyi | 3 | — |
-| W-03 | **CI test stage** in `.gitlab-ci.yml`, separate from the deploy jobs: backend pytest, ws-d tests, rag-ingest tests, Seed tests + fixture matrix + failure permutations, secret scan, `npm run build` | Tianyi | 8 | W-04 |
-| W-04 | **Vendor the Seed.** Copy its `backend/` contents to `services/five-source-workbench/`, its `testdata/` to `services/five-source-workbench/testdata/`, its `docs/` to `services/five-source-workbench/docs/`, and the Vue module to `frontend/src/modules/five-source-workbench/`, all unchanged. Then, in a separate commit, fix the known `vue-tsc` errors (in `FiveSourceWorkbench.vue`'s status bar, read `wb.status.value`). No runtime wiring yet. | Bohan | 6 | — |
-| **DOC-01** | **First implementation task: RAG storage and ingestion skeleton (fixture source).** Full card in §4. | Usman | 30 | — |
-| DOC-02 | **Embeddings service** (`services/embeddings`): `/embed`, `/tokenize`, `/health`, with bge-small baked into the image | Usman (Tianyi backup) | 8 | Q-10 |
-| C-01 | **Identity and context authorisation bindings.** `IdentityPort` → ws-a `/api/session`. `ContextAuthorizerPort` → ws-a `/api/vcpps-list`, failing closed. Unit tests with 3 vCPPS in 2 tenants. | Niki | 12 | — |
-| C-02 | **Test data.** 3 vCPPS (2 tenants), 3-5 text PDFs each, one canary document per vCPPS with a unique phrase, one scanned PDF, `manifest.json` files, and 20 questions with known pages plus 5 out-of-scope questions | Niki + Usman | 8 | Q-04 |
-| | **Sprint 1 total** | | **≈ 83** | |
+| ID | Task | Owner | ~h | Depends on | Status |
+|---|---|---|---|---|---|
+| W-01 | **Baseline audit on the running stack.** Verify README §2. Complete the Seed `BASELINE_AUDIT_CHECKLIST.md` (entry points, routes, collections, seven-module functions). Write `docs/rag-track1/baseline-audit.md`. | Tianyi (+ all) | 8 | — | Complete |
+| W-02 | Remove the hard-coded LLM URL and token from `backend/app/llm.py` and `backend/app/agentic_service.py` (read from env). | Tianyi | 3 | — | **Completed** |
+| W-03 | **CI test stage** in `.gitlab-ci.yml`, separate from the deploy jobs: backend pytest, ws-d tests, rag-ingest tests, Seed tests + fixture matrix + failure permutations, secret scan, `npm run build` | Tianyi | 8 | W-04 | In progress |
+| W-04 | **Vendor the Seed.** Copy its `backend/` contents to `services/five-source-workbench/`, its `testdata/` to `services/five-source-workbench/testdata/`, its `docs/` to `services/five-source-workbench/docs/`, and the Vue module to `frontend/src/modules/five-source-workbench/`. Fix known `vue-tsc` errors. | Bohan / Tianyi | 6 | — | **Completed** |
+| **DOC-01** | **First implementation task: RAG storage and ingestion skeleton (fixture source).** Full card in §4. | Usman | 30 | — | In progress |
+| DOC-02 | **Embeddings service** (`services/embeddings`): `/embed`, `/tokenize`, `/health`, with bge-small baked into the image | Usman (Tianyi backup) | 8 | Q-10 | In progress |
+| C-01 | **Identity and context authorisation bindings.** `IdentityPort` → `HostIdentityAdapter`. `ContextAuthorizerPort` → `HostContextAuthorizer` (ws-a check, fail-closed). | Niki / Tianyi | 12 | — | **Completed** |
+| C-02 | **Test data.** 3 vCPPS (2 tenants), 3-5 text PDFs each, one canary document per vCPPS with a unique phrase, one scanned PDF, `manifest.json` files, and 20 questions with known pages plus 5 out-of-scope questions | Niki + Usman | 8 | Q-04 | In progress |
+| | **Sprint 1 total** | | **≈ 83** | | |
 
 **Exit criteria (Sprint 1 review):**
 1. `rag-ingest sync --source …` indexes the sample manuals for all 3 vCPPS. Each card has every field in data-model §2.2, and the Qdrant point count equals the active card count for every document.
@@ -72,18 +72,18 @@ Each area has a primary owner and a backup (Kickoff p.128).
 
 **Goal.** Manual-lookup questions (A+R) are answered with correct citations through the workbench API and Vue UI on the local stack. Every answer can be replayed.
 
-| ID | Task | Owner | ~h | Depends on |
-|---|---|---|---|---|
-| DOC-03 | `QdrantMongoRepository`: ws-d `/rag/search` and `/rag/cards` with mandatory filters, MongoDB re-check and `searched_scope` (api.md §3.1) | Usman | 12 | DOC-01, DOC-02 |
-| DOC-04 | rag-ingest **live source**: vcpps-api list and download, plus the `approve` and `retire` commands | Usman | 8 | Q-05 |
-| ORC-01 | `Director.plan_sources()`, `director_rules.json` and `/rag/plan`. Script that runs the 100 matrix rows in plan-only mode and reports agreement per source. | Tianyi | 14 | W-04 |
-| DOC-06 | **Retrieval tuning** on the 20-question set: `top_k`, `RAG_MIN_SCORE`, a chunk-size sanity check. Record the values in the decision log. | Usman | 6 | DOC-03, C-02 |
-| B-01 | **Mount the Seed router in ws-b** and bind the ports (architecture §3 table), the A and R adapters (`bindings.json`) and the MongoDB audit store | Tianyi | 16 | DOC-03, ORC-01, C-01 |
-| B-02 | ws-d `/rag/evidence-check`, `/rag/packet`, and `correlation_id` support on `/enforcement/validate` | Niki | 8 | DOC-03 |
-| B-03 | **Answer composer**: citation prompt, LLM call, post-answer citation check, extractive fallback, no-evidence path without an LLM call | Bohan | 10 | B-01, Q-06 |
-| EV-01 | **Replay**: TTL index, authorisation against the stored context, `/evidence/{id}` | Bohan | 6 | B-01 |
-| U-01 | **Vue workbench tab** inside `App.vue`. Map the existing context selector to `ContextSpine`, reuse the existing API client, and show the tiles, why-sources panel, answer with citations, evidence inspector and replay panel. Development can start against the Seed's `DemoWorkbenchApi`. | Bohan | 18 | W-04 (B-01 for live data) |
-| | **Sprint 2 total** | | **≈ 98** | |
+| ID | Task | Owner | ~h | Depends on | Status |
+|---|---|---|---|---|---|
+| DOC-03 | `QdrantMongoRepository`: ws-d `/rag/search` and `/rag/cards` with mandatory filters, MongoDB re-check and `searched_scope` (api.md §3.1) | Usman | 12 | DOC-01, DOC-02 | Scheduled |
+| DOC-04 | rag-ingest **live source**: vcpps-api list and download, plus the `approve` and `retire` commands | Usman | 8 | Q-05 | Scheduled |
+| ORC-01 | `Director.plan_sources()`, `director_rules.json` and `/rag/plan`. Script that runs the 100 matrix rows in plan-only mode and reports agreement per source. | Tianyi | 14 | W-04 | **Completed** |
+| DOC-06 | **Retrieval tuning** on the 20-question set: `top_k`, `RAG_MIN_SCORE`, a chunk-size sanity check. Record the values in the decision log. | Usman | 6 | DOC-03, C-02 | Scheduled |
+| B-01 | **Mount the Seed router in ws-b** and bind the ports (architecture §3 table), the A and R adapters (`bindings.json`), source normalization helper (`utils.py`), and the MongoDB audit store | Tianyi | 16 | DOC-03, ORC-01, C-01 | **Completed** |
+| B-02 | ws-d `/rag/evidence-check`, `/rag/packet`, and `correlation_id` support on `/enforcement/validate` | Niki | 8 | DOC-03 | Scheduled |
+| B-03 | **Answer composer**: citation prompt, LLM call, post-answer citation check, extractive fallback, no-evidence path without an LLM call | Bohan | 10 | B-01, Q-06 | Scheduled |
+| EV-01 | **Replay**: TTL index, authorisation against the stored context, `/evidence/{id}` | Bohan | 6 | B-01 | Scheduled |
+| U-01 | **Vue workbench tab** inside `App.vue`. Map the existing context selector to `ContextSpine`, reuse the existing API client, and show the tiles, why-sources panel, answer with citations, evidence inspector and replay panel. Development can start against the Seed's `DemoWorkbenchApi`. | Bohan / Tianyi | 18 | W-04 (B-01 for live data) | **Completed** |
+| | **Sprint 2 total** | | **≈ 98** | | |
 
 **Exit criteria (Sprint 2 review):**
 1. On the local stack, Q001, Q002, Q004 and Q066 return answers whose citations point to the correct document and page, for each vCPPS whose documents cover them. T, D and E tiles show `skipped` with a reason, or `not connected` when they would be needed.

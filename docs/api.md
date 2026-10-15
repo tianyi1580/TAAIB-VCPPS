@@ -271,3 +271,137 @@ Dispatches distributed prompt jobs across Apache Spark executors.
     "executionTimeMs": 1420
   }
   ```
+
+---
+
+## 5. Five-Source Adapter Workbench & Intelligence Layer APIs
+
+The Five-Source Adapter Workbench standardizes multi-source context, source planning, evidence normalization, policy enforcement, and audit replay across the platform's five operational planes: **A** (AAS), **T** (Telemetry), **D** (Descriptive AI + GRASP), **R** (RAG Documents), and **E** (ERP APIs).
+
+- **Public Reverse-Proxy Ingress:** `https://intelligence.tiemac.com/intelligence/rag/workbench/*`
+- **Internal Host Service:** `ws-b` (`services/ws-b-knowledge-rag` on port 8001, mounted under `/rag/workbench/*`)
+- **Authentication:** Gateway OIDC session or trusted headers (`X-Forwarded-User`, `X-Forwarded-Groups`, `X-TAAIB-Tenant-ID`, `X-TAAIB-User-ID`).
+
+### 5.1. `GET /intelligence/rag/workbench/status`
+Returns deployment status, release version, and bound adapter capabilities without revealing secrets.
+- **Response `200 OK`:**
+  ```json
+  {
+    "release_version": "seed-v1.0.0",
+    "service_name": "taaib-five-source-workbench",
+    "adapters_bound": ["A", "T", "D", "R", "E"],
+    "director_bound": true,
+    "identity_bound": true,
+    "context_authorizer_bound": true,
+    "audit_store": "InMemoryAuditStore"
+  }
+  ```
+
+### 5.2. `GET /intelligence/rag/workbench/sources/health`
+Checks the readiness and operational availability of all five source adapters for the authorized tenant and vCPPS context.
+- **Query Parameters:** `tenant_id={tenantId}&vcpps_id={vcppsId}` (mandatory)
+- **Response `200 OK`:**
+  ```json
+  [
+    {
+      "source": "A",
+      "available": true,
+      "eligible": "eligible",
+      "configured": true,
+      "lifecycle_state": "ready",
+      "capabilities": ["resolve_asset", "describe_context"],
+      "health_message": "AAS source adapter healthy",
+      "checked_at": "2026-10-15T05:00:00Z"
+    },
+    {
+      "source": "R",
+      "available": true,
+      "eligible": "eligible",
+      "configured": true,
+      "lifecycle_state": "ready",
+      "capabilities": ["search", "get_card"]
+    },
+    {
+      "source": "T",
+      "available": false,
+      "eligible": "eligible",
+      "configured": false,
+      "lifecycle_state": "unavailable",
+      "health_message": "Source adapter has no deployed binding yet"
+    }
+  ]
+  ```
+
+### 5.3. `POST /intelligence/rag/workbench/query/plan`
+Generates a deterministic, reason-coded source plan without executing source queries or calling the LLM.
+- **Request Body:**
+  ```json
+  {
+    "question": "What is the procedure in the pump manual?",
+    "context": {
+      "tenant_id": "tenant-A",
+      "vcpps_id": "vcpps-01"
+    }
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "plan": {
+      "intent_class": "manual_lookup",
+      "confidence": 1.0,
+      "plan_version": "ws-d-v1",
+      "decisions": [
+        { "source": "A", "selected": true, "reason_code": "CONTEXT_SPINE_REQUIRED", "state": "ready" },
+        { "source": "T", "selected": false, "reason_code": "NO_LIVE_STATE_INTENT", "state": "skipped" },
+        { "source": "D", "selected": false, "reason_code": "NO_ANALYTICS_INTENT", "state": "skipped" },
+        { "source": "R", "selected": true, "reason_code": "DOCUMENT_EVIDENCE_REQUIRED", "state": "ready" },
+        { "source": "E", "selected": false, "reason_code": "NO_BUSINESS_INTENT", "state": "skipped" }
+      ]
+    }
+  }
+  ```
+
+### 5.4. `POST /intelligence/rag/workbench/query/execute`
+Executes source orchestration: validates tenant context, executes source plan, normalizes evidence envelopes, applies field redaction / freshness policies, evaluates sufficiency, composes answer with citations, and commits transaction to the audit replay store.
+- **Request Body:**
+  ```json
+  {
+    "question": "What is the operating procedure for pump shutdown?",
+    "context": {
+      "tenant_id": "tenant-A",
+      "vcpps_id": "vcpps-01"
+    },
+    "requested_mode": "operator"
+  }
+  ```
+- **Response `200 OK`:**
+  ```json
+  {
+    "correlation_id": "corr-8fa1240d-715a-433e-8631-541c13ee9dd8",
+    "request_id": "req-18237190",
+    "context": { "tenant_id": "tenant-A", "vcpps_id": "vcpps-01" },
+    "plan": { "intent_class": "manual_lookup", "decisions": [...] },
+    "trace": [...],
+    "evidence": [...],
+    "policy_decisions": [],
+    "gaps": [],
+    "sufficiency": "sufficient",
+    "answer": {
+      "text": "Before initiating shutdown, depressurize line 1 and follow steps outlined in ... [1]",
+      "cited_evidence_ids": ["ev-98124"],
+      "uncertainty": null
+    }
+  }
+  ```
+
+### 5.5. `GET /intelligence/rag/workbench/evidence/{correlation_id}`
+Retrieves a full historical replay bundle using its unique correlation ID.
+- **Query Parameters:** `tenant_id={tenantId}&vcpps_id={vcppsId}` (mandatory server-side authorization check)
+- **Response `200 OK`:** Complete JSON replay bundle (question, context, plan, trace, evidence, gaps, sufficiency, and answer).
+
+### 5.6. Internal Director Planning Endpoint (`ws-d:9000`)
+- **Path:** `POST /rag/plan` (internal Docker network only)
+- **Request Body:** `{ "query": "string", "user_context": { ... } }`
+- **Response `200 OK`:** SourcePlan dictionary containing `intent_class`, `plan_version`, and `decisions` for sources A, T, D, R, and E.
+

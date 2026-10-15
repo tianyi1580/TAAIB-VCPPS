@@ -165,6 +165,22 @@ Each VM executes Docker Compose using override files tailored to its operational
   - `spark-api`: FastAPI service coordinating single-row PySpark DataFrame jobs across the Spark cluster (`spark-master` and `spark-worker`).
   - Python UDFs query local `mistral` (quantized GGUF running on NVIDIA runtime via `llama.cpp`) to deliver distributed GenAI completions.
 
+### 3.8. Intelligence Layer & Five-Source Adapter Workbench (`intelligence/`, `services/`)
+- **Intelligence Microservices (WebServer VM):**
+  - **`ws-a` (`backend/` on port 8000):** Intelligence Layer primary backend; provides Keycloak session lookup (`/api/session`), tenant vCPPS authorization (`/api/vcpps-list`), and AAS/telemetry context spine.
+  - **`ws-b` (`services/ws-b-knowledge-rag` on port 8001):** RAG API gateway and host boundary. Houses the newly grafted **Five-Source Adapter Workbench** (`services/five-source-workbench`), mounted under `/rag/workbench/*`. Integrates host identity (`HostIdentityAdapter`), server-authoritative context authorization (`HostContextAuthorizer`), and ws-d Director integration (`WsDDirectorAdapter`).
+  - **`ws-c` (`services/ws-c-agentic-orchestration` on port 8002):** Module 7 agentic orchestration and multi-step goal execution.
+  - **`ws-d` (`services/ws-d-knowledge-rag` on port 9000):** Authoritative RAG runtime and Director module. Extended with `POST /rag/plan` and `Director.plan_sources` with deterministic `director_rules.json` intent mapping across the 5 operational planes.
+- **Five-Source Adapter Architecture:**
+  - **A — AAS:** Semantic asset identity and selected-vCPPS context spine (connected to ws-a).
+  - **T — Telemetry:** Live/event/time-series evidence (TimescaleDB).
+  - **D — Descriptive AI + GRASP:** Analytics, diagnosis, and optimization evidence.
+  - **R — RAG Documents:** Governed manuals, SOPs, specifications, and citations (connected to ws-d).
+  - **E — ERP APIs:** Business Operating Reality (orders, inventory, finance).
+- **Frontend UI Module (`frontend/src/modules/five-source-workbench`):**
+  - Embeddable Vue 3 module embedded directly in `App.vue` and `TopNav.vue` under the "Five-Source Workbench" navigation tab.
+  - Consumes live context spine from `useModelingContext` and communicates through the reverse proxy to `/intelligence/rag/workbench/*`.
+
 ---
 
 ## 4. Inter-Service Communication Protocols
@@ -183,6 +199,9 @@ Each VM executes Docker Compose using override files tailored to its operational
 | Spark API | Spark Master | TCP / 7077 | Distributed job execution orchestration. |
 | Spark Worker | Mistral | HTTP / 8080 (REST) | Local LLM inference evaluation via PySpark UDF. |
 | Web Gateway | Edge Services | HTTP (`auth_request`) | Subscription-aware edge verification. |
+| Browser / UI | `ws-b` via Gateway | HTTPS / 8001 (`/intelligence/rag/workbench/*`) | Five-Source Adapter Workbench queries, plans, and replays. |
+| `ws-b` | `ws-a` (Backend) | HTTP / 8000 (REST) | Host identity resolution, tenant-vCPPS authorization, and AAS context. |
+| `ws-b` | `ws-d` (Runtime) | HTTP / 9000 (REST) | Director source planning (`/rag/plan`) and RAG retrieval. |
 
 ---
 

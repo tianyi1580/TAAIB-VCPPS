@@ -23,6 +23,7 @@ This documentation suite captures all established architecture, data contracts, 
 | [project-specific.md](file:///Users/tianyima/Downloads/TAAIB-VCPPS/docs/project-specific.md) | AAS Projection Gateway mechanics, Node-RED PLC Logic & Behavior Profile contract, and live Industrial Lakehouse pipelines. |
 | [design/ui-spec.md](file:///Users/tianyima/Downloads/TAAIB-VCPPS/docs/design/ui-spec.md) | UI design system, Vue 3 / Vite architecture, color palettes, telemetry dashboards, and component hierarchy. |
 | [design/user-flows.md](file:///Users/tianyima/Downloads/TAAIB-VCPPS/docs/design/user-flows.md) | End-to-end user workflows: tenant signup, plant simulation creation & projection, document management, runtime monitoring, and subscription lifecycle. |
+| [rag-track1/](file:///Users/tianyima/Downloads/TAAIB-VCPPS/docs/rag-track1/README.md) | **RAG Track 1 & Five-Source Adapter Workbench**: specifications, runtime architecture, API contracts, Q001–Q100 standardized matrix, and delivery plan. |
 
 ---
 
@@ -40,4 +41,5 @@ This documentation suite captures all established architecture, data contracts, 
 | Node-RED Tenant Apps | `https://nodered.tiemac.com/{app}` | Direct Nginx pass-through |
 | Grafana Telemetry | `https://grafana.tiemac.com` | Keycloak OAuth auto-login |
 | Intelligence Platform | `https://intelligence.tiemac.com` | OIDC + Subscription edge-access gate |
+| Five-Source Workbench API | `https://intelligence.tiemac.com/intelligence/rag/workbench/*` | Gateway OIDC / Forwarded Identity headers |
 | Distributed LLM API | `https://llm-api.tiemac.com` | Bearer `LLM_API_KEY` |

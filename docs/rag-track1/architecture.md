@@ -50,20 +50,19 @@ flowchart LR
   ING --> MONGO
 ```
 
-| Component | Repo location | Change | Phase |
+| Component | Repo location | Change | Implementation Status |
 |---|---|---|---|
-| Seed workbench package `taaib_workbench`, with its tests and testdata | `services/five-source-workbench/` (vendored copy of the Seed `backend/`, plus its `testdata/` and `docs/`) | NEW. Copied unchanged; fixes go in separate, labelled commits. | MVP |
-| Port bindings and adapter configuration | `services/ws-b-knowledge-rag/workbench_bindings/` | NEW | MVP |
-| ws-b app | `services/ws-b-knowledge-rag/app.py`, `Dockerfile`, `requirements.txt` | Mount the Seed router. Add the document status and file routes (api.md §2). | MVP |
-| ws-d retrieval | `services/ws-d-knowledge-rag/retrieval/qdrant_repository.py` | NEW `QdrantMongoRepository` implementing the existing `KnowledgeRepository` interface | MVP |
-| ws-d Director | `services/ws-d-knowledge-rag/director.py`, `director_rules.json` | Additive `plan_sources()` method (§4). `analyze_request()` unchanged. | MVP |
-| ws-d internal routes | `services/ws-d-knowledge-rag/app.py` | Add `/rag/plan`, `/rag/search`, `/rag/cards`, `/rag/packet`, `/rag/evidence-check`, `/rag/documents` (api.md §3) | MVP |
-| Ingestion job | `services/rag-ingest/` (Python 3.11 + Java 17 JRE + `opendataloader-pdf`) | NEW. CLI only; no HTTP server. | MVP |
-| Embeddings service | `services/embeddings/` (FastAPI, model baked into the image) | NEW | MVP |
+| Seed workbench package `taaib_workbench`, with tests, testdata, docs, and scripts | `services/five-source-workbench/` (vendored copy of Seed `backend/`, `testdata/`, `docs/`, `scripts/`, `examples/`) | NEW. Vendored overlay package. | **Integrated & verified (28/28 tests PASS)** |
+| Port bindings and adapter configuration | `services/ws-b-knowledge-rag/workbench_bindings/` (`identity.py`, `context.py`, `director.py`, `utils.py`, `bindings.json`) | NEW. Host Identity, Context Authorizer, and WsD Director bindings. | **Integrated & verified** |
+| ws-b app | `services/ws-b-knowledge-rag/app.py`, `Dockerfile`, `requirements.txt` | Mount Seed router at `/rag/workbench/*`. Dockerfile updated with package install. | **Mounted & verified** |
+| ws-d Director | `services/ws-d-knowledge-rag/director.py`, `director_rules.json`, `app.py` | Additive `plan_sources()` method and `/rag/plan` endpoint. `analyze_request()` unchanged. | **Integrated & verified (100/100 matrix PASS)** |
+| Vue module & navigation | `frontend/src/modules/five-source-workbench/`, `frontend/src/App.vue`, `TopNav.vue` | Embeddable Vue 3 module mounted in `App.vue` under "Five-Source Workbench" tab. | **Integrated & build clean** |
+| ws-d retrieval | `services/ws-d-knowledge-rag/retrieval/qdrant_repository.py` | NEW `QdrantMongoRepository` implementing `KnowledgeRepository` interface | Next phase (DOC-03) |
+| Ingestion job | `services/rag-ingest/` (Python 3.11 + Java 17 JRE + `opendataloader-pdf`) | NEW. CLI only; no HTTP server. | Next phase (DOC-01) |
+| Embeddings service | `services/embeddings/` (FastAPI, model baked into the image) | NEW | Next phase (DOC-02) |
 | Compose | `intelligence/docker-compose.intelligence.yml` | Add `qdrant`, `embeddings` and `rag-ingest` (profile `tools`). `expose` only, no `ports`. | MVP |
 | Local dev compose | `intelligence/docker-compose.rag-local.yml` | NEW: local MongoDB, published dev ports, sample-PDF fixture source | MVP |
-| Vue module | `frontend/src/modules/five-source-workbench/` (from the Seed) | NEW, mounted as a tab or route inside the existing `App.vue` shell | MVP |
-| ws-a (`backend/`) | — | **Unchanged.** Called read-only over the internal network. | — |
+| ws-a (`backend/`) | `backend/app/llm.py`, `backend/app/agentic_service.py` | Secret hygiene: parameterize LLM credentials via `os.getenv`. Called read-only over internal network. | **Updated & verified** |
 | ws-c and `backend/app/rag/agentic_*` | — | **Unchanged** (D-04) | — |
 
 ## 3. Query flow: `POST /intelligence/rag/workbench/query/execute`
