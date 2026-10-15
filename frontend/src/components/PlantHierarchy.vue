@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { fetchPlantHierarchyV2 } from '../api/dashboard'
+import { fetchPlantHierarchyV2, updateModelingContextMachineScope } from '../api/dashboard'
 import { useModelingContext } from '../composables/useModelingContext'
 import { formatLocalTimeRange } from '../utils/displayLabels'
 import type {
@@ -290,22 +290,58 @@ function initializeSelectionFromContext() {
   applyNotice.value = null
 }
 
-function applySelectedScope() {
-  const scopedMachineIds = selectedMachineIds.value
+async function applySelectedScope() {
+  const coversWholePlant = totalMachines.value > 0 && selectedMachineCount.value === totalMachines.value
+  if (!coversWholePlant && selectedMachineIds.value.length === 0) {
+    applyNotice.value = 'Select at least one machine, or use Select all for the whole plant.'
+    return
+  }
+  const scopedMachineIds = coversWholePlant ? [] : selectedMachineIds.value
   const selectedScope = {
-    selectedProcessAreaIds: selectedAreaIds.value,
+    selectedProcessAreaIds: coversWholePlant ? [] : selectedAreaIds.value,
     selectedMachineIds: scopedMachineIds,
-    selectedMachineScopeKeys: selectedMachineScopeKeys.value,
-    focusedMachineId: appliedFocusedMachineId.value,
-    focusedMachineScopeKey: appliedFocusedMachineScopeKey.value,
+    selectedMachineScopeKeys: coversWholePlant ? [] : selectedMachineScopeKeys.value,
+    focusedMachineId: coversWholePlant ? undefined : appliedFocusedMachineId.value,
+    focusedMachineScopeKey: coversWholePlant ? undefined : appliedFocusedMachineScopeKey.value,
     appliedAt: new Date().toISOString(),
     source: 'plant_hierarchy_v2' as const,
   }
-  setContext({
-    ...props.context,
-    workflowScope: selectedScope,
-  })
-  applyNotice.value = 'Selected equipment has been applied for the current Intelligence Layer workflow scope.'
+  if (!props.context.runId || !props.context.tenantId || !props.context.vcppsId) {
+    setContext({
+      ...props.context,
+      workflowScope: selectedScope,
+    })
+    applyNotice.value = 'Selected equipment is stored in this browser only until a run exists.'
+    return
+  }
+  applyNotice.value = 'Saving this machine selection...'
+  try {
+    const result = await updateModelingContextMachineScope(props.context.runId, {
+      tenant: props.context.tenantId,
+      vcpps: props.context.vcppsId,
+      selectedProcessAreaIds: selectedScope.selectedProcessAreaIds,
+      selectedMachineIds: selectedScope.selectedMachineIds,
+      selectedMachineScopeKeys: selectedScope.selectedMachineScopeKeys,
+      focusedMachineId: selectedScope.focusedMachineId,
+      focusedMachineScopeKey: selectedScope.focusedMachineScopeKey,
+      coversWholePlant,
+    })
+    setContext({
+      ...props.context,
+      workflowScope: selectedScope,
+    })
+    if (result.recompute_status === 'unchanged') {
+      applyNotice.value = coversWholePlant
+        ? 'Whole plant is already the scope of this run.'
+        : `This run already reads these ${selectedMachineCount.value} machines.`
+      return
+    }
+    applyNotice.value = coversWholePlant
+      ? 'Whole plant selected. Telemetry is being read again for every machine.'
+      : `Reading telemetry for ${selectedMachineCount.value} of ${totalMachines.value} machines. The overview updates when that read finishes.`
+  } catch (e) {
+    applyNotice.value = e instanceof Error ? e.message : 'Could not save the machine selection.'
+  }
 }
 
 async function loadHierarchy() {

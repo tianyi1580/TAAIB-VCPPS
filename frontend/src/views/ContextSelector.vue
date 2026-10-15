@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import {
   createModelingContext,
   fetchVcppsSimulationState,
+  deleteModelingContextSession,
   fetchModelingContextHistory,
   fetchTelemetryWindow,
   fetchTenants,
@@ -262,6 +263,7 @@ const submitting = ref(false)
 const saveIdempotencyKey = ref('')
 const settingsOpen = ref(false)
 const recentSessions = ref<ModelingContextHistoryItem[]>([])
+const deletingRunId = ref('')
 const showAllRecentSessions = ref(false)
 const historyError = ref('')
 const submitNotice = ref('')
@@ -913,6 +915,26 @@ async function loadVcppsOptions(activeTenant?: string) {
   }
 }
 
+async function deleteSession(session: ModelingContextHistoryItem) {
+  if (!session.run_id || deletingRunId.value) return
+  const when = formatDateTime(session.created_at)
+  if (!window.confirm(`Delete the session from ${when}? The saved dashboard for that run is removed too.`)) return
+  deletingRunId.value = session.run_id
+  historyError.value = ''
+  try {
+    await deleteModelingContextSession(
+      session.run_id,
+      session.tenant || effectiveTenantId.value,
+      session.vcpps || vcppsId.value,
+    )
+    recentSessions.value = recentSessions.value.filter((item) => item.run_id !== session.run_id)
+  } catch (e) {
+    historyError.value = e instanceof Error ? e.message : 'Could not delete that session.'
+  } finally {
+    deletingRunId.value = ''
+  }
+}
+
 async function loadRecentHistory() {
   if (!effectiveTenantId.value || !vcppsId.value) {
     recentSessions.value = []
@@ -1388,13 +1410,23 @@ async function handleProduce() {
                     </div>
                     <div v-if="SHOW_STEP0_DEBUG" class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">Run ID: {{ s.run_id }}</div>
                   </div>
-                  <button
-                    type="button"
-                    class="shrink-0 rounded-md border border-gray-300 dark:border-slate-700 px-2.5 py-1.5 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800"
-                    @click="resumeSession(s)"
-                  >
-                    Resume
-                  </button>
+                  <div class="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      class="rounded-md border border-gray-300 dark:border-slate-700 px-2.5 py-1.5 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800"
+                      @click="resumeSession(s)"
+                    >
+                      Resume
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-md border border-rose-300 px-2.5 py-1.5 text-sm text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-700/70 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                      :disabled="deletingRunId === s.run_id"
+                      @click="deleteSession(s)"
+                    >
+                      {{ deletingRunId === s.run_id ? 'Deleting...' : 'Delete' }}
+                    </button>
+                  </div>
                 </div>
               </div>
               <button

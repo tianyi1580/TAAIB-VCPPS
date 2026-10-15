@@ -571,6 +571,53 @@ export async function fetchModelingContextHistory(tenant: string, vcpps: string,
   return res.json()
 }
 
+export async function deleteModelingContextSession(runId: string, tenant: string, vcpps: string): Promise<void> {
+  const res = await fetch(apiUrl(`/api/modeling-context/${encodeURIComponent(runId)}`, { tenant, vcpps }), {
+    method: 'DELETE',
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+}
+
+export async function updateModelingContextMachineScope(
+  runId: string,
+  body: {
+    tenant: string
+    vcpps: string
+    selectedProcessAreaIds: string[]
+    selectedMachineIds: string[]
+    selectedMachineScopeKeys: string[]
+    focusedMachineId?: string
+    focusedMachineScopeKey?: string
+    coversWholePlant: boolean
+  },
+): Promise<{ recompute_status: string; machine_count: number; detail: string }> {
+  const res = await fetch(apiUrl(`/api/modeling-context/${encodeURIComponent(runId)}/machine-scope`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const payload = await res.json()
+      if (payload?.detail) detail = typeof payload.detail === 'string' ? payload.detail : JSON.stringify(payload.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
 export async function patchVcppsRoot(vcppsId: string, payload: PlatformJsonObject): Promise<PlatformJsonObject> {
   return fetchJsonOrThrow<PlatformJsonObject>(`/api/vcpps/${encodeURIComponent(vcppsId)}`, {
     method: 'PATCH',

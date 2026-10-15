@@ -11,14 +11,14 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **15%**.
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **18%**. Gate A is not closed.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is now one batch of machines at a time, sensors and actuators. A hierarchy machine selection stored on the session limits that read. Not a PASS. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is one batch of machines at a time, sensors and actuators. Apply on Plant Hierarchy stores the machine ids and starts that read again. Select all keeps the whole plant. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -38,7 +38,7 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | SCL-19 overview states (slide 28) | on `main`. A larger plant keeps the computing state and document cards (`7c97d20`). A plant with 4 machines or fewer keeps the familiar process-area cards. |
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
 | P10M1S4 value check | checked 2026-10-15 on the live API. 320 points, min 5.4442, max 25, avg 19.4161. Grafana showed 5.44 / 25 / 19.4 for the same window. |
-| CP01 remainder, CP02 paged hierarchy | One signal matches. The run still does not list document signals with zero rows. Hierarchy paging is not started. Compute reads sensors and actuators in machine batches. |
+| CP01 remainder, CP02 paged hierarchy | One signal matches. A finished run stores the zero-row count, and the overview shows that sentence even when the count is zero. Hierarchy paging is not started. Compute reads sensors and actuators in machine batches. |
 | Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
 
 ## Handoff — production KPI cards
@@ -401,4 +401,13 @@ The overview badge `LIVE INFLUX IF UNAVAILABLE` is the model id used when `train
 
 ## 2026-10-15 — Document signals with no rows are counted
 
-A finished run compares sensor and actuator ids on the vCPPS document with the ids present in the Timescale rows it read. The overview line is `N of M document signals have no rows in this window.` The id list is `meta.telemetry_signal_gaps.missingSignalIds`. An empty machine list uses the whole document. A machine list stored on the session limits both the read and this count. A signal with a row counts even when the value is null. KPI cards are unchanged.
+A finished run compares sensor and actuator ids on the vCPPS document with the ids present in the Timescale rows it read. The overview line is `N of M document signals have no rows in this window.` It stays on screen when N is 0, so a complete window is visible. The id list is `meta.telemetry_signal_gaps.missingSignalIds`. An empty machine list uses the whole document. A machine list stored on the session limits both the read and this count. A signal with a row counts even when the value is null. KPI cards are unchanged.
+
+## 2026-10-15 — Session delete and a hierarchy selection that starts a new read
+
+Slide 20, Gate A-G02. A narrower machine selection is the operational scope. The previous Apply button kept that selection in the browser. The finished run was still the whole plant, and the area list was not cut down to those machines.
+
+- Recent Sessions has Delete. It removes that session from Mongo `taaib.modeling_context_sessions` and the saved dashboard from `run_dashboard_outputs`. A run that is still computing cannot be deleted.
+- Apply selected scope writes the machine ids on the session and starts the Timescale read again. Select all stores an empty list, which remains the whole plant. A subset is the only machine filter. If a read is already running, the new scope starts after it finishes.
+- The overview sentence for document signals is shown when the count is zero as well as when it is not. A missing document list says so instead of leaving the line blank.
+- This is not a Gate A PASS. The anomaly model file is still missing, and the server trace for the 13 Oct 504 is still missing. KPI cards are unchanged.

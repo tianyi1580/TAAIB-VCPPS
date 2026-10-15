@@ -254,6 +254,51 @@ class ModelingContextStore:
                 updated = True
         return updated
 
+    def delete_session(self, run_id: str, tenant: str, vcpps: str) -> Tuple[bool, str, List[str]]:
+        """Remove one saved setup when tenant and plant match. Does not touch other runs."""
+        key = str(run_id or "").strip()
+        tenant_key = str(tenant or "").strip()
+        vcpps_key = str(vcpps or "").strip()
+        warnings: List[str] = []
+        if not key or not tenant_key or not vcpps_key:
+            return False, "missing", warnings
+
+        def _matches(record: Dict[str, Any]) -> bool:
+            return (
+                str(record.get("run_id") or "") == key
+                and str(record.get("tenant") or "") == tenant_key
+                and str(record.get("vcpps") or "") == vcpps_key
+            )
+
+        deleted = False
+        collection, mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                result = collection.delete_one({"run_id": key, "tenant": tenant_key, "vcpps": vcpps_key})
+                deleted = result.deleted_count > 0
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                warnings.append(f"MongoDB delete failed: {exc}")
+                logger.warning("Modeling context delete failed in MongoDB for %s: %s", key, exc)
+        elif mongo_err:
+            warnings.append(f"MongoDB unavailable: {mongo_err}")
+
+        try:
+            with self._lock:
+                records = self._read_file_records()
+                kept = [record for record in records if not _matches(record)]
+                if len(kept) != len(records):
+                    self._write_file_records(kept)
+                    deleted = True
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            warnings.append(f"File delete failed: {exc}")
+            logger.warning("Modeling context delete failed in file storage for %s: %s", key, exc)
+
+        before = len(self._memory_records)
+        self._memory_records = [record for record in self._memory_records if not _matches(record)]
+        if len(self._memory_records) != before:
+            deleted = True
+        return deleted, "deleted" if deleted else "missing", warnings
+
     def list_sessions_with_job_status(self, statuses: set[str]) -> List[Dict[str, Any]]:
         """Saved setups whose compute job is still queued or running."""
         wanted = {str(status) for status in statuses if str(status).strip()}

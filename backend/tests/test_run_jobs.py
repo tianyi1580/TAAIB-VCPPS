@@ -120,6 +120,28 @@ class ModelingContextJobStoreTests(unittest.TestCase):
             self.assertEqual(found["run_compute_job"]["detail"], "stopped")
             self.assertEqual(found["tenant"], "tenant-a")
 
+    def test_delete_removes_only_the_matching_session(self):
+        import tempfile
+        from pathlib import Path
+
+        from backend.app.modeling_context_store import ModelingContextStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ModelingContextStore()
+            store._mongo_uri = None
+            store._mongo_collection = None
+            store._file_path = Path(tmp) / "sessions.json"
+            store.create_session({"run_id": "run-1", "tenant": "tenant-a", "vcpps": "plant-a", "created_at": "1"})
+            store.create_session({"run_id": "run-2", "tenant": "tenant-a", "vcpps": "plant-a", "created_at": "2"})
+            deleted, status, _warnings = store.delete_session("run-1", "tenant-a", "plant-b")
+            self.assertFalse(deleted)
+            self.assertEqual(status, "missing")
+            deleted, status, _warnings = store.delete_session("run-1", "tenant-a", "plant-a")
+            self.assertTrue(deleted)
+            self.assertEqual(status, "deleted")
+            remaining, _backend, _status, _warnings = store.list_sessions("tenant-a", "plant-a")
+            self.assertEqual([item["run_id"] for item in remaining], ["run-2"])
+
 
 if __name__ == "__main__":
     unittest.main()

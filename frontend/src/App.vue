@@ -389,12 +389,27 @@ const savedRunFailureNotice = computed(() => {
 const signalGapNotice = computed(() => {
   if (computeInProgress.value) return ''
   const gap = dashboardData.value?.meta?.telemetry_signal_gaps as
-    | { signalsWithZeroRows?: number; documentSignalCount?: number }
+    | { signalsWithZeroRows?: number; documentSignalCount?: number; detail?: string }
     | undefined
-  const missing = Number(gap?.signalsWithZeroRows ?? 0)
-  const total = Number(gap?.documentSignalCount ?? 0)
-  if (!Number.isFinite(missing) || missing <= 0 || total <= 0) return ''
+  if (!gap || typeof gap !== 'object') return ''
+  const missing = Number(gap.signalsWithZeroRows ?? NaN)
+  const total = Number(gap.documentSignalCount ?? NaN)
+  if (!Number.isFinite(total) || total <= 0) {
+    const detail = String(gap.detail || '').trim()
+    return detail || 'Document signal check found no process-area signals on this plant.'
+  }
+  if (!Number.isFinite(missing) || missing < 0) return ''
   return `${missing} of ${total} document signals have no rows in this window.`
+})
+const signalGapMissing = computed(() => {
+  const gap = dashboardData.value?.meta?.telemetry_signal_gaps as { signalsWithZeroRows?: number } | undefined
+  return Number(gap?.signalsWithZeroRows ?? 0) > 0
+})
+const machineScopeNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const count = Number(dashboardData.value?.meta?.telemetry_machine_scope_count ?? 0)
+  if (!Number.isFinite(count) || count <= 0) return ''
+  return `This run read ${count} selected machines.`
 })
 const headerBadge = computed(() => {
   if (!smallPlant.value && computeInProgress.value) return 'Computing'
@@ -780,8 +795,13 @@ const loadingLabel = computed(() => {
             >
               <div class="taaib-slide-bar h-full rounded-full bg-amber-500 dark:bg-amber-300" />
             </div>
-            <p v-else-if="signalGapNotice" class="mt-4 text-sm text-amber-800 dark:text-amber-200">
-              {{ signalGapNotice }}
+            <p
+              v-else-if="signalGapNotice || machineScopeNotice"
+              class="mt-4 text-sm"
+              :class="signalGapMissing ? 'text-amber-800 dark:text-amber-200' : 'text-slate-600 dark:text-slate-300'"
+            >
+              <span v-if="machineScopeNotice">{{ machineScopeNotice }} </span>
+              <span v-if="signalGapNotice">{{ signalGapNotice }}</span>
             </p>
           </div>
 

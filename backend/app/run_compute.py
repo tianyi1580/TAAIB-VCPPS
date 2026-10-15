@@ -1988,6 +1988,7 @@ def compute_and_persist_run_dashboard(
     window_seconds = float((end_ts - start_ts).total_seconds())
     spark_required = str(os.getenv("RUN_COMPUTE_SPARK_REQUIRED", "1")).strip().lower() in {"1", "true", "yes", "on"}
     allow_pandas_fallback = str(os.getenv("RUN_COMPUTE_ALLOW_PANDAS_FALLBACK", "0")).strip().lower() in {"1", "true", "yes", "on"}
+    machine_ids = _machine_ids_for_run(ctx)
     spark_ok, spark_status, spark_output = _run_spark_materialization_if_enabled(
         run_id=run_id,
         tenant=tenant,
@@ -1999,7 +2000,7 @@ def compute_and_persist_run_dashboard(
         user_type=user_type,
         start_ts=start_ts,
         end_ts=end_ts,
-        machine_ids=_machine_ids_for_run(ctx),
+        machine_ids=machine_ids,
     )
     if not spark_ok and (spark_required or not allow_pandas_fallback):
         return None, spark_status
@@ -2037,8 +2038,16 @@ def compute_and_persist_run_dashboard(
     telemetry_signal_gaps = _telemetry_signal_gaps(
         vcpps,
         sku_values,
-        _machine_ids_for_run(ctx),
+        machine_ids,
         scoped_raw_df,
+    )
+    logger.info(
+        "Document signal gaps: vcpps=%s document=%s missing=%s machines=%s detail=%s",
+        vcpps,
+        telemetry_signal_gaps.get("documentSignalCount"),
+        telemetry_signal_gaps.get("signalsWithZeroRows"),
+        len(machine_ids),
+        telemetry_signal_gaps.get("detail"),
     )
     if "value" not in scoped_raw_df.columns:
         scoped_raw_df["value"] = pd.to_numeric(scoped_raw_df.get("value_numeric"), errors="coerce")
@@ -2576,6 +2585,7 @@ def compute_and_persist_run_dashboard(
         "production_throughput_note": "From vCPPS skuProduction" if throughput_from_document else throughput_note,
         "sku_production_window_units": document_window_units,
         "telemetry_signal_gaps": telemetry_signal_gaps,
+        "telemetry_machine_scope_count": len(machine_ids),
         "sku_production_throughput_applied": throughput_from_document,
         "production_units_total": float(production_metrics.get("produced_units_total") or 0.0),
         "production_counter_resets": int(production_metrics.get("counter_resets") or 0),

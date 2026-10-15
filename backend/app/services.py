@@ -670,6 +670,13 @@ def apply_context_filters_to_dashboard_payload(payload: Dict[str, Any], context:
     meta["workflow_scope_pair_filter_requested"] = pair_filter_requested
     meta["workflow_scope_pair_filter_applied"] = pair_filter_applicable
     meta["workflow_scope_machine_filter_applied"] = machine_filter_applicable
+    gap_meta = meta.get("telemetry_signal_gaps") if isinstance(meta.get("telemetry_signal_gaps"), dict) else {}
+    read_scope = [str(item).strip() for item in (gap_meta.get("machineScope") or []) if str(item).strip()]
+    requested_ids = [str(item).strip() for item in workflow_scope["selected_machine_ids"] if str(item).strip()]
+    if read_scope and set(read_scope) == set(requested_ids):
+        notes = [note for note in notes if "pair filtering was not applied" not in note]
+        notes.append("Timescale read was limited to the selected machines.")
+
     if notes:
         meta["workflow_scope_notes"] = notes
 

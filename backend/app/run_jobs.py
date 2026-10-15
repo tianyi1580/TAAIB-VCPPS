@@ -232,6 +232,23 @@ def start_run_compute(run_id: str, *, force_refresh: bool = False) -> Dict[str, 
     return dict(persisted)
 
 
+def _start_scope_recompute_if_pending(run_id: str) -> None:
+    """A selection saved while a read is already running starts after that read finishes."""
+    try:
+        from .modeling_context_store import ModelingContextStore
+
+        store = ModelingContextStore()
+        doc, _backend, _status, _warnings = store.get_session(run_id)
+        if not isinstance(doc, dict) or not doc.get("pending_scope_recompute"):
+            return
+        store.patch_session(run_id, {"pending_scope_recompute": False})
+    except Exception:
+        logger.exception("Could not read a pending machine-scope recompute: run_id=%s", run_id)
+        return
+    logger.info("Starting machine-scope recompute: run_id=%s", run_id)
+    start_run_compute(run_id, force_refresh=True)
+
+
 def _compute_and_persist(run_id: str, *, force_refresh: bool) -> tuple[Any, str]:
     from .run_compute import compute_and_persist_run_dashboard
 
@@ -278,3 +295,4 @@ def _execute(run_id: str) -> None:
             job["detail"],
         )
     _persist(run_id, finished)
+    _start_scope_recompute_if_pending(run_id)

@@ -53,6 +53,9 @@ from .schemas import (
     ModelCompatibilityResponse,
     ModelingContextCreateRequest,
     ModelingContextEcho,
+    MachineScopeUpdateRequest,
+    MachineScopeUpdateResponse,
+    ModelingContextDeleteResponse,
     ModelingContextHistoryItem,
     ModelingContextHistoryResponse,
     ModelingContextRecord,
@@ -1869,6 +1872,133 @@ def get_modeling_context_history(
         storage_backend=backend,
         retrieval_status=status,
         warnings=warnings,
+    )
+
+
+@app.delete("/api/modeling-context/{run_id}", response_model=ModelingContextDeleteResponse)
+def delete_modeling_context(
+    run_id: str,
+    tenant: Optional[str] = Query(default=None),
+    vcpps: Optional[str] = Query(default=None),
+    tenantId: Optional[str] = Query(default=None),
+    vcppsId: Optional[str] = Query(default=None),
+):
+    """Remove one saved session and its dashboard output. Tenant and plant must match."""
+    effective_tenant = str(tenant or tenantId or "").strip()
+    effective_vcpps = str(vcpps or vcppsId or "").strip()
+    key = str(run_id or "").strip()
+    if not key or not effective_tenant or not effective_vcpps:
+        raise HTTPException(status_code=400, detail="run id, tenant, and vcpps are required")
+
+    job = peek_run_compute(key)
+    if job and job.get("status") in {"queued", "running"}:
+        raise HTTPException(
+            status_code=409,
+            detail="This run is still computing. Wait until it finishes, then delete it.",
+        )
+
+    deleted, status, warnings = context_store.delete_session(key, effective_tenant, effective_vcpps)
+    if not deleted:
+        detail = warnings[0] if warnings else "Session was not found for this tenant and plant."
+        raise HTTPException(status_code=404, detail=detail)
+
+    dashboard_deleted = False
+    try:
+        from .run_output_store import RunOutputStore
+
+        dashboard_deleted, _output_status = RunOutputStore().delete(key)
+    except Exception:
+        logger.exception("Could not delete dashboard output: run_id=%s", key)
+
+    return ModelingContextDeleteResponse(
+        run_id=key,
+        deleted=True,
+        dashboard_output_deleted=dashboard_deleted,
+        detail=status,
+    )
+
+
+@app.post("/api/modeling-context/{run_id}/machine-scope", response_model=MachineScopeUpdateResponse)
+def update_modeling_context_machine_scope(run_id: str, body: MachineScopeUpdateRequest):
+    """Store the hierarchy machine selection and read Timescale again for that scope.
+
+    Select all stores an empty machine list, which is the whole plant.
+    A subset is the only machine filter on the next read.
+    """
+    from .telemetry_batches import dedupe_ids, machine_ids_from_context
+
+    key = str(run_id or "").strip()
+    tenant = str(body.tenant or "").strip()
+    vcpps = str(body.vcpps or "").strip()
+    if not key or not tenant or not vcpps:
+        raise HTTPException(status_code=400, detail="run id, tenant, and vcpps are required")
+
+    record, _backend, status, _warnings = context_store.get_session(key)
+    if not record:
+        raise HTTPException(status_code=404, detail=f"Session was not found ({status}).")
+    if str(record.get("tenant") or "") != tenant or str(record.get("vcpps") or "") != vcpps:
+        raise HTTPException(status_code=404, detail="Session was not found for this tenant and plant.")
+
+    covers_whole_plant = bool(body.covers_whole_plant)
+    machine_ids = [] if covers_whole_plant else dedupe_ids(body.selected_machine_ids)
+    scope_keys = [] if covers_whole_plant else dedupe_ids(body.selected_machine_scope_keys)
+    area_ids = [] if covers_whole_plant else dedupe_ids(body.selected_process_area_ids)
+    if not covers_whole_plant and not machine_ids and not scope_keys:
+        raise HTTPException(
+            status_code=400,
+            detail="Select at least one machine, or use Select all for the whole plant.",
+        )
+
+    previous_ids = machine_ids_from_context(record)
+    scope_changed = previous_ids != machine_ids
+    applied_at = datetime.now(timezone.utc).isoformat()
+    fields = {
+        "workflowScopeMachineIds": machine_ids,
+        "workflowScopeMachineScopeKeys": scope_keys,
+        "workflowScopeProcessAreaIds": area_ids,
+        "workflowScopeFocusedMachineId": None if covers_whole_plant else body.focused_machine_id,
+        "workflowScopeFocusedMachineScopeKey": None if covers_whole_plant else body.focused_machine_scope_key,
+        "workflowScope": {
+            "selectedProcessAreaIds": area_ids,
+            "selectedMachineIds": machine_ids,
+            "selectedMachineScopeKeys": scope_keys,
+            "focusedMachineId": None if covers_whole_plant else body.focused_machine_id,
+            "focusedMachineScopeKey": None if covers_whole_plant else body.focused_machine_scope_key,
+            "appliedAt": applied_at,
+            "source": "plant_hierarchy_v2",
+        },
+        "pending_scope_recompute": False,
+    }
+    if not context_store.patch_session(key, fields):
+        raise HTTPException(status_code=500, detail="Could not store the machine selection.")
+
+    if not scope_changed:
+        return MachineScopeUpdateResponse(
+            run_id=key,
+            machine_count=len(machine_ids),
+            covers_whole_plant=covers_whole_plant,
+            recompute_status="unchanged",
+            detail="This run already uses that machine scope.",
+        )
+
+    job = peek_run_compute(key)
+    if job and job.get("status") in {"queued", "running"}:
+        context_store.patch_session(key, {"pending_scope_recompute": True})
+        return MachineScopeUpdateResponse(
+            run_id=key,
+            machine_count=len(machine_ids),
+            covers_whole_plant=covers_whole_plant,
+            recompute_status="deferred",
+            detail="The current read will finish, then telemetry is read again for this selection.",
+        )
+
+    started = start_run_compute(key, force_refresh=True)
+    return MachineScopeUpdateResponse(
+        run_id=key,
+        machine_count=len(machine_ids),
+        covers_whole_plant=covers_whole_plant,
+        recompute_status=str(started.get("status") or "queued"),
+        detail="Telemetry is being read again for this selection.",
     )
 
 

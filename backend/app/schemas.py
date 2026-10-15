@@ -234,6 +234,50 @@ class ModelingContextHistoryResponse(BaseModel):
     warnings: List[str] = Field(default_factory=list)
 
 
+class ModelingContextDeleteResponse(BaseModel):
+    run_id: str
+    deleted: bool
+    dashboard_output_deleted: bool
+    detail: str
+
+
+class MachineScopeUpdateRequest(BaseModel):
+    tenant: str
+    vcpps: str
+    selected_process_area_ids: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedProcessAreaIds", "selected_process_area_ids"),
+    )
+    selected_machine_ids: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedMachineIds", "selected_machine_ids"),
+    )
+    selected_machine_scope_keys: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedMachineScopeKeys", "selected_machine_scope_keys"),
+    )
+    focused_machine_id: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("focusedMachineId", "focused_machine_id"),
+    )
+    focused_machine_scope_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("focusedMachineScopeKey", "focused_machine_scope_key"),
+    )
+    covers_whole_plant: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("coversWholePlant", "covers_whole_plant"),
+    )
+
+
+class MachineScopeUpdateResponse(BaseModel):
+    run_id: str
+    machine_count: int
+    covers_whole_plant: bool
+    recompute_status: str
+    detail: str
+
+
 class PlantHierarchyMachine(BaseModel):
     id: str
     name: str
