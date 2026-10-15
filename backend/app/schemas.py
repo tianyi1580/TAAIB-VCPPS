@@ -109,6 +109,17 @@ class TelemetryWindowResponse(BaseModel):
     detail: str
 
 
+class TelemetrySignalStatsResponse(BaseModel):
+    source: str
+    vcppsId: str
+    signalId: str
+    points: int
+    min: Optional[float] = None
+    max: Optional[float] = None
+    avg: Optional[float] = None
+    detail: str
+
+
 class ModelCompatibilitySection(BaseModel):
     compatibilityStatus: str
     blockers: List[str] = Field(default_factory=list)

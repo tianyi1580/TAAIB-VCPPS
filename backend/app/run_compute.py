@@ -36,6 +36,7 @@ from .parquet_io import read_parquet
 from .run_pipeline_store import RunPipelineStore
 from .run_output_store import RunOutputStore
 from .sku_mode import ALLOWED_SKU_MODES, normalize_sku_values, resolve_sku_mode
+from .telemetry_batches import machine_ids_from_context
 from .vcpps_sku import apply_document_production_kpis
 
 logger = logging.getLogger(__name__)
@@ -1307,6 +1308,11 @@ def _resolve_spark_materialize_script_path() -> tuple[Optional[Path], list[str]]
     return None, searched
 
 
+def _machine_ids_for_run(ctx: Dict[str, Any]) -> list[str]:
+    """Hierarchy selection saved on the session. Empty keeps the whole plant."""
+    return machine_ids_from_context(ctx)
+
+
 def _run_spark_materialization_if_enabled(
     *,
     run_id: str,
@@ -1319,6 +1325,7 @@ def _run_spark_materialization_if_enabled(
     user_type: str,
     start_ts: pd.Timestamp,
     end_ts: pd.Timestamp,
+    machine_ids: Optional[list[str]] = None,
 ) -> tuple[bool, str, Dict[str, Any]]:
     enabled = str(os.getenv("SPARK_MATERIALIZE_ON_RUN", "1")).strip().lower() in {"1", "true", "yes", "on"}
     if not enabled:
@@ -1373,6 +1380,8 @@ def _run_spark_materialization_if_enabled(
         str(hours),
         "--source",
         str(os.getenv("SPARK_MATERIALIZE_SOURCE", "both")),
+        "--machine-ids",
+        ",".join([str(item).strip() for item in (machine_ids or []) if str(item).strip()]),
     ]
     if os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"):
         cmd.extend(["--output-root", str(os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"))])
@@ -1944,6 +1953,7 @@ def compute_and_persist_run_dashboard(
         user_type=user_type,
         start_ts=start_ts,
         end_ts=end_ts,
+        machine_ids=_machine_ids_for_run(ctx),
     )
     if not spark_ok and (spark_required or not allow_pandas_fallback):
         return None, spark_status

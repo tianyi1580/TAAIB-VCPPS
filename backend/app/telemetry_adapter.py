@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .telemetry_batches import chunk_ids, machine_id_predicate
 
 import pandas as pd
 
@@ -438,6 +440,8 @@ def query_sensor_telemetry(
     time_window_start_utc: Optional[str] = None,
     time_window_end_utc: Optional[str] = None,
     signal_type: str = "sensor",
+    machine_ids: Optional[Sequence[str]] = None,
+    blank_machine_only: bool = False,
     columns: Optional[List[str]] = None,
 ) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
     """
@@ -486,6 +490,12 @@ def query_sensor_telemetry(
         if signal_type:
             type_clause = " AND signal_type = %s"
             params.append(str(signal_type))
+        machine_clause, machine_params = machine_id_predicate(machine_ids or [])
+        if blank_machine_only:
+            type_clause = f"{type_clause} AND (machine_id IS NULL OR btrim(machine_id::text) = '')"
+        elif machine_clause:
+            type_clause = f"{type_clause} AND {machine_clause}"
+            params.extend(machine_params)
 
         if "%s::timestamptz" in time_sql:
             # parameterized window
@@ -555,6 +565,227 @@ def query_sensor_telemetry(
     meta["rowCount"] = int(len(df)) if df is not None else 0
     meta["table"] = table
     return df, meta
+
+
+def _telemetry_batch_size() -> int:
+    raw = str(os.getenv("TELEMETRY_MACHINE_BATCH_SIZE") or "20").strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 20
+
+
+def _round_stat(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number:  # NaN
+        return None
+    return round(number, 4)
+
+
+def list_telemetry_machine_ids(
+    vcpps_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+) -> Tuple[List[str], Dict[str, Any]]:
+    """Machines that have any signal in the window. Used when the form did not narrow scope."""
+    backend = telemetry_backend()
+    meta: Dict[str, Any] = {"source": backend, "vcppsId": vcpps_id}
+    if backend != "timescale":
+        meta["detail"] = "machine list is read from Timescale"
+        return [], meta
+    schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+    meta["schema"] = schema
+    meta["schemaResolvedVia"] = how
+    if not schema or not _SCHEMA_RE.match(schema):
+        meta["detail"] = f"Could not resolve Timescale schema ({how})"
+        return [], meta
+    sql = f"""
+    SELECT DISTINCT machine_id
+    FROM {_quote_ident(schema)}.sensor_telemetry
+    WHERE vcpps_id = %s
+      AND time >= %s::timestamptz
+      AND time <= %s::timestamptz
+      AND machine_id IS NOT NULL
+      AND btrim(machine_id::text) <> ''
+    ORDER BY machine_id
+    """.strip()
+    df, err = _query_timescale_df(sql, (str(vcpps_id), str(time_window_start_utc or ""), str(time_window_end_utc or "")))
+    if err:
+        meta["detail"] = err
+        return [], meta
+    if df is None or df.empty or "machine" not in df.columns and "machine_id" not in df.columns:
+        meta["detail"] = "ok"
+        return [], meta
+    column = "machine" if "machine" in df.columns else "machine_id"
+    ids = [str(item).strip() for item in df[column].tolist() if str(item).strip() and str(item).strip().lower() != "nan"]
+    meta["detail"] = "ok"
+    meta["machineCount"] = len(ids)
+    return ids, meta
+
+
+def query_sensor_telemetry_batched(
+    vcpps_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+    machine_ids: Optional[Sequence[str]] = None,
+    batch_size: Optional[int] = None,
+) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
+    """
+    Read sensors and actuators for the window, one machine batch at a time.
+
+    A machine list limits the read to that selection. No list means every
+    machine that has rows in the window. A failed batch fails the read.
+    """
+    selected = [str(item).strip() for item in (machine_ids or []) if str(item).strip()]
+    explicit_machines = bool(selected)
+    meta: Dict[str, Any] = {"source": telemetry_backend(), "vcppsId": vcpps_id, "scopedToMachines": explicit_machines}
+    if not selected and telemetry_backend() == "timescale":
+        selected, listed = list_telemetry_machine_ids(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+        )
+        meta["schema"] = listed.get("schema")
+        if listed.get("detail") not in {None, "ok"} and not selected:
+            meta["detail"] = listed.get("detail")
+            return None, meta
+    width = batch_size if batch_size is not None else _telemetry_batch_size()
+    groups = chunk_ids(selected, width) if selected else [[]]
+    frames: List[pd.DataFrame] = []
+    for group in groups:
+        frame, part = query_sensor_telemetry(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+            signal_type="",
+            machine_ids=group or None,
+        )
+        meta["schema"] = part.get("schema") or meta.get("schema")
+        meta["source"] = part.get("source") or meta.get("source")
+        if frame is None:
+            meta["detail"] = part.get("detail") or "timescale_query_failed"
+            meta["failedMachineBatch"] = list(group)
+            return None, meta
+        if not frame.empty:
+            frames.append(frame)
+    if selected and not explicit_machines:
+        frame, part = query_sensor_telemetry(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+            signal_type="",
+            blank_machine_only=True,
+        )
+        if frame is None:
+            meta["detail"] = part.get("detail") or "timescale_query_failed"
+            meta["failedMachineBatch"] = ["<blank machine_id>"]
+            return None, meta
+        if not frame.empty:
+            frames.append(frame)
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    meta["detail"] = "ok"
+    meta["rowCount"] = int(len(out))
+    meta["machineCount"] = len(selected)
+    meta["machineBatchCount"] = len(groups)
+    meta["signalTypes"] = "sensor_and_actuator"
+    return out, meta
+
+
+def query_signal_stats(
+    vcpps_id: str,
+    signal_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Count, min, max, and average for one signal. This is the Grafana spot check, not a screen."""
+    signal = str(signal_id or "").strip()
+    backend = telemetry_backend()
+    result: Dict[str, Any] = {
+        "source": "live_timescale" if backend == "timescale" else ("live_influx" if backend == "influx" else "fallback"),
+        "vcppsId": vcpps_id,
+        "signalId": signal,
+        "points": 0,
+        "min": None,
+        "max": None,
+        "avg": None,
+        "detail": "ok",
+    }
+    if not signal:
+        result["detail"] = "signal id is required"
+        return result
+    if backend == "none":
+        result["detail"] = "Missing TIMESCALE_* (preferred) or INFLUX_* configuration"
+        return result
+    start = str(time_window_start_utc or "").strip()
+    end = str(time_window_end_utc or "").strip()
+    if not start or not end:
+        result["detail"] = "start and end are required"
+        return result
+
+    if backend == "timescale":
+        schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+        result["schema"] = schema
+        if not schema or not _SCHEMA_RE.match(schema):
+            result["detail"] = f"Could not resolve Timescale schema ({how})"
+            return result
+        sql = f"""
+        SELECT COUNT(*)::int AS points,
+               MIN(signal_value) AS min_value,
+               MAX(signal_value) AS max_value,
+               AVG(signal_value) AS avg_value
+        FROM {_quote_ident(schema)}.sensor_telemetry
+        WHERE vcpps_id = %s
+          AND (sensor_id = %s OR actuator_id = %s)
+          AND time >= %s::timestamptz
+          AND time <= %s::timestamptz
+        """.strip()
+        df, err = _query_timescale_df(sql, (str(vcpps_id), signal, signal, start, end))
+    else:
+        table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+        safe_vcpps = _safe_sql_literal(vcpps_id)
+        safe_signal = _safe_sql_literal(signal)
+        safe_start = _safe_sql_literal(start)
+        safe_end = _safe_sql_literal(end)
+        sql = f"""
+        SELECT COUNT(*) AS points,
+               MIN(value) AS min_value,
+               MAX(value) AS max_value,
+               AVG(value) AS avg_value
+        FROM {table}
+        WHERE "vcppsId" = '{safe_vcpps}'
+          AND sensor = '{safe_signal}'
+          AND time >= TIMESTAMP '{safe_start}'
+          AND time <= TIMESTAMP '{safe_end}'
+        """.strip()
+        df, err = _query_influx_df(sql)
+        result["table"] = table
+    if err:
+        result["detail"] = err
+        return result
+    if df is None or df.empty:
+        result["detail"] = "ok"
+        return result
+    row = df.iloc[0]
+    result["points"] = int(row.get("points") or 0)
+    result["min"] = _round_stat(row.get("min_value"))
+    result["max"] = _round_stat(row.get("max_value"))
+    result["avg"] = _round_stat(row.get("avg_value"))
+    result["detail"] = "ok"
+    return result
 
 
 def _candidate_lookbacks(requested_hours: int) -> list[int]:

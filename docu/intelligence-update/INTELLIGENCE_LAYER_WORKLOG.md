@@ -18,7 +18,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows on both the Intelligence clock line and `COUNT(*)` (sensors and actuators, whole plant). `P10M1S4` remains the 320-point spot check. Value parity is not on an Intelligence screen. Machine checkboxes still do not change the count. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. Timescale scope is not bounded. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is now one batch of machines at a time, sensors and actuators. A hierarchy machine selection stored on the session limits that read. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -37,7 +37,7 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | Production KPI cards / throughput from `skuProduction` | on `main` in `7c97d20`. Throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. |
 | SCL-19 overview states (slide 28) | on `main`. A larger plant keeps the computing state and document cards (`7c97d20`). A plant with 4 machines or fewer keeps the familiar process-area cards. |
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
-| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | `P10M1S4` is 320 points; the form count above is the whole plant. Scope tree comes from the vCPPS document when process areas exist. Compute still loads every sensor in one query and ignores machine checkboxes. Value parity is not on a screen. |
+| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | `GET /api/telemetry-signal-stats` returns points, min, max, and avg for one signal. It is not drawn on the hierarchy screen. The live P10M1S4 comparison against Grafana 320 / 5.44 / 25 / 19.4 still has to be read from that endpoint after deploy. Compute reads sensors and actuators in machine batches. |
 | Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
 
 ## Handoff — production KPI cards
@@ -346,13 +346,13 @@ The two numbers match. This is the whole plant, every signal type, not one senso
 
 ## Next on this track
 
-The clock check is done. Do not repeat it.
+The clock count and the batched machine read are in. Do not repeat the 289,920 check.
 
-Still open, and this is the next code change:
+Still open:
 
-- The analysis that starts on Open Dashboard (`compute_and_persist_run_dashboard`) already uses Start/End, still ignores machine checkboxes, still reads sensors only (`signal_type="sensor"`), still loads that set in one query, and still does not list document signals that have zero rows.
-- When the whole plant is selected, that job must read every applicable signal in the form window, actuators included, in batches. Chunking changes how the rows are fetched, not which signals are kept.
-- When a narrower machine selection is checked, the count and the job must use only those signals.
+- After deploy, read `GET /api/telemetry-signal-stats` for `P10M1S4` and compare it with Grafana 320 / 5.44 / 25 / 19.4. That comparison is not on a screen.
+- The run still does not list document signals that have zero rows in the window.
+- CP02 paged hierarchy is not started.
 - Do not shrink the set to avoid a 504. Do not raise the public nginx timeout. Do not put min/max/avg on the hierarchy screen. KPI cards stay with the other developer.
 
 Server log for ws-a around `2026-10-13 10:11:06 GMT` is still missing: whether the session row was written, and the first line of `compute_and_persist_run_dashboard` / Spark.
@@ -366,3 +366,13 @@ Slide 25, the saved-run half. The configuration was already stored before comput
 - After a restart, a job left queued or running is marked failed with "The server restarted before this run finished. The saved setup is still here."
 - The overview shows that reason and **Retry this run**. Retry calls the same run id. The form does not have to be filled in again.
 - This is not a checkpoint PASS. The worker is still one thread, and the compute still loads the window the way it did before.
+
+## 2026-10-15 — Signal stats and a batched machine read
+
+Zayn's production cards, the 4-machine overview, and the saved run are on `main` (`7c97d20`, `361b106`, `b9a44ff`). His next part waited on a sensor min/max/avg check and a batch read for the selected machines.
+
+- `GET /api/telemetry-signal-stats` returns `points`, `min`, `max`, and `avg` for one `signalId` in the given window. This is the Grafana spot check. It is not a line on the Plant Hierarchy card. Slides 5 and 28 keep that screen as it is.
+- The reference row remains `P10M1S4` on `…1791367718720`, `2026-10-13 11:45`–`15:45` +02: 320 points, min 5.44, max 25, avg 19.4. Compare the endpoint to that row after `ws-a` is recreated. The clock count of 289,920 is a different question (the whole plant).
+- The run read no longer uses one `signal_type=sensor` query. It reads sensors and actuators in batches of machines (`TELEMETRY_MACHINE_BATCH_SIZE`, default 20). With no machine list, the batches are every machine that has rows in the form window. With a hierarchy selection stored on the session, the batches are only those machines.
+- Applying a selection on Plant Hierarchy stores the machine ids on the session. The run already in progress keeps the read it started with. Retry, or the next Open Dashboard, uses the stored list.
+- A failed batch fails the read. Rows with a blank `machine_id` are still fetched when the read is the whole plant. KPI cards are unchanged.

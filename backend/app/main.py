@@ -25,6 +25,7 @@ from .modeling_context_store import ModelingContextStore
 from .review_request_store import ReviewRequestStore
 from .rag_runtime_adapter import rag_query_adapted, rag_runtime_status, rag_session_summary
 from .influx_adapter import get_telemetry_window
+from .telemetry_adapter import query_signal_stats
 from .model_selection import (
     build_execution_status,
     has_selection_mismatch,
@@ -55,6 +56,7 @@ from .schemas import (
     ModelingContextHistoryItem,
     ModelingContextHistoryResponse,
     ModelingContextRecord,
+    TelemetrySignalStatsResponse,
     TelemetryWindowResponse,
     VCPPSSimulationControlRequest,
     VCPPSSimulationControlResponse,
@@ -375,6 +377,26 @@ def _build_request_context(
     if parsed_action_ids:
         context["selectedActionIds"] = parsed_action_ids
     return context
+
+
+def _store_machine_scope(run_id: Optional[str], context: dict[str, Any]) -> None:
+    """Keep a hierarchy machine selection on the session so the next run can read only those machines."""
+    if not run_id:
+        return
+    machine_ids = context.get("workflowScopeMachineIds") or []
+    machine_keys = context.get("workflowScopeMachineScopeKeys") or []
+    if not machine_ids and not machine_keys:
+        return
+    try:
+        context_store.patch_session(
+            run_id,
+            {
+                "workflowScopeMachineIds": list(machine_ids),
+                "workflowScopeMachineScopeKeys": list(machine_keys),
+            },
+        )
+    except Exception:
+        logger.exception("Could not store workflow machine scope: run_id=%s", run_id)
 
 
 def _enrich_context_from_run_session(context: dict[str, Any], run_id: Optional[str]) -> dict[str, Any]:
@@ -989,6 +1011,7 @@ def get_dashboard(
     logger.warning("Dashboard request selected vcppsId: %s", context.get("vcppsId"))
     try:
         if runId:
+            _store_machine_scope(runId, context)
             job = peek_run_compute(runId)
             if job and job.get("status") in {"queued", "running"}:
                 return _dashboard_while_compute_runs(
@@ -1891,6 +1914,34 @@ def api_telemetry_window(
             time_window_start_utc=timeRangeStartUtc,
             time_window_end_utc=timeRangeEndUtc,
         )
+    )
+
+
+@app.get("/api/telemetry-signal-stats", response_model=TelemetrySignalStatsResponse)
+def api_telemetry_signal_stats(
+    vcppsId: str = Query(...),
+    signalId: str = Query(...),
+    timeRangeStartUtc: str = Query(...),
+    timeRangeEndUtc: str = Query(...),
+    tenantId: Optional[str] = Query(default=None),
+):
+    """One signal's count, min, max, and average for a Grafana spot check. Not a hierarchy card."""
+    stats = query_signal_stats(
+        vcppsId,
+        signalId,
+        tenant_hint=tenantId,
+        time_window_start_utc=timeRangeStartUtc,
+        time_window_end_utc=timeRangeEndUtc,
+    )
+    return TelemetrySignalStatsResponse(
+        source=str(stats.get("source") or "fallback"),
+        vcppsId=str(stats.get("vcppsId") or vcppsId),
+        signalId=str(stats.get("signalId") or signalId),
+        points=int(stats.get("points") or 0),
+        min=stats.get("min"),
+        max=stats.get("max"),
+        avg=stats.get("avg"),
+        detail=str(stats.get("detail") or ""),
     )
 
 
