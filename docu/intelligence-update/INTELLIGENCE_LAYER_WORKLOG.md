@@ -436,6 +436,10 @@ Gate A is not PASS. A-G04 still needs a live 4-machine plant check. The anomaly 
 
 The operator opened `GET /api/telemetry-access` on the running site. The body says `backend: timescale`, `influxEventTables: skipped`, and anomaly, forecast, and maintenance models are `unavailable`. The analytical paths are the window count, the one-signal stats check, and the batched sensor/actuator read. The Influx event tables and the label-input helper are classified as skipped. Both gateway timeouts are in that body: the 13 Oct nginx 504, and the earlier large-count 504 as the same request-budget class. This is the running-process inventory for A-G01 and the classification for A-G05. It is not a Gate A PASS.
 
+## 2026-10-15 — Manifest 500 on Plant Hierarchy
+
+Live Plant Hierarchy showed `API 500` on `GET /api/plant-hierarchy/manifest`. The helper returned `sku` and the handler also passed `sku=`, so response construction raised. The handler now drops the helper `sku` before building the body. The UI falls back to the full hierarchy if the manifest call still fails.
+
 ## 2026-10-15 — Hierarchy manifest and machine pages
 
 Slide 22 SCL-01 and SCL-02. Slide 28 SCL-19 keeps the familiar screen for a small plant.

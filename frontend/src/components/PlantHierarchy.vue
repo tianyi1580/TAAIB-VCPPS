@@ -562,12 +562,28 @@ async function loadHierarchy() {
   areaNextCursor.value = {}
   try {
     const sku = requestedSku()
-    const manifest = await fetchPlantManifest({
-      tenant: props.context.tenantId,
-      vcpps: props.context.vcppsId,
-      sku,
-    })
-    if (manifest.smallPlant) {
+    try {
+      const manifest = await fetchPlantManifest({
+        tenant: props.context.tenantId,
+        vcpps: props.context.vcppsId,
+        sku,
+      })
+      if (manifest.smallPlant) {
+        hierarchy.value = await fetchPlantHierarchyV2({
+          tenant: props.context.tenantId,
+          vcpps: props.context.vcppsId,
+          sku,
+          horizon: props.context.horizon,
+          timeRangeStartUtc: props.context.timeRangeStartUtc,
+          timeRangeEndUtc: props.context.timeRangeEndUtc,
+          runId: props.context.runId,
+        })
+      } else {
+        pagedMode.value = true
+        hierarchy.value = manifestToHierarchy(manifest)
+      }
+    } catch {
+      // Keep the familiar full hierarchy if the manifest endpoint is unavailable.
       hierarchy.value = await fetchPlantHierarchyV2({
         tenant: props.context.tenantId,
         vcpps: props.context.vcppsId,
@@ -577,9 +593,6 @@ async function loadHierarchy() {
         timeRangeEndUtc: props.context.timeRangeEndUtc,
         runId: props.context.runId,
       })
-    } else {
-      pagedMode.value = true
-      hierarchy.value = manifestToHierarchy(manifest)
     }
     initializeSelectionFromContext()
   } catch (e) {

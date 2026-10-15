@@ -1773,20 +1773,22 @@ def get_plant_hierarchy_manifest(
 
     try:
         payload, resolved_sku, storage_backend, warning = _hierarchy_document(tenant, vcpps, sku)
+        manifest = build_plant_manifest(payload, resolved_sku)
+        # build_plant_manifest also returns sku; keep the resolved value once.
+        manifest.pop("sku", None)
+        return PlantManifestResponse(
+            tenant=str(payload.get("companyId") or tenant),
+            vcpps=str(payload.get("vcppsId") or vcpps),
+            sku=resolved_sku,
+            source="live" if storage_backend == "mongodb" else "fallback",
+            storage_backend=storage_backend,
+            warning=warning,
+            **manifest,
+        )
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Plant manifest failed: {exc!s}") from exc
-    manifest = build_plant_manifest(payload, resolved_sku)
-    return PlantManifestResponse(
-        tenant=str(payload.get("companyId") or tenant),
-        vcpps=str(payload.get("vcppsId") or vcpps),
-        sku=resolved_sku,
-        source="live" if storage_backend == "mongodb" else "fallback",
-        storage_backend=storage_backend,
-        warning=warning,
-        **manifest,
-    )
 
 
 @app.get("/api/plant-hierarchy/areas/{area_id}/machines", response_model=PlantMachinePageResponse)

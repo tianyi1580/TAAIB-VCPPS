@@ -42,6 +42,18 @@ class HierarchyPagesTest(unittest.TestCase):
         self.assertNotIn("machines", manifest["areas"][0])
         self.assertNotIn("sensors", manifest["areas"][0])
 
+    def test_manifest_sku_can_be_popped_before_response_kwargs(self):
+        # The API passes sku= once; unpacking the helper dict must not pass it again.
+        manifest = build_plant_manifest(_payload(5), "SKU1")
+        self.assertEqual(manifest.pop("sku"), "SKU1")
+
+        def build_response(*, sku, **fields):
+            return {"sku": sku, **fields}
+
+        response = build_response(sku="SKU1", tenant="t1", **manifest)
+        self.assertEqual(response["totalMachines"], 5)
+        self.assertEqual(response["sku"], "SKU1")
+
     def test_four_machines_stay_on_the_full_hierarchy(self):
         manifest = build_plant_manifest(_payload(4), "SKU1")
         self.assertTrue(manifest["smallPlant"])
