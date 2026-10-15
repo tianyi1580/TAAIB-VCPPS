@@ -199,7 +199,7 @@ const insightAvailable = computed(() => {
 })
 const insightUnavailableMessage = computed(() => {
   if (insightAvailable.value) return null
-  if (computeInProgress.value && !smallPlant.value) return 'AI insight is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.insight_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -224,7 +224,7 @@ const forecastForDisplay = computed(() => {
 const forecastUnavailableMessage = computed(() => {
   if (!showForecastOutputs.value) return null
   if (forecastForDisplay.value?.points?.length) return null
-  if (computeInProgress.value && !smallPlant.value) return 'Trend outlook is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.forecast_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -238,7 +238,7 @@ const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : ma
 const maintenanceUnavailableMessage = computed(() => {
   if (!showMaintenanceOutputs.value) return null
   if (maintenanceForDisplay.value.length > 0) return null
-  if (computeInProgress.value && !smallPlant.value) return 'Predictive maintenance is still computing for this run.'
+  if (computeInProgress.value && !smallPlant.value) return 'Still reading telemetry.'
   if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.maintenance_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
@@ -358,7 +358,7 @@ const zonePanelState = computed(() => (smallPlant.value && waitingForZoneStatus.
 const kpiUnavailableMessage = computed(() => {
   if (dashboardError.value || kpis.value.length > 0) return null
   if (computeInProgress.value && !smallPlant.value) {
-    return 'Run compute is still in progress. KPI results will appear here when the job finishes.'
+    return 'Still reading telemetry.'
   }
   if (isLoading.value) return null
   if (computeFailed.value) {
@@ -730,6 +730,10 @@ const loadingLabel = computed(() => {
                       : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/20 dark:text-emerald-300',
                   ]"
                 >
+                  <span
+                    v-if="!smallPlant && computeInProgress"
+                    class="mr-2 inline-block h-2 w-2 rounded-full bg-current animate-pulse"
+                  />
                   {{ headerBadge }}
                 </span>
                 <span class="inline-flex items-center rounded-full border border-gray-300 dark:border-slate-600 px-3 py-1.5 font-medium text-gray-600 dark:text-slate-300">
@@ -759,6 +763,12 @@ const loadingLabel = computed(() => {
               >
                 Retry this run
               </button>
+            </div>
+            <div
+              v-if="!smallPlant && computeInProgress"
+              class="mt-4 h-1 overflow-hidden rounded-full bg-amber-200/50 dark:bg-amber-500/20"
+            >
+              <div class="taaib-slide-bar h-full rounded-full bg-amber-500 dark:bg-amber-300" />
             </div>
           </div>
 

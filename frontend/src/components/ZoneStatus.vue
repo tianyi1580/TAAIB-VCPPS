@@ -136,8 +136,8 @@ const statusBanner = computed(() => {
       return 'Loading telemetry for the selected run...'
     case 'computing':
       return documentZones.value.length
-        ? 'Run compute is still in progress. These process areas are from the plant document so you can browse while telemetry and model status load.'
-        : 'Run compute is still in progress. Results will appear on this page when the job finishes.'
+        ? 'Still reading telemetry. These areas stay on screen from the plant document.'
+        : 'Still reading telemetry.'
     case 'partial':
       return 'Partial results. Compute is still running, and cards already filled stay on screen.'
     case 'failure':
@@ -193,11 +193,12 @@ function onClick(zone: ZoneCard) {
         v-if="!props.familiarPlant && (props.runState === 'computing' || props.runState === 'partial')"
         class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
       >
+        <span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
         {{ props.runState === 'partial' ? 'Partial' : 'Computing' }}
       </span>
     </div>
     <div class="text-[15px] text-[#7f6a5b] dark:text-[#bfa898] mt-1 mb-4">
-      {{ documentOnly && !props.familiarPlant ? 'These cards are the plant document. Telemetry status fills in when compute finishes.' : 'Select a process area card to focus Root Cause Analysis.' }}
+      {{ documentOnly && !props.familiarPlant ? 'Telemetry fills in when the read finishes.' : 'Select a process area card to focus Root Cause Analysis.' }}
     </div>
     <div
       v-if="statusBanner"

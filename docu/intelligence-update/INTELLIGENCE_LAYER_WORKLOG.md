@@ -388,3 +388,9 @@ Live `GET /api/telemetry-signal-stats` after `5da9abd`, plant `VCPPS-20121a09-da
 | Grafana | 320 | 5.44 | 25 | 19.4 |
 
 `source` is `live_timescale`. The extra digits are the same values; Grafana rounded them. This is one signal, not the 289,920 whole-plant count, and not a CP01 PASS.
+
+## 2026-10-15 — Computing state stays visible while the page stays usable
+
+Slide 10 says stream status and render results progressively. Slide 28 says a large plant should feel progressive rather than stalled, and the operator can browse while compute continues. SCL-19 already names the computing state. The deck does not ask for a full-page cover, and it does not ask for a percent complete.
+
+The overview for a plant larger than 4 machines keeps the Computing chip, adds a moving bar under the title, and shortens the waiting sentences to "Still reading telemetry." The plant cards stay on screen. A 4-machine plant does not get that bar.
