@@ -2,7 +2,9 @@ import unittest
 
 from backend.app.vcpps_sku import (
     apply_document_production_kpis,
+    document_signal_ids,
     process_areas_by_sku_from_payload,
+    signals_with_zero_rows,
     sku_ids_from_vcpps_payload,
     sku_production_window_units,
 )
@@ -94,6 +96,45 @@ class DocumentProductionKpiCardsTest(unittest.TestCase):
     def test_missing_document_keeps_the_telemetry_cards(self):
         original = self._cards()
         self.assertEqual(apply_document_production_kpis(original, None), original)
+
+
+class DocumentSignalGapTest(unittest.TestCase):
+    def _payload(self):
+        return {
+            "data": {
+                "processAreas": {
+                    "SKU1": [
+                        {
+                            "id": "P10",
+                            "machineries": [
+                                {
+                                    "id": "P10M1",
+                                    "sensors": [{"id": "P10M1S4"}, {"id": "P10M1S5"}],
+                                    "actuators": [{"id": "P10M1A1"}],
+                                },
+                                {
+                                    "id": "P10M2",
+                                    "sensors": [{"id": "P10M2S1"}],
+                                    "actuators": [],
+                                },
+                            ],
+                        }
+                    ]
+                }
+            }
+        }
+
+    def test_machine_filter_keeps_only_that_machine(self):
+        ids = [item["signalId"] for item in document_signal_ids(self._payload(), machine_ids=["P10M1"])]
+        self.assertEqual(ids, ["P10M1S4", "P10M1S5", "P10M1A1"])
+
+    def test_zero_row_signals_are_the_document_ids_with_no_rows(self):
+        signals = document_signal_ids(self._payload())
+        gap = signals_with_zero_rows(signals, ["P10M1S4", "P10M1A1"])
+        self.assertEqual(gap["documentSignalCount"], 4)
+        self.assertEqual(gap["signalsWithRows"], 2)
+        self.assertEqual(gap["signalsWithZeroRows"], 2)
+        self.assertEqual(gap["missingSignalIds"], ["P10M1S5", "P10M2S1"])
 
 
 if __name__ == "__main__":

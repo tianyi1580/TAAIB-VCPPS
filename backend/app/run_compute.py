@@ -37,7 +37,7 @@ from .run_pipeline_store import RunPipelineStore
 from .run_output_store import RunOutputStore
 from .sku_mode import ALLOWED_SKU_MODES, normalize_sku_values, resolve_sku_mode
 from .telemetry_batches import machine_ids_from_context
-from .vcpps_sku import apply_document_production_kpis
+from .vcpps_sku import apply_document_production_kpis, document_signal_ids, signals_with_zero_rows
 
 logger = logging.getLogger(__name__)
 
@@ -1313,6 +1313,52 @@ def _machine_ids_for_run(ctx: Dict[str, Any]) -> list[str]:
     return machine_ids_from_context(ctx)
 
 
+def _observed_signal_ids(frame: pd.DataFrame) -> list[str]:
+    if frame is None or getattr(frame, "empty", True):
+        return []
+    found: list[str] = []
+    for column in ("sensor", "sensor_id", "actuator_id", "tag_id"):
+        if column not in frame.columns:
+            continue
+        found.extend(str(item) for item in frame[column].tolist())
+    return found
+
+
+def _telemetry_signal_gaps(
+    vcpps: str,
+    sku_values: list[str],
+    machine_ids: list[str],
+    frame: pd.DataFrame,
+) -> Dict[str, Any]:
+    """Document signals the read did not return. A gap is zero rows, not a null value."""
+    try:
+        from .telemetry_adapter import load_vcpps_process_area_payload
+
+        payload = load_vcpps_process_area_payload(vcpps)
+        signals = document_signal_ids(payload, sku_values, machine_ids)
+    except Exception as exc:
+        logger.exception("Document signal list failed: vcpps=%s", vcpps)
+        return {
+            "documentSignalCount": 0,
+            "signalsWithRows": 0,
+            "signalsWithZeroRows": 0,
+            "missingSignalIds": [],
+            "detail": f"Document signal list failed: {exc}",
+        }
+    if not signals:
+        return {
+            "documentSignalCount": 0,
+            "signalsWithRows": 0,
+            "signalsWithZeroRows": 0,
+            "missingSignalIds": [],
+            "detail": "The vCPPS document has no process-area signals for this scope.",
+        }
+    gap = signals_with_zero_rows(signals, _observed_signal_ids(frame))
+    gap["detail"] = "ok"
+    gap["machineScope"] = list(machine_ids)
+    return gap
+
+
 def _run_spark_materialization_if_enabled(
     *,
     run_id: str,
@@ -1988,6 +2034,12 @@ def compute_and_persist_run_dashboard(
         scoped_raw_df["machine"] = scoped_raw_df["asset_id"]
     if "sensor" not in scoped_raw_df.columns and "tag_id" in scoped_raw_df.columns:
         scoped_raw_df["sensor"] = scoped_raw_df["tag_id"]
+    telemetry_signal_gaps = _telemetry_signal_gaps(
+        vcpps,
+        sku_values,
+        _machine_ids_for_run(ctx),
+        scoped_raw_df,
+    )
     if "value" not in scoped_raw_df.columns:
         scoped_raw_df["value"] = pd.to_numeric(scoped_raw_df.get("value_numeric"), errors="coerce")
 
@@ -2523,6 +2575,7 @@ def compute_and_persist_run_dashboard(
         "production_throughput_status": production_metrics.get("signal_status"),
         "production_throughput_note": "From vCPPS skuProduction" if throughput_from_document else throughput_note,
         "sku_production_window_units": document_window_units,
+        "telemetry_signal_gaps": telemetry_signal_gaps,
         "sku_production_throughput_applied": throughput_from_document,
         "production_units_total": float(production_metrics.get("produced_units_total") or 0.0),
         "production_counter_resets": int(production_metrics.get("counter_resets") or 0),

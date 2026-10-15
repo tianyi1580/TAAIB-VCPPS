@@ -386,6 +386,16 @@ const savedRunFailureNotice = computed(() => {
   return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
     || 'This run failed. Your saved setup is still here.'
 })
+const signalGapNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const gap = dashboardData.value?.meta?.telemetry_signal_gaps as
+    | { signalsWithZeroRows?: number; documentSignalCount?: number }
+    | undefined
+  const missing = Number(gap?.signalsWithZeroRows ?? 0)
+  const total = Number(gap?.documentSignalCount ?? 0)
+  if (!Number.isFinite(missing) || missing <= 0 || total <= 0) return ''
+  return `${missing} of ${total} document signals have no rows in this window.`
+})
 const headerBadge = computed(() => {
   if (!smallPlant.value && computeInProgress.value) return 'Computing'
   if (isLoading.value) return 'Refreshing'
@@ -770,6 +780,9 @@ const loadingLabel = computed(() => {
             >
               <div class="taaib-slide-bar h-full rounded-full bg-amber-500 dark:bg-amber-300" />
             </div>
+            <p v-else-if="signalGapNotice" class="mt-4 text-sm text-amber-800 dark:text-amber-200">
+              {{ signalGapNotice }}
+            </p>
           </div>
 
           <div class="tiemac-kpi-shell p-5">

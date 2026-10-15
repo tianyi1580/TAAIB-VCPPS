@@ -352,7 +352,7 @@ The clock count and the batched machine read are in. Do not repeat the 289,920 c
 Still open:
 
 - The P10M1S4 value check is done. Do not repeat it.
-- The run still does not list document signals that have zero rows in the window.
+- Document signals with zero rows are counted on the run after `07d7cf9`. The overview states how many. The id list is on `meta.telemetry_signal_gaps`.
 - CP02 paged hierarchy is not started.
 - Do not shrink the set to avoid a 504. Do not raise the public nginx timeout. Do not put min/max/avg on the hierarchy screen. KPI cards stay with the other developer.
 
@@ -398,3 +398,7 @@ The overview for a plant larger than 4 machines keeps the Computing chip, adds a
 ## 2026-10-15 — Missing anomaly model no longer says Influx
 
 The overview badge `LIVE INFLUX IF UNAVAILABLE` is the model id used when `trained_model.pkl` is missing. The zone cards on that same run already say Timescale. The badge now says "Anomaly model unavailable". The id in the payload is unchanged.
+
+## 2026-10-15 — Document signals with no rows are counted
+
+A finished run compares sensor and actuator ids on the vCPPS document with the ids present in the Timescale rows it read. The overview line is `N of M document signals have no rows in this window.` The id list is `meta.telemetry_signal_gaps.missingSignalIds`. An empty machine list uses the whole document. A machine list stored on the session limits both the read and this count. A signal with a row counts even when the value is null. KPI cards are unchanged.

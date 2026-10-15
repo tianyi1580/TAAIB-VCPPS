@@ -173,3 +173,74 @@ def apply_document_production_kpis(
             continue
         updated.append(card)
     return updated
+
+
+def _signal_id(item: Any) -> str:
+    if isinstance(item, dict):
+        return str(item.get("id") or item.get("idShort") or "").strip()
+    return str(item or "").strip()
+
+
+def document_signal_ids(
+    payload: Optional[Dict[str, Any]],
+    sku_ids: Optional[Iterable[str]] = None,
+    machine_ids: Optional[Iterable[str]] = None,
+) -> List[Dict[str, str]]:
+    """Sensor and actuator ids on the vCPPS document.
+
+    An empty SKU list uses every SKU key. An empty machine list uses every
+    machine. Ids are unique; the same signal on two SKUs is kept once.
+    """
+    areas_by_sku = process_areas_by_sku_from_payload(payload)
+    requested_skus = [str(item).strip() for item in (sku_ids or []) if str(item or "").strip()]
+    sku_keys = requested_skus or [str(key) for key in areas_by_sku.keys()]
+    machines = {str(item).strip() for item in (machine_ids or []) if str(item or "").strip()}
+    found: List[Dict[str, str]] = []
+    seen: set[str] = set()
+    for sku in sku_keys:
+        areas = areas_by_sku.get(sku) or []
+        if not isinstance(areas, list):
+            continue
+        for area in areas:
+            if not isinstance(area, dict):
+                continue
+            area_id = str(area.get("id") or area.get("name") or "").strip()
+            for machine in area.get("machineries") or []:
+                if not isinstance(machine, dict):
+                    continue
+                machine_id = str(machine.get("id") or "").strip()
+                if machines and machine_id not in machines:
+                    continue
+                for kind, key in (("sensor", "sensors"), ("actuator", "actuators")):
+                    signals = machine.get(key) or []
+                    if not isinstance(signals, list):
+                        continue
+                    for item in signals:
+                        signal_id = _signal_id(item)
+                        if not signal_id or signal_id in seen:
+                            continue
+                        seen.add(signal_id)
+                        found.append(
+                            {
+                                "signalId": signal_id,
+                                "kind": kind,
+                                "machineId": machine_id,
+                                "areaId": area_id,
+                            }
+                        )
+    return found
+
+
+def signals_with_zero_rows(
+    document_signals: List[Dict[str, str]],
+    observed_ids: Iterable[str],
+) -> Dict[str, Any]:
+    """Document signals that do not appear in the rows the run read."""
+    observed = {str(item).strip() for item in observed_ids if str(item or "").strip() and str(item).strip().lower() != "nan"}
+    missing = [item["signalId"] for item in document_signals if item.get("signalId") not in observed]
+    return {
+        "documentSignalCount": len(document_signals),
+        "signalsWithRows": len(document_signals) - len(missing),
+        "signalsWithZeroRows": len(missing),
+        "missingSignalIds": missing,
+    }

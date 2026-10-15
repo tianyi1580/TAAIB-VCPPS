@@ -1120,3 +1120,60 @@ def load_vcpps_sku_production(vcpps_id: str) -> Dict[str, Any]:
         return {}
     logger.info("vCPPS skuProduction for %s: %s", safe_vcpps, list(production.keys()))
     return production
+
+
+def load_vcpps_process_area_payload(vcpps_id: str) -> Dict[str, Any]:
+    """Process-area maps from the live vCPPS document, without the rest of the tree."""
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return {}
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS process areas skipped for %s: %s", safe_vcpps, err)
+        return {}
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "dataProcessAreas": "$payload.data.processAreas",
+                "rootProcessAreas": "$payload.processAreas",
+                "nestedDataProcessAreas": "$payload.payload.data.processAreas",
+                "nestedRootProcessAreas": "$payload.payload.processAreas",
+            }
+        },
+    ]
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS process areas failed for %s: %s", safe_vcpps, exc)
+        return {}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+    if not isinstance(doc, dict):
+        return {}
+    data_areas = doc.get("dataProcessAreas")
+    if not isinstance(data_areas, dict) or not data_areas:
+        data_areas = doc.get("nestedDataProcessAreas")
+    root_areas = doc.get("rootProcessAreas")
+    if not isinstance(root_areas, dict) or not root_areas:
+        root_areas = doc.get("nestedRootProcessAreas")
+    payload: Dict[str, Any] = {}
+    if isinstance(data_areas, dict) and data_areas:
+        payload["data"] = {"processAreas": data_areas}
+    if isinstance(root_areas, dict) and root_areas:
+        payload["processAreas"] = root_areas
+    return payload
