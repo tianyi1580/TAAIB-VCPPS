@@ -2,6 +2,7 @@ import type { WorkflowScopeSelection } from '../types'
 
 const MODEL_LABELS: Record<string, string> = {
   LIVE_INFLUX_IF: 'Live anomaly model',
+  LIVE_INFLUX_IF_UNAVAILABLE: 'Anomaly model unavailable',
   LIVE_HEURISTIC: 'Live telemetry estimate',
   DISABLED: 'Not enabled for this run',
   GLOBAL: 'Standard baseline model',

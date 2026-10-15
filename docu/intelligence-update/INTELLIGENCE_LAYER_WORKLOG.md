@@ -394,3 +394,7 @@ Live `GET /api/telemetry-signal-stats` after `5da9abd`, plant `VCPPS-20121a09-da
 Slide 10 says stream status and render results progressively. Slide 28 says a large plant should feel progressive rather than stalled, and the operator can browse while compute continues. SCL-19 already names the computing state. The deck does not ask for a full-page cover, and it does not ask for a percent complete.
 
 The overview for a plant larger than 4 machines keeps the Computing chip, adds a moving bar under the title, and shortens the waiting sentences to "Still reading telemetry." The plant cards stay on screen. A 4-machine plant does not get that bar.
+
+## 2026-10-15 — Missing anomaly model no longer says Influx
+
+The overview badge `LIVE INFLUX IF UNAVAILABLE` is the model id used when `trained_model.pkl` is missing. The zone cards on that same run already say Timescale. The badge now says "Anomaly model unavailable". The id in the payload is unchanged.
