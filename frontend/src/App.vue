@@ -414,6 +414,17 @@ const signalGapMissing = computed(() => {
   const gap = dashboardData.value?.meta?.telemetry_signal_gaps as { signalsWithZeroRows?: number } | undefined
   return Number(gap?.signalsWithZeroRows ?? 0) > 0
 })
+const telemetryContractNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const contract = dashboardData.value?.meta?.telemetry_contract as
+    | { backend?: string; influxEventTables?: string }
+    | undefined
+  if (!contract || contract.backend !== 'timescale') return ''
+  if (contract.influxEventTables === 'skipped') {
+    return 'This run read Timescale for the document signals in the selected window. Influx event tables were not used.'
+  }
+  return 'This run read Timescale for the document signals in the selected window.'
+})
 const machineScopeNotice = computed(() => {
   if (computeInProgress.value) return ''
   const count = Number(dashboardData.value?.meta?.telemetry_machine_scope_count ?? 0)
@@ -805,10 +816,11 @@ const loadingLabel = computed(() => {
               <div class="taaib-slide-bar h-full rounded-full bg-amber-500 dark:bg-amber-300" />
             </div>
             <p
-              v-else-if="signalGapNotice || machineScopeNotice"
+              v-else-if="signalGapNotice || machineScopeNotice || telemetryContractNotice"
               class="mt-4 text-sm"
               :class="signalGapMissing ? 'text-amber-800 dark:text-amber-200' : 'text-slate-600 dark:text-slate-300'"
             >
+              <span v-if="telemetryContractNotice" class="block">{{ telemetryContractNotice }}</span>
               <span v-if="machineScopeNotice">{{ machineScopeNotice }} </span>
               <span v-if="signalGapNotice">{{ signalGapNotice }}</span>
             </p>

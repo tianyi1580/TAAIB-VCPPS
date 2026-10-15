@@ -790,6 +790,19 @@ def ready():
     return payload
 
 
+@app.get("/api/telemetry-access")
+def get_telemetry_access():
+    """Running-process inventory for Gate A-G01. No secrets and no telemetry rows."""
+    from .telemetry_adapter import is_influx_configured, is_timescale_configured, telemetry_backend
+    from .telemetry_source import build_telemetry_access_inventory
+
+    return build_telemetry_access_inventory(
+        backend=telemetry_backend(),
+        timescale_configured=is_timescale_configured(),
+        influx_configured=is_influx_configured(),
+    )
+
+
 @app.get("/api/session")
 def get_session(
     authorization: Optional[str] = Header(default=None),

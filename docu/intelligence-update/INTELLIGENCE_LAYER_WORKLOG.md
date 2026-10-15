@@ -421,3 +421,13 @@ The overview line on the new whole-plant run reads `0 of 906 document signals ha
 The CCPP template has 1,625 sensor entries and 996 actuator entries because the same ids repeat across SKU1–SKU10. Unique ids are **906** (560 sensors, 346 actuators). `289,920 / 320 = 906`. Every unique document signal has rows in that window. Zero is a reported result, not a hidden gap. This is the completeness half of A-G02 for that whole-plant window. It is not a Gate A PASS.
 
 A Timescale run no longer opens the optional Influx event tables (`iox.states`, faults, PLC trace, BP observations). Those tables are not the analytical dataset. The sensor and actuator read stays the full window.
+
+## 2026-10-15 — Running-process inventory and the two 504s
+
+Slide 13 MIG-01 and slide 20 A-G01. `GET /api/telemetry-access` is answered by this process. It lists the live driver, the document-signal dataset, the skipped Influx event tables, and whether the anomaly, forecast, and maintenance model files are on disk. It does not return secrets or telemetry rows.
+
+Slide 20 A-G05. The 13 Oct 504 is the browser capture: nginx closed `POST /api/modeling-context` at 60 seconds while compute was still inside that request. The earlier video 504, beside a large row count, is the same class and was not in that capture. Both are mitigated by the save returning immediately and compute continuing on the same run. Neither is a reason to drop signals.
+
+Slide 17 MIG-16 and slide 20 A-G03. A missing model file is reported as unavailable. The compatibility text no longer tells the operator to read Influx when the profile source is Timescale. The overview line on a new run says the window was read from Timescale and the Influx event tables were not used.
+
+Gate A is not PASS. A-G04 still needs a live 4-machine plant check. The anomaly model file is still absent, so no anomaly score exists.

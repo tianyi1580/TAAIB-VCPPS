@@ -221,20 +221,29 @@ def build_model_compatibility_report(vcpps_id: str, lookback_hours: int = 72) ->
     live_forecast_ready = live_forecast_model_exists()
     live_pdm_ready = live_pdm_model_exists()
 
+    telemetry_source = str(live_profile.get("source") or "")
+    timescale_inputs = telemetry_source == "timescale"
+    input_name = "Timescale" if timescale_inputs else "the configured telemetry backend"
     anomaly_blockers: List[str] = []
     if not native_pipeline["blockers"]:
         if not live_anomaly_ready:
-            anomaly_blockers.append("Influx-native anomaly model has not been trained yet. Run the live anomaly training pipeline on Gold Parquet outputs.")
+            anomaly_blockers.append(
+                f"Anomaly model file is not on this server. Scores are not invented. Inputs stay on {input_name}."
+            )
 
     forecast_blockers: List[str] = []
     if not native_pipeline["blockers"]:
         if not live_forecast_ready:
-            forecast_blockers.append("Influx-native forecast model has not been trained yet. Run the live forecast training pipeline on Gold Parquet outputs.")
+            forecast_blockers.append(
+                f"Forecast model file is not on this server. Scores are not invented. Inputs stay on {input_name}."
+            )
 
     maintenance_blockers: List[str] = []
     if not native_pipeline["blockers"]:
         if not live_pdm_ready:
-            maintenance_blockers.append("Influx-native PdM model has not been trained yet. Run the live PdM training pipeline on Silver-long Parquet outputs.")
+            maintenance_blockers.append(
+                f"Maintenance model file is not on this server. Scores are not invented. Inputs stay on {input_name}."
+            )
 
     overall_status = "all_live_models_ready"
     if native_pipeline["blockers"]:
@@ -249,9 +258,9 @@ def build_model_compatibility_report(vcpps_id: str, lookback_hours: int = 72) ->
         overall_status = "anomaly_forecast_ready_maintenance_pending"
 
     recommended_actions = [
-        "Run Spark materialization as the primary path for Bronze/Silver/Gold so Influx telemetry and Mongo context are compiled under the same governed contract.",
-        "Use the Influx-native `pa/machine/sensor/value` stream as telemetry Bronze source while also ingesting Influx faults/states/BP-AMBP observations and Mongo events/tag dictionaries.",
-        "Train new anomaly/forecast/PdM models on Influx-native Silver/Gold features rather than remapping live data into the FF demo schema.",
+        "Run Spark materialization as the primary path for Bronze/Silver/Gold. When Timescale is configured, that read is the analytical dataset.",
+        "Do not mix optional Influx event tables into a Timescale run. Faults and states are not a substitute for the sensor and actuator window.",
+        "Train anomaly, forecast, and maintenance models on the Timescale Silver/Gold features. Do not invent scores while the model files are missing.",
         "Use `throughput_units_per_hour` as the primary forecast target and only fall back to `throughput_proxy` when production counters are unavailable.",
         "Prioritize real labels from fault/downtime/maintenance/intervention/BP-AMBP violation events; enable explicit proxy fallback only when those labels are absent in the scoped window.",
         "Regenerate and version trained artifacts under `models/live/` on the live-compatible feature contract before enabling true runtime inference.",
@@ -259,7 +268,7 @@ def build_model_compatibility_report(vcpps_id: str, lookback_hours: int = 72) ->
     ]
 
     return {
-        "source": "influx_native_pipeline_audit",
+        "source": "timescale_contract" if timescale_inputs else "influx_native_pipeline_audit",
         "vcppsId": vcpps_id,
         "lookbackHours": int(lookback_hours),
         "overallStatus": overall_status,

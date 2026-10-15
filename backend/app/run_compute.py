@@ -317,7 +317,9 @@ def _extract_inline_event_rows(
         flagged["vcpps_id"] = vcpps
         flagged["stream_id"] = stream
         flagged["run_id"] = run_id
-        flagged["source_system"] = "influx_inline_telemetry"
+        from .telemetry_adapter import is_timescale_configured
+
+        flagged["source_system"] = "timescale_inline_telemetry" if is_timescale_configured() else "influx_inline_telemetry"
         flagged["pa"] = flagged["pa"].fillna("").astype(str) if "pa" in flagged.columns else ""
         flagged["machine"] = flagged["machine"].fillna("").astype(str) if "machine" in flagged.columns else ""
         flagged["sensor"] = flagged["sensor"].fillna("").astype(str) if "sensor" in flagged.columns else ""
@@ -570,12 +572,23 @@ def _load_label_inputs(
     if not inline_events.empty:
         all_event_frames.append(inline_events)
 
+    from .telemetry_adapter import is_timescale_configured
+    from .telemetry_source import influx_event_tables_allowed
+
     influx_event_sources = {
         "faults_events": os.getenv("INFLUX_FAULTS_EVENTS_TABLE", "iox.faults_events"),
         "states": os.getenv("INFLUX_STATES_TABLE", "iox.states"),
         "plc_exec_trace": os.getenv("INFLUX_PLC_EXEC_TRACE_TABLE", "iox.plc_exec_trace"),
         "bp_ambp_observations": os.getenv("INFLUX_BP_AMBP_OBS_TABLE", "iox.bp_ambp_observations"),
     }
+    if not influx_event_tables_allowed(is_timescale_configured()):
+        for source_name, table_name in influx_event_sources.items():
+            report["influx"][source_name] = {
+                "status": "skipped",
+                "table": table_name,
+                "reason": "Timescale is the telemetry contract. This Influx table is not part of the analytical dataset.",
+            }
+        influx_event_sources = {}
     for source_name, table_name in influx_event_sources.items():
         df, err = _query_optional_influx_table(
             client,
@@ -2572,6 +2585,8 @@ def compute_and_persist_run_dashboard(
     }
 
     payload = apply_descriptive_model_gating_to_payload(payload, effective_selected_models)
+    from .telemetry_adapter import is_timescale_configured, telemetry_backend
+
     payload["meta"] = {
         "effective_selected_descriptive_models": effective_selected_models,
         "model_execution_status": model_execution_status,
@@ -2588,6 +2603,12 @@ def compute_and_persist_run_dashboard(
         "sku_production_window_units": document_window_units,
         "telemetry_signal_gaps": telemetry_signal_gaps,
         "telemetry_machine_scope_count": len(machine_ids),
+        "telemetry_contract": {
+            "backend": "timescale" if is_timescale_configured() else telemetry_backend(),
+            "signalTypes": "sensor_and_actuator",
+            "influxEventTables": "skipped" if is_timescale_configured() else "legacy_backend",
+            "documentSignalCount": telemetry_signal_gaps.get("documentSignalCount"),
+        },
         "sku_production_throughput_applied": throughput_from_document,
         "production_units_total": float(production_metrics.get("produced_units_total") or 0.0),
         "production_counter_resets": int(production_metrics.get("counter_resets") or 0),
