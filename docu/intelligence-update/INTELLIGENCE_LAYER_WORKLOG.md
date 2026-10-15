@@ -16,7 +16,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows on both the Intelligence clock line and `COUNT(*)` (sensors and actuators, whole plant). `P10M1S4` remains the 320-point spot check. Value parity is not on an Intelligence screen. Machine checkboxes still do not change the count. Not a PASS. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | Not started. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is now one batch of machines at a time, sensors and actuators. A hierarchy machine selection stored on the session limits that read. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
@@ -37,7 +37,8 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | Production KPI cards / throughput from `skuProduction` | on `main` in `7c97d20`. Throughput uses `dailyTarget` scaled to the run window. When that document value is present, OEE, downtime, and quality yield are marked unavailable instead of the 100% / 0 min telemetry placeholders. |
 | SCL-19 overview states (slide 28) | on `main`. A larger plant keeps the computing state and document cards (`7c97d20`). A plant with 4 machines or fewer keeps the familiar process-area cards. |
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
-| CP01 remainder (value parity, bounded SQL), CP02 paged hierarchy, durable job | `GET /api/telemetry-signal-stats` returns points, min, max, and avg for one signal. It is not drawn on the hierarchy screen. The live P10M1S4 comparison against Grafana 320 / 5.44 / 25 / 19.4 still has to be read from that endpoint after deploy. Compute reads sensors and actuators in machine batches. |
+| P10M1S4 value check | checked 2026-10-15 on the live API. 320 points, min 5.4442, max 25, avg 19.4161. Grafana showed 5.44 / 25 / 19.4 for the same window. |
+| CP01 remainder, CP02 paged hierarchy | One signal matches. The run still does not list document signals with zero rows. Hierarchy paging is not started. Compute reads sensors and actuators in machine batches. |
 | Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
 
 ## Handoff — production KPI cards
@@ -350,7 +351,7 @@ The clock count and the batched machine read are in. Do not repeat the 289,920 c
 
 Still open:
 
-- After deploy, read `GET /api/telemetry-signal-stats` for `P10M1S4` and compare it with Grafana 320 / 5.44 / 25 / 19.4. That comparison is not on a screen.
+- The P10M1S4 value check is done. Do not repeat it.
 - The run still does not list document signals that have zero rows in the window.
 - CP02 paged hierarchy is not started.
 - Do not shrink the set to avoid a 504. Do not raise the public nginx timeout. Do not put min/max/avg on the hierarchy screen. KPI cards stay with the other developer.
@@ -376,3 +377,14 @@ Zayn's production cards, the 4-machine overview, and the saved run are on `main`
 - The run read no longer uses one `signal_type=sensor` query. It reads sensors and actuators in batches of machines (`TELEMETRY_MACHINE_BATCH_SIZE`, default 20). With no machine list, the batches are every machine that has rows in the form window. With a hierarchy selection stored on the session, the batches are only those machines.
 - Applying a selection on Plant Hierarchy stores the machine ids on the session. The run already in progress keeps the read it started with. Retry, or the next Open Dashboard, uses the stored list.
 - A failed batch fails the read. Rows with a blank `machine_id` are still fetched when the read is the whole plant. KPI cards are unchanged.
+
+## 2026-10-15 — P10M1S4 matches Grafana
+
+Live `GET /api/telemetry-signal-stats` after `5da9abd`, plant `VCPPS-20121a09-da1e-4bf6-9b2a-8486d2f6dea5-1791367718720`, signal `P10M1S4`, window `2026-10-13T09:45:00Z`–`2026-10-13T13:45:00Z` (11:45–15:45 +02). Screenshot: `docu/intelligence-update/evidence/2026-10-15-intelligence-P10M1S4-stats.png`.
+
+| | points | min | max | avg |
+|---|---|---|---|---|
+| Intelligence | 320 | 5.4442 | 25 | 19.4161 |
+| Grafana | 320 | 5.44 | 25 | 19.4 |
+
+`source` is `live_timescale`. The extra digits are the same values; Grafana rounded them. This is one signal, not the 289,920 whole-plant count, and not a CP01 PASS.
