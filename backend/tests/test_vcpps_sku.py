@@ -124,6 +124,12 @@ class DocumentSignalGapTest(unittest.TestCase):
             }
         }
 
+    def test_same_id_on_two_skus_counts_once(self):
+        payload = self._payload()
+        payload["data"]["processAreas"]["SKU2"] = payload["data"]["processAreas"]["SKU1"]
+        signals = document_signal_ids(payload)
+        self.assertEqual(len(signals), 4)
+
     def test_machine_filter_keeps_only_that_machine(self):
         ids = [item["signalId"] for item in document_signal_ids(self._payload(), machine_ids=["P10M1"])]
         self.assertEqual(ids, ["P10M1S4", "P10M1S5", "P10M1A1"])

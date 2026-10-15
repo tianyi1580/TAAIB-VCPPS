@@ -1356,6 +1356,8 @@ def _telemetry_signal_gaps(
     gap = signals_with_zero_rows(signals, _observed_signal_ids(frame))
     gap["detail"] = "ok"
     gap["machineScope"] = list(machine_ids)
+    gap["sensorCount"] = sum(1 for item in signals if item.get("kind") == "sensor")
+    gap["actuatorCount"] = sum(1 for item in signals if item.get("kind") == "actuator")
     return gap
 
 

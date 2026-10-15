@@ -1061,10 +1061,8 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
         )
     if normalized.startswith("spark_materialized_layers_unavailable"):
         return "The Spark pipeline did not produce the scoped Bronze, Silver, and Gold layers needed for this run."
-    if normalized.startswith("influx_unavailable"):
-        return "The live telemetry source is unavailable right now. Please verify the Influx connection and credentials."
-    if normalized.startswith("influx_query_failed"):
-        return "The live telemetry query failed. Please verify the selected scope and the Influx connection."
+    if normalized.startswith("influx_unavailable") or normalized.startswith("influx_query_failed"):
+        return "The live telemetry query failed. This run did not switch to another database."
     if normalized.startswith("invalid_sku_mode"):
         return "The selected SKU mode is invalid for this run context."
 
@@ -1252,6 +1250,10 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         or ""
     ).strip() or None
     lookback_minutes = int(os.getenv("INFLUX_ZONE_LOOKBACK_MINUTES", "60"))
+    from .telemetry_adapter import telemetry_backend
+    from .telemetry_source import source_fields_for_backend
+
+    source, provider = source_fields_for_backend(telemetry_backend())
     frame = _query_influx_zone_rows(requested_vcpps, lookback_minutes, tenant_hint=tenant_hint)
     if frame is None or frame.empty:
         logger.warning("Zone status fallback reason: no usable rows returned from telemetry query")
@@ -1304,7 +1306,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         rows_per_hour = int(round(row_count * (60.0 / max(float(lookback_minutes), 1.0))))
 
         bullets = [
-            f"Source: live_timescale ({requested_vcpps})",
+            f"Source: {provider} ({requested_vcpps})",
             f"Latest value: {latest_value:.3f}",
             f"Baseline avg/std: {baseline_avg:.3f} / {baseline_std:.3f}",
             f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s, cadence: {cadence_seconds:.2f}s" if cadence_seconds is not None else f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s",
@@ -1331,7 +1333,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
                 zoneName=f"Process Area {pa}",
                 statusLabel=status_label,
                 severity=severity,
-                source="live_timescale",
+                source=source,
                 alertsCount=alerts_count,
                 bullets=bullets,
                 updatedAt=latest_time.isoformat(),
@@ -1419,7 +1421,7 @@ def build_zone_status(context: Optional[Dict[str, Any]] = None) -> List[ZoneCard
                     card for card in live_cards
                     if _zone_matches_scope(card.zoneId, scoped_area_tokens)
                 ]
-        logger.warning("Zone status source selected: live_timescale (cards=%s)", len(live_cards))
+        logger.warning("Zone status source selected: %s (cards=%s)", live_cards[0].source, len(live_cards))
         return live_cards
     logger.warning("Zone status unavailable for scope=%s", _context_scope_label(context))
     return []

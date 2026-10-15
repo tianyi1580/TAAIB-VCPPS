@@ -9,6 +9,15 @@ from __future__ import annotations
 from typing import Tuple
 
 
+def influx_event_tables_allowed(timescale_configured: bool) -> bool:
+    """Optional Influx event tables stay out of a Timescale run.
+
+    The analytical set is every applicable sensor and actuator in the
+    selected window. Chunking does not add a second database.
+    """
+    return not bool(timescale_configured)
+
+
 def source_fields_for_backend(backend: str) -> Tuple[str, str]:
     token = str(backend or "").strip().lower()
     if token == "timescale":

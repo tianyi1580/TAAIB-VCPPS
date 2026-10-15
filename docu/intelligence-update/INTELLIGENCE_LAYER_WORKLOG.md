@@ -411,3 +411,13 @@ Slide 20, Gate A-G02. A narrower machine selection is the operational scope. The
 - Apply selected scope writes the machine ids on the session and starts the Timescale read again. Select all stores an empty list, which remains the whole plant. A subset is the only machine filter. If a read is already running, the new scope starts after it finishes.
 - The overview sentence for document signals is shown when the count is zero as well as when it is not. A missing document list says so instead of leaving the line blank.
 - This is not a Gate A PASS. The anomaly model file is still missing, and the server trace for the 13 Oct 504 is still missing. KPI cards are unchanged.
+
+## 2026-10-15 — Whole-plant document is 906 unique signals, and this run had no gaps
+
+The clarification on Gate A-G02 stands. Slide 19's `P10M1S4` / 320 points is a reference check. The analytical set is every applicable sensor and actuator on the selected vCPPS for the selected window. Chunking does not drop signals. Grafana is not the boundary.
+
+The overview line on the new whole-plant run reads `0 of 906 document signals have no rows in this window.`
+
+The CCPP template has 1,625 sensor entries and 996 actuator entries because the same ids repeat across SKU1–SKU10. Unique ids are **906** (560 sensors, 346 actuators). `289,920 / 320 = 906`. Every unique document signal has rows in that window. Zero is a reported result, not a hidden gap. This is the completeness half of A-G02 for that whole-plant window. It is not a Gate A PASS.
+
+A Timescale run no longer opens the optional Influx event tables (`iox.states`, faults, PLC trace, BP observations). Those tables are not the analytical dataset. The sensor and actuator read stays the full window.

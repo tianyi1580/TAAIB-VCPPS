@@ -1,6 +1,6 @@
 import unittest
 
-from backend.app.telemetry_source import source_fields_for_backend
+from backend.app.telemetry_source import influx_event_tables_allowed, source_fields_for_backend
 
 
 class TelemetrySourceLabelTest(unittest.TestCase):
@@ -9,6 +9,10 @@ class TelemetrySourceLabelTest(unittest.TestCase):
 
     def test_influx_is_named_only_when_it_is_the_backend(self):
         self.assertEqual(source_fields_for_backend("influx"), ("live_influx", "Influx"))
+
+    def test_timescale_run_does_not_read_influx_event_tables(self):
+        self.assertFalse(influx_event_tables_allowed(True))
+        self.assertTrue(influx_event_tables_allowed(False))
 
     def test_missing_backend_is_not_labeled_influx(self):
         self.assertEqual(source_fields_for_backend("none"), ("fallback", "unavailable"))

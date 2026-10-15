@@ -389,7 +389,13 @@ const savedRunFailureNotice = computed(() => {
 const signalGapNotice = computed(() => {
   if (computeInProgress.value) return ''
   const gap = dashboardData.value?.meta?.telemetry_signal_gaps as
-    | { signalsWithZeroRows?: number; documentSignalCount?: number; detail?: string }
+    | {
+        signalsWithZeroRows?: number
+        documentSignalCount?: number
+        sensorCount?: number
+        actuatorCount?: number
+        detail?: string
+      }
     | undefined
   if (!gap || typeof gap !== 'object') return ''
   const missing = Number(gap.signalsWithZeroRows ?? NaN)
@@ -399,7 +405,10 @@ const signalGapNotice = computed(() => {
     return detail || 'Document signal check found no process-area signals on this plant.'
   }
   if (!Number.isFinite(missing) || missing < 0) return ''
-  return `${missing} of ${total} document signals have no rows in this window.`
+  const sensors = Number(gap.sensorCount ?? 0)
+  const actuators = Number(gap.actuatorCount ?? 0)
+  const split = sensors + actuators > 0 ? ` (${sensors} sensors, ${actuators} actuators)` : ''
+  return `${missing} of ${total} document signals${split} have no rows in this window.`
 })
 const signalGapMissing = computed(() => {
   const gap = dashboardData.value?.meta?.telemetry_signal_gaps as { signalsWithZeroRows?: number } | undefined
