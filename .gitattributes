@@ -4,3 +4,9 @@ basyx-aas-web-ui/** text=auto eol=lf
 # Binary overrides — must come AFTER the wildcard rule so they take precedence
 *.wasm -text binary
 *.aasx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary

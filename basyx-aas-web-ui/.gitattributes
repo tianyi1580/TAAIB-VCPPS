@@ -1,3 +1,15 @@
 * text=lf
 *.aasx -text
 *.wasm -text
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.ico -text
+*.webp -text
+*.woff -text
+*.woff2 -text
+*.ttf -text
+*.eot -text
+*.otf -text
+*.pdf -text
