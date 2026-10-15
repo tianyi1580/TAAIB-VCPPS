@@ -86,6 +86,10 @@ if FASTAPI_AVAILABLE:
         reason: Optional[str] = None
         cited_evidence: Optional[list] = []
 
+    class SourcePlanRequest(BaseModel):
+        query: str
+        user_context: Optional[Dict[str, Any]] = None
+
     # ==================== REST Endpoints ====================
 
     @app.get("/health")
@@ -181,6 +185,22 @@ if FASTAPI_AVAILABLE:
 
         except Exception as e:
             logger.error(f"Error retrieving evidence: {str(e)}")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/rag/plan")
+    async def plan_sources(request: SourcePlanRequest) -> Dict[str, Any]:
+        """
+        Expose Director.plan_sources for the 5-source adapter workbench
+        """
+        try:
+            if orchestrator is None or orchestrator.director is None:
+                raise HTTPException(status_code=503, detail="RAG Director not initialized")
+            return orchestrator.director.plan_sources(
+                question=request.query,
+                context=request.user_context,
+            )
+        except Exception as e:
+            logger.error(f"Error planning sources: {str(e)}")
             raise HTTPException(status_code=500, detail=str(e))
 
     @app.post("/enforcement/validate", response_model=ValidationResponse)

@@ -21,8 +21,13 @@ import RootCauseAnalysis from './components/RootCauseAnalysis.vue'
 import OptimizationStudio from './components/OptimizationStudio.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
+import FiveSourceWorkbench from './modules/five-source-workbench/FiveSourceWorkbench.vue'
+import { WorkbenchApi } from './modules/five-source-workbench/services/api'
+import type { ContextSpine, ActorContext } from './modules/five-source-workbench/types'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
+
+const workbenchApi = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench' })
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -34,6 +39,23 @@ const hasBehaviorData = ref(false)
 const selectedRootCauseZoneId = ref<string | null>(null)
 const { context, setContext } = useModelingContext()
 const { data: dashboardData, loading: isLoading, error: dashboardError, refresh } = useDashboardData(context)
+
+const workbenchContext = computed<ContextSpine>(() => ({
+  tenant_id: context.value?.tenantId || '69e20223788830b899623db8',
+  vcpps_id: context.value?.vcppsId || 'vcpps-01',
+  plant_id: context.value?.vcppsId,
+  module_id: context.value?.streamId,
+  time_window: {
+    start: context.value?.timeRangeStartUtc,
+    end: context.value?.timeRangeEndUtc,
+  },
+}))
+
+const workbenchActor = computed<ActorContext>(() => ({
+  user_id: context.value?.userId || 'platform-operator',
+  display_name: context.value?.userDisplayName || 'Authorized Operator',
+  roles: ['operator'],
+}))
 
 const DESCRIPTIVE_MODELS = ['anomaly_detection', 'predictive_maintenance', 'forecasting'] as const
 const AGENTIC_GOALS = [
@@ -667,6 +689,14 @@ const loadingLabel = computed(() => {
 
         <div v-if="mountedPages.includes('Plant Hierarchy')" v-show="activePage === 'Plant Hierarchy'" class="px-6 py-4">
           <PlantHierarchy :context="context" />
+        </div>
+
+        <div v-if="mountedPages.includes('Five-Source Workbench')" v-show="activePage === 'Five-Source Workbench'" class="min-h-full">
+          <FiveSourceWorkbench
+            :api="workbenchApi"
+            :initial-context="workbenchContext"
+            :actor="workbenchActor"
+          />
         </div>
 
         <div v-if="showGenAITab && mountedPages.includes('GenAI Assistant')" v-show="activePage === 'GenAI Assistant'" class="min-h-full">

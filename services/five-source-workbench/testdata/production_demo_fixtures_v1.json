@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Representative production-demo paths from the Version 2 deck. These are demo/acceptance fixtures, not hard-coded production routing rules.",
+  "fixtures": [
+    {"name": "manual_lookup", "case_id": "Q001", "expected_sources": ["A", "R"], "reviewer_should_see": "Documents selected; Telemetry, Descriptive AI/GRASP and ERP skipped with structured rationale."},
+    {"name": "current_condition", "case_id": "Q006", "expected_sources": ["A", "T"], "reviewer_should_see": "Telemetry selected; documents and ERP skipped unless the actual question requests procedure or business impact."},
+    {"name": "root_cause", "case_id": "Q093", "expected_sources": ["A", "T", "D", "R"], "reviewer_should_see": "Plant signals, analytics and governed documents support root-cause reasoning; ERP is not required unless business impact is asked."},
+    {"name": "business_consequence", "case_id": "Q010", "expected_sources": ["A", "T", "D", "E"], "reviewer_should_see": "ERP is selected because customer/order/business commitments are explicitly requested."},
+    {"name": "high_stakes_approval", "case_id": "Q099", "expected_sources": ["A", "T", "D", "R", "E"], "reviewer_should_see": "All five evidence domains are considered; policy, gaps, citations, correlation ID and replay remain visible."}
+  ]
+}

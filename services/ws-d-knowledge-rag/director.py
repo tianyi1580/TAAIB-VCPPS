@@ -12,6 +12,8 @@ Responsibilities:
 """
 
 import logging
+import json
+from pathlib import Path
 from typing import Dict, Any, List, Optional
 from enum import Enum
 
@@ -290,3 +292,88 @@ class Director:
             return True
 
         return False
+
+    def _load_director_rules(self) -> Dict[str, Any]:
+        """Load deterministic rules from director_rules.json."""
+        rules_path = Path(__file__).resolve().parent / "director_rules.json"
+        if rules_path.exists():
+            try:
+                with open(rules_path, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception as e:
+                logger.warning(f"Could not parse director_rules.json: {e}")
+        return {}
+
+    def plan_sources(
+        self,
+        question: str,
+        context: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Deterministic reason-coded source plan for the 5-source adapter workbench.
+        Does not replace analyze_request(); additive for the Five-Source Workbench.
+        """
+        rules = self._load_director_rules()
+        intent_classes = rules.get("intent_classes", {})
+        reason_codes = rules.get("source_reason_codes", {})
+
+        q_lower = (question or "").lower()
+        matched_intent = "context_only"
+        selected_sources = {"AAS"}
+        signoff_all = False
+
+        # Match in priority order
+        for intent_name, intent_data in intent_classes.items():
+            cues = intent_data.get("cues", [])
+            if any(cue.lower() in q_lower for cue in cues):
+                matched_intent = intent_name
+                selected_sources.update(intent_data.get("selected_sources", []))
+                if intent_data.get("signoff_all"):
+                    signoff_all = True
+                break
+
+        # Check additive cues
+        manual_cues = intent_classes.get("manual_lookup", {}).get("cues", [])
+        has_doc_cues = any(c.lower() in q_lower for c in manual_cues)
+        if matched_intent == "root_cause" and has_doc_cues:
+            selected_sources.add("RAG_DOCUMENTS")
+
+        telemetry_cues = intent_classes.get("current_state", {}).get("cues", [])
+        has_telemetry_cues = any(c.lower() in q_lower for c in telemetry_cues)
+        if matched_intent == "business_consequence" and has_telemetry_cues:
+            selected_sources.add("TELEMETRY")
+            selected_sources.add("DESCRIPTIVE_AI")
+
+        # Build SourcePlan dictionary
+        all_sources = ["AAS", "TELEMETRY", "DESCRIPTIVE_AI", "RAG_DOCUMENTS", "ERP"]
+        decisions = []
+        for src in all_sources:
+            is_selected = (src in selected_sources) or (src == "AAS")
+            src_info = reason_codes.get(src, {})
+            if signoff_all:
+                reason = "SIGNOFF_ALL_SOURCES" if is_selected else src_info.get("skipped", "SKIPPED")
+            else:
+                reason = src_info.get("selected", "SELECTED") if is_selected else src_info.get("skipped", "SKIPPED")
+
+            decisions.append({
+                "source": src,
+                "eligible": "eligible",
+                "selected": is_selected,
+                "reason_code": reason,
+                "rationale": f"Deterministic rule selection for {src} under intent {matched_intent}",
+                "policy_result": "not_evaluated",
+                "freshness_requirement": "unknown",
+                "capability": src_info.get("capability") if is_selected else None,
+                "parameters": {"question": question} if is_selected else {},
+                "required": is_selected and (src == "AAS"),
+                "contributed": False,
+                "state": "ready" if is_selected else "skipped",
+            })
+
+        return {
+            "intent_class": matched_intent,
+            "confidence": 1.0,
+            "required_evidence": [d["capability"] for d in decisions if d["selected"] and d["capability"]],
+            "decisions": decisions,
+            "plan_version": "ws-d-v1",
+        }

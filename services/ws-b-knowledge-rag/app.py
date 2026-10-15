@@ -223,3 +223,20 @@ def rag_summary() -> Dict[str, Any]:
         "session_id": _LAST_SESSION_ID,
         "summary": summary,
     }
+
+
+# ─── Five-Source Adapter Workbench (Additive Integration) ─────────────────────
+try:
+    import logging
+    from taaib_workbench.integration.mount import mount_workbench
+    try:
+        from .workbench_bindings import build_platform_workbench_services
+    except ImportError:
+        from workbench_bindings import build_platform_workbench_services
+
+    workbench_services = build_platform_workbench_services()
+    mount_workbench(app, workbench_services, prefix="/rag/workbench")
+    logging.getLogger(__name__).info("Five-Source Adapter Workbench successfully mounted at /rag/workbench")
+except Exception as _wb_exc:
+    import logging
+    logging.getLogger(__name__).warning("Five-Source Adapter Workbench mount skipped: %s", _wb_exc)

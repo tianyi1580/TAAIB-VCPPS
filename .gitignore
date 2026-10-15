@@ -65,3 +65,9 @@ agent-tools/
 ._*
 .Spotlight-V100
 .Trashes
+# Python bytecode and test cache
+__pycache__/
+*.py[cod]
+*.class
+.pytest_cache/
+regression-output/

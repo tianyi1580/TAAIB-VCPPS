@@ -5,9 +5,11 @@ import urllib3
 # This line hides the "InsecureRequestWarning" if you set verify=False below
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+import os
+
 # API Configuration
-URL = "https://llm-api.tiemac.com/v1/chat/completions"
-TOKEN = "cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf"
+URL = os.getenv("LLM_API_URL", "https://llm-api.tiemac.com/v1/chat/completions")
+TOKEN = os.getenv("LLM_API_TOKEN", "")
 
 def test_llm_api(prompt):
     headers = {
