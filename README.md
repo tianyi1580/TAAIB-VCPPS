@@ -35,7 +35,7 @@ docker compose -f docker-compose.yml -f overrides/webserver/docker-compose.overr
 - Spark Master UI (OIDC): `https://spark-master.tiemac.com`
 - Mongo Express (OIDC): `https://mongo.tiemac.com`
 - InfluxDB (OIDC): `https://influxdb.tiemac.com`
-- Node-RED (OIDC): `https://nodered.tiemac.com`
+- Node-RED: `https://nodered.tiemac.com` — **flow editor** (`/`) Super Admin only; tenant apps `/preprocessing`, `/dashboard`, `/plc-logic` bypass editor gate (see [repo-context-and-operations.md](repo-context-and-operations.md) → Node-RED access)
 - Streamsheets (OIDC): `https://streamsheets.tiemac.com`
 - AAS UI (OIDC): `https://aas.tiemac.com`
 - Intelligence (OIDC): `https://intelligence.tiemac.com`

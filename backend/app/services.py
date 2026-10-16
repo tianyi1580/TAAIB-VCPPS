@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 # Live Influx data → run output persistence
-from .run_output_store import RunOutputStore
+from .forecast_window import trim_phased_forecast_points
 
 from .data_loader import (
     load_vcpps_sample,
@@ -291,12 +291,7 @@ def _apply_horizon_to_forecast_payload(payload: Dict[str, Any], context: Optiona
     limit = _horizon_point_limit((context or {}).get("horizon"))
     has_phased_series = any(isinstance(item, dict) and str(item.get("phase") or "").strip() for item in points)
     if has_phased_series:
-        history = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("history")]
-        future = [item for item in points if str(item.get("phase") or "").strip().lower().startswith("forecast")]
-        if limit:
-            history = history[-limit:] if len(history) > limit else history
-            future = future[:limit] if len(future) > limit else future
-        trimmed_points = history + future
+        history, future, trimmed_points = trim_phased_forecast_points(points, limit)
         forecast["points"] = trimmed_points
         forecast["historyPoints"] = len(history)
         forecast["futurePoints"] = len(future)
@@ -670,6 +665,13 @@ def apply_context_filters_to_dashboard_payload(payload: Dict[str, Any], context:
     meta["workflow_scope_pair_filter_requested"] = pair_filter_requested
     meta["workflow_scope_pair_filter_applied"] = pair_filter_applicable
     meta["workflow_scope_machine_filter_applied"] = machine_filter_applicable
+    gap_meta = meta.get("telemetry_signal_gaps") if isinstance(meta.get("telemetry_signal_gaps"), dict) else {}
+    read_scope = [str(item).strip() for item in (gap_meta.get("machineScope") or []) if str(item).strip()]
+    requested_ids = [str(item).strip() for item in workflow_scope["selected_machine_ids"] if str(item).strip()]
+    if read_scope and set(read_scope) == set(requested_ids):
+        notes = [note for note in notes if "pair filtering was not applied" not in note]
+        notes.append("Timescale read was limited to the selected machines.")
+
     if notes:
         meta["workflow_scope_notes"] = notes
 
@@ -1035,6 +1037,8 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
             "Telemetry was found, but none of the rows passed validation for this run. "
             "Check required fields such as timestamps, sensor values, and scope columns."
         )
+    if normalized in {"queued", "running"}:
+        return "Run compute is still in progress. Results will appear on this page when the job finishes."
     if normalized.startswith("invalid_time_window"):
         return "The selected time window is invalid. Please choose a start time that is earlier than the end time."
     if normalized.startswith("context_missing_fields"):
@@ -1052,10 +1056,8 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
         )
     if normalized.startswith("spark_materialized_layers_unavailable"):
         return "The Spark pipeline did not produce the scoped Bronze, Silver, and Gold layers needed for this run."
-    if normalized.startswith("influx_unavailable"):
-        return "The live telemetry source is unavailable right now. Please verify the Influx connection and credentials."
-    if normalized.startswith("influx_query_failed"):
-        return "The live telemetry query failed. Please verify the selected scope and the Influx connection."
+    if normalized.startswith("influx_unavailable") or normalized.startswith("influx_query_failed"):
+        return "The live telemetry query failed. This run did not switch to another database."
     if normalized.startswith("invalid_sku_mode"):
         return "The selected SKU mode is invalid for this run context."
 
@@ -1228,23 +1230,6 @@ def _query_influx_zone_rows(
     return df[keep] if keep else df
 
 
-def _query_influx_available_skus(
-    vcpps_id: str,
-    tenant_id: Optional[str],
-    *,
-    lookback_hours: int = 168,
-    limit: int = 64,
-) -> List[str]:
-    from .telemetry_adapter import query_available_skus
-
-    return query_available_skus(
-        vcpps_id,
-        tenant_hint=tenant_id,
-        lookback_hours=lookback_hours,
-        limit=limit,
-    )
-
-
 def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> Optional[List[ZoneCard]]:
     logger.warning("Zone status debug: request context keys=%s", sorted((context or {}).keys()))
     logger.warning("Zone status debug: context.vcppsId=%s", (context or {}).get("vcppsId"))
@@ -1260,6 +1245,10 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         or ""
     ).strip() or None
     lookback_minutes = int(os.getenv("INFLUX_ZONE_LOOKBACK_MINUTES", "60"))
+    from .telemetry_adapter import telemetry_backend
+    from .telemetry_source import source_fields_for_backend
+
+    source, provider = source_fields_for_backend(telemetry_backend())
     frame = _query_influx_zone_rows(requested_vcpps, lookback_minutes, tenant_hint=tenant_hint)
     if frame is None or frame.empty:
         logger.warning("Zone status fallback reason: no usable rows returned from telemetry query")
@@ -1312,7 +1301,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
         rows_per_hour = int(round(row_count * (60.0 / max(float(lookback_minutes), 1.0))))
 
         bullets = [
-            f"Source: live_timescale ({requested_vcpps})",
+            f"Source: {provider} ({requested_vcpps})",
             f"Latest value: {latest_value:.3f}",
             f"Baseline avg/std: {baseline_avg:.3f} / {baseline_std:.3f}",
             f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s, cadence: {cadence_seconds:.2f}s" if cadence_seconds is not None else f"z-score: {z_score:.2f}, recency: {int(recency_seconds)}s",
@@ -1339,7 +1328,7 @@ def _build_live_influx_zone_status(context: Optional[Dict[str, Any]] = None) -> 
                 zoneName=f"Process Area {pa}",
                 statusLabel=status_label,
                 severity=severity,
-                source="live_timescale",
+                source=source,
                 alertsCount=alerts_count,
                 bullets=bullets,
                 updatedAt=latest_time.isoformat(),
@@ -1427,7 +1416,7 @@ def build_zone_status(context: Optional[Dict[str, Any]] = None) -> List[ZoneCard
                     card for card in live_cards
                     if _zone_matches_scope(card.zoneId, scoped_area_tokens)
                 ]
-        logger.warning("Zone status source selected: live_timescale (cards=%s)", len(live_cards))
+        logger.warning("Zone status source selected: %s (cards=%s)", live_cards[0].source, len(live_cards))
         return live_cards
     logger.warning("Zone status unavailable for scope=%s", _context_scope_label(context))
     return []
@@ -2620,29 +2609,29 @@ def build_vcpps_context(vcpps_id: str, tenant_id: Optional[str] = None) -> VCPPS
     active_sku: Optional[str] = None
 
     if payload:
+        from .vcpps_sku import process_area_sku_ids, sku_ids_from_vcpps_payload
+
         active_sku = payload.get("activeSku")
-        process_areas = ((payload.get("data") or {}).get("processAreas") or {})
-        sku_production = payload.get("skuProduction") or {}
-
-        for key in list(process_areas.keys()) + list(sku_production.keys()):
-            if key and key not in available_skus:
-                available_skus.append(str(key))
-
-        for sku_key in process_areas.keys():
+        available_skus = sku_ids_from_vcpps_payload(payload)
+        for sku_key in process_area_sku_ids(payload):
             if isinstance(sku_key, str) and "-" in sku_key:
                 family = sku_key.split("-")[0].strip()
                 if family and family not in product_families:
                     product_families.append(family)
 
-    if not available_skus and active_sku:
-        available_skus = [str(active_sku)]
     if not available_skus:
-        influx_skus = _query_influx_available_skus(vcpps_id, resolved_tenant)
-        for sku in influx_skus:
+        # The sample file does not contain a live plant. Read key names from Mongo.
+        # Do not SELECT the telemetry window here: that loads every row just to list SKUs.
+        from .telemetry_adapter import list_vcpps_sku_ids
+
+        for sku in list_vcpps_sku_ids(vcpps_id):
             if sku not in available_skus:
                 available_skus.append(sku)
-        if influx_skus:
-            warnings.append("SKU options were derived from scoped live telemetry because payload metadata had no SKU keys.")
+        if available_skus:
+            warnings.append("SKU options were read from the live vCPPS document.")
+
+    if not available_skus:
+        warnings.append("No SKU keys were found on the vCPPS document.")
 
     if not product_families:
         product_families = ["Default Family"]
@@ -3221,8 +3210,8 @@ def build_live_plant_hierarchy(
 ) -> Optional[PlantHierarchyResponse]:
     """Builds hierarchy from active BaSyx proxy data. Returns None if no zones are available."""
     zones_response = get_basyx_zones()
-    if not zones_response.items:
-        logger.warning("Plant hierarchy live builder found zero BaSyx zones")
+    if zones_response.source == "fallback" or not zones_response.items:
+        logger.warning("Plant hierarchy live builder skipped BaSyx fallback or empty zones")
         return None
 
     process_areas: List[PlantHierarchyProcessArea] = []
@@ -3427,6 +3416,13 @@ def _detail_items_from_element_summaries(element_summaries: List[Dict[str, Any]]
             )
         )
     return items
+
+
+def _payload_collection_count(value: Any) -> int:
+    """Full sensor or actuator count. The detail list may be shorter."""
+    if isinstance(value, dict) or isinstance(value, list):
+        return len(value)
+    return 0
 
 
 def _detail_items_from_payload(value: Any, default_label_prefix: str, limit: int = 8) -> List[PlantHierarchyV2DetailItem]:
@@ -3780,7 +3776,9 @@ def build_operator_plant_hierarchy_v2_from_payload(
 ) -> PlantHierarchyV2Response:
     tenant = str(payload.get("companyId", "")) or requested_tenant
     vcpps = str(payload.get("vcppsId", "")) or requested_vcpps
-    process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
+    process_areas_by_sku = process_areas_by_sku_from_payload(payload)
     areas_for_sku = process_areas_by_sku.get(resolved_sku) or []
     paused_machines = set(payload.get("pausedMachines") or [])
 
@@ -3836,8 +3834,8 @@ def build_operator_plant_hierarchy_v2_from_payload(
                     label=machine_name,
                     status=status,
                     kind=_humanize_operator_label(_to_text(machine.get("machineKind") or machine.get("type")), fallback="Machine asset"),
-                    sensor_count=len(sensor_items),
-                    actuator_count=len(actuator_items),
+                    sensor_count=_payload_collection_count(machine.get("sensors") or []),
+                    actuator_count=_payload_collection_count(machine.get("actuators") or []),
                     detail_sections_available=detail_sections_available,
                     detail=detail,
                 )

@@ -101,11 +101,22 @@ class ModelingContextEcho(BaseModel):
 
 
 class TelemetryWindowResponse(BaseModel):
-    source: str  # live_influx | fallback
+    source: str  # live_timescale | live_influx | fallback
     vcppsId: str
     available_start_utc: Optional[str] = None
     available_end_utc: Optional[str] = None
     row_count: int
+    detail: str
+
+
+class TelemetrySignalStatsResponse(BaseModel):
+    source: str
+    vcppsId: str
+    signalId: str
+    points: int
+    min: Optional[float] = None
+    max: Optional[float] = None
+    avg: Optional[float] = None
     detail: str
 
 
@@ -162,6 +173,7 @@ class ModelingContextCreateRequest(BaseModel):
     target_skus: Optional[List[str]] = None
     time_window: Optional[ModelingContextTimeWindow] = None
     notes: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, validation_alias=AliasChoices("idempotency_key", "idempotencyKey"))
     user_id: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_id", "userId"))
     user_display_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_display_name", "userDisplayName"))
     user_type: Optional[str] = Field(default=None, validation_alias=AliasChoices("user_type", "userType", "userRole"))
@@ -220,6 +232,50 @@ class ModelingContextHistoryResponse(BaseModel):
     storage_backend: str
     retrieval_status: str
     warnings: List[str] = Field(default_factory=list)
+
+
+class ModelingContextDeleteResponse(BaseModel):
+    run_id: str
+    deleted: bool
+    dashboard_output_deleted: bool
+    detail: str
+
+
+class MachineScopeUpdateRequest(BaseModel):
+    tenant: str
+    vcpps: str
+    selected_process_area_ids: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedProcessAreaIds", "selected_process_area_ids"),
+    )
+    selected_machine_ids: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedMachineIds", "selected_machine_ids"),
+    )
+    selected_machine_scope_keys: List[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("selectedMachineScopeKeys", "selected_machine_scope_keys"),
+    )
+    focused_machine_id: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("focusedMachineId", "focused_machine_id"),
+    )
+    focused_machine_scope_key: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("focusedMachineScopeKey", "focused_machine_scope_key"),
+    )
+    covers_whole_plant: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("coversWholePlant", "covers_whole_plant"),
+    )
+
+
+class MachineScopeUpdateResponse(BaseModel):
+    run_id: str
+    machine_count: int
+    covers_whole_plant: bool
+    recompute_status: str
+    detail: str
 
 
 class PlantHierarchyMachine(BaseModel):
@@ -318,6 +374,67 @@ class PlantHierarchyV2Response(BaseModel):
     context: PlantHierarchyV2ContextSummary
     selection_summary: PlantHierarchyV2SelectionSummary
     process_areas: List[PlantHierarchyV2ProcessArea] = Field(default_factory=list)
+
+
+class PlantManifestArea(BaseModel):
+    id: str
+    label: str
+    machineCount: int
+    sensorCount: int
+    actuatorCount: int
+
+
+class PlantManifestResponse(BaseModel):
+    tenant: str
+    vcpps: str
+    sku: str
+    source: str
+    storage_backend: str
+    revision: str
+    totalAreas: int
+    totalMachines: int
+    totalSensors: int
+    totalActuators: int
+    smallPlant: bool
+    warning: Optional[str] = None
+    areas: List[PlantManifestArea] = Field(default_factory=list)
+
+
+class PlantMachineCard(BaseModel):
+    id: str
+    label: str
+    status: str
+    kind: str
+    sensorCount: int
+    actuatorCount: int
+
+
+class PlantMachinePageResponse(BaseModel):
+    areaId: str
+    revision: str
+    offset: int
+    pageSize: int
+    totalMachines: int
+    nextCursor: Optional[str] = None
+    machines: List[PlantMachineCard] = Field(default_factory=list)
+
+
+class PlantScopeKeyPageResponse(BaseModel):
+    revision: str
+    offset: int
+    pageSize: int
+    totalMachines: int
+    nextCursor: Optional[str] = None
+    scopeKeys: List[str] = Field(default_factory=list)
+
+
+class PlantMachineDetailResponse(BaseModel):
+    id: str
+    label: str
+    areaId: str
+    summary: str
+    sensors: List[PlantHierarchyV2DetailItem] = Field(default_factory=list)
+    actuators: List[PlantHierarchyV2DetailItem] = Field(default_factory=list)
 
 
 class DashboardResponse(BaseModel):

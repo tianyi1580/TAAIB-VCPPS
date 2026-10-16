@@ -22,9 +22,10 @@ if str(REPO_ROOT) not in sys.path:
 from backend.app.model_compatibility import _get_influx_client, _safe_sql_literal  # noqa: E402
 from backend.app.telemetry_adapter import (  # noqa: E402
     is_timescale_configured,
-    query_sensor_telemetry,
+    query_sensor_telemetry_batched,
     telemetry_backend,
 )
+from backend.app.telemetry_source import influx_event_tables_allowed  # noqa: E402
 
 INFLUX_DATASET_TABLES: Dict[str, str] = {
     "bronze_influx_telemetry_long": "INFLUX_TELEMETRY_TABLE",
@@ -1938,6 +1939,7 @@ def main() -> None:
     parser.add_argument("--extraction-mode", default="incremental", choices=["incremental", "snapshot", "backfill"])
     parser.add_argument("--output-root", default=str(REPO_ROOT / "backend" / "runtime_data" / "lakehouse"), help="Base output path.")
     parser.add_argument("--source", default="both", choices=["influx", "mongo", "both"], help="Sources to ingest.")
+    parser.add_argument("--machine-ids", default="", help="Comma-separated machine ids. Empty reads every machine in the window.")
     args = parser.parse_args()
 
     backend_env = REPO_ROOT / "backend" / ".env"
@@ -2005,32 +2007,41 @@ def main() -> None:
             backend = telemetry_backend()
             influx_client = None
             influx_err = None
-            # Optional event tables still come from Influx when available.
-            if backend == "influx" or not is_timescale_configured():
+            # Event tables are not the analytical dataset. A Timescale run does not open them.
+            if influx_event_tables_allowed(is_timescale_configured()):
                 influx_client, influx_err = _get_influx_client()
                 if influx_client is None and backend != "timescale":
                     raise RuntimeError(f"Telemetry unavailable: {influx_err}")
-            elif backend == "timescale":
-                # Keep Influx client optional for non-telemetry event datasets.
-                influx_client, influx_err = _get_influx_client()
+            else:
+                influx_client, influx_err = None, "skipped_timescale_contract"
 
             for dataset_name, env_key in INFLUX_DATASET_TABLES.items():
                 table_name = os.getenv(env_key, INFLUX_DATASET_DEFAULTS[dataset_name])
                 raw_df = pd.DataFrame()
                 raw_err: Optional[str] = None
+                meta: Dict[str, Any] = {}
 
                 if dataset_name == "bronze_influx_telemetry_long" and is_timescale_configured():
-                    raw_df, meta = query_sensor_telemetry(
+                    raw_df, meta = query_sensor_telemetry_batched(
                         args.vcpps_id,
                         tenant_hint=args.tenant_id,
                         time_window_start_utc=scope_start.isoformat(),
                         time_window_end_utc=scope_end.isoformat(),
-                        signal_type="sensor",
+                        machine_ids=_parse_list_arg(getattr(args, "machine_ids", "")),
                     )
                     if raw_df is None:
                         raw_err = str(meta.get("detail") or "timescale_query_failed")
                         raw_df = pd.DataFrame()
                     table_name = str(meta.get("schema") or "timescale.sensor_telemetry")
+                elif not influx_event_tables_allowed(is_timescale_configured()):
+                    dataset_reports[dataset_name] = {
+                        "status": "skipped",
+                        "table": table_name,
+                        "reason": "Timescale is the telemetry contract. This Influx table is not part of the analytical dataset.",
+                        "rows": 0,
+                    }
+                    dataset_frames[dataset_name] = pd.DataFrame()
+                    continue
                 else:
                     if influx_client is None:
                         raw_err = influx_err or "influx_unavailable_for_optional_dataset"
@@ -2091,6 +2102,9 @@ def main() -> None:
                     "rows": int(len(normalized)),
                     "scope_status": scope_report.get("status"),
                     "backend": "timescale" if dataset_name == "bronze_influx_telemetry_long" and is_timescale_configured() else "influx",
+                    "machine_batch_count": meta.get("machineBatchCount") if dataset_name == "bronze_influx_telemetry_long" else None,
+                    "machine_count": meta.get("machineCount") if dataset_name == "bronze_influx_telemetry_long" else None,
+                    "signal_types": meta.get("signalTypes") if dataset_name == "bronze_influx_telemetry_long" else None,
                 }
 
         if args.source in {"mongo", "both"}:

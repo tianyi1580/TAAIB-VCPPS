@@ -58,6 +58,8 @@ class ModelingContextStore:
             collection = db[self._mongo_collection_name]
             collection.create_index([("tenant", 1), ("vcpps", 1), ("created_at", DESCENDING)])
             collection.create_index("run_id", unique=True)
+            collection.create_index("idempotency_key", unique=True, sparse=True)
+            collection.create_index("run_compute_job.status")
             self._mongo_collection = collection
             self._mongo_error = None
             logger.info("Modeling context storage: MongoDB connected")
@@ -183,3 +185,157 @@ class ModelingContextStore:
         if doc:
             return doc, "memory", "retrieved_in_memory", warnings
         return None, "memory", "missing", warnings
+
+    def find_session_by_idempotency_key(self, idempotency_key: str) -> Tuple[Optional[Dict[str, Any]], str, str, List[str]]:
+        """Return the saved setup for a repeated submit. The key lives outside the worker process."""
+        key = str(idempotency_key or "").strip()
+        warnings: List[str] = []
+        if not key:
+            return None, "memory", "missing", warnings
+
+        collection, mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                doc = collection.find_one({"idempotency_key": key}, {"_id": 0})
+                if doc:
+                    return doc, "mongodb", "retrieved", warnings
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                warnings.append(f"MongoDB read failed: {exc}")
+                logger.warning("Idempotency lookup failed in MongoDB: %s", exc)
+        elif mongo_err:
+            warnings.append(f"MongoDB unavailable: {mongo_err}")
+
+        try:
+            with self._lock:
+                records = self._read_file_records()
+            doc = next((r for r in records if r.get("idempotency_key") == key), None)
+            if doc:
+                return doc, "file", "retrieved_with_fallback" if warnings else "retrieved", warnings
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            warnings.append(f"File read failed: {exc}")
+
+        doc = next((r for r in self._memory_records if r.get("idempotency_key") == key), None)
+        if doc:
+            return doc, "memory", "retrieved_in_memory", warnings
+        return None, "memory", "missing", warnings
+
+    def patch_session(self, run_id: str, fields: Dict[str, Any]) -> bool:
+        """Update one saved setup in place. Does not create a second session."""
+        key = str(run_id or "").strip()
+        if not key or not fields:
+            return False
+        updated = False
+
+        collection, _mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                result = collection.update_one({"run_id": key}, {"$set": fields})
+                updated = result.matched_count > 0
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                logger.warning("Modeling context patch failed in MongoDB for %s: %s", key, exc)
+
+        try:
+            with self._lock:
+                records = self._read_file_records()
+                changed = False
+                for record in records:
+                    if record.get("run_id") == key:
+                        record.update(fields)
+                        changed = True
+                if changed:
+                    self._write_file_records(records)
+                    updated = True
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            logger.warning("Modeling context patch failed in file storage for %s: %s", key, exc)
+
+        for record in self._memory_records:
+            if record.get("run_id") == key:
+                record.update(fields)
+                updated = True
+        return updated
+
+    def delete_session(self, run_id: str, tenant: str, vcpps: str) -> Tuple[bool, str, List[str]]:
+        """Remove one saved setup when tenant and plant match. Does not touch other runs."""
+        key = str(run_id or "").strip()
+        tenant_key = str(tenant or "").strip()
+        vcpps_key = str(vcpps or "").strip()
+        warnings: List[str] = []
+        if not key or not tenant_key or not vcpps_key:
+            return False, "missing", warnings
+
+        def _matches(record: Dict[str, Any]) -> bool:
+            return (
+                str(record.get("run_id") or "") == key
+                and str(record.get("tenant") or "") == tenant_key
+                and str(record.get("vcpps") or "") == vcpps_key
+            )
+
+        deleted = False
+        collection, mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                result = collection.delete_one({"run_id": key, "tenant": tenant_key, "vcpps": vcpps_key})
+                deleted = result.deleted_count > 0
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                warnings.append(f"MongoDB delete failed: {exc}")
+                logger.warning("Modeling context delete failed in MongoDB for %s: %s", key, exc)
+        elif mongo_err:
+            warnings.append(f"MongoDB unavailable: {mongo_err}")
+
+        try:
+            with self._lock:
+                records = self._read_file_records()
+                kept = [record for record in records if not _matches(record)]
+                if len(kept) != len(records):
+                    self._write_file_records(kept)
+                    deleted = True
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            warnings.append(f"File delete failed: {exc}")
+            logger.warning("Modeling context delete failed in file storage for %s: %s", key, exc)
+
+        before = len(self._memory_records)
+        self._memory_records = [record for record in self._memory_records if not _matches(record)]
+        if len(self._memory_records) != before:
+            deleted = True
+        return deleted, "deleted" if deleted else "missing", warnings
+
+    def list_sessions_with_job_status(self, statuses: set[str]) -> List[Dict[str, Any]]:
+        """Saved setups whose compute job is still queued or running."""
+        wanted = {str(status) for status in statuses if str(status).strip()}
+        if not wanted:
+            return []
+        warnings: List[str] = []
+
+        collection, mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                docs = list(
+                    collection.find(
+                        {"run_compute_job.status": {"$in": sorted(wanted)}},
+                        {"_id": 0, "run_id": 1, "run_compute_job": 1},
+                    ).limit(200)
+                )
+                return docs
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                warnings.append(str(exc))
+                logger.warning("Job-status scan failed in MongoDB: %s", exc)
+        elif mongo_err:
+            warnings.append(mongo_err)
+
+        found: List[Dict[str, Any]] = []
+        try:
+            with self._lock:
+                records = self._read_file_records()
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            logger.warning("Job-status scan failed in file storage: %s", exc)
+            records = []
+        seen = set()
+        for record in list(records) + list(self._memory_records):
+            run_id = str(record.get("run_id") or "")
+            job = record.get("run_compute_job")
+            if not run_id or run_id in seen or not isinstance(job, dict):
+                continue
+            if str(job.get("status") or "") in wanted:
+                seen.add(run_id)
+                found.append({"run_id": run_id, "run_compute_job": dict(job)})
+        return found

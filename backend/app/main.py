@@ -25,6 +25,7 @@ from .modeling_context_store import ModelingContextStore
 from .review_request_store import ReviewRequestStore
 from .rag_runtime_adapter import rag_query_adapted, rag_runtime_status, rag_session_summary
 from .influx_adapter import get_telemetry_window
+from .telemetry_adapter import query_signal_stats
 from .model_selection import (
     build_execution_status,
     has_selection_mismatch,
@@ -33,6 +34,7 @@ from .model_selection import (
 )
 from .model_compatibility import build_model_compatibility_report
 from .run_compute import compute_and_persist_run_dashboard
+from .run_jobs import peek_run_compute, start_run_compute
 from .run_pipeline_store import RunPipelineStore
 from .agentic_service import AgenticService
 from .sku_mode import normalize_sku_values, resolve_sku_mode
@@ -51,9 +53,13 @@ from .schemas import (
     ModelCompatibilityResponse,
     ModelingContextCreateRequest,
     ModelingContextEcho,
+    MachineScopeUpdateRequest,
+    MachineScopeUpdateResponse,
+    ModelingContextDeleteResponse,
     ModelingContextHistoryItem,
     ModelingContextHistoryResponse,
     ModelingContextRecord,
+    TelemetrySignalStatsResponse,
     TelemetryWindowResponse,
     VCPPSSimulationControlRequest,
     VCPPSSimulationControlResponse,
@@ -64,6 +70,10 @@ from .schemas import (
     PlantHierarchyV2ContextSummary,
     PlantHierarchyV2Response,
     PlantHierarchyV2SelectionSummary,
+    PlantMachineDetailResponse,
+    PlantMachinePageResponse,
+    PlantManifestResponse,
+    PlantScopeKeyPageResponse,
     OptimizationComparisonResponse,
     RAGQueryRequest,
     RAGQueryResponse,
@@ -374,6 +384,26 @@ def _build_request_context(
     if parsed_action_ids:
         context["selectedActionIds"] = parsed_action_ids
     return context
+
+
+def _store_machine_scope(run_id: Optional[str], context: dict[str, Any]) -> None:
+    """Keep a hierarchy machine selection on the session so the next run can read only those machines."""
+    if not run_id:
+        return
+    machine_ids = context.get("workflowScopeMachineIds") or []
+    machine_keys = context.get("workflowScopeMachineScopeKeys") or []
+    if not machine_ids and not machine_keys:
+        return
+    try:
+        context_store.patch_session(
+            run_id,
+            {
+                "workflowScopeMachineIds": list(machine_ids),
+                "workflowScopeMachineScopeKeys": list(machine_keys),
+            },
+        )
+    except Exception:
+        logger.exception("Could not store workflow machine scope: run_id=%s", run_id)
 
 
 def _enrich_context_from_run_session(context: dict[str, Any], run_id: Optional[str]) -> dict[str, Any]:
@@ -764,6 +794,19 @@ def ready():
     return payload
 
 
+@app.get("/api/telemetry-access")
+def get_telemetry_access():
+    """Running-process inventory for Gate A-G01. No secrets and no telemetry rows."""
+    from .telemetry_adapter import is_influx_configured, is_timescale_configured, telemetry_backend
+    from .telemetry_source import build_telemetry_access_inventory
+
+    return build_telemetry_access_inventory(
+        backend=telemetry_backend(),
+        timescale_configured=is_timescale_configured(),
+        influx_configured=is_influx_configured(),
+    )
+
+
 @app.get("/api/session")
 def get_session(
     authorization: Optional[str] = Header(default=None),
@@ -919,6 +962,54 @@ def get_forecast(
 
 # ─── Dashboard (combined) ─────────────────────────────────────────────────────
 
+def _run_stage_sentence(stage: str) -> str:
+    normalized = str(stage or "").strip().lower()
+    if normalized == "reading":
+        return "Reading the selected window."
+    if normalized == "scoring":
+        return "Scoring the selected window."
+    return "Queued. This run has not started reading yet."
+
+
+def _dashboard_while_compute_runs(
+    context: dict[str, Any],
+    frontend_selected_hint: list[str],
+    status: str,
+    stage: str = "queued",
+    partial: dict[str, Any] | None = None,
+) -> DashboardResponse:
+    """Return the dashboard shell while compute is off the request thread."""
+    dashboard = build_dashboard(context)
+    dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
+    ready = partial if isinstance(partial, dict) else {}
+    if ready.get("kpis"):
+        dashboard_payload["kpis"] = ready["kpis"]
+    if ready.get("zoneStatus"):
+        dashboard_payload["zoneStatus"] = ready["zoneStatus"]
+    ready_forecast = ready.get("forecast") if isinstance(ready.get("forecast"), dict) else None
+    if ready_forecast and ready_forecast.get("points"):
+        dashboard_payload["forecast"] = ready_forecast
+    meta = dict(dashboard_payload.get("meta") or {})
+    meta["run_compute_status"] = status
+    meta["run_compute_stage"] = stage if stage in {"queued", "reading", "scoring"} else "queued"
+    meta["run_compute_in_progress"] = status in {"queued", "running"}
+    meta["run_compute_partial"] = bool(
+        ready.get("kpis") or ready.get("zoneStatus") or (ready_forecast and ready_forecast.get("points"))
+    )
+    if meta["run_compute_in_progress"]:
+        meta["run_compute_fallback"] = False
+        if not dashboard_payload.get("kpis"):
+            message = _run_stage_sentence(str(meta["run_compute_stage"]))
+            meta["kpi_unavailable_reason"] = message
+            meta["insight_unavailable_reason"] = message
+            meta["forecast_unavailable_reason"] = message
+            meta["maintenance_unavailable_reason"] = message
+            meta["data_reason"] = message
+    dashboard_payload["meta"] = meta
+    dashboard_payload = enrich_dashboard_payload_for_rca(dashboard_payload, context)
+    return DashboardResponse(**dashboard_payload)
+
+
 @app.get("/api/dashboard", response_model=DashboardResponse)
 def get_dashboard(
     tenantId: Optional[str] = Query(default=None),
@@ -963,26 +1054,48 @@ def get_dashboard(
     logger.warning("Dashboard request selected vcppsId: %s", context.get("vcppsId"))
     try:
         if runId:
-            payload, status = compute_and_persist_run_dashboard(runId, force_refresh=refresh)
-            if not payload and not refresh:
-                retry_payload, retry_status = compute_and_persist_run_dashboard(runId, force_refresh=True)
-                if retry_payload:
-                    payload = retry_payload
-                    status = f"retry_success:{retry_status}"
-                else:
-                    status = f"{status}; retry_failed:{retry_status}"
+            _store_machine_scope(runId, context)
+            job = peek_run_compute(runId)
+            if job and job.get("status") in {"queued", "running"}:
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(job.get("status") or "running"),
+                    str(job.get("stage") or "queued"),
+                    job.get("partial_payload") if isinstance(job.get("partial_payload"), dict) else None,
+                )
+            if refresh:
+                started = start_run_compute(runId, force_refresh=True)
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(started.get("status") or "queued"),
+                    str(started.get("stage") or "queued"),
+                )
+            payload, status = compute_and_persist_run_dashboard(runId, force_refresh=False, blocking=False)
+            if not payload and not (job and job.get("status") == "failed"):
+                started = start_run_compute(runId, force_refresh=True)
+                return _dashboard_while_compute_runs(
+                    context,
+                    frontend_selected_hint,
+                    str(started.get("status") or "queued"),
+                    str(started.get("stage") or "queued"),
+                )
             if payload:
                 logger.warning("Dashboard served from run compute path: runId=%s status=%s", runId, status)
                 payload = _attach_dashboard_selection_meta(dict(payload), context, frontend_selected_hint)
                 payload = apply_context_filters_to_dashboard_payload(payload, context)
                 payload = enrich_dashboard_payload_for_rca(payload, context)
                 return DashboardResponse(**payload)
+            if job and job.get("status") == "failed":
+                context["run_compute_status"] = str(job.get("detail") or "run_compute_failed")
+            else:
+                context["run_compute_status"] = status
             logger.warning(
                 "Dashboard run compute unavailable; using fallback build path: runId=%s status=%s",
                 runId,
-                status,
+                context.get("run_compute_status"),
             )
-            context["run_compute_status"] = status
         dashboard = build_dashboard(context)
         dashboard_payload = _attach_dashboard_selection_meta(dashboard.model_dump(), context, frontend_selected_hint)
         if runId and context.get("run_compute_status"):
@@ -992,6 +1105,8 @@ def get_dashboard(
                 dashboard_payload["meta"]["run_compute_fallback"] = False
             else:
                 dashboard_payload["meta"]["run_compute_fallback"] = True
+            if job and job.get("status") == "failed":
+                dashboard_payload["meta"]["run_compute_terminal"] = True
         dashboard_payload = enrich_dashboard_payload_for_rca(dashboard_payload, context)
         first_source = dashboard.zoneStatus[0].source if dashboard.zoneStatus else "none"
         logger.warning("Dashboard zoneStatus source resolved: %s (zones=%s)", first_source, len(dashboard.zoneStatus))
@@ -1082,7 +1197,14 @@ def get_optimization_comparison(
     try:
         response = build_optimization_comparison(context)
         if str(getattr(response, "source", "")).strip().lower().startswith("unavailable") and runId:
-            payload, compute_status = compute_and_persist_run_dashboard(runId, force_refresh=False)
+            active_job = peek_run_compute(runId)
+            if active_job and active_job.get("status") in {"queued", "running"}:
+                return response
+            payload, compute_status = compute_and_persist_run_dashboard(
+                runId,
+                force_refresh=False,
+                blocking=False,
+            )
             if payload:
                 logger.info(
                     "Optimization comparison recovered via on-demand run compute: runId=%s status=%s",
@@ -1508,23 +1630,10 @@ def get_plant_hierarchy_v2(
     timeRangeEndUtc: Optional[str] = Query(default=None),
     runId: Optional[str] = Query(default=None),
 ):
-    """Returns normalized, OT-facing hierarchy for workflow scoping while preserving v1 compatibility."""
-    basyx_candidate: Optional[PlantHierarchyV2Response] = None
-    try:
-        basyx_candidate = build_live_operator_plant_hierarchy_v2(
-            tenant=tenant,
-            vcpps=vcpps,
-            sku=sku,
-            horizon=horizon,
-            time_window_start_utc=timeRangeStartUtc,
-            time_window_end_utc=timeRangeEndUtc,
-            run_id=runId,
-        )
-        if basyx_candidate is not None and basyx_candidate.source == "live":
-            return basyx_candidate
-    except Exception as exc:
-        logger.warning("Plant hierarchy v2 BaSyx build failed; trying payload fallback path (%s)", exc)
+    """Scope tree from the vCPPS document. Timescale is scanned only when that document has no process areas."""
+    from .vcpps_sku import process_areas_by_sku_from_payload
 
+    basyx_candidate: Optional[PlantHierarchyV2Response] = None
     payload: Optional[dict] = None
     storage_backend = "demo_file"
     warning: Optional[str] = None
@@ -1532,16 +1641,19 @@ def get_plant_hierarchy_v2(
 
     try:
         payload, mongo_available = _read_vcpps_payload_from_mongo(tenant, vcpps)
-        if payload:
+        if payload and process_areas_by_sku_from_payload(payload):
             storage_backend = "mongodb"
-            process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+            process_areas_by_sku = process_areas_by_sku_from_payload(payload)
             resolved_sku, sku_warning = _resolve_sku(
                 process_areas_by_sku,
                 requested_sku=sku,
                 active_sku=payload.get("activeSku"),
                 strict=True,
             )
-            warning = _merge_warning(warning, sku_warning)
+            warning = _merge_warning(
+                sku_warning,
+                "Workflow scope is the vCPPS document. Timescale was not scanned to build this tree.",
+            )
             return build_operator_plant_hierarchy_v2_from_payload(
                 payload=payload,
                 requested_tenant=tenant,
@@ -1555,15 +1667,30 @@ def get_plant_hierarchy_v2(
                 run_id=runId,
                 warning=warning,
             )
-        if mongo_available:
+        if mongo_available and not payload:
             warning = _merge_warning(
                 warning,
-                "No Mongo vCPPS document matched the selected tenant/vCPPS; attempting context-matched fallback payload.",
+                "No Mongo vCPPS document matched the selected tenant/vCPPS; attempting telemetry scope.",
             )
     except Exception as exc:
         if isinstance(exc, HTTPException):
             raise
-        logger.warning("Plant hierarchy v2 Mongo read failed; using demo fallback (%s)", exc)
+        logger.warning("Plant hierarchy v2 Mongo read failed; trying telemetry scope (%s)", exc)
+
+    try:
+        basyx_candidate = build_live_operator_plant_hierarchy_v2(
+            tenant=tenant,
+            vcpps=vcpps,
+            sku=sku,
+            horizon=horizon,
+            time_window_start_utc=timeRangeStartUtc,
+            time_window_end_utc=timeRangeEndUtc,
+            run_id=runId,
+        )
+        if basyx_candidate is not None and basyx_candidate.source == "live":
+            return basyx_candidate
+    except Exception as exc:
+        logger.warning("Plant hierarchy v2 telemetry scope failed; trying payload fallback path (%s)", exc)
 
     try:
         payload, warning = _resolve_fallback_payload(
@@ -1572,7 +1699,7 @@ def get_plant_hierarchy_v2(
             allow_implicit_single_payload=False,
         )
         storage_backend = "demo_file"
-        process_areas_by_sku = (payload.get("data") or {}).get("processAreas") or {}
+        process_areas_by_sku = process_areas_by_sku_from_payload(payload)
         resolved_sku, sku_warning = _resolve_sku(
             process_areas_by_sku,
             requested_sku=sku,
@@ -1634,6 +1761,143 @@ def get_plant_hierarchy_v2(
         raise HTTPException(status_code=500, detail=f"Plant hierarchy v2 build failed: {exc!s}")
 
 
+def _hierarchy_document(tenant: str, vcpps: str, sku: Optional[str]):
+    """The same vCPPS document the full hierarchy uses, without building every machine card."""
+    from .vcpps_sku import process_areas_by_sku_from_payload
+
+    warning: Optional[str] = None
+    payload, mongo_available = _read_vcpps_payload_from_mongo(tenant, vcpps)
+    storage_backend = "mongodb"
+    if not payload or not process_areas_by_sku_from_payload(payload):
+        if mongo_available and not payload:
+            warning = "No Mongo vCPPS document matched the selected tenant/vCPPS."
+        payload, warning = _resolve_fallback_payload(
+            tenant,
+            vcpps,
+            allow_implicit_single_payload=False,
+        )
+        storage_backend = "demo_file"
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=404, detail="No vCPPS document found for requested tenant/vcpps")
+    areas = process_areas_by_sku_from_payload(payload)
+    resolved_sku, sku_warning = _resolve_sku(
+        areas,
+        requested_sku=sku,
+        active_sku=payload.get("activeSku"),
+        strict=storage_backend == "mongodb",
+    )
+    return payload, resolved_sku, storage_backend, _merge_warning(warning, sku_warning)
+
+
+@app.get("/api/plant-hierarchy/manifest", response_model=PlantManifestResponse)
+def get_plant_hierarchy_manifest(
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+):
+    """Slide 22 SCL-01. Area counts only. Machines stay on the page endpoint."""
+    from .hierarchy_pages import build_plant_manifest
+
+    try:
+        payload, resolved_sku, storage_backend, warning = _hierarchy_document(tenant, vcpps, sku)
+        manifest = build_plant_manifest(payload, resolved_sku)
+        # build_plant_manifest also returns sku; keep the resolved value once.
+        manifest.pop("sku", None)
+        return PlantManifestResponse(
+            tenant=str(payload.get("companyId") or tenant),
+            vcpps=str(payload.get("vcppsId") or vcpps),
+            sku=resolved_sku,
+            source="live" if storage_backend == "mongodb" else "fallback",
+            storage_backend=storage_backend,
+            warning=warning,
+            **manifest,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Plant manifest failed: {exc!s}") from exc
+
+
+@app.get("/api/plant-hierarchy/areas/{area_id}/machines", response_model=PlantMachinePageResponse)
+def get_plant_hierarchy_area_machines(
+    area_id: str,
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+    cursor: Optional[str] = Query(default=None),
+    pageSize: int = Query(default=20, ge=1, le=100),
+):
+    """Slide 22 SCL-02. One page of machine cards. Signal lists are not included."""
+    from .hierarchy_pages import page_area_machines
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        paused_raw = payload.get("pausedMachines") or []
+        paused = {str(item) for item in paused_raw} if isinstance(paused_raw, list) else set()
+        page = page_area_machines(
+            payload,
+            resolved_sku,
+            area_id,
+            cursor=cursor,
+            page_size=pageSize,
+            paused_machines=paused,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Process area {area_id} was not found")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Machine page failed: {exc!s}") from exc
+    return PlantMachinePageResponse(**page)
+
+
+@app.get("/api/plant-hierarchy/scope-keys", response_model=PlantScopeKeyPageResponse)
+def get_plant_hierarchy_scope_keys(
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+    cursor: Optional[str] = Query(default=None),
+    pageSize: int = Query(default=100, ge=1, le=100),
+):
+    """Slide 22 SCL-02. Machine selection keys, paged. No sensor or actuator bodies."""
+    from .hierarchy_pages import page_scope_keys
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        page = page_scope_keys(payload, resolved_sku, cursor=cursor, page_size=pageSize)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Scope key page failed: {exc!s}") from exc
+    return PlantScopeKeyPageResponse(**page)
+
+
+@app.get("/api/plant-hierarchy/machine", response_model=PlantMachineDetailResponse)
+def get_plant_hierarchy_machine(
+    scopeKey: str = Query(...),
+    tenant: str = Query(...),
+    vcpps: str = Query(...),
+    sku: Optional[str] = Query(default=None),
+):
+    """Slide 22 SCL-02. Sensors and actuators for the one machine the operator opened."""
+    from .hierarchy_pages import machine_signal_detail
+
+    try:
+        payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
+        detail = machine_signal_detail(payload, resolved_sku, scopeKey)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Machine was not found on this plant")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Machine detail failed: {exc!s}") from exc
+    return PlantMachineDetailResponse(**detail)
+
+
 # ─── Modeling Context Contract (Sprint 1) ───────────────────────────────────
 
 @app.post("/api/modeling-context", response_model=ModelingContextRecord)
@@ -1643,6 +1907,24 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     and returns the persisted modeling context contract record.
     """
     created_at = datetime.now(timezone.utc).isoformat()
+    idempotency_key = str(body.idempotency_key or "").strip()
+    if idempotency_key:
+        existing, _backend, _status, _warnings = context_store.find_session_by_idempotency_key(idempotency_key)
+        if existing and existing.get("tenant") == body.tenant and existing.get("vcpps") == body.vcpps:
+            try:
+                replay = dict(existing)
+                warnings = list(replay.get("warnings") or [])
+                warnings.append("Returned the saved setup for this submit. A second submit did not start another run.")
+                replay["warnings"] = warnings
+                logger.info(
+                    "Modeling context replayed: idempotency_key=%s run_id=%s",
+                    idempotency_key,
+                    replay.get("run_id"),
+                )
+                return ModelingContextRecord.model_validate(replay)
+            except Exception:
+                logger.exception("Stored idempotency match could not be returned: key=%s", idempotency_key)
+
     run_id = _generate_run_id(body.tenant, body.vcpps)
 
     sku_values = normalize_sku_values(body.sku_values or body.target_skus, body.sku)
@@ -1691,6 +1973,8 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         "user_type": body.user_type,
         "warnings": [],
     }
+    if idempotency_key:
+        record["idempotency_key"] = idempotency_key
     if sku_mode_info.get("legacy_mapped"):
         record["warnings"].append(
             "Legacy sku_mode was normalized to a supported mode before run compute."
@@ -1701,29 +1985,12 @@ def create_modeling_context(body: ModelingContextCreateRequest):
     record["persistence_status"] = status
     record["warnings"] = list(warnings or [])
 
-    # Step-0 contract submission must materialize run-scoped model outputs immediately.
-    payload, compute_status = compute_and_persist_run_dashboard(run_id, force_refresh=True)
-    if not payload:
-        human_status = _humanize_unavailable_reason(compute_status)
-        record["warnings"].append(f"Run compute failed: {compute_status}")
-        logger.warning(
-            "Modeling context compute failed: run_id=%s tenant=%s vcpps=%s compute_status=%s",
-            run_id,
-            body.tenant,
-            body.vcpps,
-            compute_status,
-        )
-        record["warnings"].append(
-            "Run compute is currently unavailable; configuration was saved and can be retried."
-        )
-        raise HTTPException(
-            status_code=503,
-            detail=(
-                "Modeling context saved, but run compute did not complete. "
-                f"{human_status}"
-            ),
-        )
-    record["warnings"].append(f"Run compute status: {compute_status}")
+    # Save and return inside the gateway budget. Compute continues on a background thread.
+    job = start_run_compute(run_id, force_refresh=True)
+    record["warnings"].append(
+        f"Run compute {job.get('status') or 'queued'}: configuration saved. "
+        "Dashboard results appear when the job finishes."
+    )
 
     logger.info(
         "Modeling context created: run_id=%s tenant=%s vcpps=%s storage=%s status=%s compute_status=%s",
@@ -1732,7 +1999,7 @@ def create_modeling_context(body: ModelingContextCreateRequest):
         body.vcpps,
         backend,
         status,
-        compute_status,
+        job.get("status"),
     )
 
     return ModelingContextRecord(**record)
@@ -1789,6 +2056,133 @@ def get_modeling_context_history(
     )
 
 
+@app.delete("/api/modeling-context/{run_id}", response_model=ModelingContextDeleteResponse)
+def delete_modeling_context(
+    run_id: str,
+    tenant: Optional[str] = Query(default=None),
+    vcpps: Optional[str] = Query(default=None),
+    tenantId: Optional[str] = Query(default=None),
+    vcppsId: Optional[str] = Query(default=None),
+):
+    """Remove one saved session and its dashboard output. Tenant and plant must match."""
+    effective_tenant = str(tenant or tenantId or "").strip()
+    effective_vcpps = str(vcpps or vcppsId or "").strip()
+    key = str(run_id or "").strip()
+    if not key or not effective_tenant or not effective_vcpps:
+        raise HTTPException(status_code=400, detail="run id, tenant, and vcpps are required")
+
+    job = peek_run_compute(key)
+    if job and job.get("status") in {"queued", "running"}:
+        raise HTTPException(
+            status_code=409,
+            detail="This run is still computing. Wait until it finishes, then delete it.",
+        )
+
+    deleted, status, warnings = context_store.delete_session(key, effective_tenant, effective_vcpps)
+    if not deleted:
+        detail = warnings[0] if warnings else "Session was not found for this tenant and plant."
+        raise HTTPException(status_code=404, detail=detail)
+
+    dashboard_deleted = False
+    try:
+        from .run_output_store import RunOutputStore
+
+        dashboard_deleted, _output_status = RunOutputStore().delete(key)
+    except Exception:
+        logger.exception("Could not delete dashboard output: run_id=%s", key)
+
+    return ModelingContextDeleteResponse(
+        run_id=key,
+        deleted=True,
+        dashboard_output_deleted=dashboard_deleted,
+        detail=status,
+    )
+
+
+@app.post("/api/modeling-context/{run_id}/machine-scope", response_model=MachineScopeUpdateResponse)
+def update_modeling_context_machine_scope(run_id: str, body: MachineScopeUpdateRequest):
+    """Store the hierarchy machine selection and read Timescale again for that scope.
+
+    Select all stores an empty machine list, which is the whole plant.
+    A subset is the only machine filter on the next read.
+    """
+    from .telemetry_batches import dedupe_ids, machine_ids_from_context
+
+    key = str(run_id or "").strip()
+    tenant = str(body.tenant or "").strip()
+    vcpps = str(body.vcpps or "").strip()
+    if not key or not tenant or not vcpps:
+        raise HTTPException(status_code=400, detail="run id, tenant, and vcpps are required")
+
+    record, _backend, status, _warnings = context_store.get_session(key)
+    if not record:
+        raise HTTPException(status_code=404, detail=f"Session was not found ({status}).")
+    if str(record.get("tenant") or "") != tenant or str(record.get("vcpps") or "") != vcpps:
+        raise HTTPException(status_code=404, detail="Session was not found for this tenant and plant.")
+
+    covers_whole_plant = bool(body.covers_whole_plant)
+    machine_ids = [] if covers_whole_plant else dedupe_ids(body.selected_machine_ids)
+    scope_keys = [] if covers_whole_plant else dedupe_ids(body.selected_machine_scope_keys)
+    area_ids = [] if covers_whole_plant else dedupe_ids(body.selected_process_area_ids)
+    if not covers_whole_plant and not machine_ids and not scope_keys:
+        raise HTTPException(
+            status_code=400,
+            detail="Select at least one machine, or use Select all for the whole plant.",
+        )
+
+    previous_ids = machine_ids_from_context(record)
+    scope_changed = previous_ids != machine_ids
+    applied_at = datetime.now(timezone.utc).isoformat()
+    fields = {
+        "workflowScopeMachineIds": machine_ids,
+        "workflowScopeMachineScopeKeys": scope_keys,
+        "workflowScopeProcessAreaIds": area_ids,
+        "workflowScopeFocusedMachineId": None if covers_whole_plant else body.focused_machine_id,
+        "workflowScopeFocusedMachineScopeKey": None if covers_whole_plant else body.focused_machine_scope_key,
+        "workflowScope": {
+            "selectedProcessAreaIds": area_ids,
+            "selectedMachineIds": machine_ids,
+            "selectedMachineScopeKeys": scope_keys,
+            "focusedMachineId": None if covers_whole_plant else body.focused_machine_id,
+            "focusedMachineScopeKey": None if covers_whole_plant else body.focused_machine_scope_key,
+            "appliedAt": applied_at,
+            "source": "plant_hierarchy_v2",
+        },
+        "pending_scope_recompute": False,
+    }
+    if not context_store.patch_session(key, fields):
+        raise HTTPException(status_code=500, detail="Could not store the machine selection.")
+
+    if not scope_changed:
+        return MachineScopeUpdateResponse(
+            run_id=key,
+            machine_count=len(machine_ids),
+            covers_whole_plant=covers_whole_plant,
+            recompute_status="unchanged",
+            detail="This run already uses that machine scope.",
+        )
+
+    job = peek_run_compute(key)
+    if job and job.get("status") in {"queued", "running"}:
+        context_store.patch_session(key, {"pending_scope_recompute": True})
+        return MachineScopeUpdateResponse(
+            run_id=key,
+            machine_count=len(machine_ids),
+            covers_whole_plant=covers_whole_plant,
+            recompute_status="deferred",
+            detail="The current read will finish, then telemetry is read again for this selection.",
+        )
+
+    started = start_run_compute(key, force_refresh=True)
+    return MachineScopeUpdateResponse(
+        run_id=key,
+        machine_count=len(machine_ids),
+        covers_whole_plant=covers_whole_plant,
+        recompute_status=str(started.get("status") or "queued"),
+        detail="Telemetry is being read again for this selection.",
+    )
+
+
 # ─── Modeling Context Echo ────────────────────────────────────────────────
 
 @app.get("/api/modeling-context/echo", response_model=ModelingContextEcho)
@@ -1819,10 +2213,46 @@ def api_telemetry_window(
     vcppsId: str = Query(...),
     lookbackHours: int = Query(default=24, ge=1, le=168),
     tenantId: Optional[str] = Query(default=None),
+    timeRangeStartUtc: Optional[str] = Query(default=None),
+    timeRangeEndUtc: Optional[str] = Query(default=None),
 ):
-    """Returns available telemetry time bounds for a vCPPS (Timescale preferred; Influx fallback)."""
+    """Available bounds stay on the lookback. row_count follows Start/End when both are set."""
     return TelemetryWindowResponse(
-        **get_telemetry_window(vcppsId, lookback_hours=lookbackHours, tenant_hint=tenantId)
+        **get_telemetry_window(
+            vcppsId,
+            lookback_hours=lookbackHours,
+            tenant_hint=tenantId,
+            time_window_start_utc=timeRangeStartUtc,
+            time_window_end_utc=timeRangeEndUtc,
+        )
+    )
+
+
+@app.get("/api/telemetry-signal-stats", response_model=TelemetrySignalStatsResponse)
+def api_telemetry_signal_stats(
+    vcppsId: str = Query(...),
+    signalId: str = Query(...),
+    timeRangeStartUtc: str = Query(...),
+    timeRangeEndUtc: str = Query(...),
+    tenantId: Optional[str] = Query(default=None),
+):
+    """One signal's count, min, max, and average for a Grafana spot check. Not a hierarchy card."""
+    stats = query_signal_stats(
+        vcppsId,
+        signalId,
+        tenant_hint=tenantId,
+        time_window_start_utc=timeRangeStartUtc,
+        time_window_end_utc=timeRangeEndUtc,
+    )
+    return TelemetrySignalStatsResponse(
+        source=str(stats.get("source") or "fallback"),
+        vcppsId=str(stats.get("vcppsId") or vcppsId),
+        signalId=str(stats.get("signalId") or signalId),
+        points=int(stats.get("points") or 0),
+        min=stats.get("min"),
+        max=stats.get("max"),
+        avg=stats.get("avg"),
+        detail=str(stats.get("detail") or ""),
     )
 
 

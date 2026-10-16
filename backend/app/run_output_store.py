@@ -117,3 +117,10 @@ class RunOutputStore:
         }
         col.replace_one({"run_id": run_id}, doc, upsert=True)
         return True, "ok"
+
+    def delete(self, run_id: str) -> Tuple[bool, str]:
+        col, err = self._get_collection()
+        if col is None:
+            return False, f"unavailable: {err}"
+        result = col.delete_one({"run_id": str(run_id or "").strip()})
+        return result.deleted_count > 0, "ok"

@@ -42,6 +42,9 @@ spark-api/.env
 !/docu/OPEN_POINTS.md
 !/docu/CLOSED_POINTS.md
 !/docu/GEORGIA_TECH_BRANCH.md
+# Intelligence requirements + work log for the other developer. Nothing else under docu/.
+!/docu/intelligence-update/
+!/docu/intelligence-update/**
 
 /temp/*
 

@@ -15,7 +15,9 @@ from __future__ import annotations
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from .telemetry_batches import chunk_ids, machine_id_predicate
 
 import pandas as pd
 
@@ -438,6 +440,8 @@ def query_sensor_telemetry(
     time_window_start_utc: Optional[str] = None,
     time_window_end_utc: Optional[str] = None,
     signal_type: str = "sensor",
+    machine_ids: Optional[Sequence[str]] = None,
+    blank_machine_only: bool = False,
     columns: Optional[List[str]] = None,
 ) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
     """
@@ -486,6 +490,12 @@ def query_sensor_telemetry(
         if signal_type:
             type_clause = " AND signal_type = %s"
             params.append(str(signal_type))
+        machine_clause, machine_params = machine_id_predicate(machine_ids or [])
+        if blank_machine_only:
+            type_clause = f"{type_clause} AND (machine_id IS NULL OR btrim(machine_id::text) = '')"
+        elif machine_clause:
+            type_clause = f"{type_clause} AND {machine_clause}"
+            params.extend(machine_params)
 
         if "%s::timestamptz" in time_sql:
             # parameterized window
@@ -557,6 +567,227 @@ def query_sensor_telemetry(
     return df, meta
 
 
+def _telemetry_batch_size() -> int:
+    raw = str(os.getenv("TELEMETRY_MACHINE_BATCH_SIZE") or "20").strip()
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 20
+
+
+def _round_stat(value: Any) -> Optional[float]:
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number:  # NaN
+        return None
+    return round(number, 4)
+
+
+def list_telemetry_machine_ids(
+    vcpps_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+) -> Tuple[List[str], Dict[str, Any]]:
+    """Machines that have any signal in the window. Used when the form did not narrow scope."""
+    backend = telemetry_backend()
+    meta: Dict[str, Any] = {"source": backend, "vcppsId": vcpps_id}
+    if backend != "timescale":
+        meta["detail"] = "machine list is read from Timescale"
+        return [], meta
+    schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+    meta["schema"] = schema
+    meta["schemaResolvedVia"] = how
+    if not schema or not _SCHEMA_RE.match(schema):
+        meta["detail"] = f"Could not resolve Timescale schema ({how})"
+        return [], meta
+    sql = f"""
+    SELECT DISTINCT machine_id
+    FROM {_quote_ident(schema)}.sensor_telemetry
+    WHERE vcpps_id = %s
+      AND time >= %s::timestamptz
+      AND time <= %s::timestamptz
+      AND machine_id IS NOT NULL
+      AND btrim(machine_id::text) <> ''
+    ORDER BY machine_id
+    """.strip()
+    df, err = _query_timescale_df(sql, (str(vcpps_id), str(time_window_start_utc or ""), str(time_window_end_utc or "")))
+    if err:
+        meta["detail"] = err
+        return [], meta
+    if df is None or df.empty or "machine" not in df.columns and "machine_id" not in df.columns:
+        meta["detail"] = "ok"
+        return [], meta
+    column = "machine" if "machine" in df.columns else "machine_id"
+    ids = [str(item).strip() for item in df[column].tolist() if str(item).strip() and str(item).strip().lower() != "nan"]
+    meta["detail"] = "ok"
+    meta["machineCount"] = len(ids)
+    return ids, meta
+
+
+def query_sensor_telemetry_batched(
+    vcpps_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+    machine_ids: Optional[Sequence[str]] = None,
+    batch_size: Optional[int] = None,
+) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
+    """
+    Read sensors and actuators for the window, one machine batch at a time.
+
+    A machine list limits the read to that selection. No list means every
+    machine that has rows in the window. A failed batch fails the read.
+    """
+    selected = [str(item).strip() for item in (machine_ids or []) if str(item).strip()]
+    explicit_machines = bool(selected)
+    meta: Dict[str, Any] = {"source": telemetry_backend(), "vcppsId": vcpps_id, "scopedToMachines": explicit_machines}
+    if not selected and telemetry_backend() == "timescale":
+        selected, listed = list_telemetry_machine_ids(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+        )
+        meta["schema"] = listed.get("schema")
+        if listed.get("detail") not in {None, "ok"} and not selected:
+            meta["detail"] = listed.get("detail")
+            return None, meta
+    width = batch_size if batch_size is not None else _telemetry_batch_size()
+    groups = chunk_ids(selected, width) if selected else [[]]
+    frames: List[pd.DataFrame] = []
+    for group in groups:
+        frame, part = query_sensor_telemetry(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+            signal_type="",
+            machine_ids=group or None,
+        )
+        meta["schema"] = part.get("schema") or meta.get("schema")
+        meta["source"] = part.get("source") or meta.get("source")
+        if frame is None:
+            meta["detail"] = part.get("detail") or "timescale_query_failed"
+            meta["failedMachineBatch"] = list(group)
+            return None, meta
+        if not frame.empty:
+            frames.append(frame)
+    if selected and not explicit_machines:
+        frame, part = query_sensor_telemetry(
+            vcpps_id,
+            tenant_hint=tenant_hint,
+            time_window_start_utc=time_window_start_utc,
+            time_window_end_utc=time_window_end_utc,
+            signal_type="",
+            blank_machine_only=True,
+        )
+        if frame is None:
+            meta["detail"] = part.get("detail") or "timescale_query_failed"
+            meta["failedMachineBatch"] = ["<blank machine_id>"]
+            return None, meta
+        if not frame.empty:
+            frames.append(frame)
+    out = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    meta["detail"] = "ok"
+    meta["rowCount"] = int(len(out))
+    meta["machineCount"] = len(selected)
+    meta["machineBatchCount"] = len(groups)
+    meta["signalTypes"] = "sensor_and_actuator"
+    return out, meta
+
+
+def query_signal_stats(
+    vcpps_id: str,
+    signal_id: str,
+    *,
+    tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Count, min, max, and average for one signal. This is the Grafana spot check, not a screen."""
+    signal = str(signal_id or "").strip()
+    backend = telemetry_backend()
+    result: Dict[str, Any] = {
+        "source": "live_timescale" if backend == "timescale" else ("live_influx" if backend == "influx" else "fallback"),
+        "vcppsId": vcpps_id,
+        "signalId": signal,
+        "points": 0,
+        "min": None,
+        "max": None,
+        "avg": None,
+        "detail": "ok",
+    }
+    if not signal:
+        result["detail"] = "signal id is required"
+        return result
+    if backend == "none":
+        result["detail"] = "Missing TIMESCALE_* (preferred) or INFLUX_* configuration"
+        return result
+    start = str(time_window_start_utc or "").strip()
+    end = str(time_window_end_utc or "").strip()
+    if not start or not end:
+        result["detail"] = "start and end are required"
+        return result
+
+    if backend == "timescale":
+        schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+        result["schema"] = schema
+        if not schema or not _SCHEMA_RE.match(schema):
+            result["detail"] = f"Could not resolve Timescale schema ({how})"
+            return result
+        sql = f"""
+        SELECT COUNT(*)::int AS points,
+               MIN(signal_value) AS min_value,
+               MAX(signal_value) AS max_value,
+               AVG(signal_value) AS avg_value
+        FROM {_quote_ident(schema)}.sensor_telemetry
+        WHERE vcpps_id = %s
+          AND (sensor_id = %s OR actuator_id = %s)
+          AND time >= %s::timestamptz
+          AND time <= %s::timestamptz
+        """.strip()
+        df, err = _query_timescale_df(sql, (str(vcpps_id), signal, signal, start, end))
+    else:
+        table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+        safe_vcpps = _safe_sql_literal(vcpps_id)
+        safe_signal = _safe_sql_literal(signal)
+        safe_start = _safe_sql_literal(start)
+        safe_end = _safe_sql_literal(end)
+        sql = f"""
+        SELECT COUNT(*) AS points,
+               MIN(value) AS min_value,
+               MAX(value) AS max_value,
+               AVG(value) AS avg_value
+        FROM {table}
+        WHERE "vcppsId" = '{safe_vcpps}'
+          AND sensor = '{safe_signal}'
+          AND time >= TIMESTAMP '{safe_start}'
+          AND time <= TIMESTAMP '{safe_end}'
+        """.strip()
+        df, err = _query_influx_df(sql)
+        result["table"] = table
+    if err:
+        result["detail"] = err
+        return result
+    if df is None or df.empty:
+        result["detail"] = "ok"
+        return result
+    row = df.iloc[0]
+    result["points"] = int(row.get("points") or 0)
+    result["min"] = _round_stat(row.get("min_value"))
+    result["max"] = _round_stat(row.get("max_value"))
+    result["avg"] = _round_stat(row.get("avg_value"))
+    result["detail"] = "ok"
+    return result
+
+
 def _candidate_lookbacks(requested_hours: int) -> list[int]:
     requested = max(1, int(requested_hours))
     candidates = [requested]
@@ -566,10 +797,53 @@ def _candidate_lookbacks(requested_hours: int) -> list[int]:
     return list(dict.fromkeys(candidates))
 
 
+def _count_vcpps_rows_in_window(
+    *,
+    backend: str,
+    vcpps_id: str,
+    tenant_hint: Optional[str],
+    start_utc: str,
+    end_utc: str,
+) -> Tuple[Optional[int], Optional[str]]:
+    """Count every sensor and actuator row for one plant in the form window."""
+    if backend == "timescale":
+        schema, how = resolve_timescale_schema(vcpps_id, tenant_hint)
+        if not schema or not _SCHEMA_RE.match(schema):
+            return None, f"Could not resolve Timescale schema ({how})"
+        sql = f"""
+        SELECT COUNT(*)::int AS row_count
+        FROM {_quote_ident(schema)}.sensor_telemetry
+        WHERE vcpps_id = %s
+          AND time >= %s::timestamptz
+          AND time <= %s::timestamptz
+        """.strip()
+        df, err = _query_timescale_df(sql, (str(vcpps_id), start_utc, end_utc))
+    else:
+        safe_vcpps = _safe_sql_literal(vcpps_id)
+        table = str(os.getenv("INFLUX_TELEMETRY_TABLE") or "iox.sensor").strip() or "iox.sensor"
+        start = _safe_sql_literal(start_utc)
+        end = _safe_sql_literal(end_utc)
+        sql = f"""
+        SELECT COUNT(*) AS row_count
+        FROM {table}
+        WHERE "vcppsId" = '{safe_vcpps}'
+          AND time >= TIMESTAMP '{start}'
+          AND time <= TIMESTAMP '{end}'
+        """.strip()
+        df, err = _query_influx_df(sql)
+    if err:
+        return None, err
+    if df is None or df.empty:
+        return 0, None
+    return int(df.iloc[0].get("row_count") or 0), None
+
+
 def get_telemetry_window(
     vcpps_id: str,
     lookback_hours: int = 24,
     tenant_hint: Optional[str] = None,
+    time_window_start_utc: Optional[str] = None,
+    time_window_end_utc: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Returns min/max timestamps available for a vCPPS within a discovery lookback.
@@ -642,19 +916,37 @@ def get_telemetry_window(
             return None
         return ts.isoformat()
 
-    row_count = int(row.get("row_count") or 0)
+    discovered_count = int(row.get("row_count") or 0)
     source_label = "live_timescale" if backend == "timescale" else "live_influx"
+    start = str(time_window_start_utc or "").strip()
+    end = str(time_window_end_utc or "").strip()
+    row_count = discovered_count
+    detail = (
+        f"ok (resolved discovery lookback={resolved_lookback}h)"
+        if discovered_count > 0
+        else f"No telemetry rows found in lookback window (resolved discovery lookback={resolved_lookback}h)."
+    )
+    if start and end:
+        window_count, window_err = _count_vcpps_rows_in_window(
+            backend=backend,
+            vcpps_id=vcpps_id,
+            tenant_hint=tenant_hint,
+            start_utc=start,
+            end_utc=end,
+        )
+        if window_err:
+            row_count = 0
+            detail = f"Selected window count failed: {window_err}"
+        else:
+            row_count = int(window_count or 0)
+            detail = "ok (row_count is the selected window, sensors and actuators, whole plant)"
     return {
         "source": source_label,
         "vcppsId": vcpps_id,
         "available_start_utc": _to_iso(row.get("min_time")),
         "available_end_utc": _to_iso(row.get("max_time")),
         "row_count": row_count,
-        "detail": (
-            f"ok (resolved discovery lookback={resolved_lookback}h)"
-            if row_count > 0
-            else f"No telemetry rows found in lookback window (resolved discovery lookback={resolved_lookback}h)."
-        ),
+        "detail": detail,
     }
 
 
@@ -684,3 +976,204 @@ def query_available_skus(
         .tolist()
     )
     return values[: max(1, int(limit))]
+
+
+def _object_keys_expr(path: str) -> Dict[str, Any]:
+    """Mongo expression: object keys, or [] when the field is missing or not an object."""
+    return {
+        "$cond": [
+            {"$eq": [{"$type": path}, "object"]},
+            {
+                "$map": {
+                    "input": {"$objectToArray": path},
+                    "as": "kv",
+                    "in": "$$kv.k",
+                }
+            },
+            [],
+        ]
+    }
+
+
+def list_vcpps_sku_ids(vcpps_id: str) -> List[str]:
+    """SKU ids from the live vCPPS document. Returns key names only, not the plant tree."""
+    from .vcpps_sku import merge_sku_ids
+
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return []
+
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS SKU list skipped for %s: %s", safe_vcpps, err)
+        return []
+
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "dataProcessAreaKeys": _object_keys_expr("$payload.data.processAreas"),
+                "rootProcessAreaKeys": _object_keys_expr("$payload.processAreas"),
+                "skuProductionKeys": _object_keys_expr("$payload.skuProduction"),
+                "nestedDataProcessAreaKeys": _object_keys_expr("$payload.payload.data.processAreas"),
+                "nestedRootProcessAreaKeys": _object_keys_expr("$payload.payload.processAreas"),
+                "nestedSkuProductionKeys": _object_keys_expr("$payload.payload.skuProduction"),
+                "activeSku": {"$ifNull": ["$payload.activeSku", "$payload.payload.activeSku"]},
+            }
+        },
+    ]
+
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS SKU list failed for %s: %s", safe_vcpps, exc)
+        return []
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    if not doc:
+        logger.info("vCPPS SKU list found no document for %s", safe_vcpps)
+        return []
+
+    sku_ids = merge_sku_ids(
+        doc.get("dataProcessAreaKeys") or [],
+        doc.get("nestedDataProcessAreaKeys") or [],
+        doc.get("rootProcessAreaKeys") or [],
+        doc.get("nestedRootProcessAreaKeys") or [],
+        doc.get("skuProductionKeys") or [],
+        doc.get("nestedSkuProductionKeys") or [],
+        active_sku=doc.get("activeSku"),
+    )
+    logger.info("vCPPS SKU list for %s: %s", safe_vcpps, sku_ids)
+    return sku_ids
+
+
+def load_vcpps_sku_production(vcpps_id: str) -> Dict[str, Any]:
+    """``skuProduction`` from the live vCPPS document.
+
+    Returns that object only. Does not load the plant tree.
+    Prefers ``payload.skuProduction``, then ``payload.payload.skuProduction``.
+    """
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return {}
+
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS skuProduction skipped for %s: %s", safe_vcpps, err)
+        return {}
+
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "skuProduction": "$payload.skuProduction",
+                "nestedSkuProduction": "$payload.payload.skuProduction",
+            }
+        },
+    ]
+
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS skuProduction failed for %s: %s", safe_vcpps, exc)
+        return {}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    if not doc:
+        logger.info("vCPPS skuProduction found no document for %s", safe_vcpps)
+        return {}
+
+    production = doc.get("skuProduction")
+    if not isinstance(production, dict) or not production:
+        production = doc.get("nestedSkuProduction")
+    if not isinstance(production, dict):
+        return {}
+    logger.info("vCPPS skuProduction for %s: %s", safe_vcpps, list(production.keys()))
+    return production
+
+
+def load_vcpps_process_area_payload(vcpps_id: str) -> Dict[str, Any]:
+    """Process-area maps from the live vCPPS document, without the rest of the tree."""
+    safe_vcpps = str(vcpps_id or "").strip()
+    if not safe_vcpps:
+        return {}
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS process areas skipped for %s: %s", safe_vcpps, err)
+        return {}
+    pipeline = [
+        {
+            "$match": {
+                "$or": [
+                    {"payload.vcppsId": safe_vcpps},
+                    {"payload.payload.vcppsId": safe_vcpps},
+                    {"vcppsId": safe_vcpps},
+                ]
+            }
+        },
+        {"$limit": 1},
+        {
+            "$project": {
+                "_id": 0,
+                "dataProcessAreas": "$payload.data.processAreas",
+                "rootProcessAreas": "$payload.processAreas",
+                "nestedDataProcessAreas": "$payload.payload.data.processAreas",
+                "nestedRootProcessAreas": "$payload.payload.processAreas",
+            }
+        },
+    ]
+    try:
+        db = _mongo_db(client)
+        doc = next(db["vcpps"].aggregate(pipeline), None)
+    except Exception as exc:
+        logger.warning("vCPPS process areas failed for %s: %s", safe_vcpps, exc)
+        return {}
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+    if not isinstance(doc, dict):
+        return {}
+    data_areas = doc.get("dataProcessAreas")
+    if not isinstance(data_areas, dict) or not data_areas:
+        data_areas = doc.get("nestedDataProcessAreas")
+    root_areas = doc.get("rootProcessAreas")
+    if not isinstance(root_areas, dict) or not root_areas:
+        root_areas = doc.get("nestedRootProcessAreas")
+    payload: Dict[str, Any] = {}
+    if isinstance(data_areas, dict) and data_areas:
+        payload["data"] = {"processAreas": data_areas}
+    if isinstance(root_areas, dict) and root_areas:
+        payload["processAreas"] = root_areas
+    return payload

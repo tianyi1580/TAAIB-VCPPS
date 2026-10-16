@@ -21,6 +21,7 @@ from .influx_native_pipeline import (
     summarize_layer_frames,
 )
 from .grasp_rl_loop import optimize_grasp_rl_recommendations
+from .forecast_window import history_frame_for_window, history_points_for_window
 from .live_anomaly_model import score_live_gold_frame
 from .live_forecast_model import score_live_forecast_frame
 from .live_pdm_model import score_live_pdm_frame
@@ -36,6 +37,8 @@ from .parquet_io import read_parquet
 from .run_pipeline_store import RunPipelineStore
 from .run_output_store import RunOutputStore
 from .sku_mode import ALLOWED_SKU_MODES, normalize_sku_values, resolve_sku_mode
+from .telemetry_batches import machine_ids_from_context
+from .vcpps_sku import apply_document_production_kpis, document_signal_ids, document_throughput_cards, signals_with_zero_rows
 
 logger = logging.getLogger(__name__)
 
@@ -315,7 +318,9 @@ def _extract_inline_event_rows(
         flagged["vcpps_id"] = vcpps
         flagged["stream_id"] = stream
         flagged["run_id"] = run_id
-        flagged["source_system"] = "influx_inline_telemetry"
+        from .telemetry_adapter import is_timescale_configured
+
+        flagged["source_system"] = "timescale_inline_telemetry" if is_timescale_configured() else "influx_inline_telemetry"
         flagged["pa"] = flagged["pa"].fillna("").astype(str) if "pa" in flagged.columns else ""
         flagged["machine"] = flagged["machine"].fillna("").astype(str) if "machine" in flagged.columns else ""
         flagged["sensor"] = flagged["sensor"].fillna("").astype(str) if "sensor" in flagged.columns else ""
@@ -568,12 +573,23 @@ def _load_label_inputs(
     if not inline_events.empty:
         all_event_frames.append(inline_events)
 
+    from .telemetry_adapter import is_timescale_configured
+    from .telemetry_source import influx_event_tables_allowed
+
     influx_event_sources = {
         "faults_events": os.getenv("INFLUX_FAULTS_EVENTS_TABLE", "iox.faults_events"),
         "states": os.getenv("INFLUX_STATES_TABLE", "iox.states"),
         "plc_exec_trace": os.getenv("INFLUX_PLC_EXEC_TRACE_TABLE", "iox.plc_exec_trace"),
         "bp_ambp_observations": os.getenv("INFLUX_BP_AMBP_OBS_TABLE", "iox.bp_ambp_observations"),
     }
+    if not influx_event_tables_allowed(is_timescale_configured()):
+        for source_name, table_name in influx_event_sources.items():
+            report["influx"][source_name] = {
+                "status": "skipped",
+                "table": table_name,
+                "reason": "Timescale is the telemetry contract. This Influx table is not part of the analytical dataset.",
+            }
+        influx_event_sources = {}
     for source_name, table_name in influx_event_sources.items():
         df, err = _query_optional_influx_table(
             client,
@@ -1088,8 +1104,12 @@ def _zone_cards_from_frame(
     vcpps_id: str,
     throughput_by_process_area: Optional[Dict[str, float]] = None,
 ) -> list[Dict[str, Any]]:
+    from .telemetry_adapter import telemetry_backend
+    from .telemetry_source import source_fields_for_backend
+
     now_utc = pd.Timestamp.now(tz="UTC")
     cards: list[Dict[str, Any]] = []
+    source, provider = source_fields_for_backend(telemetry_backend())
     for pa, group in frame.groupby("pa"):
         zone_df = group.sort_values("time")
         latest = zone_df.iloc[-1]
@@ -1116,10 +1136,10 @@ def _zone_cards_from_frame(
                 "zoneName": f"Process Area {pa}",
                 "statusLabel": "Live telemetry (heuristic)",
                 "severity": severity,
-                "source": "live_influx",
+                "source": source,
                 "alertsCount": alerts_count,
                 "bullets": [
-                    f"Source: Influx ({vcpps_id})",
+                    f"Source: {provider} ({vcpps_id})",
                     f"Latest value: {latest_value:.3f}",
                     f"Avg/std: {avg:.3f}/{std:.3f}, z={z:.2f}",
                     f"Recency: {int(recency_s)}s",
@@ -1130,6 +1150,23 @@ def _zone_cards_from_frame(
             }
         )
     return cards
+
+
+def _throughput_units_from_sku_production(
+    vcpps_id: str,
+    sku_values: list[str],
+    window_seconds: float,
+) -> Optional[float]:
+    """Window target from Mongo ``skuProduction``. None keeps the telemetry card."""
+    from .telemetry_adapter import load_vcpps_sku_production
+    from .vcpps_sku import sku_production_window_units
+
+    try:
+        production = load_vcpps_sku_production(vcpps_id)
+    except Exception as exc:
+        logger.warning("skuProduction throughput skipped for %s: %s", vcpps_id, exc)
+        return None
+    return sku_production_window_units(production, sku_values, window_seconds)
 
 
 def _resolve_sku_scope(ctx: Dict[str, Any]) -> tuple[str, list[str], Dict[str, Any]]:
@@ -1285,6 +1322,59 @@ def _resolve_spark_materialize_script_path() -> tuple[Optional[Path], list[str]]
     return None, searched
 
 
+def _machine_ids_for_run(ctx: Dict[str, Any]) -> list[str]:
+    """Hierarchy selection saved on the session. Empty keeps the whole plant."""
+    return machine_ids_from_context(ctx)
+
+
+def _observed_signal_ids(frame: pd.DataFrame) -> list[str]:
+    if frame is None or getattr(frame, "empty", True):
+        return []
+    found: list[str] = []
+    for column in ("sensor", "sensor_id", "actuator_id", "tag_id"):
+        if column not in frame.columns:
+            continue
+        found.extend(str(item) for item in frame[column].tolist())
+    return found
+
+
+def _telemetry_signal_gaps(
+    vcpps: str,
+    sku_values: list[str],
+    machine_ids: list[str],
+    frame: pd.DataFrame,
+) -> Dict[str, Any]:
+    """Document signals the read did not return. A gap is zero rows, not a null value."""
+    try:
+        from .telemetry_adapter import load_vcpps_process_area_payload
+
+        payload = load_vcpps_process_area_payload(vcpps)
+        signals = document_signal_ids(payload, sku_values, machine_ids)
+    except Exception as exc:
+        logger.exception("Document signal list failed: vcpps=%s", vcpps)
+        return {
+            "documentSignalCount": 0,
+            "signalsWithRows": 0,
+            "signalsWithZeroRows": 0,
+            "missingSignalIds": [],
+            "detail": f"Document signal list failed: {exc}",
+        }
+    if not signals:
+        return {
+            "documentSignalCount": 0,
+            "signalsWithRows": 0,
+            "signalsWithZeroRows": 0,
+            "missingSignalIds": [],
+            "detail": "The vCPPS document has no process-area signals for this scope.",
+        }
+    gap = signals_with_zero_rows(signals, _observed_signal_ids(frame))
+    gap["detail"] = "ok"
+    gap["machineScope"] = list(machine_ids)
+    gap["sensorCount"] = sum(1 for item in signals if item.get("kind") == "sensor")
+    gap["actuatorCount"] = sum(1 for item in signals if item.get("kind") == "actuator")
+    return gap
+
+
 def _run_spark_materialization_if_enabled(
     *,
     run_id: str,
@@ -1297,6 +1387,7 @@ def _run_spark_materialization_if_enabled(
     user_type: str,
     start_ts: pd.Timestamp,
     end_ts: pd.Timestamp,
+    machine_ids: Optional[list[str]] = None,
 ) -> tuple[bool, str, Dict[str, Any]]:
     enabled = str(os.getenv("SPARK_MATERIALIZE_ON_RUN", "1")).strip().lower() in {"1", "true", "yes", "on"}
     if not enabled:
@@ -1351,6 +1442,8 @@ def _run_spark_materialization_if_enabled(
         str(hours),
         "--source",
         str(os.getenv("SPARK_MATERIALIZE_SOURCE", "both")),
+        "--machine-ids",
+        ",".join([str(item).strip() for item in (machine_ids or []) if str(item).strip()]),
     ]
     if os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"):
         cmd.extend(["--output-root", str(os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"))])
@@ -1829,16 +1922,162 @@ def _is_cache_fresh(existing: Dict[str, Any], ttl_seconds: int) -> bool:
     return age_seconds <= max(ttl_seconds, 0)
 
 
-def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) -> Tuple[Optional[Dict[str, Any]], str]:
+def _ready_production_kpis(
+    *,
+    kpi_proxy: Dict[str, float],
+    gold_df: pd.DataFrame,
+    production_metrics: Dict[str, Any],
+    throughput_alignment_source: str,
+    throughput_col_used: str,
+    quality_col_used: str,
+    downtime_col_used: str,
+    vcpps: str,
+    sku_values: list[str],
+    window_seconds: float,
+) -> tuple[list[Dict[str, Any]], Optional[float], bool, str]:
+    """KPI cards that can be shown before model scoring finishes."""
+    throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
+    throughput_note = str(production_metrics.get("signal_note") or "").strip()
+    if not throughput_note:
+        if throughput_col_used == "throughput_proxy":
+            throughput_note = "Estimated from available plant data."
+        elif throughput_col_used == "throughput_kpi_units_per_hour":
+            throughput_note = "Calculated from available production data."
+        elif throughput_col_used == "throughput_units_per_hour":
+            throughput_note = "Calculated from production readings."
+        else:
+            throughput_note = "Estimated from available plant data."
+    throughput_is_proxy = (
+        "proxy" in str(throughput_alignment_source or "").lower()
+        or str(production_metrics.get("signal_status") or "").lower() != "ok"
+    )
+    quality_source_mode = ""
+    if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
+        quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
+        if not quality_modes.empty:
+            quality_source_mode = str(quality_modes.value_counts().idxmax())
+    quality_is_proxy = (
+        quality_col_used == "derived_from_missing_data_rate"
+        or bool(quality_source_mode and "real_counter_yield" not in quality_source_mode.lower())
+    )
+    downtime_source_mode = ""
+    if "downtime_kpi_source" in gold_df.columns and not gold_df.empty:
+        downtime_modes = gold_df["downtime_kpi_source"].dropna().astype(str)
+        if not downtime_modes.empty:
+            downtime_source_mode = str(downtime_modes.value_counts().idxmax())
+    downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
+    oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
+    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    cards = apply_document_production_kpis(
+        [
+            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
+            {
+                "id": "throughput",
+                "label": "Throughput",
+                "value": round(kpi_proxy["throughput"], 2),
+                "unit": "units/hr",
+                "deltaValue": 0.0,
+                "deltaLabel": "" if throughput_available else throughput_note,
+                "status": "neutral" if throughput_available else "warning",
+                "sourceMode": "estimated" if throughput_is_proxy else "measured",
+            },
+            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
+            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
+        ],
+        document_window_units,
+    )
+    return cards, document_window_units, document_window_units is not None, throughput_note
+
+
+def _history_forecast_while_scoring(
+    gold_df: pd.DataFrame,
+    *,
+    start_ts: pd.Timestamp,
+    end_ts: pd.Timestamp,
+    horizon: str,
+) -> Optional[Dict[str, Any]]:
+    """History buckets for the selected window. The future line is still scoring."""
+    try:
+        from .live_forecast_model import _build_feature_frame
+
+        feature_df, _target_col, _target_mode = _build_feature_frame(gold_df)
+    except Exception:
+        logger.exception("Could not build forecast history before scoring")
+        return None
+    points = history_points_for_window(
+        feature_df,
+        "bucket_start_utc",
+        "throughput_model_target",
+        start_ts,
+        end_ts,
+    )
+    if not points:
+        return None
+    actuals = [float(item.get("actual") or 0.0) for item in points]
+    return {
+        "points": points,
+        "summary": "History for the selected window is on the chart. The future line is still scoring.",
+        "metricLabel": "Throughput forecast",
+        "unit": "units/hr",
+        "avgActual": round(sum(actuals) / len(actuals), 2),
+        "avgPredicted": 0.0,
+        "avgResidual": 0.0,
+        "trend": "uncertain",
+        "horizon": horizon,
+        "historyPoints": len(points),
+        "futurePoints": 0,
+    }
+
+
+def _note_run_partial(run_id: str, *, kpis: list[Dict[str, Any]], zone_cards: list[Dict[str, Any]]) -> None:
+    """Show the cards that are ready. Scoring continues after this."""
+    if not kpis and not zone_cards:
+        return
+    try:
+        from .run_jobs import note_run_partial
+
+        note_run_partial(run_id, {"kpis": kpis, "zoneStatus": zone_cards})
+    except Exception:
+        logger.exception("Could not record partial dashboard cards: run_id=%s", run_id)
+
+
+def _note_run_partial_forecast(run_id: str, forecast: Dict[str, Any]) -> None:
+    """Add history points without dropping cards already on screen."""
+    if not forecast.get("points"):
+        return
+    try:
+        from .run_jobs import note_run_partial
+
+        note_run_partial(run_id, {"forecast": forecast})
+    except Exception:
+        logger.exception("Could not record forecast history: run_id=%s", run_id)
+
+
+def _note_run_stage(run_id: str, stage: str) -> None:
+    """Tell the overview which sentence to show. The telemetry read itself is unchanged."""
+    try:
+        from .run_jobs import note_run_stage
+
+        note_run_stage(run_id, stage)
+    except Exception:
+        logger.exception("Could not record run stage: run_id=%s stage=%s", run_id, stage)
+
+
+def compute_and_persist_run_dashboard(
+    run_id: str,
+    force_refresh: bool = False,
+    *,
+    blocking: bool = True,
+) -> Tuple[Optional[Dict[str, Any]], str]:
     runtime_lifecycle = build_runtime_model_lifecycle_meta()
     existing, status = _store.get(run_id)
     cache_ttl_seconds = int(os.getenv("RUN_OUTPUT_CACHE_TTL_SECONDS", "120"))
-    if (
-        not force_refresh
-        and existing
-        and isinstance(existing.get("payload"), dict)
-        and _is_cache_fresh(existing, cache_ttl_seconds)
-    ):
+    stored_payload = existing.get("payload") if isinstance(existing, dict) else None
+    cache_is_fresh = isinstance(existing, dict) and _is_cache_fresh(existing, cache_ttl_seconds)
+    # A dashboard read must show the saved result after the short freshness window.
+    # A new calculation starts only from an explicit refresh (force_refresh=True).
+    serve_stored = (not force_refresh) and isinstance(stored_payload, dict) and (cache_is_fresh or not blocking)
+    if serve_stored:
         payload = dict(existing["payload"])
         ctx, _ = _load_modeling_context(run_id)
         effective_selected_models = normalize_selected_descriptive_models(ctx, default_to_all=True) if ctx else normalize_selected_descriptive_models({}, default_to_all=True)
@@ -1851,6 +2090,9 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         payload_meta.setdefault("runtime_model_lifecycle", runtime_lifecycle)
         payload["meta"] = payload_meta
         return payload, "cached"
+
+    if not blocking:
+        return None, "run_compute_not_ready"
 
     ctx, ctx_status = _load_modeling_context(run_id)
     if not ctx:
@@ -1903,6 +2145,13 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
     window_seconds = float((end_ts - start_ts).total_seconds())
     spark_required = str(os.getenv("RUN_COMPUTE_SPARK_REQUIRED", "1")).strip().lower() in {"1", "true", "yes", "on"}
     allow_pandas_fallback = str(os.getenv("RUN_COMPUTE_ALLOW_PANDAS_FALLBACK", "0")).strip().lower() in {"1", "true", "yes", "on"}
+    machine_ids = _machine_ids_for_run(ctx)
+    _note_run_stage(run_id, "reading")
+    early_kpis = document_throughput_cards(
+        _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    )
+    if early_kpis:
+        _note_run_partial(run_id, kpis=early_kpis, zone_cards=[])
     spark_ok, spark_status, spark_output = _run_spark_materialization_if_enabled(
         run_id=run_id,
         tenant=tenant,
@@ -1914,6 +2163,7 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         user_type=user_type,
         start_ts=start_ts,
         end_ts=end_ts,
+        machine_ids=machine_ids,
     )
     if not spark_ok and (spark_required or not allow_pandas_fallback):
         return None, spark_status
@@ -1930,6 +2180,7 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
             return None, f"spark_materialized_layers_unavailable: {spark_load_status}"
         return None, f"pandas_fallback_disabled_or_unimplemented: {spark_load_status}"
 
+    _note_run_stage(run_id, "scoring")
     bronze_df = spark_layers["bronze_telemetry"].copy()
     silver_long_df = spark_layers["silver_long"].copy()
     silver_wide_df = spark_layers["silver_wide"].copy()
@@ -1948,6 +2199,20 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         scoped_raw_df["machine"] = scoped_raw_df["asset_id"]
     if "sensor" not in scoped_raw_df.columns and "tag_id" in scoped_raw_df.columns:
         scoped_raw_df["sensor"] = scoped_raw_df["tag_id"]
+    telemetry_signal_gaps = _telemetry_signal_gaps(
+        vcpps,
+        sku_values,
+        machine_ids,
+        scoped_raw_df,
+    )
+    logger.info(
+        "Document signal gaps: vcpps=%s document=%s missing=%s machines=%s detail=%s",
+        vcpps,
+        telemetry_signal_gaps.get("documentSignalCount"),
+        telemetry_signal_gaps.get("signalsWithZeroRows"),
+        len(machine_ids),
+        telemetry_signal_gaps.get("detail"),
+    )
     if "value" not in scoped_raw_df.columns:
         scoped_raw_df["value"] = pd.to_numeric(scoped_raw_df.get("value_numeric"), errors="coerce")
 
@@ -2141,6 +2406,19 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
     compatibility = build_model_compatibility_report(vcpps, lookback_hours=72)
     gold_layer.update(_build_gold_layer(scoped_clean_df, kpi_proxy, zone_cards, maintenance_items, points, model_lifecycle))
     gold_layer["model_compatibility"] = compatibility
+    production_kpis, document_window_units, throughput_from_document, throughput_note = _ready_production_kpis(
+        kpi_proxy=kpi_proxy,
+        gold_df=gold_df,
+        production_metrics=production_metrics,
+        throughput_alignment_source=throughput_alignment_source,
+        throughput_col_used=throughput_col_used,
+        quality_col_used=quality_col_used,
+        downtime_col_used=downtime_col_used,
+        vcpps=vcpps,
+        sku_values=sku_values,
+        window_seconds=window_seconds,
+    )
+    _note_run_partial(run_id, kpis=production_kpis, zone_cards=zone_cards)
     scored_gold_df = None
     live_model_summary: Dict[str, Any] = {
         "status": "skipped_not_selected",
@@ -2162,6 +2440,14 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         "detail": "Forecasting not selected for this run.",
     }
     if forecast_selected:
+        history_forecast = _history_forecast_while_scoring(
+            gold_df,
+            start_ts=start_ts,
+            end_ts=end_ts,
+            horizon=horizon,
+        )
+        if history_forecast:
+            _note_run_partial_forecast(run_id, history_forecast)
         try:
             scored_forecast_df, live_forecast_summary = score_live_forecast_frame(
                 gold_df,
@@ -2304,7 +2590,7 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         forecast_summary = "Forecasting was not selected in Configuration."
     elif scored_forecast_df is not None and live_forecast_summary and live_forecast_summary.get("status") == "ok":
         ts_col = "bucket_start_utc" if "bucket_start_utc" in scored_forecast_df.columns else "bucket_ts"
-        history_df = scored_forecast_df.sort_values(ts_col).tail(24).copy()
+        history_df = history_frame_for_window(scored_forecast_df, ts_col, start_ts, end_ts)
         points = []
         for _, row in history_df.iterrows():
             bucket_ts = pd.to_datetime(row.get(ts_col), utc=True, errors="coerce")
@@ -2361,38 +2647,6 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
     gold_layer["maintenance"] = maintenance_items
     gold_layer["forecast_tail"] = points[-20:] if len(points) > 20 else points
 
-    throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
-    throughput_note = str(production_metrics.get("signal_note") or "").strip()
-    if not throughput_note:
-        if throughput_col_used == "throughput_proxy":
-            throughput_note = "Estimated from available plant data."
-        elif throughput_col_used == "throughput_kpi_units_per_hour":
-            throughput_note = "Calculated from available production data."
-        elif throughput_col_used == "throughput_units_per_hour":
-            throughput_note = "Calculated from production readings."
-        else:
-            throughput_note = "Estimated from available plant data."
-    throughput_is_proxy = (
-        "proxy" in str(throughput_alignment_source or "").lower()
-        or str(production_metrics.get("signal_status") or "").lower() != "ok"
-    )
-    quality_source_mode = ""
-    if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
-        quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
-        if not quality_modes.empty:
-            quality_source_mode = str(quality_modes.value_counts().idxmax())
-    quality_is_proxy = (
-        quality_col_used == "derived_from_missing_data_rate"
-        or bool(quality_source_mode and "real_counter_yield" not in quality_source_mode.lower())
-    )
-    downtime_source_mode = ""
-    if "downtime_kpi_source" in gold_df.columns and not gold_df.empty:
-        downtime_modes = gold_df["downtime_kpi_source"].dropna().astype(str)
-        if not downtime_modes.empty:
-            downtime_source_mode = str(downtime_modes.value_counts().idxmax())
-    downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
-    oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
-
     confidence_score = float((live_forecast_summary or {}).get("reliabilityScore") or 0.0) if forecast_selected else 0.0
     forecast_starts_utc = next(
         (str(item.get("timestampUtc")) for item in points if str(item.get("phase") or "").startswith("forecast") and item.get("timestampUtc")),
@@ -2400,21 +2654,7 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
     )
 
     payload = {
-        "kpis": [
-            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
-            {
-                "id": "throughput",
-                "label": "Throughput",
-                "value": round(kpi_proxy["throughput"], 2),
-                "unit": "units/hr",
-                "deltaValue": 0.0,
-                "deltaLabel": "" if throughput_available else throughput_note,
-                "status": "neutral" if throughput_available else "warning",
-                "sourceMode": "estimated" if throughput_is_proxy else "measured",
-            },
-            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
-            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
-        ],
+        "kpis": production_kpis,
         "zoneStatus": zone_cards,
         "insight": payload_insight,
         "forecast": {
@@ -2453,6 +2693,7 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         "throughput_column_used": throughput_col_used or None,
         "quality_column_used": quality_col_used or None,
         "downtime_column_used": downtime_col_used or None,
+        "sku_production_window_units": document_window_units,
         "kpi_payload_before_save": kpi_payload_before_save,
         "model_output_count": {
             "zone_status_items": int(len(zone_cards)),
@@ -2462,6 +2703,8 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
     }
 
     payload = apply_descriptive_model_gating_to_payload(payload, effective_selected_models)
+    from .telemetry_adapter import is_timescale_configured, telemetry_backend
+
     payload["meta"] = {
         "effective_selected_descriptive_models": effective_selected_models,
         "model_execution_status": model_execution_status,
@@ -2474,7 +2717,17 @@ def compute_and_persist_run_dashboard(run_id: str, force_refresh: bool = False) 
         "throughput_by_machine_scope": throughput_by_machine_scope,
         "production_throughput_signal": production_metrics.get("signal_name"),
         "production_throughput_status": production_metrics.get("signal_status"),
-        "production_throughput_note": throughput_note,
+        "production_throughput_note": "From vCPPS skuProduction" if throughput_from_document else throughput_note,
+        "sku_production_window_units": document_window_units,
+        "telemetry_signal_gaps": telemetry_signal_gaps,
+        "telemetry_machine_scope_count": len(machine_ids),
+        "telemetry_contract": {
+            "backend": "timescale" if is_timescale_configured() else telemetry_backend(),
+            "signalTypes": "sensor_and_actuator",
+            "influxEventTables": "skipped" if is_timescale_configured() else "legacy_backend",
+            "documentSignalCount": telemetry_signal_gaps.get("documentSignalCount"),
+        },
+        "sku_production_throughput_applied": throughput_from_document,
         "production_units_total": float(production_metrics.get("produced_units_total") or 0.0),
         "production_counter_resets": int(production_metrics.get("counter_resets") or 0),
         "forecast_scope_level": "run_level",

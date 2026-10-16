@@ -85,6 +85,18 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
             : 'Auto-expired after subscription term ended',
         });
         try {
+          const { revokeTenantRuntimeAccess } = require('./tenantAccessRevocationService');
+          await revokeTenantRuntimeAccess(
+            tenant,
+            actorEmail,
+            tenant.lifecycleStatus === TENANT_LIFECYCLE.CANCELLED
+              ? 'Auto-cancelled after scheduled end of term'
+              : 'Auto-expired after subscription term ended'
+          );
+        } catch (err) {
+          console.warn('[lifecycleCron] runtime revoke after term transition failed:', err.message);
+        }
+        try {
           const { syncGovernanceNonBlocking } = require('./basyxSyncService');
           await syncGovernanceNonBlocking(sub.tenantId, 'tenant.auto_term_transition');
         } catch (err) {
@@ -121,6 +133,16 @@ async function runLifecycleMaintenance(actorEmail = 'system:lifecycle-cron') {
             targetEntityId: String(sub.tenantId),
             summary: 'Auto-expired after trial ended',
           });
+          try {
+            const { revokeTenantRuntimeAccess } = require('./tenantAccessRevocationService');
+            await revokeTenantRuntimeAccess(
+              tenant,
+              actorEmail,
+              'Auto-expired after trial ended'
+            );
+          } catch (err) {
+            console.warn('[lifecycleCron] runtime revoke after trial expiry failed:', err.message);
+          }
           try {
             const { syncGovernanceNonBlocking } = require('./basyxSyncService');
             await syncGovernanceNonBlocking(sub.tenantId, 'tenant.auto_expire_trial');

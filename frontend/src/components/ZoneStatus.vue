@@ -3,18 +3,26 @@ import { ref, watch, computed } from 'vue'
 import { fetchHealthMonitoring } from '../api/dashboard'
 import type { ModelingContextContract, ZoneCard } from '../types'
 import { isOperationalLiveSource } from '../utils/sourceState'
+import type { OverviewRunState } from '../utils/overviewRunState'
 
 const props = defineProps<{
   zones: ZoneCard[]
   loading?: boolean
+  deferHealth?: boolean
   context?: ModelingContextContract | null
   unavailableMessage?: string | null
+  runState?: OverviewRunState | null
+  familiarPlant?: boolean
+  progressNote?: string | null
 }>()
 
 // Per-zone worst health lookup
 const zoneHealth = ref<Record<string, { score: number; risk: string }>>({}) 
 
 async function loadZoneHealthOverlay() {
+  if (props.deferHealth) {
+    return
+  }
   if (!props.context?.runId) {
     zoneHealth.value = {}
     return
@@ -60,6 +68,7 @@ watch(
     props.context?.workflowScope?.focusedMachineId,
     props.context?.workflowScope?.focusedMachineScopeKey,
     props.context?.workflowScope?.appliedAt,
+    props.deferHealth,
   ],
   () => {
     void loadZoneHealthOverlay()
@@ -81,11 +90,20 @@ function processAreaDisplayName(zone: ZoneCard): string {
 }
 
 function formatTime(isoString: string): string {
-  return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  if (!isoString) return ''
+  const parsed = new Date(isoString)
+  if (Number.isNaN(parsed.getTime())) return ''
+  return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+function isDocumentCard(zone: ZoneCard): boolean {
+  return zone.source === 'vcpps_document'
 }
 
 function formatSource(source?: string): string {
-  if (source === 'live_influx') return 'Live Data'
+  if (source === 'vcpps_document') return 'vCPPS document'
+  if (source === 'live_timescale') return 'Timescale'
+  if (source === 'live_influx') return 'Influx'
   if (source === 'fallback') return 'Fallback'
   return 'Unknown'
 }
@@ -104,11 +122,35 @@ function formatThroughput(value: number): string {
   return throughputFormatter.format(Math.round(normalized))
 }
 
-const liveZones = computed(() => props.zones.filter((zone) => zone.source === 'live_influx'))
+const liveZones = computed(() => props.zones.filter((zone) => isOperationalLiveSource(zone.source)))
+const documentZones = computed(() => props.zones.filter((zone) => isDocumentCard(zone)))
 const hasLiveZones = computed(() => liveZones.value.length > 0)
 const hasFallbackZones = computed(() => props.zones.some((zone) => zone.source === 'fallback'))
 const isAllFallback = computed(() => hasFallbackZones.value && !hasLiveZones.value)
-const displayZones = computed(() => liveZones.value)
+const displayZones = computed(() => (liveZones.value.length ? liveZones.value : documentZones.value))
+const documentOnly = computed(() => displayZones.value.length > 0 && displayZones.value.every((zone) => isDocumentCard(zone)))
+const statusBanner = computed(() => {
+  switch (props.runState) {
+    case 'loading-hierarchy':
+      return 'Loading plant hierarchy...'
+    case 'loading-telemetry':
+      return 'Loading telemetry for the selected run...'
+    case 'computing':
+      if (props.progressNote) return props.progressNote
+      return documentZones.value.length
+        ? 'Still reading telemetry. These areas stay on screen from the plant document.'
+        : 'Still reading telemetry.'
+    case 'partial':
+      return 'Partial results. Compute is still running, and cards already filled stay on screen.'
+    case 'failure':
+      return props.unavailableMessage || 'This run failed before process area status was available.'
+    case 'no-data':
+      return props.unavailableMessage || 'No process area status is available for the current scope.'
+    default:
+      return null
+  }
+})
+const showLegacyEmptyState = computed(() => !props.runState)
 
 watch(
   () => displayZones.value.map((zone) => zone.zoneId).join('|'),
@@ -132,25 +174,48 @@ const severityStyles: Record<string, { accentColor: string; textColor: string; i
   critical: { accentColor: 'border-red-600', textColor: 'text-red-700 dark:text-red-300', isAlert: true },
 }
 
+function cardAccent(zone: ZoneCard): string {
+  if (isDocumentCard(zone) && !props.familiarPlant) return 'border-amber-500'
+  return severityStyles[zone.severity]?.accentColor ?? 'border-gray-400'
+}
+
 function onClick(zone: ZoneCard) {
   selectedZoneId.value = zone.zoneId
   emit('selectZone', zone.zoneId)
+  if (isDocumentCard(zone)) return
   emit('navigateToRootCause', zone.zoneId)
 }
 </script>
 
 <template>
   <div class="tiemac-panel p-5">
-    <div class="text-[14px] uppercase tracking-wide font-semibold text-[#ff720d] dark:text-[#ecbe41]">Process Area Status</div>
-    <div class="text-[15px] text-[#7f6a5b] dark:text-[#bfa898] mt-1 mb-4">Select a process area card to focus Root Cause Analysis.</div>
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="text-[14px] uppercase tracking-wide font-semibold text-[#ff720d] dark:text-[#ecbe41]">Process Area Status</div>
+      <span
+        v-if="!props.familiarPlant && (props.runState === 'computing' || props.runState === 'partial')"
+        class="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+      >
+        <span class="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-current animate-pulse" />
+        {{ props.runState === 'partial' ? 'Partial' : 'Computing' }}
+      </span>
+    </div>
+    <div class="text-[15px] text-[#7f6a5b] dark:text-[#bfa898] mt-1 mb-4">
+      {{ documentOnly && !props.familiarPlant ? 'Telemetry fills in when the read finishes.' : 'Select a process area card to focus Root Cause Analysis.' }}
+    </div>
     <div
-      v-if="props.loading && !props.zones.length"
+      v-if="statusBanner"
+      class="mb-3 rounded-lg border border-[#e4d3c4] bg-[#f7f0e9] px-3 py-2.5 text-[15px] text-[#6f6259] dark:border-[#5f4f44] dark:bg-[#3a322e]/75 dark:text-[#dcc6b3]"
+    >
+      {{ statusBanner }}
+    </div>
+    <div
+      v-else-if="showLegacyEmptyState && props.loading && !props.zones.length"
       class="mb-3 rounded-lg border border-[#e4d3c4] bg-[#f7f0e9] px-3 py-2.5 text-[15px] text-[#6f6259] dark:border-[#5f4f44] dark:bg-[#3a322e]/75 dark:text-[#dcc6b3]"
     >
       Loading process area status for the selected run...
     </div>
     <div
-      v-else-if="!props.zones.length"
+      v-else-if="showLegacyEmptyState && !props.zones.length"
       class="mb-3 rounded-lg border border-[#e4d3c4] bg-[#f7f0e9] px-3 py-2.5 text-[15px] text-[#6f6259] dark:border-[#5f4f44] dark:bg-[#3a322e]/75 dark:text-[#dcc6b3]"
     >
       {{ props.unavailableMessage || 'No process area status is available for the current scope.' }}
@@ -174,7 +239,7 @@ function onClick(zone: ZoneCard) {
         type="button"
           :class="[
           'w-full text-left border border-[#e4d3c4] dark:border-[#5f4f44] rounded-xl p-3.5 border-l-4 transition-all hover:border-[#c39a76] dark:hover:border-[#8f745f] cursor-pointer bg-white/90 dark:bg-[#302a27]/90',
-          severityStyles[zone.severity]?.accentColor ?? 'border-gray-400',
+          cardAccent(zone),
           selectedZoneId === zone.zoneId ? 'border-[#ff720d] bg-[#fff4ea] dark:border-[#ecbe41] dark:bg-[#3a322e]' : '',
         ]"
         @click="onClick(zone)"
@@ -196,8 +261,11 @@ function onClick(zone: ZoneCard) {
               </span>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-[13px] text-[#7f6a5b] dark:text-[#bfa898] mb-2.5">
-              <span>Last Updated: {{ formatTime(zone.updatedAt) }}</span>
-              <span class="px-1.5 py-0.5 rounded bg-[#ffe8d7] text-[#9d6843] dark:bg-[#4a352a]/70 dark:text-[#ecbe41]">
+              <span v-if="formatTime(zone.updatedAt)">Last Updated: {{ formatTime(zone.updatedAt) }}</span>
+              <span
+                v-if="!(props.familiarPlant && isDocumentCard(zone))"
+                class="px-1.5 py-0.5 rounded bg-[#ffe8d7] text-[#9d6843] dark:bg-[#4a352a]/70 dark:text-[#ecbe41]"
+              >
                 Source: {{ formatSource(zone.source) }}
               </span>
               <span
@@ -224,7 +292,7 @@ function onClick(zone: ZoneCard) {
               {{ severityStyles[zone.severity]?.isAlert ? '⚠ ' : '' }}
               Status: {{ formatStatusLabel(zone.statusLabel) }}
             </div>
-            <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
+            <div v-if="!isDocumentCard(zone)" class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
               Severity: {{ zone.severity.charAt(0).toUpperCase() + zone.severity.slice(1) }}
             </div>
             <ul class="list-disc list-inside space-y-1 text-[15px] leading-relaxed text-gray-600 dark:text-slate-300 mb-3">

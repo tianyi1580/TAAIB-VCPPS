@@ -476,6 +476,67 @@ export interface PlantHierarchyV2Response {
   process_areas: PlantHierarchyV2ProcessArea[]
 }
 
+export interface PlantManifestArea {
+  id: string
+  label: string
+  machineCount: number
+  sensorCount: number
+  actuatorCount: number
+}
+
+export interface PlantManifestResponse {
+  tenant: string
+  vcpps: string
+  sku: string
+  source: 'live' | 'fallback'
+  storage_backend: string
+  revision: string
+  totalAreas: number
+  totalMachines: number
+  totalSensors: number
+  totalActuators: number
+  smallPlant: boolean
+  warning?: string | null
+  areas: PlantManifestArea[]
+}
+
+export interface PlantMachineCard {
+  id: string
+  label: string
+  status: string
+  kind: string
+  sensorCount: number
+  actuatorCount: number
+}
+
+export interface PlantMachinePageResponse {
+  areaId: string
+  revision: string
+  offset: number
+  pageSize: number
+  totalMachines: number
+  nextCursor?: string | null
+  machines: PlantMachineCard[]
+}
+
+export interface PlantScopeKeyPageResponse {
+  revision: string
+  offset: number
+  pageSize: number
+  totalMachines: number
+  nextCursor?: string | null
+  scopeKeys: string[]
+}
+
+export interface PlantMachineDetailResponse {
+  id: string
+  label: string
+  areaId: string
+  summary: string
+  sensors: PlantHierarchyV2DetailItem[]
+  actuators: PlantHierarchyV2DetailItem[]
+}
+
 export interface VCPPSListItem {
   id: string
   name: string

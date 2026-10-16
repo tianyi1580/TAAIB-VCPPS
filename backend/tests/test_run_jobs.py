@@ -1,0 +1,254 @@
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from backend.app import run_jobs
+
+
+class RunJobTests(unittest.TestCase):
+    def setUp(self):
+        run_jobs.reset_run_jobs_for_tests()
+
+    def tearDown(self):
+        run_jobs.reset_run_jobs_for_tests()
+
+    def test_background_job_completes_and_second_start_joins_it(self):
+        started = threading.Event()
+        release = threading.Event()
+        calls = {"n": 0}
+
+        def slow(run_id, force_refresh=False):
+            calls["n"] += 1
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            first = run_jobs.start_run_compute("run-b", force_refresh=True)
+            self.assertEqual(first["status"], "queued")
+            self.assertTrue(started.wait(2))
+            second = run_jobs.peek_run_compute("run-b")
+            self.assertEqual(second["status"], "running")
+            again = run_jobs.start_run_compute("run-b", force_refresh=True)
+            self.assertEqual(again["status"], "running")
+            self.assertEqual(calls["n"], 1)
+            release.set()
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-b")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertIsNotNone(finished)
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(finished["detail"], "ok")
+        self.assertEqual(calls["n"], 1)
+
+    def test_restart_keeps_the_failure_on_the_saved_run(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-r"] = {
+            "run_id": "run-r",
+            "run_compute_job": {
+                "status": "running",
+                "detail": "",
+                "process_token": "previous-process",
+                "idempotency_key": "run-r",
+            },
+        }
+        failed = run_jobs.peek_run_compute("run-r")
+        self.assertIsNotNone(failed)
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("restarted", failed["detail"].lower())
+        with run_jobs._lock:
+            run_jobs._jobs.clear()
+        again = run_jobs.peek_run_compute("run-r")
+        self.assertEqual(again["status"], "failed")
+        self.assertEqual(store.sessions["run-r"]["run_compute_job"]["status"], "failed")
+
+    def test_retry_uses_the_same_saved_run(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-r"] = {
+            "run_id": "run-r",
+            "run_compute_job": {
+                "status": "failed",
+                "detail": run_jobs.PROCESS_RESTART_DETAIL,
+                "process_token": "previous-process",
+                "idempotency_key": "run-r",
+            },
+        }
+
+        def done(run_id, force_refresh=False):
+            return {"kpis": [{"id": "throughput"}]}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", done):
+            started = run_jobs.start_run_compute("run-r", force_refresh=True)
+            self.assertEqual(started["status"], "queued")
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-r")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertIsNotNone(finished)
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(store.sessions["run-r"]["run_compute_job"]["idempotency_key"], "run-r")
+
+    def test_stage_moves_from_queued_to_reading_to_scoring(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-s"] = {"run_id": "run-s"}
+        started_read = threading.Event()
+        release = threading.Event()
+        seen = []
+
+        def slow(run_id, force_refresh=False):
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "reading")
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "scoring")
+            seen.append(run_jobs.peek_run_compute(run_id)["stage"])
+            run_jobs.note_run_stage(run_id, "percent")
+            started_read.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            first = run_jobs.start_run_compute("run-s", force_refresh=True)
+            self.assertEqual(first["status"], "queued")
+            self.assertEqual(first["stage"], "queued")
+            self.assertTrue(started_read.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-s")
+            release.set()
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-s")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(seen, ["queued", "reading", "scoring"])
+        self.assertEqual(while_scoring["stage"], "scoring")
+        self.assertEqual(finished["status"], "completed")
+        run_jobs.note_run_stage("run-s", "reading")
+        self.assertEqual(run_jobs.peek_run_compute("run-s")["stage"], "scoring")
+        self.assertEqual(store.sessions["run-s"]["run_compute_job"]["stage"], "scoring")
+
+    def test_partial_cards_stay_while_scoring_and_drop_when_the_job_ends(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-p"] = {"run_id": "run-p"}
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow(run_id, force_refresh=False):
+            run_jobs.note_run_partial(run_id, {
+                "kpis": [{"id": "throughput", "value": 234.67}],
+                "zoneStatus": [{"zoneId": "P1"}],
+            })
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": [{"id": "throughput", "value": 234.67}]}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            run_jobs.start_run_compute("run-p", force_refresh=True)
+            self.assertTrue(started.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-p")
+            release.set()
+            finished = None
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-p")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(while_scoring["status"], "running")
+        self.assertEqual(while_scoring["partial_payload"]["kpis"][0]["value"], 234.67)
+        self.assertEqual(while_scoring["partial_payload"]["zoneStatus"][0]["zoneId"], "P1")
+        self.assertEqual(finished["status"], "completed")
+        self.assertNotIn("partial_payload", finished)
+        self.assertNotIn("partial_payload", store.sessions["run-p"]["run_compute_job"])
+        run_jobs.note_run_partial("run-p", {"kpis": [{"id": "throughput"}]})
+        self.assertNotIn("partial_payload", run_jobs.peek_run_compute("run-p"))
+
+    def test_forecast_history_keeps_the_cards_already_ready(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-h"] = {"run_id": "run-h"}
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow(run_id, force_refresh=False):
+            run_jobs.note_run_partial(run_id, {
+                "kpis": [{"id": "throughput", "value": 234.67}],
+                "zoneStatus": [{"zoneId": "P1"}],
+            })
+            run_jobs.note_run_partial(run_id, {
+                "forecast": {"points": [{"phase": "history_actual", "actual": 1.0}], "futurePoints": 0},
+            })
+            started.set()
+            self.assertTrue(release.wait(2))
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            run_jobs.start_run_compute("run-h", force_refresh=True)
+            self.assertTrue(started.wait(2))
+            while_scoring = run_jobs.peek_run_compute("run-h")
+            release.set()
+            for _ in range(50):
+                finished = run_jobs.peek_run_compute("run-h")
+                if finished and finished["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        partial = while_scoring["partial_payload"]
+        self.assertEqual(partial["kpis"][0]["value"], 234.67)
+        self.assertEqual(partial["zoneStatus"][0]["zoneId"], "P1")
+        self.assertEqual(partial["forecast"]["points"][0]["phase"], "history_actual")
+        self.assertEqual(partial["forecast"]["futurePoints"], 0)
+
+
+class ModelingContextJobStoreTests(unittest.TestCase):
+    def test_patch_and_idempotency_key_round_trip(self):
+        import tempfile
+        from pathlib import Path
+
+        from backend.app.modeling_context_store import ModelingContextStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ModelingContextStore()
+            store._mongo_uri = None
+            store._mongo_collection = None
+            store._file_path = Path(tmp) / "sessions.json"
+            record = {
+                "run_id": "run-1",
+                "tenant": "tenant-a",
+                "vcpps": "plant-a",
+                "idempotency_key": "submit-1",
+                "created_at": "2026-10-14T00:00:00+00:00",
+            }
+            store.create_session(record)
+            self.assertTrue(store.patch_session("run-1", {"run_compute_job": {"status": "failed", "detail": "stopped"}}))
+            found, _backend, status, _warnings = store.find_session_by_idempotency_key("submit-1")
+            self.assertEqual(found["run_compute_job"]["detail"], "stopped")
+            self.assertEqual(found["tenant"], "tenant-a")
+
+    def test_delete_removes_only_the_matching_session(self):
+        import tempfile
+        from pathlib import Path
+
+        from backend.app.modeling_context_store import ModelingContextStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ModelingContextStore()
+            store._mongo_uri = None
+            store._mongo_collection = None
+            store._file_path = Path(tmp) / "sessions.json"
+            store.create_session({"run_id": "run-1", "tenant": "tenant-a", "vcpps": "plant-a", "created_at": "1"})
+            store.create_session({"run_id": "run-2", "tenant": "tenant-a", "vcpps": "plant-a", "created_at": "2"})
+            deleted, status, _warnings = store.delete_session("run-1", "tenant-a", "plant-b")
+            self.assertFalse(deleted)
+            self.assertEqual(status, "missing")
+            deleted, status, _warnings = store.delete_session("run-1", "tenant-a", "plant-a")
+            self.assertTrue(deleted)
+            self.assertEqual(status, "deleted")
+            remaining, _backend, _status, _warnings = store.list_sessions("tenant-a", "plant-a")
+            self.assertEqual([item["run_id"] for item in remaining], ["run-2"])
+
+
+if __name__ == "__main__":
+    unittest.main()

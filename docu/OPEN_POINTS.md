@@ -53,6 +53,18 @@ Missing `POST /jobs/{id}/retry` and `POST /jobs/{id}/cancel`. Without cancel, an
 
 ---
 
+## Subscription edge hosts
+
+### E1. Edge-access gate for streamsheets / llm-ui / spark-master
+
+**Status:** open  
+**Priority:** medium (intelligence done 2026-10-07)
+
+`intelligence.tiemac.com` uses nginx `auth_request` → `/api/subscription/internal/edge-access` after oauth2.  
+Same pattern still needed for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `spark-master.tiemac.com` (today: Keycloak login only). Grafana covered by org revoke on expire/suspend.
+
+---
+
 ## Hygiene (optional)
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.

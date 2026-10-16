@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useModelingContext } from './composables/useModelingContext'
 import { useDashboardData } from './composables/useDashboardData'
 import { insightResponseToViewModel } from './utils/insightMapper'
-import { fetchReviewRequests, fetchVcppsList } from './api/dashboard'
+import { fetchPlantHierarchyV2, fetchReviewRequests, fetchVcppsList } from './api/dashboard'
 import ContextSelector from './views/ContextSelector.vue'
 import KPICards from './components/KPICards.vue'
 import ZoneStatus from './components/ZoneStatus.vue'
@@ -23,6 +23,9 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
+import { isOperationalLiveSource } from './utils/sourceState'
+import { classifyOverviewRunState, documentProcessAreaCards, isComputeFailureStatus, plantScale, totalMachineCount } from './utils/overviewRunState'
+import type { PlantHierarchyV2ProcessArea } from './types'
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -155,6 +158,9 @@ function humanizeUnavailableReason(rawReason?: string | null): string | null {
   if (!raw) return null
   const normalized = raw.toLowerCase()
 
+  if (normalized.includes('restarted before this run finished')) {
+    return 'The server restarted before this run finished. Your saved setup is still here.'
+  }
   if (normalized.includes('no_rows_after_scope_validation') || normalized.includes('empty_query_result')) {
     return 'No telemetry rows matched the selected tenant, plant, SKU scope, and time window. Try widening the time window or loosening the SKU filter.'
   }
@@ -166,6 +172,9 @@ function humanizeUnavailableReason(rawReason?: string | null): string | null {
   }
   if (normalized.includes('context_missing_fields')) {
     return 'This run is missing required context such as tenant, plant, stream, or time window.'
+  }
+  if (normalized === 'queued' || normalized === 'running') {
+    return 'Run compute is still in progress. Results will appear on this page when the job finishes.'
   }
   if (normalized.includes('invalid_time_window')) {
     return 'The selected time window is invalid. Please choose a start time that is earlier than the end time.'
@@ -179,16 +188,19 @@ const zones = computed(() => dashboardData.value?.zoneStatus ?? [])
 const forecast = computed(() => dashboardData.value?.forecast ?? null)
 const maintenance = computed(() => dashboardData.value?.maintenance ?? [])
 const runComputeFallback = computed(() => Boolean(dashboardData.value?.meta?.run_compute_fallback))
-const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => zone.source === 'live_influx'))
+const hasLiveZoneTelemetry = computed(() => zones.value.some((zone) => isOperationalLiveSource(zone.source)))
 const hasOnlyFallbackZones = computed(() => zones.value.length > 0 && zones.value.every((zone) => zone.source === 'fallback'))
 const insightAvailable = computed(() => {
   const raw = dashboardData.value?.insight
   if (!raw) return false
+  if (String(raw.modelUsed ?? '').toUpperCase() === 'UNAVAILABLE') return false
   if (!runComputeFallback.value) return true
   return raw.modelUsed === 'LIVE_HEURISTIC' || raw.modelUsed === 'LIVE_INFLUX_IF'
 })
 const insightUnavailableMessage = computed(() => {
-  if (isLoading.value || insightAvailable.value) return null
+  if (insightAvailable.value) return null
+  if (computeInProgress.value) return runStageSentence.value
+  if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.insight_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
   if (humanReason) return humanReason
@@ -210,8 +222,10 @@ const forecastForDisplay = computed(() => {
   return runComputeFallback.value ? null : forecast.value
 })
 const forecastUnavailableMessage = computed(() => {
-  if (!showForecastOutputs.value || isLoading.value) return null
+  if (!showForecastOutputs.value) return null
   if (forecastForDisplay.value?.points?.length) return null
+  if (computeInProgress.value) return runStageSentence.value
+  if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.forecast_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
   if (humanReason) return humanReason
@@ -222,8 +236,10 @@ const forecastUnavailableMessage = computed(() => {
 })
 const maintenanceForDisplay = computed(() => (runComputeFallback.value ? [] : maintenance.value))
 const maintenanceUnavailableMessage = computed(() => {
-  if (!showMaintenanceOutputs.value || isLoading.value) return null
+  if (!showMaintenanceOutputs.value) return null
   if (maintenanceForDisplay.value.length > 0) return null
+  if (computeInProgress.value) return runStageSentence.value
+  if (isLoading.value) return null
   const backendReason = String(dashboardData.value?.meta?.maintenance_unavailable_reason ?? '').trim()
   const humanReason = humanizeUnavailableReason(backendReason)
   if (humanReason) return humanReason
@@ -235,16 +251,131 @@ const maintenanceUnavailableMessage = computed(() => {
   }
   return null
 })
-const showHealthSection = computed(() => showHealthOutputs.value && (isLoading.value || hasHealthData.value))
-const showBehaviorSection = computed(() => showBehaviorOutputs.value && (isLoading.value || hasBehaviorData.value))
-const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || maintenanceForDisplay.value.length > 0))
+const computeInProgress = computed(() => Boolean(dashboardData.value?.meta?.run_compute_in_progress))
+const runStageSentence = computed(() => {
+  if (!computeInProgress.value) return ''
+  const stage = String(dashboardData.value?.meta?.run_compute_stage ?? 'queued').trim().toLowerCase()
+  if (stage === 'reading') return 'Reading the selected window.'
+  if (stage === 'scoring') return 'Scoring the selected window.'
+  return 'Queued. This run has not started reading yet.'
+})
+const showHealthSection = computed(() => showHealthOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
+const showBehaviorSection = computed(() => showBehaviorOutputs.value && !computeInProgress.value && Boolean(context.value?.runId))
+const showMaintenanceSection = computed(() => showMaintenanceOutputs.value && (isLoading.value || computeInProgress.value || maintenanceForDisplay.value.length > 0))
+const hierarchyAreas = ref<PlantHierarchyV2ProcessArea[]>([])
+const hierarchyLoading = ref(false)
+let hierarchyRequestToken = 0
+
+async function loadOverviewHierarchy() {
+  const ctx = context.value
+  if (!ctx?.tenantId || !ctx?.vcppsId) {
+    hierarchyAreas.value = []
+    hierarchyLoading.value = false
+    return
+  }
+  const requestToken = ++hierarchyRequestToken
+  hierarchyLoading.value = true
+  try {
+    const requestedSku = ctx.skuMode === 'all' ? undefined : (ctx.sku || ctx.skuValues?.[0])
+    const response = await fetchPlantHierarchyV2({
+      tenant: ctx.tenantId,
+      vcpps: ctx.vcppsId,
+      sku: requestedSku,
+      horizon: ctx.horizon,
+      timeRangeStartUtc: ctx.timeRangeStartUtc,
+      timeRangeEndUtc: ctx.timeRangeEndUtc,
+      runId: ctx.runId,
+    })
+    if (requestToken !== hierarchyRequestToken) return
+    hierarchyAreas.value = response.process_areas ?? []
+  } catch {
+    if (requestToken !== hierarchyRequestToken) return
+    hierarchyAreas.value = []
+  } finally {
+    if (requestToken === hierarchyRequestToken) hierarchyLoading.value = false
+  }
+}
+
+watch(
+  () => [
+    context.value?.tenantId,
+    context.value?.vcppsId,
+    context.value?.sku,
+    context.value?.skuMode,
+    context.value?.skuValues?.join(','),
+    context.value?.horizon,
+    context.value?.timeRangeStartUtc,
+    context.value?.timeRangeEndUtc,
+  ],
+  () => {
+    hierarchyAreas.value = []
+    void loadOverviewHierarchy()
+  },
+  { immediate: true },
+)
+
+const liveZones = computed(() => zones.value.filter((zone) => isOperationalLiveSource(zone.source)))
+const computeFailed = computed(() => (
+  Boolean(dashboardData.value?.meta?.run_compute_terminal)
+  || isComputeFailureStatus(
+    dashboardData.value?.meta?.run_compute_status,
+    dashboardData.value?.meta?.served_from_previous_successful_run,
+  )
+))
+const zoneRunState = computed(() => classifyOverviewRunState({
+  hierarchyLoading: hierarchyLoading.value,
+  hierarchyAreaCount: hierarchyAreas.value.length,
+  dashboardLoading: isLoading.value,
+  dashboardError: Boolean(dashboardError.value),
+  computeInProgress: computeInProgress.value,
+  computeFailed: computeFailed.value,
+  liveZoneCount: liveZones.value.length,
+  hasModelOutput: Boolean(dashboardData.value?.meta?.run_compute_partial) && kpis.value.length > 0,
+}))
+const hierarchyMachineAreas = computed(() => hierarchyAreas.value.map((area) => ({
+  machine_count: area.machine_count,
+  machine_ids: area.machines.map((machine) => machine.id),
+})))
+const smallPlant = computed(() => plantScale(totalMachineCount(hierarchyMachineAreas.value)) === 'small')
+const largePlant = computed(() => plantScale(totalMachineCount(hierarchyMachineAreas.value)) === 'large')
+const documentZones = computed(() => documentProcessAreaCards(
+  hierarchyAreas.value.map((area) => ({
+    id: area.id,
+    label: area.label,
+    machine_count: area.machine_count,
+    machine_ids: area.machines.map((machine) => machine.id),
+  })),
+  context.value?.workflowScope?.selectedProcessAreaIds ?? [],
+  context.value?.workflowScope?.selectedMachineIds ?? [],
+  smallPlant.value,
+))
+const waitingForZoneStatus = computed(() => (
+  zoneRunState.value === 'computing'
+  || zoneRunState.value === 'partial'
+  || zoneRunState.value === 'loading-telemetry'
+  || zoneRunState.value === 'loading-hierarchy'
+))
+const overviewZones = computed(() => {
+  if (liveZones.value.length > 0) return liveZones.value
+  if (!waitingForZoneStatus.value) return []
+  if (smallPlant.value || largePlant.value) return documentZones.value
+  return []
+})
+const zonePanelState = computed(() => (smallPlant.value && waitingForZoneStatus.value ? null : zoneRunState.value))
 const kpiUnavailableMessage = computed(() => {
-  if (isLoading.value || dashboardError.value || kpis.value.length > 0) return null
+  if (dashboardError.value || kpis.value.length > 0) return null
+  if (computeInProgress.value) return runStageSentence.value
+  if (isLoading.value) return null
+  if (computeFailed.value) {
+    return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
+      || 'This run failed before KPI results were available. Your saved setup is still here.'
+  }
   const scopedReason = String(dashboardData.value?.meta?.kpi_unavailable_reason ?? '').trim()
   return humanizeUnavailableReason(scopedReason) || 'No KPI data is available for this run yet.'
 })
 const runScopeFailureNotice = computed(() => {
   const meta = dashboardData.value?.meta
+  if (meta?.run_compute_in_progress) return null
   if (!meta?.served_from_previous_successful_run) return null
   const rawReason = String(meta.run_compute_status ?? meta.kpi_unavailable_reason ?? '').trim()
   const reason = rawReason.length > 240 ? `${rawReason.slice(0, 240)}…` : rawReason
@@ -255,14 +386,75 @@ const runScopeFailureNotice = computed(() => {
   }
   return `Showing latest successful scoped run${servedRunLabel} while current run is still unavailable.`
 })
+const savedRunFailureNotice = computed(() => {
+  if (computeInProgress.value || !computeFailed.value || runScopeFailureNotice.value) return null
+  return humanizeUnavailableReason(String(dashboardData.value?.meta?.run_compute_status ?? ''))
+    || 'This run failed. Your saved setup is still here.'
+})
+const signalGapNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const gap = dashboardData.value?.meta?.telemetry_signal_gaps as
+    | {
+        signalsWithZeroRows?: number
+        documentSignalCount?: number
+        sensorCount?: number
+        actuatorCount?: number
+        detail?: string
+      }
+    | undefined
+  if (!gap || typeof gap !== 'object') return ''
+  const missing = Number(gap.signalsWithZeroRows ?? NaN)
+  const total = Number(gap.documentSignalCount ?? NaN)
+  if (!Number.isFinite(total) || total <= 0) {
+    const detail = String(gap.detail || '').trim()
+    return detail || 'Document signal check found no process-area signals on this plant.'
+  }
+  if (!Number.isFinite(missing) || missing < 0) return ''
+  const sensors = Number(gap.sensorCount ?? 0)
+  const actuators = Number(gap.actuatorCount ?? 0)
+  const split = sensors + actuators > 0 ? ` (${sensors} sensors, ${actuators} actuators)` : ''
+  return `${missing} of ${total} document signals${split} have no rows in this window.`
+})
+const signalGapMissing = computed(() => {
+  const gap = dashboardData.value?.meta?.telemetry_signal_gaps as { signalsWithZeroRows?: number } | undefined
+  return Number(gap?.signalsWithZeroRows ?? 0) > 0
+})
+const telemetryContractNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const contract = dashboardData.value?.meta?.telemetry_contract as
+    | { backend?: string; influxEventTables?: string }
+    | undefined
+  if (!contract || contract.backend !== 'timescale') return ''
+  if (contract.influxEventTables === 'skipped') {
+    return 'This run read Timescale for the document signals in the selected window. Influx event tables were not used.'
+  }
+  return 'This run read Timescale for the document signals in the selected window.'
+})
+const machineScopeNotice = computed(() => {
+  if (computeInProgress.value) return ''
+  const count = Number(dashboardData.value?.meta?.telemetry_machine_scope_count ?? 0)
+  if (!Number.isFinite(count) || count <= 0) return ''
+  return `This run read ${count} selected machines.`
+})
+const headerBadge = computed(() => {
+  if (!smallPlant.value && computeInProgress.value) return 'Computing'
+  if (isLoading.value) return 'Refreshing'
+  if (computeFailed.value) return 'Failed'
+  return 'Current'
+})
 const zoneUnavailableMessage = computed(() => {
-  if (isLoading.value || zones.value.length > 0) return null
-  return 'No process area status is available for this run yet.'
+  if (zoneRunState.value === 'failure') {
+    return 'This run failed before process area status was available. Your saved setup is still here.'
+  }
+  if (zoneRunState.value === 'no-data') {
+    return 'No process area status is available for this run yet.'
+  }
+  return null
 })
 const rootCauseZones = computed(() => zones.value)
 const zonesRenderKey = computed(() => {
-  const first = zones.value[0]
-  return `${zones.value.length}|${first?.zoneId ?? 'none'}|${first?.zoneName ?? 'none'}|${first?.source ?? 'none'}`
+  const first = overviewZones.value[0]
+  return `${zonePanelState.value ?? 'familiar'}|${overviewZones.value.length}|${first?.zoneId ?? 'none'}|${first?.zoneName ?? 'none'}|${first?.source ?? 'none'}`
 })
 watch(
   [
@@ -449,6 +641,7 @@ watch(isLoading, (loading) => {
 
 const showLoadingOverlay = computed(() => {
   if (!context.value) return false
+  if (hierarchyAreas.value.length > 0 || overviewZones.value.length > 0) return false
   if (isLoading.value && !dashboardData.value) return true
   if (isLoading.value && contextSwitching.value) return true
   return false
@@ -582,12 +775,16 @@ const loadingLabel = computed(() => {
                 <span
                   :class="[
                     'inline-flex items-center rounded-full border px-3 py-1.5 font-medium',
-                    isLoading
+                    (!smallPlant && computeInProgress) || isLoading || computeFailed
                       ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-300'
                       : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/20 dark:text-emerald-300',
                   ]"
                 >
-                  {{ isLoading ? 'Refreshing' : 'Current' }}
+                  <span
+                    v-if="!smallPlant && computeInProgress"
+                    class="mr-2 inline-block h-2 w-2 rounded-full bg-current animate-pulse"
+                  />
+                  {{ headerBadge }}
                 </span>
                 <span class="inline-flex items-center rounded-full border border-gray-300 dark:border-slate-600 px-3 py-1.5 font-medium text-gray-600 dark:text-slate-300">
                   Active run
@@ -598,8 +795,43 @@ const loadingLabel = computed(() => {
               {{ dashboardError }}
             </div>
             <div v-else-if="runScopeFailureNotice" class="mt-4 rounded-lg border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-base text-amber-800 dark:text-amber-300">
-              {{ runScopeFailureNotice }}
+              <p>{{ runScopeFailureNotice }}</p>
+              <button
+                type="button"
+                class="mt-3 rounded-lg border border-amber-400 bg-white px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                @click="refresh(true)"
+              >
+                Retry this run
+              </button>
             </div>
+            <div v-else-if="savedRunFailureNotice" class="mt-4 rounded-lg border border-amber-200 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-base text-amber-800 dark:text-amber-300">
+              <p>{{ savedRunFailureNotice }}</p>
+              <button
+                type="button"
+                class="mt-3 rounded-lg border border-amber-400 bg-white px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-500/50 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-900/40"
+                @click="refresh(true)"
+              >
+                Retry this run
+              </button>
+            </div>
+            <p v-if="runStageSentence" class="mt-4 text-[15px] text-gray-700 dark:text-slate-200">
+              {{ runStageSentence }}
+            </p>
+            <div
+              v-if="!smallPlant && computeInProgress"
+              class="mt-4 h-1 overflow-hidden rounded-full bg-amber-200/50 dark:bg-amber-500/20"
+            >
+              <div class="taaib-slide-bar h-full rounded-full bg-amber-500 dark:bg-amber-300" />
+            </div>
+            <p
+              v-else-if="signalGapNotice || machineScopeNotice || telemetryContractNotice"
+              class="mt-4 text-sm"
+              :class="signalGapMissing ? 'text-amber-800 dark:text-amber-200' : 'text-slate-600 dark:text-slate-300'"
+            >
+              <span v-if="telemetryContractNotice" class="block">{{ telemetryContractNotice }}</span>
+              <span v-if="machineScopeNotice">{{ machineScopeNotice }} </span>
+              <span v-if="signalGapNotice">{{ signalGapNotice }}</span>
+            </p>
           </div>
 
           <div class="tiemac-kpi-shell p-5">
@@ -607,7 +839,7 @@ const loadingLabel = computed(() => {
               <h3 class="text-base font-semibold text-[#9d6843] dark:text-[#ecbe41]">Production Snapshot</h3>
               <p class="text-sm text-gray-600 dark:text-slate-300">Core KPIs for throughput, quality, and utilization in the active run.</p>
             </div>
-            <KPICards :stats="kpis" :loading="isLoading" :error="dashboardError" :unavailable-message="kpiUnavailableMessage" />
+            <KPICards :stats="kpis" :loading="isLoading && (!computeInProgress || smallPlant)" :error="dashboardError" :unavailable-message="kpiUnavailableMessage" />
           </div>
 
           <div v-if="showAnomalyOutputs" class="tiemac-feature-shell space-y-3 p-5">
@@ -618,9 +850,13 @@ const loadingLabel = computed(() => {
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
             <ZoneStatus
               :key="zonesRenderKey"
-              :zones="zones"
+              :zones="overviewZones"
               :loading="isLoading"
+              :defer-health="computeInProgress"
               :context="context"
+              :run-state="zonePanelState"
+              :familiar-plant="smallPlant"
+              :progress-note="runStageSentence"
               :unavailable-message="zoneUnavailableMessage"
               @select-zone="(zoneId) => selectRootCauseZone(zoneId)"
               @navigate-to-root-cause="(zoneId) => openRootCause(zoneId)"

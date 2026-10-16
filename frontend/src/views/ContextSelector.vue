@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import {
   createModelingContext,
   fetchVcppsSimulationState,
+  deleteModelingContextSession,
   fetchModelingContextHistory,
   fetchTelemetryWindow,
   fetchTenants,
@@ -259,8 +260,10 @@ const telemetryWindowLoading = ref(false)
 const telemetryWindowError = ref('')
 const errors = ref<string[]>([])
 const submitting = ref(false)
+const saveIdempotencyKey = ref('')
 const settingsOpen = ref(false)
 const recentSessions = ref<ModelingContextHistoryItem[]>([])
+const deletingRunId = ref('')
 const showAllRecentSessions = ref(false)
 const historyError = ref('')
 const submitNotice = ref('')
@@ -464,6 +467,12 @@ function formatCount(value?: number | null): string {
   return numberFormatter.format(value)
 }
 
+function telemetryProviderLabel(source?: string | null): string {
+  if (source === 'live_timescale') return 'Timescale'
+  if (source === 'live_influx') return 'Influx'
+  return ''
+}
+
 function formatTelemetryRange(start?: string | null, end?: string | null): string {
   if (!start || !end) return 'No telemetry range available yet.'
   return `${formatDateTime(start)} - ${formatDateTime(end)}`
@@ -570,7 +579,8 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
   horizonOptions.value = toSkuOptions(horizonHints, DEFAULT_HORIZON_OPTIONS)
 
   const skuHints = uniqueStrings(contextPayload.available_skus ?? [])
-  skuOptions.value = toSkuOptions(skuHints, DEFAULT_SKU_OPTIONS)
+  // A loaded plant keeps the document's SKU ids. Demo SKU-001..SKU-004 are only the empty form before a plant is chosen.
+  skuOptions.value = skuHints.map((value) => ({ id: value, label: value }))
   if (skuHints.length === 0 || skuMode.value === 'single') {
     skuMode.value = 'all'
   }
@@ -587,7 +597,7 @@ function applyVcppsContextHints(contextPayload: VCPPSContextResponse | null) {
   if (contextPayload.active_sku && skuOptions.value.some((item) => item.id === contextPayload.active_sku)) {
     singleSku.value = contextPayload.active_sku
   } else if (!skuOptions.value.some((item) => item.id === singleSku.value)) {
-    singleSku.value = skuOptions.value[0]?.id ?? DEFAULT_SKU_OPTIONS[0].id
+    singleSku.value = skuOptions.value[0]?.id ?? ''
   }
 
   multiSkus.value = uniqueStrings(multiSkus.value.filter((item) => skuOptions.value.some((sku) => sku.id === item)))
@@ -754,10 +764,19 @@ watch(vcppsId, async (next) => {
     vcppsContextLoading.value = false
   }
 
+})
+
+watch([vcppsId, timeStart, timeEnd], async ([next]) => {
+  telemetryWindowError.value = ''
+  if (!next) {
+    telemetryWindow.value = null
+    return
+  }
   telemetryWindowLoading.value = true
   try {
-    telemetryWindow.value = await fetchTelemetryWindow(next, 168)
-    // Clamp selected range into available window when live is present.
+    const startUtc = timeStart.value ? new Date(timeStart.value).toISOString() : undefined
+    const endUtc = timeEnd.value ? new Date(timeEnd.value).toISOString() : undefined
+    telemetryWindow.value = await fetchTelemetryWindow(next, 168, startUtc, endUtc)
     const start = telemetryWindow.value.available_start_utc ? new Date(telemetryWindow.value.available_start_utc) : null
     const end = telemetryWindow.value.available_end_utc ? new Date(telemetryWindow.value.available_end_utc) : null
     if (start && end) {
@@ -893,6 +912,26 @@ async function loadVcppsOptions(activeTenant?: string) {
       vcppsId.value = ''
     }
     vcppsLoading.value = false
+  }
+}
+
+async function deleteSession(session: ModelingContextHistoryItem) {
+  if (!session.run_id || deletingRunId.value) return
+  const when = formatDateTime(session.created_at)
+  if (!window.confirm(`Delete the session from ${when}? The saved dashboard for that run is removed too.`)) return
+  deletingRunId.value = session.run_id
+  historyError.value = ''
+  try {
+    await deleteModelingContextSession(
+      session.run_id,
+      session.tenant || effectiveTenantId.value,
+      session.vcpps || vcppsId.value,
+    )
+    recentSessions.value = recentSessions.value.filter((item) => item.run_id !== session.run_id)
+  } catch (e) {
+    historyError.value = e instanceof Error ? e.message : 'Could not delete that session.'
+  } finally {
+    deletingRunId.value = ''
   }
 }
 
@@ -1048,8 +1087,12 @@ watch(
 async function submitContract(contract: ModelingContextContract) {
   submitting.value = true
   submitNotice.value = ''
+  if (!saveIdempotencyKey.value) {
+    saveIdempotencyKey.value = globalThis.crypto?.randomUUID?.() ?? `save-${Date.now()}`
+  }
   try {
-    const persisted = await createModelingContext(contract)
+    const persisted = await createModelingContext(contract, saveIdempotencyKey.value)
+    saveIdempotencyKey.value = ''
     submitNotice.value = 'Configuration saved. Opening dashboard with the selected setup.'
     window.localStorage.removeItem(DRAFT_STORAGE_KEY)
     emit('setContext', persisted)
@@ -1095,7 +1138,7 @@ async function handleProduce() {
   if (!timeStart.value || !timeEnd.value) errs.push('Please set a time window.')
   if (timeStart.value >= timeEnd.value) errs.push('Start time must be before end time.')
   if (vcppsId.value && !telemetryWindowLoading.value && telemetryWindow.value && Number(telemetryWindow.value.row_count ?? 0) <= 0) {
-    errs.push('Selected plant has no live telemetry in the discovery window. Choose another plant instance.')
+    errs.push('The selected time window has no telemetry rows. Widen Start and End inside the available data range.')
   }
   if (telemetryWindow.value?.available_start_utc && telemetryWindow.value?.available_end_utc) {
     const minLocal = new Date(telemetryWindow.value.available_start_utc)
@@ -1280,8 +1323,8 @@ async function handleProduce() {
               <div v-if="!vcppsId" class="text-[15px] text-gray-600 dark:text-slate-300">Select a plant instance to view available data.</div>
               <div v-else-if="vcppsContextLoading || telemetryWindowLoading" class="text-[15px] text-gray-600 dark:text-slate-300">Loading available data...</div>
               <div v-else-if="telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc" class="space-y-1">
-                <div class="text-[15px] text-gray-800 dark:text-slate-100">Records found: {{ formatCount(telemetryWindow.row_count) }}</div>
-                <div class="text-[15px] text-gray-700 dark:text-slate-200 break-words">{{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}</div>
+                <div class="text-[15px] text-gray-800 dark:text-slate-100">Selected window records: {{ formatCount(telemetryWindow.row_count) }}</div>
+                <div class="text-[15px] text-gray-700 dark:text-slate-200 break-words">Available data: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}</div>
               </div>
               <div v-else class="space-y-1">
                 <div class="text-[15px] text-gray-800 dark:text-slate-100">Records found: 0</div>
@@ -1367,13 +1410,23 @@ async function handleProduce() {
                     </div>
                     <div v-if="SHOW_STEP0_DEBUG" class="text-[11px] text-gray-400 dark:text-slate-500 mt-1">Run ID: {{ s.run_id }}</div>
                   </div>
-                  <button
-                    type="button"
-                    class="shrink-0 rounded-md border border-gray-300 dark:border-slate-700 px-2.5 py-1.5 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800"
-                    @click="resumeSession(s)"
-                  >
-                    Resume
-                  </button>
+                  <div class="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      class="rounded-md border border-gray-300 dark:border-slate-700 px-2.5 py-1.5 text-sm text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800"
+                      @click="resumeSession(s)"
+                    >
+                      Resume
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-md border border-rose-300 px-2.5 py-1.5 text-sm text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-700/70 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                      :disabled="deletingRunId === s.run_id"
+                      @click="deleteSession(s)"
+                    >
+                      {{ deletingRunId === s.run_id ? 'Deleting...' : 'Delete' }}
+                    </button>
+                  </div>
                 </div>
               </div>
               <button
@@ -1574,6 +1627,9 @@ async function handleProduce() {
               5. SKU Selection Mode <span class="text-red-500">*</span>
             </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-3">Choose whether this run targets one SKU, one product family, or all SKUs.</div>
+            <p v-if="selectedVcppsContext && skuOptions.length === 0" class="mb-3 text-sm text-amber-700 dark:text-amber-300">
+              This plant document did not return SKU keys. All SKUs mode runs without a SKU filter.
+            </p>
             <div class="space-y-2">
               <label
                 v-for="mode in SKU_MODE_OPTIONS"
@@ -1630,8 +1686,8 @@ async function handleProduce() {
             </div>
             <div class="text-[15px] text-gray-500 dark:text-slate-400 mb-2.5">
               <span v-if="telemetryWindowLoading">Checking available telemetry…</span>
-              <span v-else-if="telemetryWindow?.source === 'live_influx' && telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc">
-                Available data range: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }} (data points: {{ formatCount(telemetryWindow.row_count) }})
+              <span v-else-if="telemetryProviderLabel(telemetryWindow?.source) && telemetryWindow?.available_start_utc && telemetryWindow?.available_end_utc">
+                Selected window: {{ formatCount(telemetryWindow.row_count) }} data points, sensors and actuators, whole plant ({{ telemetryProviderLabel(telemetryWindow?.source) }}). Available data: {{ formatTelemetryRange(telemetryWindow.available_start_utc, telemetryWindow.available_end_utc) }}.
               </span>
               <span v-else-if="telemetryWindowError">Telemetry window unavailable ({{ telemetryWindowError }}). You can still proceed, but results may fall back.</span>
               <span v-else class="text-gray-400 dark:text-slate-500">Select a Plant Instance (vCPPS) to validate available telemetry window.</span>

@@ -22,7 +22,8 @@ RUN npm run build
 
 FROM nginx:1.27-alpine
 
-COPY intelligence/gateway/nginx.conf /etc/nginx/conf.d/default.conf
+# envsubst on start → /etc/nginx/conf.d/default.conf (EDGE_ACCESS_* from compose)
+COPY intelligence/gateway/templates/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=frontend-build /app/frontend/dist /usr/share/nginx/html/intelligence
 
 EXPOSE 80

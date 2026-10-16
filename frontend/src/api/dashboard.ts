@@ -1,4 +1,4 @@
-import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, DashboardResponse, HealthMonitoringResponse, ModelingContextContract, OptimizationComparisonResponse, PlantHierarchyResponse, PlantHierarchyV2Response, PlatformJsonObject, TenantsResponse, VCPPSContextResponse, VCPPSListResponse, VCPPSSimulationControlResponse, VCPPSSimulationStateResponse } from '../types'
+import type { AgenticReviewRequestListResponse, BehaviorProfileResponse, DashboardResponse, HealthMonitoringResponse, ModelingContextContract, OptimizationComparisonResponse, PlantHierarchyResponse, PlantHierarchyV2Response, PlantMachineDetailResponse, PlantMachinePageResponse, PlantManifestResponse, PlantScopeKeyPageResponse, PlatformJsonObject, TenantsResponse, VCPPSContextResponse, VCPPSListResponse, VCPPSSimulationControlResponse, VCPPSSimulationStateResponse } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
@@ -244,6 +244,100 @@ export async function fetchPlantHierarchyV2(query: PlantHierarchyV2Query): Promi
   return res.json()
 }
 
+export async function fetchPlantManifest(query: PlantHierarchyV2Query): Promise<PlantManifestResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+  }
+  if (query.sku) params.sku = query.sku
+  const res = await fetch(apiUrl('/api/plant-hierarchy/manifest', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantMachinePage(query: PlantHierarchyV2Query & {
+  areaId: string
+  cursor?: string
+  pageSize?: number
+}): Promise<PlantMachinePageResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+  }
+  if (query.sku) params.sku = query.sku
+  if (query.cursor) params.cursor = query.cursor
+  if (query.pageSize) params.pageSize = String(query.pageSize)
+  const res = await fetch(apiUrl(`/api/plant-hierarchy/areas/${encodeURIComponent(query.areaId)}/machines`, params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantScopeKeys(query: PlantHierarchyV2Query & {
+  cursor?: string
+  pageSize?: number
+}): Promise<PlantScopeKeyPageResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+    pageSize: String(query.pageSize || 100),
+  }
+  if (query.sku) params.sku = query.sku
+  if (query.cursor) params.cursor = query.cursor
+  const res = await fetch(apiUrl('/api/plant-hierarchy/scope-keys', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function fetchPlantMachineDetail(query: PlantHierarchyV2Query & {
+  scopeKey: string
+}): Promise<PlantMachineDetailResponse> {
+  const params: Record<string, string> = {
+    tenant: query.tenant,
+    vcpps: query.vcpps,
+    scopeKey: query.scopeKey,
+  }
+  if (query.sku) params.sku = query.sku
+  const res = await fetch(apiUrl('/api/plant-hierarchy/machine', params))
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
 export async function fetchVcppsList(tenantId?: string): Promise<VCPPSListResponse> {
   const params: Record<string, string> = {}
   if (tenantId) params.tenant_id = tenantId
@@ -402,7 +496,7 @@ export function stopVcppsSimulation(vcppsId: string, tenantId?: string): Promise
 }
 
 export type TelemetryWindowResponse = {
-  source: 'live_influx' | 'fallback'
+  source: 'live_timescale' | 'live_influx' | 'fallback'
   vcppsId: string
   available_start_utc?: string | null
   available_end_utc?: string | null
@@ -410,8 +504,18 @@ export type TelemetryWindowResponse = {
   detail: string
 }
 
-export async function fetchTelemetryWindow(vcppsId: string, lookbackHours = 24): Promise<TelemetryWindowResponse> {
-  const res = await fetch(apiUrl('/api/telemetry-window', { vcppsId, lookbackHours: String(lookbackHours) }))
+export async function fetchTelemetryWindow(
+  vcppsId: string,
+  lookbackHours = 24,
+  timeRangeStartUtc?: string,
+  timeRangeEndUtc?: string,
+): Promise<TelemetryWindowResponse> {
+  const params: Record<string, string> = { vcppsId, lookbackHours: String(lookbackHours) }
+  if (timeRangeStartUtc && timeRangeEndUtc) {
+    params.timeRangeStartUtc = timeRangeStartUtc
+    params.timeRangeEndUtc = timeRangeEndUtc
+  }
+  const res = await fetch(apiUrl('/api/telemetry-window', params))
   if (!res.ok) {
     let detail = res.statusText
     try {
@@ -474,7 +578,7 @@ type ModelingContextHistoryResponse = {
   warnings: string[]
 }
 
-export async function createModelingContext(ctx: ModelingContextContract): Promise<ModelingContextContract> {
+export async function createModelingContext(ctx: ModelingContextContract, idempotencyKey?: string): Promise<ModelingContextContract> {
   const skuValues = ctx.skuValues?.length ? ctx.skuValues : (ctx.sku ? [ctx.sku] : [])
   const resolvedSkuMode = resolveBackendSkuMode(ctx.skuMode, skuValues)
   const payload = {
@@ -497,6 +601,7 @@ export async function createModelingContext(ctx: ModelingContextContract): Promi
     notes: ctx.notes,
     user_id: ctx.userId,
     user_display_name: ctx.userDisplayName,
+    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
   }
 
   const res = await fetch(apiUrl('/api/modeling-context'), {
@@ -552,6 +657,53 @@ export async function fetchModelingContextHistory(tenant: string, vcpps: string,
     try {
       const body = await res.json()
       if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+  return res.json()
+}
+
+export async function deleteModelingContextSession(runId: string, tenant: string, vcpps: string): Promise<void> {
+  const res = await fetch(apiUrl(`/api/modeling-context/${encodeURIComponent(runId)}`, { tenant, vcpps }), {
+    method: 'DELETE',
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const body = await res.json()
+      if (body?.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+    } catch {
+      try { detail = await res.text() } catch { /* keep statusText */ }
+    }
+    throw new Error(`API ${res.status}: ${detail}`)
+  }
+}
+
+export async function updateModelingContextMachineScope(
+  runId: string,
+  body: {
+    tenant: string
+    vcpps: string
+    selectedProcessAreaIds: string[]
+    selectedMachineIds: string[]
+    selectedMachineScopeKeys: string[]
+    focusedMachineId?: string
+    focusedMachineScopeKey?: string
+    coversWholePlant: boolean
+  },
+): Promise<{ recompute_status: string; machine_count: number; detail: string }> {
+  const res = await fetch(apiUrl(`/api/modeling-context/${encodeURIComponent(runId)}/machine-scope`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    let detail = res.statusText
+    try {
+      const payload = await res.json()
+      if (payload?.detail) detail = typeof payload.detail === 'string' ? payload.detail : JSON.stringify(payload.detail)
     } catch {
       try { detail = await res.text() } catch { /* keep statusText */ }
     }
