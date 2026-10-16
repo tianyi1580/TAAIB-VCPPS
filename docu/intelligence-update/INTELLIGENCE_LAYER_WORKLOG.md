@@ -492,3 +492,18 @@ Slide 10 and slide 28. The selected window was already kept on the finished char
 - The future line is not on that early chart. It appears when scoring finishes.
 - Cards already on screen stay. The Timescale read and the plant-hierarchy pages are unchanged.
 
+## 2026-10-16 — RunOutputStore import restored; guard test added
+
+Deploy after the forecast commits failed: `intelligence-ws-a` was unhealthy because `services.py` still called `RunOutputStore()` after that import was dropped. Marek restored the import in `62a6335`. A unit test now fails if `services.py` uses a name at module load that is not imported, and it checks `RunOutputStore` stays imported.
+
+## 2026-10-16 — Live CCPP check after stage, partial, and forecast window
+
+Plant: Combined cycle power plant. jpsco. Simulation left Running. Screenshots in `docu/intelligence-update/evidence/`.
+
+- Reading stage: `2026-10-16-intelligence-reading-selected-window.png`
+- Throughput 234.67 units during read, Partial chip: `2026-10-16-intelligence-partial-throughput-during-read.png`
+- Scoring stage: `2026-10-16-intelligence-scoring-selected-window.png`
+- Finished Current; Timescale; 0 of 906 gaps; document KPIs: `2026-10-16-intelligence-current-timescale-kpis.png`
+- Trend history for the selected window, then future after Forecast starts: `2026-10-16-intelligence-trend-selected-window.png`
+
+
