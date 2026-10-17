@@ -18,7 +18,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is one batch of machines at a time, sensors and actuators. Apply on Plant Hierarchy stores the machine ids and starts that read again. Select all keeps the whole plant. Not a PASS. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. Worker is still one thread in this process. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -33,6 +33,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 | **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
 | **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05** | SCL-03 tokens shipped. SCL-04: UI fetch gate max 2 concurrent hierarchy page calls. SCL-05: Hierarchy banner while Overview compute continues. |
+| **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
 
 **SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
 
@@ -572,6 +573,18 @@ Slide 22.
 
 - **SCL-04:** the UI runs at most two hierarchy page/scope-key fetches at a time (`hierarchyFetchGate`). Page size stays capped at 100 on the API.
 - **SCL-05:** while Overview compute is in progress, Plant Hierarchy shows the run stage and says the operator can browse and select machines now. Hierarchy does not wait for the Timescale read to finish.
+
+## 2026-10-17 — SCL-07 to SCL-11 bounded Timescale reads
+
+Slide 24. Models (`trained_model.pkl` / `scaler.pkl`) stay with the other developer. This slice is query shape only.
+
+- **SCL-07:** Timescale SQL already had tenant schema + `vcpps_id` + time. Compute now also accepts a signal IN-list, and `query_sensor_telemetry_batched` refuses a missing start/end (`unbounded_window_refused`). SKU discovery is `DISTINCT active_sku`, not a raw 168h pull.
+- **SCL-08:** the analytical read is split by time (`TELEMETRY_TIME_PARTITION_HOURS`, default 1h) and by machine/signal batches. `cancel()` is checked between partitions. Row/byte caps (`TELEMETRY_PARTITION_WARN_ROWS` / `_BYTES`) warn; they do not truncate the window.
+- **SCL-09:** compute stays `resolution=raw`. Aggregates are only the form window `COUNT(*)` and SKU DISTINCT.
+- **SCL-10:** each partition records `durationMs`, rows, `estimatedBytes`. `TELEMETRY_EXPLAIN=1` adds EXPLAIN text on `/api/telemetry-signal-stats`.
+- **SCL-11:** window count and SKU DISTINCT use a short in-process cache keyed by tenant schema, plant, purpose, and window. Raw frames are not cached.
+
+Not a CP03 PASS. Live CCPP still has to show the same 289,920-row window after deploy. A-G03 model files are unchanged.
 
 
 

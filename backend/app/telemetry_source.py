@@ -101,7 +101,7 @@ def build_telemetry_access_inventory(
                 "run compute / spark materializer",
                 "query_sensor_telemetry_batched",
                 "active_runtime",
-                "Sensors and actuators in machine batches for the selected window.",
+                "Sensors and actuators in time and machine batches for the selected window. Closed start/end required. Raw resolution. Caps warn, they do not drop rows.",
             ),
             path(
                 "spark materializer event tables",
@@ -140,4 +140,12 @@ def build_telemetry_access_inventory(
                 "mitigation": "Same save and compute split. The analytical set stays the selected window.",
             },
         ],
+        "boundedQuery": {
+            "scl07": "Tenant schema + vcpps_id + optional machine/signal IN-lists + closed UTC window on Timescale SQL. Batched compute refuses a missing window.",
+            "scl08": "Time partitions (TELEMETRY_TIME_PARTITION_HOURS, default 1h) and machine/signal batches. cancel() between partitions. Row/byte caps warn; they do not truncate the analytical set.",
+            "scl09": "Compute reads resolution=raw. DISTINCT/COUNT aggregates are only used for SKU discovery and the form window count.",
+            "scl10": "Each partition records durationMs, rows, estimatedBytes. TELEMETRY_EXPLAIN=1 adds EXPLAIN text on /api/telemetry-signal-stats.",
+            "scl11": "COUNT and DISTINCT sku helpers use an in-process cache keyed by tenant schema, plant, purpose, window, revision. Raw frames are not cached.",
+            "models": "A-G03 trained_model.pkl / scaler.pkl stay with the model track. This contract does not train or ship those files.",
+        },
     }
