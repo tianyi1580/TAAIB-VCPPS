@@ -26,6 +26,8 @@ class TelemetrySourceLabelTest(unittest.TestCase):
         modules = [item["module"] for item in inventory["paths"]]
         self.assertIn("run compute / spark materializer", modules)
         self.assertEqual(len(inventory["gatewayTimeouts"]), 2)
+        self.assertIn("scl07", inventory["boundedQuery"])
+        self.assertIn("A-G03", inventory["boundedQuery"]["models"])
 
     def test_timescale_run_does_not_read_influx_event_tables(self):
         self.assertFalse(influx_event_tables_allowed(True))

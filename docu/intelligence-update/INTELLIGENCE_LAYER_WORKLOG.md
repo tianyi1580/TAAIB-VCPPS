@@ -11,25 +11,38 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **24%**. Gate A is not closed. The move from 18% is slide 22 SCL-01 and SCL-02 in code, plus the live inventory the operator opened on 2026-10-15.
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **27%**. Gate A is not closed. The move from 24% is slide 22 SCL-03 (revision-bound page tokens) on top of Part 2 SCL-01/SCL-02.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01 and SCL-02 are in code. The first hierarchy response for a plant with more than 4 machines is area counts. Machines load 20 at a time, and one machine's signals load when that card is opened. A plant with 4 machines or fewer still uses the full hierarchy. Not a PASS. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is one batch of machines at a time, sensors and actuators. Apply on Plant Hierarchy stores the machine ids and starts that read again. Select all keeps the whole plant. Not a PASS. |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. Worker is still one thread in this process. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
+
+## Weekly parts (how to tell weeks apart)
+
+Use these labels in standup / boss notes. Dated entries below stay as history.
+
+| Part | Week focus | Deck ids | State |
+|---|---|---|---|
+| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
+| **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
+| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05** | SCL-03 tokens shipped. SCL-04: UI fetch gate max 2 concurrent hierarchy page calls. SCL-05: Hierarchy banner while Overview compute continues. |
+| **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
+
+**SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
 
 ## Status
 
 | Item | State |
 |---|---|
 | CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
-| CP00 server trace (ws-a log, correlation id, which SQL ran) | not captured |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | unavailable — container recreated many times; 2026-10-17 journal search empty |
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
@@ -39,7 +52,7 @@ Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65
 | Form window count vs Timescale | checked 2026-10-14. Intelligence and Grafana `COUNT(*)` both return 289,920 for `…1791367718720`, 11:45–15:45 +02. Whole plant, sensors and actuators. Machine checkboxes still ignored. |
 | P10M1S4 value check | checked 2026-10-15 on the live API. 320 points, min 5.4442, max 25, avg 19.4161. Grafana showed 5.44 / 25 / 19.4 for the same window. |
 | CP01 remainder, CP02 paged hierarchy | One signal matches. A finished run stores the zero-row count, and the overview shows that sentence even when the count is zero. Plants with more than 4 machines load a manifest, then machine pages. Compute reads sensors and actuators in machine batches. |
-| Small-plant regression | checked locally. A 4-machine plant keeps the familiar cards. Not on the live site until this commit is deployed. |
+| Small-plant regression (A-G04) | live 2026-10-17 on Tire_Line_100312: 4/4 machines, full hierarchy cards (no Show machines paging), Overview stage "Reading the selected window.", throughput 480 from skuProduction. Large-plant loading bar correctly absent (SCL-19). |
 
 ## Handoff — production KPI cards
 
@@ -430,7 +443,7 @@ Slide 20 A-G05. The 13 Oct 504 is the browser capture: nginx closed `POST /api/m
 
 Slide 17 MIG-16 and slide 20 A-G03. A missing model file is reported as unavailable. The compatibility text no longer tells the operator to read Influx when the profile source is Timescale. The overview line on a new run says the window was read from Timescale and the Influx event tables were not used.
 
-Gate A is not PASS. A-G04 still needs a live 4-machine plant check. The anomaly model file is still absent, so no anomaly score exists.
+Gate A is not PASS. A-G04 live small-plant check is recorded (Tire_Line_100312). The anomaly model file is still absent, so no anomaly score exists.
 
 ## 2026-10-15 — Live inventory confirms the Timescale contract
 
@@ -440,9 +453,9 @@ The operator opened `GET /api/telemetry-access` on the running site. The body sa
 
 Live Plant Hierarchy showed `API 500` on `GET /api/plant-hierarchy/manifest`. The helper returned `sku` and the handler also passed `sku=`, so response construction raised. The handler now drops the helper `sku` before building the body. The UI falls back to the full hierarchy if the manifest call still fails.
 
-## 2026-10-15 — Hierarchy manifest and machine pages
+## 2026-10-15 — Hierarchy manifest and machine pages (**Part 2**)
 
-Slide 22 SCL-01 and SCL-02. Slide 28 SCL-19 keeps the familiar screen for a small plant.
+Slide 22 SCL-01 and SCL-02. This is **Part 2** of the weekly program (see table at top). Slide 28 SCL-19 keeps the familiar screen for a small plant. **Part 3** is SCL-03 (stable tokens + revision), not started here.
 
 - `GET /api/plant-hierarchy/manifest` returns area ids, labels, and machine/sensor/actuator counts. It does not return machine cards or signal lists.
 - A plant with more than 4 machines uses that manifest first. **Show machines** loads 20 cards. **Load more machines** uses the next cursor. Opening a card loads that machine's sensors and actuators.
@@ -491,4 +504,100 @@ Slide 10 and slide 28. The selected window was already kept on the finished char
 - Once the window has been read, the history buckets draw while scoring continues.
 - The future line is not on that early chart. It appears when scoring finishes.
 - Cards already on screen stay. The Timescale read and the plant-hierarchy pages are unchanged.
+
+## 2026-10-16 — RunOutputStore import restored; guard test added
+
+Deploy after the forecast commits failed: `intelligence-ws-a` was unhealthy because `services.py` still called `RunOutputStore()` after that import was dropped. Marek restored the import in `62a6335`. A unit test now fails if `services.py` uses a name at module load that is not imported, and it checks `RunOutputStore` stays imported.
+
+## 2026-10-16 — Live CCPP check after stage, partial, and forecast window
+
+Plant: Combined cycle power plant. jpsco. Simulation left Running. Screenshots in `docu/intelligence-update/evidence/`.
+
+- Reading stage: `2026-10-16-intelligence-reading-selected-window.png`
+- Throughput 234.67 units during read, Partial chip: `2026-10-16-intelligence-partial-throughput-during-read.png`
+- Scoring stage: `2026-10-16-intelligence-scoring-selected-window.png`
+- Finished Current; Timescale; 0 of 906 gaps; document KPIs: `2026-10-16-intelligence-current-timescale-kpis.png`
+- Trend history for the selected window, then future after Forecast starts: `2026-10-16-intelligence-trend-selected-window.png`
+
+## 2026-10-17 — Part 2 closed in notes; Part 3 is SCL-03; CP00 log still open
+
+**Part 2** (SCL-01 / SCL-02 hierarchy + progressive CCPP UX) is the shipped week slice. Next coding week is **Part 3 = Slide 22 SCL-03**: stable continuation tokens, revision on every page, no missing/duplicated equipment on paging, refresh, resume, or mutation. SCL-04 / SCL-05 follow after that.
+
+**CP00 / A-G05 server trace.** Browser evidence for `2026-10-13T10:11:06Z` exists. To try recovering `intelligence-ws-a` logs on the webserver host (may already be rotated after recreates):
+
+```bash
+# On the webserver host, from the compose project directory
+docker logs intelligence-ws-a --since "2026-10-13T09:50:00Z" --until "2026-10-13T10:30:00Z" 2>&1 | tee /tmp/ws-a-2026-10-13-504.txt
+
+# If the container was recreated and that window is empty, check whether the host still has old json logs
+sudo journalctl -u docker --since "2026-10-13 09:50:00" --until "2026-10-13 10:30:00" 2>&1 | rg -i "ws-a|modeling-context|504|traceback" | tee /tmp/ws-a-2026-10-13-journal.txt
+
+ls -la /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' intelligence-ws-a)/*-json.log 2>/dev/null
+```
+
+If those files are empty, say so in the next entry; do not invent a server span. Mitigation (save returns, compute continues) stays the A-G05 disposition until a real log appears.
+
+## 2026-10-17 — CP00 server log for 13 Oct 504 is gone
+
+On the webserver host, `intelligence-ws-a` (and the other Intelligence containers) were recreated after later deploys. `docker ps` shows containers started minutes ago. `journalctl -u docker` for `2026-10-13 09:50`–`10:30` with filters `ws-a|modeling-context|504|traceback` returned empty. There is no recoverable ws-a span for that POST. A-G05 stays on the browser capture plus the save/compute mitigation. Do not invent a server trace.
+
+## 2026-10-17 — Part 3 SCL-03 continuation tokens
+
+Even when a finished simulation rarely changes in Mongo, paging must still return the **real ordered equipment list** the operator started from. A bare `cursor=20` cannot prove that.
+
+- `revision` is `sku:areas:machines:updatedAt:` plus a short hash of every ordered machine id. Add/rename/reorder equipment changes the revision even if `updatedAt` is empty.
+- `nextCursor` is an opaque token (`v1|revision|offset`, base64). The next page must carry that token (and may also send `revision=`).
+- If the live document no longer matches, the API returns **409** and the UI asks the operator to reload Plant Hierarchy — it does not invent duplicates or skip machines.
+- Part 2 (manifest + pages) is unchanged in purpose. Part 3 makes those pages safe across refresh/resume.
+
+## 2026-10-17 — Hierarchy paging UX fix after live check
+
+Live CCPP: first **Show machines** could show a false "Plant equipment changed" (409) because the first page also compared the client revision. That check now runs only when a continuation cursor is present. The notice clears when a page loads. Scope keys stay `area::bare` (not double-prefixed), and Apply sends bare machine ids for Timescale. Apply still needs a saved run id and at least one ticked machine (or Select all).
+
+## 2026-10-17 — A-G04 live small plant (Tire_Line_100312)
+
+Operator opened plant **Tire_Line_100312** (4 machines / 2 process areas).
+
+- **Hierarchy:** full cards immediately (Mixing & Building, Curing & Finishing). No "Show machines" / Load more. That is the small-plant path (SCL-19 / A-G04), not a paging bug.
+- **Overview while reading:** badges Current + Active run, sentence "Reading the selected window.", throughput **480 units** from skuProduction, other KPI cards "Not on the vCPPS document."
+- **No large-plant loading bar:** intentional. Slide 28 keeps the familiar small-plant overview; the moving bar is only for plants with more than 4 machines.
+- **RCA:** correctly reports missing `trained_model.pkl` / `scaler.pkl` (A-G03 still open).
+- **GenAI:** "Failed to fetch" on a test message — separate from Gate A hierarchy/telemetry; not treated as A-G04 failure.
+- **Optimization Studio:** scenario cards rendered for this run.
+
+A-G04 live UI parity for this plant is evidenced. Gate A still needs model files for A-G03.
+
+## 2026-10-17 — SCL-04 fetch gate and SCL-05 hierarchy during compute
+
+Slide 22.
+
+- **SCL-04:** the UI runs at most two hierarchy page/scope-key fetches at a time (`hierarchyFetchGate`). Page size stays capped at 100 on the API.
+- **SCL-05:** while Overview compute is in progress, Plant Hierarchy shows the run stage and says the operator can browse and select machines now. Hierarchy does not wait for the Timescale read to finish.
+
+## 2026-10-17 — SCL-07 to SCL-11 bounded Timescale reads
+
+Slide 24. Models (`trained_model.pkl` / `scaler.pkl`) stay with the other developer. This slice is query shape only.
+
+- **SCL-07:** Timescale SQL already had tenant schema + `vcpps_id` + time. Compute now also accepts a signal IN-list, and `query_sensor_telemetry_batched` refuses a missing start/end (`unbounded_window_refused`). SKU discovery is `DISTINCT active_sku`, not a raw 168h pull.
+- **SCL-08:** the analytical read is split by time (`TELEMETRY_TIME_PARTITION_HOURS`, default 1h) and by machine/signal batches. `cancel()` is checked between partitions. Row/byte caps (`TELEMETRY_PARTITION_WARN_ROWS` / `_BYTES`) warn; they do not truncate the window.
+- **SCL-09:** compute stays `resolution=raw`. Aggregates are only the form window `COUNT(*)` and SKU DISTINCT.
+- **SCL-10:** each partition records `durationMs`, rows, `estimatedBytes`. `TELEMETRY_EXPLAIN=1` adds EXPLAIN text on `/api/telemetry-signal-stats`.
+- **SCL-11:** window count and SKU DISTINCT use a short in-process cache keyed by tenant schema, plant, purpose, and window. Raw frames are not cached.
+
+Not a CP03 PASS. Live CCPP still has to show the same 289,920-row window after deploy. A-G03 model files are unchanged.
+
+## 2026-10-17 — Time window pickers no longer reset each other
+
+Setting Start then End on the configuration form used to write both fields back to the full available lookback whenever Start was briefly after End (datetime-local often lands on midnight while the operator is still picking the hour). That is why the 13 Oct 11:45–15:45 check kept jumping to ~11.9M points.
+
+The count still refreshes from Start/End. A field outside available data is nudged onto the bound. A mid-edit inverted pair is left in place and labeled; it is not replaced by the 7-day range.
+
+## 2026-10-17 — Live CCPP window still 289,920 after SCL-07–11
+
+Operator set plant Combined cycle power plant / `…1791367718720`, Start **13 Oct 2026 11:45 AM**, End **13 Oct 2026 3:45 PM**. Form line: **289,920** data points, sensors and actuators, whole plant (Timescale). Available lookback stayed Oct 10–17 and is no longer the selected count. That is the SCL-07 window predicate on the ordinary dashboard interaction.
+
+First Open after the picker/SCL-07–11 deploys showed SCL-12 restart: Failed + "The server restarted before this run finished." Setup stayed. **Retry this run** then finished Current: Timescale, Influx event tables unused, **0 of 906** document signals with no rows (560 sensors, 346 actuators), throughput **234.67** from skuProduction. Same window as 16 Oct. The first fail is a process-token mismatch after `ws-a` came up or was recreated, not a wrong Timescale count.
+
+
+
 

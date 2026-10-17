@@ -254,6 +254,9 @@ const multiSkus = ref<string[]>([DEFAULT_SKU_OPTIONS[0].id])
 const productFamily = ref(DEFAULT_PRODUCT_FAMILY_OPTIONS[0].id)
 const timeStart = ref(defaultRange.start)
 const timeEnd = ref(defaultRange.end)
+const timeWindowInverted = computed(() => Boolean(timeStart.value && timeEnd.value && timeStart.value >= timeEnd.value))
+let telemetryWindowSeq = 0
+let telemetryWindowTimer: ReturnType<typeof setTimeout> | null = null
 const userId = ref(USER_OPTIONS[0].id)
 const telemetryWindow = ref<TelemetryWindowResponse | null>(null)
 const telemetryWindowLoading = ref(false)
@@ -766,34 +769,67 @@ watch(vcppsId, async (next) => {
 
 })
 
-watch([vcppsId, timeStart, timeEnd], async ([next]) => {
+function toDatetimeLocalValue(value: Date): string {
+  return new Date(value.getTime() - value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+async function refreshTelemetryWindow(options?: { snapToAvailable?: boolean }) {
+  const plant = vcppsId.value
   telemetryWindowError.value = ''
-  if (!next) {
+  if (!plant) {
+    telemetryWindowSeq += 1
     telemetryWindow.value = null
+    telemetryWindowLoading.value = false
     return
   }
+  const seq = ++telemetryWindowSeq
   telemetryWindowLoading.value = true
   try {
     const startUtc = timeStart.value ? new Date(timeStart.value).toISOString() : undefined
     const endUtc = timeEnd.value ? new Date(timeEnd.value).toISOString() : undefined
-    telemetryWindow.value = await fetchTelemetryWindow(next, 168, startUtc, endUtc)
-    const start = telemetryWindow.value.available_start_utc ? new Date(telemetryWindow.value.available_start_utc) : null
-    const end = telemetryWindow.value.available_end_utc ? new Date(telemetryWindow.value.available_end_utc) : null
-    if (start && end) {
-      const startLocal = new Date(start.getTime() - start.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-      const endLocal = new Date(end.getTime() - end.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-      if (timeStart.value < startLocal) timeStart.value = startLocal
-      if (timeEnd.value > endLocal) timeEnd.value = endLocal
-      if (timeStart.value >= timeEnd.value) {
-        timeStart.value = startLocal
-        timeEnd.value = endLocal
-      }
+    const nextWindow = await fetchTelemetryWindow(plant, 168, startUtc, endUtc)
+    if (seq !== telemetryWindowSeq) return
+    telemetryWindow.value = nextWindow
+    const start = nextWindow.available_start_utc ? new Date(nextWindow.available_start_utc) : null
+    const end = nextWindow.available_end_utc ? new Date(nextWindow.available_end_utc) : null
+    if (!start || !end) return
+    const minLocal = toDatetimeLocalValue(start)
+    const maxLocal = toDatetimeLocalValue(end)
+    if (options?.snapToAvailable) {
+      timeStart.value = minLocal
+      timeEnd.value = maxLocal
+      return
     }
+    // Nudge only a field that is outside available data. Never rewrite a mid-edit
+    // Start/End pair back to the full lookback — that is why the 4-hour check kept resetting.
+    if (timeStart.value && timeStart.value < minLocal) timeStart.value = minLocal
+    if (timeEnd.value && timeEnd.value > maxLocal) timeEnd.value = maxLocal
   } catch (e) {
+    if (seq !== telemetryWindowSeq) return
     telemetryWindowError.value = e instanceof Error ? e.message : 'Failed to load telemetry window'
   } finally {
-    telemetryWindowLoading.value = false
+    if (seq === telemetryWindowSeq) telemetryWindowLoading.value = false
   }
+}
+
+watch(vcppsId, (next) => {
+  if (telemetryWindowTimer) {
+    clearTimeout(telemetryWindowTimer)
+    telemetryWindowTimer = null
+  }
+  if (!next) {
+    void refreshTelemetryWindow()
+    return
+  }
+  void refreshTelemetryWindow({ snapToAvailable: true })
+})
+
+watch([timeStart, timeEnd], () => {
+  if (!vcppsId.value) return
+  if (telemetryWindowTimer) clearTimeout(telemetryWindowTimer)
+  telemetryWindowTimer = setTimeout(() => {
+    void refreshTelemetryWindow()
+  }, 400)
 })
 
 watch([vcppsId, effectiveTenantId], () => {
@@ -1709,6 +1745,9 @@ async function handleProduce() {
                   class="w-full px-3 py-2.5 border border-gray-300 dark:border-slate-700 rounded text-base bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#9d6843] dark:focus:border-[#ecbe41]/70"
                 />
               </div>
+            </div>
+            <div v-if="timeWindowInverted" class="text-[15px] text-amber-700 dark:text-amber-300 mt-2">
+              Start must be before End. The other field stays as you left it — set End after Start (13 Oct 11:45 → 15:45).
             </div>
           </div>
 

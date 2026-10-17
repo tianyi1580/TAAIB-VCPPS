@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { fetchPlantHierarchyV2, fetchPlantMachineDetail, fetchPlantMachinePage, fetchPlantManifest, fetchPlantScopeKeys, updateModelingContextMachineScope } from '../api/dashboard'
 import { useModelingContext } from '../composables/useModelingContext'
 import { formatLocalTimeRange } from '../utils/displayLabels'
+import { hierarchyFetchGate } from '../utils/fetchGate'
 import type {
   ModelingContextContract,
   PlantHierarchyV2DetailItem,
@@ -28,6 +29,9 @@ const sectionLabels: Array<{ key: MachineSectionKey; title: string }> = [
 
 const props = defineProps<{
   context: ModelingContextContract
+  /** Slide 22 SCL-05: hierarchy stays usable while Overview compute continues. */
+  computeInProgress?: boolean
+  runStageSentence?: string
 }>()
 
 const { setContext } = useModelingContext()
@@ -36,6 +40,7 @@ const hierarchy = ref<PlantHierarchyV2Response | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const pagedMode = ref(false)
+const plantRevision = ref<string | null>(null)
 const areaNextCursor = ref<Record<string, string | null>>({})
 const areaPageLoading = ref<string | null>(null)
 const scopeLoading = ref(false)
@@ -82,13 +87,15 @@ const hierarchyInfoMessages = computed(() => {
 const wholeNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 
 function machineScopeKey(areaId: string, machineId: string): string {
+  // Page cards already use area::bare (e.g. P1::P1M1). Do not prefix again.
+  if (machineId.includes('::')) return machineId
   return `${areaId}::${machineId}`
 }
 
 function machineIdFromScopeKey(scopeKey: string): string {
-  const delimiterIndex = scopeKey.indexOf('::')
-  if (delimiterIndex === -1) return scopeKey
-  return scopeKey.slice(delimiterIndex + 2)
+  // Bare Timescale / document machine id is the last segment.
+  const parts = scopeKey.split('::')
+  return parts[parts.length - 1] || scopeKey
 }
 
 function areaIdFromScopeKey(scopeKey: string): string {
@@ -138,7 +145,11 @@ const focusedMachineWithArea = computed(() => {
   const targetMachineId = machineIdFromScopeKey(focusedMachineScopeKey.value)
   const area = hierarchy.value.process_areas.find((item) => item.id === targetAreaId)
   if (!area) return null
-  const machine = area.machines.find((item) => item.id === targetMachineId)
+  const machine = area.machines.find((item) => (
+    item.id === focusedMachineScopeKey.value
+    || item.id === targetMachineId
+    || machineIdFromScopeKey(item.id) === targetMachineId
+  ))
   if (machine) return { area, machine }
   return null
 })
@@ -362,17 +373,32 @@ async function loadAreaPage(areaId: string) {
   }
   areaPageLoading.value = areaId
   try {
-    const page = await fetchPlantMachinePage({
+    const page = await hierarchyFetchGate.run(() => fetchPlantMachinePage({
       tenant: props.context.tenantId,
       vcpps: props.context.vcppsId,
       sku: requestedSku(),
       areaId,
       cursor: areaNextCursor.value[areaId] || undefined,
+      revision: plantRevision.value || undefined,
       pageSize: 20,
-    })
+    }))
+    plantRevision.value = page.revision
     const current = hierarchy.value.process_areas.find((item) => item.id === areaId)
     replaceAreaMachines(areaId, [...(current?.machines ?? []), ...page.machines.map(cardFromPage)])
     areaNextCursor.value = { ...areaNextCursor.value, [areaId]: page.nextCursor ?? null }
+    applyNotice.value = null
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Could not load machines for this area.'
+    if (message.includes('API 409')) {
+      applyNotice.value = 'Plant equipment changed. Click Show machines again to reload this area.'
+      replaceAreaMachines(areaId, [])
+      const next = { ...areaNextCursor.value }
+      delete next[areaId]
+      areaNextCursor.value = next
+      plantRevision.value = null
+    } else {
+      applyNotice.value = message
+    }
   } finally {
     areaPageLoading.value = null
   }
@@ -398,15 +424,19 @@ async function selectAllScope() {
   try {
     const keys: string[] = []
     let cursor: string | undefined
+    let revision = plantRevision.value || undefined
     let guard = 0
     while (guard < 500) {
-      const page = await fetchPlantScopeKeys({
+      const page = await hierarchyFetchGate.run(() => fetchPlantScopeKeys({
         tenant: props.context.tenantId,
         vcpps: props.context.vcppsId,
         sku: requestedSku(),
         cursor,
+        revision,
         pageSize: 100,
-      })
+      }))
+      plantRevision.value = page.revision
+      revision = page.revision
       keys.push(...page.scopeKeys)
       if (!page.nextCursor) break
       cursor = page.nextCursor
@@ -495,7 +525,9 @@ function initializeSelectionFromContext() {
 async function applySelectedScope() {
   const coversWholePlant = totalMachines.value > 0 && selectedMachineCount.value === totalMachines.value
   if (!coversWholePlant && selectedMachineIds.value.length === 0) {
-    applyNotice.value = 'Select at least one machine, or use Select all for the whole plant.'
+    applyNotice.value = pagedMode.value
+      ? 'Show machines for an area, tick at least one machine (or Select all), then Apply.'
+      : 'Select at least one machine, or use Select all for the whole plant.'
     return
   }
   const scopedMachineIds = coversWholePlant ? [] : selectedMachineIds.value
@@ -559,6 +591,7 @@ async function loadHierarchy() {
   error.value = null
   showTechnicalDetails.value = false
   pagedMode.value = false
+  plantRevision.value = null
   areaNextCursor.value = {}
   try {
     const sku = requestedSku()
@@ -568,6 +601,7 @@ async function loadHierarchy() {
         vcpps: props.context.vcppsId,
         sku,
       })
+      plantRevision.value = manifest.revision
       if (manifest.smallPlant) {
         hierarchy.value = await fetchPlantHierarchyV2({
           tenant: props.context.tenantId,
@@ -584,6 +618,7 @@ async function loadHierarchy() {
       }
     } catch {
       // Keep the familiar full hierarchy if the manifest endpoint is unavailable.
+      plantRevision.value = null
       hierarchy.value = await fetchPlantHierarchyV2({
         tenant: props.context.tenantId,
         vcpps: props.context.vcppsId,
@@ -643,6 +678,13 @@ watch(
           </p>
           <p v-if="pagedMode" class="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Area counts are loaded. Machine cards load 20 at a time. Opening a machine loads its signals.
+          </p>
+          <p
+            v-if="computeInProgress"
+            class="mt-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            {{ runStageSentence || 'The run is still reading telemetry.' }}
+            You can browse and select machines now; Apply updates the run when you are ready.
           </p>
         </div>
         <div
