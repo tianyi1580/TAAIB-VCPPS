@@ -41,7 +41,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 | Item | State |
 |---|---|
 | CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
-| CP00 server trace (ws-a log, correlation id, which SQL ran) | not captured |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | unavailable — container recreated many times; 2026-10-17 journal search empty |
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
@@ -535,5 +535,9 @@ ls -la /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' intelligence-ws-
 ```
 
 If those files are empty, say so in the next entry; do not invent a server span. Mitigation (save returns, compute continues) stays the A-G05 disposition until a real log appears.
+
+## 2026-10-17 — CP00 server log for 13 Oct 504 is gone
+
+On the webserver host, `intelligence-ws-a` (and the other Intelligence containers) were recreated after later deploys. `docker ps` shows containers started minutes ago. `journalctl -u docker` for `2026-10-13 09:50`–`10:30` with filters `ws-a|modeling-context|504|traceback` returned empty. There is no recoverable ws-a span for that POST. A-G05 stays on the browser capture plus the save/compute mitigation. Do not invent a server trace.
 
 
