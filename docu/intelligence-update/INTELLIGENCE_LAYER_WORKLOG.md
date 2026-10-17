@@ -586,6 +586,12 @@ Slide 24. Models (`trained_model.pkl` / `scaler.pkl`) stay with the other develo
 
 Not a CP03 PASS. Live CCPP still has to show the same 289,920-row window after deploy. A-G03 model files are unchanged.
 
+## 2026-10-17 — Time window pickers no longer reset each other
+
+Setting Start then End on the configuration form used to write both fields back to the full available lookback whenever Start was briefly after End (datetime-local often lands on midnight while the operator is still picking the hour). That is why the 13 Oct 11:45–15:45 check kept jumping to ~11.9M points.
+
+The count still refreshes from Start/End. A field outside available data is nudged onto the bound. A mid-edit inverted pair is left in place and labeled; it is not replaced by the 7-day range.
+
 
 
 
