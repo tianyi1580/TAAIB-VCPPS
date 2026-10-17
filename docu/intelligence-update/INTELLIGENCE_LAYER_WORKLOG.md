@@ -598,6 +598,10 @@ Operator set plant Combined cycle power plant / `…1791367718720`, Start **13 O
 
 First Open after the picker/SCL-07–11 deploys showed SCL-12 restart: Failed + "The server restarted before this run finished." Setup stayed. **Retry this run** then finished Current: Timescale, Influx event tables unused, **0 of 906** document signals with no rows (560 sensors, 346 actuators), throughput **234.67** from skuProduction. Same window as 16 Oct. The first fail is a process-token mismatch after `ws-a` came up or was recreated, not a wrong Timescale count.
 
+## 2026-10-17 — georgia-tech/production refreshed from main
+
+Merged current `main` into `georgia-tech/production` (`d9fa3ac`) and pushed that branch only. GT-only commits stay. No push to `main`. They now have SCL-04/05, SCL-07–11, the picker fix, and the live CCPP notes.
+
 
 
 
