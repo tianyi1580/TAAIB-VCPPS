@@ -902,7 +902,11 @@ const loadingLabel = computed(() => {
         </div>
 
         <div v-if="mountedPages.includes('Plant Hierarchy')" v-show="activePage === 'Plant Hierarchy'" class="px-6 py-4">
-          <PlantHierarchy :context="context" />
+          <PlantHierarchy
+            :context="context"
+            :compute-in-progress="computeInProgress"
+            :run-stage-sentence="runStageSentence"
+          />
         </div>
 
         <div v-if="showGenAITab && mountedPages.includes('GenAI Assistant')" v-show="activePage === 'GenAI Assistant'" class="min-h-full">

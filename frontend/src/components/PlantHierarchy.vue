@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { fetchPlantHierarchyV2, fetchPlantMachineDetail, fetchPlantMachinePage, fetchPlantManifest, fetchPlantScopeKeys, updateModelingContextMachineScope } from '../api/dashboard'
 import { useModelingContext } from '../composables/useModelingContext'
 import { formatLocalTimeRange } from '../utils/displayLabels'
+import { hierarchyFetchGate } from '../utils/fetchGate'
 import type {
   ModelingContextContract,
   PlantHierarchyV2DetailItem,
@@ -28,6 +29,9 @@ const sectionLabels: Array<{ key: MachineSectionKey; title: string }> = [
 
 const props = defineProps<{
   context: ModelingContextContract
+  /** Slide 22 SCL-05: hierarchy stays usable while Overview compute continues. */
+  computeInProgress?: boolean
+  runStageSentence?: string
 }>()
 
 const { setContext } = useModelingContext()
@@ -369,7 +373,7 @@ async function loadAreaPage(areaId: string) {
   }
   areaPageLoading.value = areaId
   try {
-    const page = await fetchPlantMachinePage({
+    const page = await hierarchyFetchGate.run(() => fetchPlantMachinePage({
       tenant: props.context.tenantId,
       vcpps: props.context.vcppsId,
       sku: requestedSku(),
@@ -377,7 +381,7 @@ async function loadAreaPage(areaId: string) {
       cursor: areaNextCursor.value[areaId] || undefined,
       revision: plantRevision.value || undefined,
       pageSize: 20,
-    })
+    }))
     plantRevision.value = page.revision
     const current = hierarchy.value.process_areas.find((item) => item.id === areaId)
     replaceAreaMachines(areaId, [...(current?.machines ?? []), ...page.machines.map(cardFromPage)])
@@ -423,14 +427,14 @@ async function selectAllScope() {
     let revision = plantRevision.value || undefined
     let guard = 0
     while (guard < 500) {
-      const page = await fetchPlantScopeKeys({
+      const page = await hierarchyFetchGate.run(() => fetchPlantScopeKeys({
         tenant: props.context.tenantId,
         vcpps: props.context.vcppsId,
         sku: requestedSku(),
         cursor,
         revision,
         pageSize: 100,
-      })
+      }))
       plantRevision.value = page.revision
       revision = page.revision
       keys.push(...page.scopeKeys)
@@ -674,6 +678,13 @@ watch(
           </p>
           <p v-if="pagedMode" class="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Area counts are loaded. Machine cards load 20 at a time. Opening a machine loads its signals.
+          </p>
+          <p
+            v-if="computeInProgress"
+            class="mt-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            {{ runStageSentence || 'The run is still reading telemetry.' }}
+            You can browse and select machines now; Apply updates the run when you are ready.
           </p>
         </div>
         <div

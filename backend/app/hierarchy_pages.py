@@ -18,6 +18,9 @@ from .vcpps_sku import process_areas_by_sku_from_payload
 SMALL_PLANT_MACHINE_LIMIT = 4
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+# Slide 22 SCL-04: clients should not open more than this many page fetches at once.
+# Enforced in the Intelligence UI fetch gate; pageSize is also capped above.
+MAX_HIERARCHY_FETCH_CONCURRENCY = 2
 _TOKEN_PREFIX = "v1"
 
 
