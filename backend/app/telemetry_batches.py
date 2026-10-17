@@ -54,6 +54,11 @@ def machine_ids_from_context(context: Optional[Dict[str, Any]]) -> List[str]:
             raw = str(item or "").strip()
             if "::" not in raw:
                 continue
-            _area, machine_id = raw.split("::", 1)
-            collected.append(machine_id)
-    return dedupe_ids(collected)
+            collected.append(raw)
+    # Cards may send area::bare or area::area::bare; Timescale uses the bare id.
+    bare = [
+        (str(item).split("::")[-1] if "::" in str(item) else str(item)).strip()
+        for item in collected
+        if str(item).strip()
+    ]
+    return dedupe_ids(bare)

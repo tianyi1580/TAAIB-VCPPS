@@ -93,7 +93,7 @@ class HierarchyPagesTest(unittest.TestCase):
 
     def test_scope_keys_match_the_card_id_the_screen_already_wraps(self):
         page = page_scope_keys(_payload(5), "SKU1", page_size=100)
-        self.assertEqual(page["scopeKeys"][0], "P1::P1::P1M1")
+        self.assertEqual(page["scopeKeys"][0], "P1::P1M1")
         self.assertIsNone(page["nextCursor"])
         self.assertEqual(page["totalMachines"], 5)
 

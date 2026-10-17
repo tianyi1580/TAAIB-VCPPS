@@ -549,5 +549,9 @@ Even when a finished simulation rarely changes in Mongo, paging must still retur
 - If the live document no longer matches, the API returns **409** and the UI asks the operator to reload Plant Hierarchy — it does not invent duplicates or skip machines.
 - Part 2 (manifest + pages) is unchanged in purpose. Part 3 makes those pages safe across refresh/resume.
 
+## 2026-10-17 — Hierarchy paging UX fix after live check
+
+Live CCPP: first **Show machines** could show a false "Plant equipment changed" (409) because the first page also compared the client revision. That check now runs only when a continuation cursor is present. The notice clears when a page loads. Scope keys stay `area::bare` (not double-prefixed), and Apply sends bare machine ids for Timescale. Apply still needs a saved run id and at least one ticked machine (or Select all).
+
 
 

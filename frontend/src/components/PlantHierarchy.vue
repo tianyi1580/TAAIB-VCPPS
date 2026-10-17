@@ -83,13 +83,15 @@ const hierarchyInfoMessages = computed(() => {
 const wholeNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 
 function machineScopeKey(areaId: string, machineId: string): string {
+  // Page cards already use area::bare (e.g. P1::P1M1). Do not prefix again.
+  if (machineId.includes('::')) return machineId
   return `${areaId}::${machineId}`
 }
 
 function machineIdFromScopeKey(scopeKey: string): string {
-  const delimiterIndex = scopeKey.indexOf('::')
-  if (delimiterIndex === -1) return scopeKey
-  return scopeKey.slice(delimiterIndex + 2)
+  // Bare Timescale / document machine id is the last segment.
+  const parts = scopeKey.split('::')
+  return parts[parts.length - 1] || scopeKey
 }
 
 function areaIdFromScopeKey(scopeKey: string): string {
@@ -139,7 +141,11 @@ const focusedMachineWithArea = computed(() => {
   const targetMachineId = machineIdFromScopeKey(focusedMachineScopeKey.value)
   const area = hierarchy.value.process_areas.find((item) => item.id === targetAreaId)
   if (!area) return null
-  const machine = area.machines.find((item) => item.id === targetMachineId)
+  const machine = area.machines.find((item) => (
+    item.id === focusedMachineScopeKey.value
+    || item.id === targetMachineId
+    || machineIdFromScopeKey(item.id) === targetMachineId
+  ))
   if (machine) return { area, machine }
   return null
 })
@@ -376,10 +382,11 @@ async function loadAreaPage(areaId: string) {
     const current = hierarchy.value.process_areas.find((item) => item.id === areaId)
     replaceAreaMachines(areaId, [...(current?.machines ?? []), ...page.machines.map(cardFromPage)])
     areaNextCursor.value = { ...areaNextCursor.value, [areaId]: page.nextCursor ?? null }
+    applyNotice.value = null
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Could not load machines for this area.'
     if (message.includes('API 409')) {
-      applyNotice.value = 'Plant equipment changed. Open Plant Hierarchy again to reload the real list.'
+      applyNotice.value = 'Plant equipment changed. Click Show machines again to reload this area.'
       replaceAreaMachines(areaId, [])
       const next = { ...areaNextCursor.value }
       delete next[areaId]
@@ -514,7 +521,9 @@ function initializeSelectionFromContext() {
 async function applySelectedScope() {
   const coversWholePlant = totalMachines.value > 0 && selectedMachineCount.value === totalMachines.value
   if (!coversWholePlant && selectedMachineIds.value.length === 0) {
-    applyNotice.value = 'Select at least one machine, or use Select all for the whole plant.'
+    applyNotice.value = pagedMode.value
+      ? 'Show machines for an area, tick at least one machine (or Select all), then Apply.'
+      : 'Select at least one machine, or use Select all for the whole plant.'
     return
   }
   const scopedMachineIds = coversWholePlant ? [] : selectedMachineIds.value

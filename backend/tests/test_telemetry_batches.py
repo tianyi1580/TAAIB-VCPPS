@@ -25,6 +25,12 @@ class TelemetryBatchTest(unittest.TestCase):
         )
         self.assertEqual(ids, ["P10M1", "P10M2"])
 
+    def test_double_prefixed_scope_keys_still_yield_bare_ids(self):
+        ids = machine_ids_from_context(
+            {"workflowScope": {"selectedMachineScopeKeys": ["P10::P10::P10M1"]}}
+        )
+        self.assertEqual(ids, ["P10M1"])
+
 
 if __name__ == "__main__":
     unittest.main()

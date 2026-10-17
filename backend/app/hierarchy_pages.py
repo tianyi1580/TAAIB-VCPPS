@@ -179,11 +179,12 @@ def _resolve_page_offset(
     requested_revision: Optional[str],
 ) -> int:
     """First page needs no token. Later pages must match the live document revision."""
-    if requested_revision and requested_revision != current_revision:
-        raise RevisionMismatchError(current_revision, requested_revision)
     raw = str(cursor or "").strip()
     if not raw:
+        # Opening "Show machines" establishes the live revision in the response.
         return 0
+    if requested_revision and requested_revision != current_revision:
+        raise RevisionMismatchError(current_revision, requested_revision)
     if raw.isdigit():
         # Part 2 clients: only allow a bare offset when they also send the live revision.
         if not requested_revision:
@@ -256,8 +257,7 @@ def page_scope_keys(
         area_id = str(area.get("id") or area.get("name") or "area")
         machines = [item for item in (area.get("machineries") or []) if isinstance(item, dict)]
         for index, machine in enumerate(machines):
-            machine_id = _machine_id(area_id, machine, index)
-            keys.append(f"{area_id}::{machine_id}")
+            keys.append(_machine_id(area_id, machine, index))
     next_offset = offset + size
     return {
         "revision": current_revision,
