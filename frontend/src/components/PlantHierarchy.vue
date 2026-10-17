@@ -36,6 +36,7 @@ const hierarchy = ref<PlantHierarchyV2Response | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 const pagedMode = ref(false)
+const plantRevision = ref<string | null>(null)
 const areaNextCursor = ref<Record<string, string | null>>({})
 const areaPageLoading = ref<string | null>(null)
 const scopeLoading = ref(false)
@@ -368,11 +369,25 @@ async function loadAreaPage(areaId: string) {
       sku: requestedSku(),
       areaId,
       cursor: areaNextCursor.value[areaId] || undefined,
+      revision: plantRevision.value || undefined,
       pageSize: 20,
     })
+    plantRevision.value = page.revision
     const current = hierarchy.value.process_areas.find((item) => item.id === areaId)
     replaceAreaMachines(areaId, [...(current?.machines ?? []), ...page.machines.map(cardFromPage)])
     areaNextCursor.value = { ...areaNextCursor.value, [areaId]: page.nextCursor ?? null }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'Could not load machines for this area.'
+    if (message.includes('API 409')) {
+      applyNotice.value = 'Plant equipment changed. Open Plant Hierarchy again to reload the real list.'
+      replaceAreaMachines(areaId, [])
+      const next = { ...areaNextCursor.value }
+      delete next[areaId]
+      areaNextCursor.value = next
+      plantRevision.value = null
+    } else {
+      applyNotice.value = message
+    }
   } finally {
     areaPageLoading.value = null
   }
@@ -398,6 +413,7 @@ async function selectAllScope() {
   try {
     const keys: string[] = []
     let cursor: string | undefined
+    let revision = plantRevision.value || undefined
     let guard = 0
     while (guard < 500) {
       const page = await fetchPlantScopeKeys({
@@ -405,8 +421,11 @@ async function selectAllScope() {
         vcpps: props.context.vcppsId,
         sku: requestedSku(),
         cursor,
+        revision,
         pageSize: 100,
       })
+      plantRevision.value = page.revision
+      revision = page.revision
       keys.push(...page.scopeKeys)
       if (!page.nextCursor) break
       cursor = page.nextCursor
@@ -559,6 +578,7 @@ async function loadHierarchy() {
   error.value = null
   showTechnicalDetails.value = false
   pagedMode.value = false
+  plantRevision.value = null
   areaNextCursor.value = {}
   try {
     const sku = requestedSku()
@@ -568,6 +588,7 @@ async function loadHierarchy() {
         vcpps: props.context.vcppsId,
         sku,
       })
+      plantRevision.value = manifest.revision
       if (manifest.smallPlant) {
         hierarchy.value = await fetchPlantHierarchyV2({
           tenant: props.context.tenantId,
@@ -584,6 +605,7 @@ async function loadHierarchy() {
       }
     } catch {
       // Keep the familiar full hierarchy if the manifest endpoint is unavailable.
+      plantRevision.value = null
       hierarchy.value = await fetchPlantHierarchyV2({
         tenant: props.context.tenantId,
         vcpps: props.context.vcppsId,

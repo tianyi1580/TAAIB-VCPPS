@@ -1825,10 +1825,11 @@ def get_plant_hierarchy_area_machines(
     vcpps: str = Query(...),
     sku: Optional[str] = Query(default=None),
     cursor: Optional[str] = Query(default=None),
+    revision: Optional[str] = Query(default=None),
     pageSize: int = Query(default=20, ge=1, le=100),
 ):
-    """Slide 22 SCL-02. One page of machine cards. Signal lists are not included."""
-    from .hierarchy_pages import page_area_machines
+    """Slide 22 SCL-02/SCL-03. One page of machine cards. Cursor carries plant revision."""
+    from .hierarchy_pages import RevisionMismatchError, page_area_machines
 
     try:
         payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
@@ -1841,11 +1842,23 @@ def get_plant_hierarchy_area_machines(
             cursor=cursor,
             page_size=pageSize,
             paused_machines=paused,
+            revision=revision,
         )
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Process area {area_id} was not found")
+    except RevisionMismatchError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Plant hierarchy changed since this page started. "
+                f"Reload the area list. currentRevision={exc.current_revision}"
+            ),
+        ) from exc
     except ValueError:
-        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+        raise HTTPException(
+            status_code=400,
+            detail="cursor must be a continuation token from the previous page (with revision)",
+        )
     except HTTPException:
         raise
     except Exception as exc:
@@ -1859,16 +1872,34 @@ def get_plant_hierarchy_scope_keys(
     vcpps: str = Query(...),
     sku: Optional[str] = Query(default=None),
     cursor: Optional[str] = Query(default=None),
+    revision: Optional[str] = Query(default=None),
     pageSize: int = Query(default=100, ge=1, le=100),
 ):
-    """Slide 22 SCL-02. Machine selection keys, paged. No sensor or actuator bodies."""
-    from .hierarchy_pages import page_scope_keys
+    """Slide 22 SCL-02/SCL-03. Machine selection keys, paged. Cursor carries plant revision."""
+    from .hierarchy_pages import RevisionMismatchError, page_scope_keys
 
     try:
         payload, resolved_sku, _storage, _warning = _hierarchy_document(tenant, vcpps, sku)
-        page = page_scope_keys(payload, resolved_sku, cursor=cursor, page_size=pageSize)
+        page = page_scope_keys(
+            payload,
+            resolved_sku,
+            cursor=cursor,
+            page_size=pageSize,
+            revision=revision,
+        )
+    except RevisionMismatchError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Plant hierarchy changed since this page started. "
+                f"Reload Select all. currentRevision={exc.current_revision}"
+            ),
+        ) from exc
     except ValueError:
-        raise HTTPException(status_code=400, detail="cursor must be a page offset")
+        raise HTTPException(
+            status_code=400,
+            detail="cursor must be a continuation token from the previous page (with revision)",
+        )
     except HTTPException:
         raise
     except Exception as exc:

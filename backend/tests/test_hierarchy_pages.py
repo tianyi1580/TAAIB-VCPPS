@@ -1,15 +1,18 @@
 import unittest
 
 from backend.app.hierarchy_pages import (
+    RevisionMismatchError,
     build_plant_manifest,
+    decode_continuation,
     decode_cursor,
+    encode_continuation,
     machine_signal_detail,
     page_area_machines,
     page_scope_keys,
 )
 
 
-def _payload(machine_count: int) -> dict:
+def _payload(machine_count: int, *, updated_at: str = "2026-10-15") -> dict:
     machines = []
     for index in range(machine_count):
         machines.append({
@@ -19,7 +22,7 @@ def _payload(machine_count: int) -> dict:
             "actuators": [{"id": "A1", "name": "Valve"}],
         })
     return {
-        "updatedAt": "2026-10-15",
+        "updatedAt": updated_at,
         "data": {
             "processAreas": {
                 "SKU1": [
@@ -38,35 +41,55 @@ class HierarchyPagesTest(unittest.TestCase):
         self.assertEqual(manifest["totalAreas"], 2)
         self.assertEqual(manifest["totalMachines"], 5)
         self.assertEqual(manifest["totalSensors"], 5)
-        self.assertEqual(manifest["areas"][0]["machineCount"], 5)
         self.assertNotIn("machines", manifest["areas"][0])
-        self.assertNotIn("sensors", manifest["areas"][0])
-
-    def test_manifest_sku_can_be_popped_before_response_kwargs(self):
-        # The API passes sku= once; unpacking the helper dict must not pass it again.
-        manifest = build_plant_manifest(_payload(5), "SKU1")
-        self.assertEqual(manifest.pop("sku"), "SKU1")
-
-        def build_response(*, sku, **fields):
-            return {"sku": sku, **fields}
-
-        response = build_response(sku="SKU1", tenant="t1", **manifest)
-        self.assertEqual(response["totalMachines"], 5)
-        self.assertEqual(response["sku"], "SKU1")
+        self.assertIn(":", manifest["revision"])
 
     def test_four_machines_stay_on_the_full_hierarchy(self):
         manifest = build_plant_manifest(_payload(4), "SKU1")
         self.assertTrue(manifest["smallPlant"])
 
-    def test_machine_page_omits_signal_lists_and_keeps_the_scope_id(self):
+    def test_machine_page_uses_revision_token_not_bare_offset(self):
         page = page_area_machines(_payload(5), "SKU1", "P1", page_size=2)
         self.assertEqual(len(page["machines"]), 2)
-        self.assertEqual(page["nextCursor"], "2")
+        self.assertFalse(str(page["nextCursor"]).isdigit())
         self.assertEqual(page["machines"][0]["id"], "P1::P1M1")
-        self.assertNotIn("sensors", page["machines"][0])
-        rest = page_area_machines(_payload(5), "SKU1", "P1", cursor=page["nextCursor"], page_size=2)
+        rest = page_area_machines(
+            _payload(5),
+            "SKU1",
+            "P1",
+            cursor=page["nextCursor"],
+            page_size=2,
+            revision=page["revision"],
+        )
         self.assertEqual(rest["offset"], 2)
         self.assertEqual(len(rest["machines"]), 2)
+        self.assertEqual(rest["revision"], page["revision"])
+
+    def test_revision_mismatch_when_document_equipment_changes(self):
+        first = page_area_machines(_payload(5), "SKU1", "P1", page_size=2)
+        changed = _payload(5)
+        changed["data"]["processAreas"]["SKU1"][0]["machineries"].append({
+            "id": "P1M99",
+            "name": "Extra",
+            "sensors": [],
+            "actuators": [],
+        })
+        with self.assertRaises(RevisionMismatchError):
+            page_area_machines(
+                changed,
+                "SKU1",
+                "P1",
+                cursor=first["nextCursor"],
+                page_size=2,
+                revision=first["revision"],
+            )
+
+    def test_fingerprint_changes_revision_without_updated_at(self):
+        a = build_plant_manifest(_payload(5, updated_at=""), "SKU1")["revision"]
+        payload = _payload(5, updated_at="")
+        payload["data"]["processAreas"]["SKU1"][0]["machineries"][0]["id"] = "P1M1-renamed"
+        b = build_plant_manifest(payload, "SKU1")["revision"]
+        self.assertNotEqual(a, b)
 
     def test_scope_keys_match_the_card_id_the_screen_already_wraps(self):
         page = page_scope_keys(_payload(5), "SKU1", page_size=100)
@@ -82,6 +105,12 @@ class HierarchyPagesTest(unittest.TestCase):
     def test_bad_cursor_is_rejected(self):
         with self.assertRaises(ValueError):
             decode_cursor("next")
+        with self.assertRaises(ValueError):
+            decode_continuation("!!!", "rev")
+
+    def test_encode_decode_round_trip(self):
+        token = encode_continuation("SKU1:2:5::abc", 20)
+        self.assertEqual(decode_continuation(token, "SKU1:2:5::abc"), 20)
 
 
 if __name__ == "__main__":

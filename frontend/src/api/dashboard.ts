@@ -267,6 +267,7 @@ export async function fetchPlantManifest(query: PlantHierarchyV2Query): Promise<
 export async function fetchPlantMachinePage(query: PlantHierarchyV2Query & {
   areaId: string
   cursor?: string
+  revision?: string
   pageSize?: number
 }): Promise<PlantMachinePageResponse> {
   const params: Record<string, string> = {
@@ -275,6 +276,7 @@ export async function fetchPlantMachinePage(query: PlantHierarchyV2Query & {
   }
   if (query.sku) params.sku = query.sku
   if (query.cursor) params.cursor = query.cursor
+  if (query.revision) params.revision = query.revision
   if (query.pageSize) params.pageSize = String(query.pageSize)
   const res = await fetch(apiUrl(`/api/plant-hierarchy/areas/${encodeURIComponent(query.areaId)}/machines`, params))
   if (!res.ok) {
@@ -292,6 +294,7 @@ export async function fetchPlantMachinePage(query: PlantHierarchyV2Query & {
 
 export async function fetchPlantScopeKeys(query: PlantHierarchyV2Query & {
   cursor?: string
+  revision?: string
   pageSize?: number
 }): Promise<PlantScopeKeyPageResponse> {
   const params: Record<string, string> = {
@@ -301,6 +304,7 @@ export async function fetchPlantScopeKeys(query: PlantHierarchyV2Query & {
   }
   if (query.sku) params.sku = query.sku
   if (query.cursor) params.cursor = query.cursor
+  if (query.revision) params.revision = query.revision
   const res = await fetch(apiUrl('/api/plant-hierarchy/scope-keys', params))
   if (!res.ok) {
     let detail = res.statusText

@@ -11,13 +11,13 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **24%**. Gate A is not closed. The move from 18% is slide 22 SCL-01 and SCL-02 in code, plus the live inventory the operator opened on 2026-10-15.
+Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **27%**. Gate A is not closed. The move from 24% is slide 22 SCL-03 (revision-bound page tokens) on top of Part 2 SCL-01/SCL-02.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01 and SCL-02 are in code. The first hierarchy response for a plant with more than 4 machines is area counts. Machines load 20 at a time, and one machine's signals load when that card is opened. A plant with 4 machines or fewer still uses the full hierarchy. Not a PASS. |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01, SCL-02, and SCL-03 are in code. Manifest first; machines page with revision-bound tokens; mismatch returns 409. Small plant keeps full v2. Not a PASS (SCL-04/05 and live small-plant check remain). |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. A restart keeps that setup and records that the run stopped, and retry uses the same setup. The worker is still one thread in this process. The Timescale read is one batch of machines at a time, sensors and actuators. Apply on Plant Hierarchy stores the machine ids and starts that read again. Select all keeps the whole plant. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
@@ -32,7 +32,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 |---|---|---|---|
 | **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
-| **Part 3** (next) | Hierarchy paging correctness | Slide 22 **SCL-03** (then SCL-04 / SCL-05) | Not started. |
+| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03** (then SCL-04 / SCL-05) | SCL-03 in code: opaque continuation token + revision fingerprint of the live ordered equipment list. |
 
 **SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
 
@@ -539,5 +539,15 @@ If those files are empty, say so in the next entry; do not invent a server span.
 ## 2026-10-17 — CP00 server log for 13 Oct 504 is gone
 
 On the webserver host, `intelligence-ws-a` (and the other Intelligence containers) were recreated after later deploys. `docker ps` shows containers started minutes ago. `journalctl -u docker` for `2026-10-13 09:50`–`10:30` with filters `ws-a|modeling-context|504|traceback` returned empty. There is no recoverable ws-a span for that POST. A-G05 stays on the browser capture plus the save/compute mitigation. Do not invent a server trace.
+
+## 2026-10-17 — Part 3 SCL-03 continuation tokens
+
+Even when a finished simulation rarely changes in Mongo, paging must still return the **real ordered equipment list** the operator started from. A bare `cursor=20` cannot prove that.
+
+- `revision` is `sku:areas:machines:updatedAt:` plus a short hash of every ordered machine id. Add/rename/reorder equipment changes the revision even if `updatedAt` is empty.
+- `nextCursor` is an opaque token (`v1|revision|offset`, base64). The next page must carry that token (and may also send `revision=`).
+- If the live document no longer matches, the API returns **409** and the UI asks the operator to reload Plant Hierarchy — it does not invent duplicates or skip machines.
+- Part 2 (manifest + pages) is unchanged in purpose. Part 3 makes those pages safe across refresh/resume.
+
 
 
