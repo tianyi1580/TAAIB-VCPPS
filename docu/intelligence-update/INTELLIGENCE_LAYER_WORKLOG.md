@@ -24,6 +24,18 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
 
+## Weekly parts (how to tell weeks apart)
+
+Use these labels in standup / boss notes. Dated entries below stay as history.
+
+| Part | Week focus | Deck ids | State |
+|---|---|---|---|
+| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
+| **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
+| **Part 3** (next) | Hierarchy paging correctness | Slide 22 **SCL-03** (then SCL-04 / SCL-05) | Not started. |
+
+**SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
+
 ## Status
 
 | Item | State |
@@ -440,9 +452,9 @@ The operator opened `GET /api/telemetry-access` on the running site. The body sa
 
 Live Plant Hierarchy showed `API 500` on `GET /api/plant-hierarchy/manifest`. The helper returned `sku` and the handler also passed `sku=`, so response construction raised. The handler now drops the helper `sku` before building the body. The UI falls back to the full hierarchy if the manifest call still fails.
 
-## 2026-10-15 — Hierarchy manifest and machine pages
+## 2026-10-15 — Hierarchy manifest and machine pages (**Part 2**)
 
-Slide 22 SCL-01 and SCL-02. Slide 28 SCL-19 keeps the familiar screen for a small plant.
+Slide 22 SCL-01 and SCL-02. This is **Part 2** of the weekly program (see table at top). Slide 28 SCL-19 keeps the familiar screen for a small plant. **Part 3** is SCL-03 (stable tokens + revision), not started here.
 
 - `GET /api/plant-hierarchy/manifest` returns area ids, labels, and machine/sensor/actuator counts. It does not return machine cards or signal lists.
 - A plant with more than 4 machines uses that manifest first. **Show machines** loads 20 cards. **Load more machines** uses the next cursor. Opening a card loads that machine's sensors and actuators.
@@ -505,5 +517,23 @@ Plant: Combined cycle power plant. jpsco. Simulation left Running. Screenshots i
 - Scoring stage: `2026-10-16-intelligence-scoring-selected-window.png`
 - Finished Current; Timescale; 0 of 906 gaps; document KPIs: `2026-10-16-intelligence-current-timescale-kpis.png`
 - Trend history for the selected window, then future after Forecast starts: `2026-10-16-intelligence-trend-selected-window.png`
+
+## 2026-10-17 — Part 2 closed in notes; Part 3 is SCL-03; CP00 log still open
+
+**Part 2** (SCL-01 / SCL-02 hierarchy + progressive CCPP UX) is the shipped week slice. Next coding week is **Part 3 = Slide 22 SCL-03**: stable continuation tokens, revision on every page, no missing/duplicated equipment on paging, refresh, resume, or mutation. SCL-04 / SCL-05 follow after that.
+
+**CP00 / A-G05 server trace.** Browser evidence for `2026-10-13T10:11:06Z` exists. To try recovering `intelligence-ws-a` logs on the webserver host (may already be rotated after recreates):
+
+```bash
+# On the webserver host, from the compose project directory
+docker logs intelligence-ws-a --since "2026-10-13T09:50:00Z" --until "2026-10-13T10:30:00Z" 2>&1 | tee /tmp/ws-a-2026-10-13-504.txt
+
+# If the container was recreated and that window is empty, check whether the host still has old json logs
+sudo journalctl -u docker --since "2026-10-13 09:50:00" --until "2026-10-13 10:30:00" 2>&1 | rg -i "ws-a|modeling-context|504|traceback" | tee /tmp/ws-a-2026-10-13-journal.txt
+
+ls -la /var/lib/docker/containers/$(docker inspect -f '{{.Id}}' intelligence-ws-a)/*-json.log 2>/dev/null
+```
+
+If those files are empty, say so in the next entry; do not invent a server span. Mitigation (save returns, compute continues) stays the A-G05 disposition until a real log appears.
 
 
