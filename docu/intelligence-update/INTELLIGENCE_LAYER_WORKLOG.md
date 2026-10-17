@@ -594,7 +594,9 @@ The count still refreshes from Start/End. A field outside available data is nudg
 
 ## 2026-10-17 — Live CCPP window still 289,920 after SCL-07–11
 
-Operator set plant Combined cycle power plant / `…1791367718720`, Start **13 Oct 2026 11:45 AM**, End **13 Oct 2026 3:45 PM**. Form line: **289,920** data points, sensors and actuators, whole plant (Timescale). Available lookback stayed Oct 10–17 and is no longer the selected count. That is the SCL-07 window predicate on the ordinary dashboard interaction. Open Dashboard is the next live step (compute still has to read that same window).
+Operator set plant Combined cycle power plant / `…1791367718720`, Start **13 Oct 2026 11:45 AM**, End **13 Oct 2026 3:45 PM**. Form line: **289,920** data points, sensors and actuators, whole plant (Timescale). Available lookback stayed Oct 10–17 and is no longer the selected count. That is the SCL-07 window predicate on the ordinary dashboard interaction.
+
+First Open after the picker/SCL-07–11 deploys showed SCL-12 restart: Failed + "The server restarted before this run finished." Setup stayed. **Retry this run** then finished Current: Timescale, Influx event tables unused, **0 of 906** document signals with no rows (560 sensors, 346 actuators), throughput **234.67** from skuProduction. Same window as 16 Oct. The first fail is a process-token mismatch after `ws-a` came up or was recreated, not a wrong Timescale count.
 
 
 
