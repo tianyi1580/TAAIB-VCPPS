@@ -1447,6 +1447,22 @@ def _run_spark_materialization_if_enabled(
     ]
     if os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"):
         cmd.extend(["--output-root", str(os.getenv("SPARK_LAKEHOUSE_OUTPUT_ROOT"))])
+    if os.getenv("RUN_COMPUTE_CHECKPOINT_ROOT"):
+        cmd.extend(["--checkpoint-dir", str(os.getenv("RUN_COMPUTE_CHECKPOINT_ROOT"))])
+    # Mid-job resume: spark auto-loads matching Timescale partition checkpoints
+    # for this run_id unless an explicit slice index is forced via env.
+    resume_slice = (os.getenv("RUN_COMPUTE_RESUME_FROM_SLICE") or "").strip()
+    if resume_slice.isdigit():
+        cmd.extend(["--resume-from-slice", resume_slice])
+
+    def _clear_read_checkpoint() -> None:
+        try:
+            from .compute_read_checkpoint import clear_checkpoint
+
+            clear_checkpoint(run_id)
+        except Exception:
+            logger.exception("Could not clear compute read checkpoint: run_id=%s", run_id)
+
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=int(os.getenv("SPARK_MATERIALIZE_TIMEOUT_SEC", "900")))
     if proc.returncode != 0:
         err_blob = (proc.stderr or "") + "\n" + (proc.stdout or "")
@@ -1470,6 +1486,7 @@ def _run_spark_materialization_if_enabled(
                         "status": boot_status,
                         "applied": True,
                     }
+                    _clear_read_checkpoint()
                     return True, "ok_after_pyspark_bootstrap", output_payload
                 err_blob = (retry_proc.stderr or "") + "\n" + (retry_proc.stdout or "")
             else:
@@ -1477,6 +1494,7 @@ def _run_spark_materialization_if_enabled(
                 return False, f"spark_materialization_failed:pyspark_missing:{boot_status}:{cleaned_boot}", {}
         if "Manifest already exists for run_id=" in err_blob and "manifest immutability prevents overwrite" in err_blob:
             output_root = _spark_lakehouse_root()
+            _clear_read_checkpoint()
             return (
                 True,
                 "manifest_exists_reuse",
@@ -1493,6 +1511,7 @@ def _run_spark_materialization_if_enabled(
             output_payload = {}
     except Exception:
         output_payload = {}
+    _clear_read_checkpoint()
     return True, "ok", output_payload
 
 

@@ -18,7 +18,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. Worker is still one thread in this process. Not a PASS. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -602,6 +602,16 @@ First Open after the picker/SCL-07–11 deploys showed SCL-12 restart: Failed + 
 
 Merged current `main` into `georgia-tech/production` (`d9fa3ac`) and pushed that branch only. GT-only commits stay. No push to `main`. They now have SCL-04/05, SCL-07–11, the picker fix, and the live CCPP notes.
 
+## 2026-10-19 — CP03 mid-job resume (Timescale partitions)
 
+Marek open item #1. Not a CP03 PASS.
 
+- After each finished time partition, `compute_read_checkpoint` writes a slice file + `checkpoint.json` under `RUN_COMPUTE_CHECKPOINT_ROOT` (or lakehouse/tmp).
+- `query_sensor_telemetry_batched` can continue from `resume_from_slice_index` (or auto when fingerprint matches).
+- Spark materializer enables checkpoints for the Timescale bronze read (`--resume-from-slice`, `--checkpoint-dir`).
+- `run_compute` clears the checkpoint after a successful materialization (including manifest-reuse).
+- Same window + machine scope resumes; a changed fingerprint clears and starts over.
+- Unit tests: `backend/tests/test_compute_read_checkpoint.py`. Concurrency gate tests already in `test_run_jobs.py`.
+
+Still open for CP03: external worker/queue, orchestration outside the uvicorn process.
 

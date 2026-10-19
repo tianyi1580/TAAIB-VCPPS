@@ -732,6 +732,9 @@ def query_sensor_telemetry_batched(
     signal_ids: Optional[Sequence[str]] = None,
     batch_size: Optional[int] = None,
     cancel: Optional[Callable[[], bool]] = None,
+    run_id: Optional[str] = None,
+    resume_from_slice_index: Optional[int] = None,
+    enable_checkpoint: bool = False,
 ) -> Tuple[Optional[pd.DataFrame], Dict[str, Any]]:
     """
     Read sensors and actuators for the window, one time and machine batch at a time.
@@ -739,7 +742,19 @@ def query_sensor_telemetry_batched(
     A machine list limits the read to that selection. No list means every
     machine that has rows in the window. A failed batch fails the read.
     Chunking changes HOW the window is read, not WHICH rows belong in it.
+
+    When enable_checkpoint and run_id are set, each finished time partition is
+    stored on disk so Retry can continue from resume_from_slice_index.
+    Pass resume_from_slice_index=None to auto-continue from a matching disk
+    checkpoint for this run_id and window fingerprint.
     """
+    from .compute_read_checkpoint import (
+        load_completed_frames,
+        matching_resume_index,
+        read_fingerprint,
+        save_completed_slice,
+    )
+
     selected = [str(item).strip() for item in (machine_ids or []) if str(item).strip()]
     signals = [str(item).strip() for item in (signal_ids or []) if str(item).strip()]
     explicit_machines = bool(selected)
@@ -776,20 +791,46 @@ def query_sensor_telemetry_batched(
     width = batch_size if batch_size is not None else _telemetry_batch_size()
     groups = chunk_ids(selected, width) if selected else [[]]
     signal_groups = chunk_ids(signals, _signal_batch_size()) if signals else [[]]
+    partition_hours = _partition_hours()
     slices = time_partitions(
         str(time_window_start_utc),
         str(time_window_end_utc),
-        _partition_hours(),
+        partition_hours,
     )
     if not slices:
         meta["detail"] = "invalid_time_window"
         return None, meta
+    fingerprint = read_fingerprint(
+        window_start=str(time_window_start_utc or ""),
+        window_end=str(time_window_end_utc or ""),
+        machine_ids=selected,
+        signal_ids=signals,
+        partition_hours=partition_hours,
+    )
+    if resume_from_slice_index is None and enable_checkpoint and run_id:
+        resume_at = matching_resume_index(str(run_id), fingerprint)
+    else:
+        resume_at = int(resume_from_slice_index or 0)
+    resume_at = max(0, min(resume_at, len(slices)))
     frames: List[pd.DataFrame] = []
     partition_stats: List[Dict[str, Any]] = []
     warn_rows = _partition_warn_rows()
     warn_bytes = _partition_warn_bytes()
+    meta["resumeFromSliceIndex"] = resume_at
+    meta["readFingerprint"] = fingerprint
+    if resume_at > 0 and run_id:
+        try:
+            frames.extend(load_completed_frames(str(run_id), up_to_slice_index=resume_at))
+            meta["resumedSlices"] = resume_at
+        except Exception as exc:
+            logger.exception("Could not load read checkpoint frames: run_id=%s", run_id)
+            meta["detail"] = f"checkpoint_load_failed:{exc}"
+            return None, meta
     try:
-        for slice_start, slice_end in slices:
+        for slice_index, (slice_start, slice_end) in enumerate(slices):
+            if slice_index < resume_at:
+                continue
+            slice_frames: List[pd.DataFrame] = []
             for group in groups:
                 for signal_group in signal_groups:
                     raise_if_cancelled(cancel)
@@ -811,6 +852,7 @@ def query_sensor_telemetry_batched(
                     stat = {
                         "start": slice_start,
                         "end": slice_end,
+                        "sliceIndex": slice_index,
                         "machines": list(group),
                         "signals": len(signal_group),
                         "rows": rows,
@@ -831,10 +873,24 @@ def query_sensor_telemetry_batched(
                     if frame is None:
                         meta["detail"] = part.get("detail") or "timescale_query_failed"
                         meta["failedMachineBatch"] = list(group)
+                        meta["failedSliceIndex"] = slice_index
                         meta["partitions"] = partition_stats[-20:]
                         return None, meta
                     if not frame.empty:
+                        slice_frames.append(frame)
                         frames.append(frame)
+            if enable_checkpoint and run_id:
+                slice_frame = pd.concat(slice_frames, ignore_index=True) if slice_frames else pd.DataFrame()
+                save_completed_slice(
+                    str(run_id),
+                    fingerprint=fingerprint,
+                    slice_index=slice_index,
+                    slice_start=slice_start,
+                    slice_end=slice_end,
+                    frame=slice_frame,
+                    slice_count=len(slices),
+                )
+                meta["nextSliceIndex"] = slice_index + 1
         if selected and not explicit_machines:
             raise_if_cancelled(cancel)
             frame, part = query_sensor_telemetry(
