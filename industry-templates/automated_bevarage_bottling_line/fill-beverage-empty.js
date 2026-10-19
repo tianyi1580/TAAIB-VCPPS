@@ -24,6 +24,7 @@ function loadXlsx() {
 }
 
 const XLSX = loadXlsx();
+const { applyRuntimeDefaults, packToWorkbook: sharedPackToWorkbook } = require('../_shared/sm-pack-workbook');
 
 const DIR = __dirname;
 const EMPTY_XLSX = path.join(DIR, 'Smart_Manufacturing_Automated_Beverage_Bottling_Line_EMPTY.xlsx');
@@ -577,75 +578,8 @@ function packToWorkbook(pack) {
     ['BP', 'Rule sensor (sensor0) time-based sinusoidal — no self-loop; other proximity sensors linked; level sinusoidal; actuators linear'],
     ['Protocol', pack.communicationProtocol],
   ];
-  const skus = [[
-    'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',
-    'dailyMinimumVolume', 'dailyTarget', 'maximumSimulationVolume',
-    'skuSwitchingMode', 'communicationProtocol',
-  ]];
-  Object.entries(pack.skuProduction || {}).forEach(([skuId, prod]) => {
-    const displayName = (pack.processAreas?.[skuId] || []).map((pa) => pa.skuDisplayName).find(Boolean) || skuId;
-    skus.push([
-      skuId, displayName, prod.volume, prod.dailyVolume, prod.minimumSimulationVolume,
-      prod.dailyMinimumVolume, prod.dailyTarget, prod.maximumSimulationVolume,
-      pack.skuSwitchingMode, pack.communicationProtocol,
-    ]);
-  });
-  const pas = [['skuId', 'paId', 'paName', 'skuDisplayName', 'outputType', 'isContinuous', 'wipBinCapacity', 'wipBinName', 'wipBinType', 'wipBinCap']];
-  const flow = [['skuId', 'paId', 'paName', 'machineId', 'machineName', 'capacity', 'direction', 'type', 'name', 'processArea']];
-  const sensors = [['skuId', 'paId', 'machineName', 'sensorId', 'sensorName', 'from', 'to', 'unit', 'behaviorType', 'linkedActuator', 'linkFunction', 'timePattern', 'randomness']];
-  const actuators = [['skuId', 'paId', 'machineName', 'actuatorId', 'actuatorName', 'from', 'to', 'unit', 'motionType', 'motionParamsJson']];
-  const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution']];
-  const rules = [['skuId', 'paId', 'machineName', 'sensorName', 'comparison', 'value', 'actuatorName', 'command', 'groupLogic', 'comment']];
-
-  Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
-    (areas || []).forEach((pa) => {
-      if (Array.isArray(pa.wipBins) && pa.wipBins.length) {
-        pa.wipBins.forEach((wb) => {
-          pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), wb.name, wb.type || 'intermediate', num(wb.capacity, 100)]);
-        });
-      } else {
-        pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), '', '', '']);
-      }
-      (pa.machineries || []).forEach((m) => {
-        (m.inputSources || []).forEach((src) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'input', src.type, src.name, src.processArea]);
-        });
-        (m.outputDestinations || []).forEach((dest) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'output', dest.type, dest.name, dest.processArea]);
-        });
-        (m.sensors || []).forEach((s) => {
-          sensors.push([skuId, pa.id, m.name, s.id || s.name, s.name, num(s.from), num(s.to), s.unit || '', s.behaviorType || '', s.linkedActuator || '', s.linkFunction || '', s.timePattern || '', num(s.randomness, 5)]);
-        });
-        (m.actuators || []).forEach((a) => {
-          actuators.push([skuId, pa.id, m.name, a.id || a.name, a.name, num(a.from), num(a.to), a.unit || '', a.motionType || '', JSON.stringify(a.motionParams || {})]);
-        });
-        Object.entries(m.ambp || {}).forEach(([family, cfg]) => {
-          ambp.push([skuId, pa.id, m.name, family, !!(cfg && cfg.enabled), (cfg && cfg.distribution) || '']);
-        });
-      });
-    });
-  });
-
-  (pack.plcLogic || []).forEach((rule) => {
-    const c = rule.conditions?.[0];
-    const a = rule.actions?.[0];
-    if (!c || !a) return;
-    rules.push([rule.sku, c.processArea, c.machine, c.sensor, c.comparison, c.value, a.actuator, a.command, rule.groupLogic || 'AND', rule.comment || '']);
-  });
-
-  const dropped = [['dropped'], ...((pack.dropped || []).map((d) => [d]))];
-  const wb = XLSX.utils.book_new();
-  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
-  add('README', readme);
-  add('SKUs', skus);
-  add('ProcessAreas', pas);
-  add('Flow', flow);
-  add('Rules', rules);
-  add('Sensors', sensors);
-  add('Actuators', actuators);
-  add('AMBP', ambp);
-  add('Dropped', dropped);
-  return wb;
+  // fix/v5: sheets/columns shared with the PLC Logic UI export (incl. optional v5 columns)
+  return sharedPackToWorkbook(XLSX, pack, readme);
 }
 
 console.log('Loading EMPTY xlsx…');
@@ -654,6 +588,9 @@ const empty = parseEmptyWorkbook(emptyWb);
 console.log('SKUs', Object.keys(empty.processAreas), 'PAs', Object.values(empty.processAreas).map((a) => a.length));
 console.log('Filling…');
 const filled = fillPack(empty);
+// fix/v5: generic runtime fields with neutral defaults (totalTarget = maximumSimulationVolume,
+// additive = true, productionUnit) -> SKUs columns + skuData; plant-level fields stay unset.
+applyRuntimeDefaults(filled, { productionUnit: 'units' });
 console.log('rules', filled.plcLogic.length, 'protocol', filled.communicationProtocol);
 fs.writeFileSync(OUT_JSON, JSON.stringify(filled, null, 2));
 console.log('Wrote', OUT_JSON, (fs.statSync(OUT_JSON).size / 1024).toFixed(1), 'KB');
