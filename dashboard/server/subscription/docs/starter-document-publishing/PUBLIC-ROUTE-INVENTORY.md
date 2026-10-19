@@ -16,18 +16,24 @@ Examples already live without tenant session:
 - `GET /api/subscription/public/industry-templates` — **related** to starters (dropdown only; no document bytes)
 - Invitation accept flows
 
-## New routes (Phase E — not implemented yet)
+## New routes (Phase E — implemented, flag off by default)
 
-Must be added explicitly; must **not** widen Keycloak bypass:
+App mounts (anonymous **only when** `STARTER_PUBLIC_PUBLISHING_ENABLED=true`):
 
-- `GET/HEAD /api/public/starter-use-cases` (+ detail, preview)
-- SPA: `/public/starter-use-cases`, `/embed/starter-use-cases`
+- `GET /api/public/starter-use-cases`
+- `GET /api/public/starter-use-cases/:templateId`
+- `GET/HEAD /api/public/starter-use-cases/:templateId/documents/:documentId/preview`
+SPA pages (Phase F — implemented; Keycloak skipped via `publicPaths.ts`):
+
+- `/public/starter-use-cases`, `/public/starter-use-cases/:templateId`
+- `/embed/starter-use-cases/:templateId` (allowlist origin: `https://tiemaccorporation.com`)
 
 ## Edge / oauth2
 
 - `client.tiemac.com` dashboard behind existing oauth2-proxy pattern
 - Intelligence and other hosts use separate oauth2 — **out of scope** for starter documents
+- **Before enabling the flag in staging/prod:** add oauth2/nginx exceptions for `/api/public/starter-use-cases` and `/public/starter-use-cases` only. Do not widen bypass for `/api/subscription/admin/*`.
 
-## Phase A rule
+## Phase A / E rule
 
-Document new paths in nginx/oauth2 only when Phase E mounts; regression-test that `/api/subscription/admin/*` stays protected.
+Regression-test that `/api/subscription/admin/*` stays protected after any public path allowlist change.

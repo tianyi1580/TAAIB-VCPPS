@@ -233,6 +233,88 @@ test('admin DTO omits storage keys and sha256', () => {
   assert.ok(!json.includes('"sha256"'));
 });
 
+console.log('\nPhase E public flag + DTO:');
+const {
+  isStarterPublicPublishingEnabled,
+} = require('../services/starterDocuments/starterDocumentPublicFlag');
+const { toPublicDocument: toPublicDocDto } = require('../services/starterDocuments/starterDocumentDomain');
+
+test('public publishing flag defaults off', () => {
+  const prev = process.env.STARTER_PUBLIC_PUBLISHING_ENABLED;
+  delete process.env.STARTER_PUBLIC_PUBLISHING_ENABLED;
+  assert.strictEqual(isStarterPublicPublishingEnabled(), false);
+  process.env.STARTER_PUBLIC_PUBLISHING_ENABLED = 'true';
+  assert.strictEqual(isStarterPublicPublishingEnabled(), true);
+  process.env.STARTER_PUBLIC_PUBLISHING_ENABLED = '0';
+  assert.strictEqual(isStarterPublicPublishingEnabled(), false);
+  if (prev === undefined) delete process.env.STARTER_PUBLIC_PUBLISHING_ENABLED;
+  else process.env.STARTER_PUBLIC_PUBLISHING_ENABLED = prev;
+});
+
+test('public document DTO exposes preview URL only', () => {
+  const useCase = {
+    id: 'tpl_demo',
+    ownerTenantId: 'co1',
+    publication: 'published',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const document = {
+    id: 'doc1',
+    useCaseId: 'tpl_demo',
+    ownerTenantId: 'co1',
+    title: 'Pack',
+    description: 'd',
+    category: 'general',
+    sortOrder: 1,
+    publication: 'published',
+    visibility: 'public',
+    activeRevisionId: 'rev1',
+  };
+  const revision = {
+    id: 'rev1',
+    attachmentId: 'doc1',
+    status: 'active',
+    scanStatus: 'clean',
+    previewStatus: 'ready',
+    previewMime: 'application/pdf',
+    previewStorageKey: 'previews/00000000-0000-4000-8000-000000000001',
+    ordinal: 1,
+  };
+  const dto = toPublicDocDto({ useCase, document, revision });
+  assert.strictEqual(dto.previewUrl, '/api/public/starter-use-cases/tpl_demo/documents/doc1/preview');
+  assert.strictEqual(dto.mime, 'application/pdf');
+  assert.ok(!JSON.stringify(dto).includes('previewStorageKey'));
+  assert.ok(!JSON.stringify(dto).includes('sha256'));
+});
+
+test('public routes module loads', () => {
+  const routes = require('../routes/starterDocumentPublicRoutes');
+  assert.ok(routes);
+  const svc = require('../services/starterDocuments/starterDocumentPublicService');
+  assert.strictEqual(typeof svc.listPublishedUseCases, 'function');
+  assert.strictEqual(typeof svc.getPublishedUseCaseDetail, 'function');
+  assert.strictEqual(typeof svc.resolvePublicPreview, 'function');
+});
+
+console.log('\nPhase F embed security:');
+const {
+  frameAncestorsCsp,
+  getPublicEmbedPolicy,
+} = require('../services/starterDocuments/starterDocumentEmbedSecurity');
+
+test('embed CSP includes tiemaccorporation.com by default', () => {
+  const prev = process.env.STARTER_PUBLIC_EMBED_ORIGINS;
+  delete process.env.STARTER_PUBLIC_EMBED_ORIGINS;
+  const csp = frameAncestorsCsp();
+  assert.ok(csp.includes("frame-ancestors"));
+  assert.ok(csp.includes('https://tiemaccorporation.com'));
+  assert.ok(csp.includes("'self'"));
+  const policy = getPublicEmbedPolicy();
+  assert.ok(policy.allowedOrigins.includes('https://tiemaccorporation.com'));
+  if (prev === undefined) delete process.env.STARTER_PUBLIC_EMBED_ORIGINS;
+  else process.env.STARTER_PUBLIC_EMBED_ORIGINS = prev;
+});
+
 console.log('\nModule wiring:');
 test('starterDocuments index exports repository and storage', () => {
   const mod = require('../services/starterDocuments');

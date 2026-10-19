@@ -9,12 +9,16 @@ const { uploadRevisionStream } = require('../services/starterDocuments/starterDo
 const { openDocumentStorage } = require('../services/starterDocuments');
 const { attachmentToAdminDto } = require('../services/starterDocuments/starterDocumentAdminDto');
 const { isWriteAdmin } = require('../services/platformAdminPermissions');
+const { PLATFORM_ROLES } = require('../config');
 
 const router = express.Router({ mergeParams: true });
 
 function listCapabilities(req) {
-  const write = isWriteAdmin(req.auth?.roles || []);
-  return { canManage: write, canPublish: write };
+  const roles = req.auth?.roles || [];
+  const write = isWriteAdmin(roles);
+  const superAdmin = roles.includes(PLATFORM_ROLES.SUPER_ADMIN);
+  // Michael: only Tiemac Super Admin may mark documents / starters public.
+  return { canManage: write, canPublish: superAdmin };
 }
 
 function mapError(err, res) {
@@ -105,7 +109,14 @@ router.patch('/:attachmentId', requireWriteAdmin, async (req, res) => {
   }
 });
 
-router.patch('/:attachmentId/publication', requireWriteAdmin, async (req, res) => {
+function requireSuperAdmin(req, res, next) {
+  if (!(req.auth?.roles || []).includes(PLATFORM_ROLES.SUPER_ADMIN)) {
+    return res.status(403).json({ status: false, message: 'Tiemac Super Administrator access required' });
+  }
+  return next();
+}
+
+router.patch('/:attachmentId/publication', requireSuperAdmin, async (req, res) => {
   try {
     const { templateId, attachmentId } = req.params;
     const current = await repository.getAttachmentForTemplate(attachmentId, templateId);

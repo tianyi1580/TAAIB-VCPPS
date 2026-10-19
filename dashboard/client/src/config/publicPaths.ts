@@ -5,6 +5,8 @@ export const PUBLIC_NO_LAYOUT_PATHS = [
   '/subscription/verify-email',
   '/subscription/accept-invitation',
   '/logged-out',
+  '/public/starter-use-cases',
+  '/embed/starter-use-cases',
 ] as const;
 
 /** Paths that must not require Keycloak login on initial load. */
@@ -12,6 +14,8 @@ export const PUBLIC_NO_AUTH_PATHS = [
   '/subscription/signup',
   '/subscription/verify-email',
   '/subscription/accept-invitation',
+  '/public/starter-use-cases',
+  '/embed/starter-use-cases',
 ] as const;
 
 function normalizePath(pathname: string): string {

@@ -72,6 +72,14 @@ test('starter document admin routes load', () => {
   assert.ok(worker.startStarterDocumentProcessingWorker);
   const adminSrc = fs.readFileSync(path.join(__dirname, '../routes/adminRoutes.js'), 'utf8');
   assert.ok(adminSrc.includes("'/starter-use-cases/:templateId/documents'"));
+  assert.ok(adminSrc.includes("'/starter-use-cases/:templateId/publication'"));
+});
+
+test('starter document public routes load (Phase E)', () => {
+  const routes = require('../routes/starterDocumentPublicRoutes');
+  assert.ok(routes);
+  const flag = require('../services/starterDocuments/starterDocumentPublicFlag');
+  assert.strictEqual(typeof flag.isStarterPublicPublishingEnabled, 'function');
 });
 
 test('all middleware modules load', () => {
@@ -225,6 +233,8 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes("app.get('/aas-gateway/health', requireAuth, requireFeatureCompanyAccess, requireBasyxVisual"));
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
+  assert.ok(idx.includes("app.use('/api/public', starterDocumentPublicRoutes)"));
+  assert.ok(!idx.includes("app.use('/public', starterDocumentPublicRoutes)"));
   assert.ok(idx.includes("app.use('/api/external/v1', externalV1Router)"));
   assert.ok(idx.includes("app.use('/external/v1', externalV1Router)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
