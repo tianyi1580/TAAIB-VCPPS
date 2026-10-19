@@ -615,3 +615,26 @@ Marek open item #1. Not a CP03 PASS.
 
 Still open for CP03: external worker/queue, orchestration outside the uvicorn process.
 
+## 2026-10-19 — Live CCPP after CP03 deploy (`0369d80`)
+
+Pipeline passed; Intelligence auto-deployed. Smoke + concurrency on CCPP `…1791367718720`, window **13 Oct 2026 11:45–15:45** (+02), **289,920** points.
+
+- Form selected window **289,920** (Timescale). Evidence: `evidence/2026-10-19-intelligence-window-289920.png`
+- Overview **Reading the selected window.** Evidence: `evidence/2026-10-19-intelligence-reading-selected-window.png`
+- Finished **Current**: Timescale, Influx unused, **0 of 906** document signals missing. Evidence: `evidence/2026-10-19-intelligence-current-timescale.png`
+- Second Open while first was reading stayed **Queued** (`RUN_COMPUTE_MAX_CONCURRENT=1`). Evidence: `evidence/2026-10-19-intelligence-cp03-queued-while-other-reading.png`, `evidence/2026-10-19-intelligence-cp03-reading-holds-slot.png`
+- When the first finished reading, the queued run started. Evidence: `evidence/2026-10-19-intelligence-cp03-second-run-starts-after.png`
+- Back-to-back second job hit Spark **Java heap space** OOM (`run-…093859`). Concurrency still OK; heap is a separate risk.
+
+### Mid-job resume (live, same day)
+
+Run `…105350-5361`. Interrupted Spark while partition checkpoints existed; Retry finished **Current**.
+
+- `docker top` with `spark_materialize` + Java: `evidence/2026-10-19-cp03-resume-docker-top-spark-running.png`
+- `kill` Spark PIDs + `checkpoint.json` (`next_slice_index: 4`, `slice_count: 4`): `evidence/2026-10-19-cp03-resume-kill-and-checkpoint-json.png`
+- UI **Failed** after kill: `evidence/2026-10-19-cp03-resume-failed-after-kill.png`
+- Retry restarted `spark_materialize` same `run-id`: `evidence/2026-10-19-cp03-resume-retry-spark-restarted.png`
+- Retry finished **Current** (Timescale, 0 of 906 missing): `evidence/2026-10-19-cp03-resume-retry-current-timescale.png`
+
+Not a formal CP03 PASS (still no external worker / orchestration outside ws-a). In-process concurrency + disk partition resume exercised live.
+
