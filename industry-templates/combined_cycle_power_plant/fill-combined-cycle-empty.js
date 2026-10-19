@@ -37,6 +37,23 @@ function num(v, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function trimName(v) {
+  return typeof v === 'string' ? v.trim() : v;
+}
+
+// Leading/trailing spaces in catalog names (e.g. " LNG inlet pressure",
+// " LNG Boil-Off Gas and Pressure Management") make exact-name lookups fragile.
+function trimPlantNames(areas) {
+  (areas || []).forEach((pa) => {
+    pa.name = trimName(pa.name);
+    (pa.machineries || []).forEach((m) => {
+      m.name = trimName(m.name);
+      (m.sensors || []).forEach((s) => { s.name = trimName(s.name); });
+      (m.actuators || []).forEach((a) => { a.name = trimName(a.name); });
+    });
+  });
+}
+
 function sortById(a, b) {
   return String(a.id || a.name || '').localeCompare(String(b.id || b.name || ''), undefined, { numeric: true });
 }
@@ -120,7 +137,7 @@ function applyDefaultSequentialFlow(areas) {
   }
 }
 
-function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
+function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut, machineIdx = 0) {
   const actuators = machine.actuators || [];
   const sensors = machine.sensors || [];
   const primaryAct = actuators[0] || null;
@@ -158,10 +175,17 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
     s.timeParams = { rate: 1, min: from, max: to };
     s.constantValue = null;
     if (primaryAct && sIdx === 0) {
-      s.behaviorType = 'linked';
-      s.linkedActuator = primaryAct.id || primaryAct.name;
+      // FIX (self-loop): the rule condition sensor must be an independent process
+      // variable. Previously it was 'linked' (direct) to primaryAct, i.e. the same
+      // actuator the rule drives -> once A1 was OFF the sensor read 0, the OFF rule
+      // kept firing and the machine never produced. Now: sinusoidal process signal
+      // over the sensor range; rate varies per machine so machines do not all
+      // switch at the same cycle (runtime frequency = rate / 10 rad per cycle).
+      s.behaviorType = 'time-based';
+      s.linkedActuator = '';
       s.linkFunction = 'direct';
-      s.timePattern = 'linear';
+      s.timePattern = 'sinusoidal';
+      s.timeParams = { rate: Math.round((0.5 + (machineIdx % 10) / 10) * 100) / 100, min: from, max: to };
     } else {
       s.behaviorType = 'random';
       s.linkedActuator = '';
@@ -184,9 +208,16 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
     const sensor = sensors[0];
     const from = num(sensor.from);
     const to = num(sensor.to);
-    const mid = Math.round((from + to) / 2);
-    const sensorRef = sensor.name;
-    const actuatorRef = primaryAct.name;
+    // ON above 20 % of range, OFF below 10 % of range: ~70 % ON time on a sine,
+    // and the 10-20 % band acts as hysteresis (no rule fires, actuator holds).
+    const range = to - from;
+    const onThr = Math.round((from + 0.2 * range) * 1000) / 1000;
+    const offThr = Math.round((from + 0.1 * range) * 1000) / 1000;
+    // Reference sensor/actuator by id (runtime accepts id or name). Robust even if the
+    // live plant still carries untrimmed names from SimulationHistory.
+    const sensorRef = sensor.id || sensor.name;
+    const actuatorRef = primaryAct.id || primaryAct.name;
+    const sensorLabel = sensor.name;
     rulesOut.push({
       id: ruleIdBase,
       groupLogic: 'AND',
@@ -195,7 +226,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'gt',
-        value: mid,
+        value: onThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -213,7 +244,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: enable when ${sensorRef} > ${mid}`,
+      comment: `${machine.name}: enable ${primaryAct.name} when ${sensorLabel} > ${onThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
@@ -225,7 +256,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'lt',
-        value: mid,
+        value: offThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -243,7 +274,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: disable when ${sensorRef} < ${mid}`,
+      comment: `${machine.name}: disable ${primaryAct.name} when ${sensorLabel} < ${offThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
@@ -256,7 +287,7 @@ function fillPack(empty) {
   pack.communicationProtocol = pack.communicationProtocol || 'MQTT';
   pack.plcLogic = [];
   pack.dropped = [
-    'Auto-filled Combined Cycle from EMPTY: sequential flow P1→…→P46, complementary gt/lt rules per machine, linked/random BP, light AMBP. Catalog ids/names preserved.',
+    'Auto-filled Combined Cycle from EMPTY: sequential flow P1→…→P46, per machine gt 20 %→true / lt 10 % →false on an independent time-based sensor0 (no sensor/actuator self-loop), random BP for other sensors, light AMBP. Catalog ids preserved, names trimmed.',
   ];
 
   let ruleId = Date.now();
@@ -267,10 +298,13 @@ function fillPack(empty) {
       pa.outputType = pa.outputType || 'discrete';
       pa.isContinuous = !!pa.isContinuous;
     });
+    trimPlantNames(areas || []);
     applyDefaultSequentialFlow(areas || []);
+    let machineIdx = 0;
     (areas || []).forEach((pa) => {
       (pa.machineries || []).forEach((m) => {
-        fillMachineBpAndRules(skuId, pa, m, ruleId, pack.plcLogic);
+        fillMachineBpAndRules(skuId, pa, m, ruleId, pack.plcLogic, machineIdx);
+        machineIdx += 1;
         ruleId += 2;
       });
     });
@@ -312,8 +346,8 @@ function packToWorkbook(pack, title) {
     [''],
     ['Notes'],
     ['Flow', 'Sequential Process Start → machine chain → Process End'],
-    ['Rules', 'Per machine: sensor0 mid gt→true / lt→false'],
-    ['BP', 'First sensor linked to first actuator; others random; actuators linear/constant'],
+    ['Rules', 'Per machine: sensor0 > 20 % of range → A1 true, < 10 % → A1 false (sensor/actuator referenced by id)'],
+    ['BP', 'First sensor time-based sinusoidal (independent of A1, no self-loop); others random; actuators linear/constant'],
   ];
   const skus = [[
     'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',

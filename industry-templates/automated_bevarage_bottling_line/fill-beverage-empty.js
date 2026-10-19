@@ -6,7 +6,24 @@
 const fs = require('fs');
 const path = require('path');
 
-const XLSX = require('C:/Users/marek/Desktop/tiemac/git/node-red-tiemac/rev4/code/node_modules/xlsx');
+function loadXlsx() {
+  const candidates = [
+    path.join(__dirname, '../../nodered/node_modules/xlsx'),
+    'C:/Users/marek/Desktop/tiemac/git/node-red-tiemac/rev4/code/node_modules/xlsx',
+    'xlsx',
+  ];
+  for (const c of candidates) {
+    try {
+      // eslint-disable-next-line import/no-dynamic-require, global-require
+      return require(c);
+    } catch {
+      /* next */
+    }
+  }
+  throw new Error('xlsx module not found — npm i xlsx or use node-red-tiemac path');
+}
+
+const XLSX = loadXlsx();
 
 const DIR = __dirname;
 const EMPTY_XLSX = path.join(DIR, 'Smart_Manufacturing_Automated_Beverage_Bottling_Line_EMPTY.xlsx');
@@ -18,6 +35,22 @@ const ALLOWED_PROTOCOLS = new Set(['MQTT', 'OPC-UA', 'Modbus TCP/RTU', 'EtherNet
 function num(v, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
+}
+
+function trimName(v) {
+  return typeof v === 'string' ? v.trim() : v;
+}
+
+// Leading/trailing spaces in catalog names make exact-name lookups fragile.
+function trimPlantNames(areas) {
+  (areas || []).forEach((pa) => {
+    pa.name = trimName(pa.name);
+    (pa.machineries || []).forEach((m) => {
+      m.name = trimName(m.name);
+      (m.sensors || []).forEach((s) => { s.name = trimName(s.name); });
+      (m.actuators || []).forEach((a) => { a.name = trimName(a.name); });
+    });
+  });
 }
 
 function sortById(a, b) {
@@ -277,7 +310,7 @@ function applyDefaultSequentialFlow(areas, volume) {
   }
 }
 
-function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
+function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut, machineIdx = 0) {
   const actuators = machine.actuators || [];
   const sensors = machine.sensors || [];
   const primaryAct = actuators[0] || null;
@@ -322,12 +355,25 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
 
     const sName = String(s.name || '');
     // Contract heuristics: level/flow/temp → time-based; proximity → linked; else random.
-    if (/level|ultrasonic|flow|pressure|temperature|moisture/i.test(sName)) {
+    // FIX (self-loop): sensor0 is the rule condition sensor for primaryAct, so it must
+    // NEVER be linked to primaryAct. Before, Rotary Rinser / High-Torque Capper had
+    // Proximity Sensors linked (direct) to the actuator their own rules drive:
+    // A1=0 -> S1=0 -> "lt" rule -> A1 false -> stays 0 forever (and for the rinser the
+    // valve max 5 could never reach the gt 25 threshold anyway). Now sensor0 is an
+    // independent sinusoidal signal over its own range.
+    if (sIdx === 0 && primaryAct) {
+      s.behaviorType = 'time-based';
+      s.timePattern = 'sinusoidal';
+      s.timeParams = { rate: Math.round((0.5 + (machineIdx % 10) / 10) * 100) / 100, min: from, max: to };
+      s.linkedActuator = '';
+      s.linkFunction = 'direct';
+    } else if (/level|ultrasonic|flow|pressure|temperature|moisture/i.test(sName)) {
       s.behaviorType = 'time-based';
       s.timePattern = 'sinusoidal';
       s.linkedActuator = '';
       s.linkFunction = 'direct';
-    } else if (primaryAct && (sIdx === 0 || /proximity|switch|encoder|presence/i.test(sName))) {
+    } else if (primaryAct && /proximity|switch|encoder|presence/i.test(sName)) {
+      // Linked is fine here: no rule uses this sensor to drive primaryAct.
       s.behaviorType = 'linked';
       s.linkedActuator = primaryAct.id || primaryAct.name;
       s.linkFunction = 'direct';
@@ -388,9 +434,15 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
     const sensor = sensors[0];
     const from = num(sensor.from);
     const to = num(sensor.to);
-    const mid = Math.round((from + to) / 2) || (to > 0 ? 1 : 0);
-    const sensorRef = sensor.name;
-    const actuatorRef = primaryAct.name;
+    // ON above 20 % of range, OFF below 10 % (10-20 % band = hysteresis, actuator holds).
+    // Old "mid" used Math.round, so a 0..1 sensor got threshold 1 and "gt 1" never fired.
+    const range = to - from;
+    const onThr = Math.round((from + 0.2 * range) * 1000) / 1000;
+    const offThr = Math.round((from + 0.1 * range) * 1000) / 1000;
+    // Reference by id (runtime accepts id or name); robust to untrimmed live names.
+    const sensorRef = sensor.id || sensor.name;
+    const actuatorRef = primaryAct.id || primaryAct.name;
+    const sensorLabel = sensor.name;
     rulesOut.push({
       id: ruleIdBase,
       groupLogic: 'AND',
@@ -399,7 +451,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'gt',
-        value: mid,
+        value: onThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -417,7 +469,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: enable when ${sensorRef} > ${mid}`,
+      comment: `${machine.name}: enable ${primaryAct.name} when ${sensorLabel} > ${onThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
@@ -429,7 +481,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'lt',
-        value: mid,
+        value: offThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -447,7 +499,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: disable when ${sensorRef} < ${mid}`,
+      comment: `${machine.name}: disable ${primaryAct.name} when ${sensorLabel} < ${offThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
@@ -461,10 +513,10 @@ function fillPack(empty) {
   pack.plcLogic = [];
   pack.dropped = [
     'Auto-filled from EMPTY xlsx per Smart_Manufacturing_NodeRED_Config_Contract_for_AI.md.',
-    'Catalog ids/names preserved (incl. typo Decontaminationtion).',
+    'Catalog ids preserved; names trimmed (typo Decontaminationtion kept).',
     'Flow: sequential source-buffer Process Start → … → Process End.',
-    'Rules: per machine complementary gt/lt on first sensor → first actuator true/false.',
-    'BP: proximity linked to actuator; level sensors time-based sinusoidal; actuators linear.',
+    'Rules: per machine first sensor > 20 % of range → first actuator true, < 10 % → false (by id).',
+    'BP: first (rule) sensor time-based sinusoidal, never linked to the actuator its rule drives; other proximity sensors linked; level sensors sinusoidal; actuators linear.',
     'AMBP: rinser/filler liquidFlow; filler/capper quality; capper/filler energy; capper mttf.',
     'Protocol normalized to OPC-UA (EMPTY had "OPC UA").',
   ];
@@ -487,11 +539,14 @@ function fillPack(empty) {
       };
     });
 
+    trimPlantNames(areas || []);
     applyDefaultSequentialFlow(areas || [], volume);
 
+    let machineIdx = 0;
     (areas || []).forEach((pa) => {
       (pa.machineries || []).forEach((m) => {
-        fillMachineBpAndRules(skuId, pa, m, ruleId, pack.plcLogic);
+        fillMachineBpAndRules(skuId, pa, m, ruleId, pack.plcLogic, machineIdx);
+        machineIdx += 1;
         ruleId += 2;
       });
     });
@@ -518,8 +573,8 @@ function packToWorkbook(pack) {
     [''],
     ['Notes'],
     ['Flow', 'Sequential source-buffer (Process Start → Rinser → Filler → Capper → Process End)'],
-    ['Rules', 'Per machine: sensor0 mid gt→true / lt→false'],
-    ['BP', 'Proximity linked; ultrasonic level sinusoidal; actuators linear'],
+    ['Rules', 'Per machine: sensor0 > 20 % of range → A1 true, < 10 % → A1 false (sensor/actuator referenced by id)'],
+    ['BP', 'Rule sensor (sensor0) time-based sinusoidal — no self-loop; other proximity sensors linked; level sinusoidal; actuators linear'],
     ['Protocol', pack.communicationProtocol],
   ];
   const skus = [[
