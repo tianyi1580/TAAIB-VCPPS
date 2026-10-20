@@ -45,6 +45,15 @@ def _execute(run_id: str) -> None:
     execute_run_compute(run_id)
 
 
+def _bind_worker_process_token(worker_id: str) -> None:
+    """Claim writes process_token=worker_id; recovery must treat that as this process."""
+    from . import run_jobs
+
+    run_jobs._PROCESS_TOKEN = str(worker_id)
+    # Same as ws-a compose: do not fail ACTIVE jobs owned by this worker.
+    os.environ.setdefault("RUN_COMPUTE_EXECUTOR", "worker")
+
+
 def run_once(
     *,
     worker_id: str,
@@ -74,6 +83,7 @@ def run_loop(
 ) -> None:
     """Poll forever (or until max_iterations) for queued run_compute jobs."""
     wid = str(worker_id or _worker_id())
+    _bind_worker_process_token(wid)
     delay = float(poll_seconds if poll_seconds is not None else _poll_seconds())
     logger.info("Run compute worker started: worker_id=%s poll_seconds=%s", wid, delay)
     iterations = 0

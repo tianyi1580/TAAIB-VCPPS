@@ -645,6 +645,8 @@ services:
     container_name: intelligence-ws-a-run-compute-worker
     environment:
       - PYTHONPATH=/app/backend
+      # Must match claim process_token / skip in-process restart fail while executing.
+      - RUN_COMPUTE_EXECUTOR=worker
       - RUN_COMPUTE_WORKER_ID=${RUN_COMPUTE_WORKER_ID:-ws-a-run-compute-worker}
       - RUN_COMPUTE_WORKER_POLL_SECONDS=${RUN_COMPUTE_WORKER_POLL_SECONDS:-2}
       - RUN_COMPUTE_MAX_CONCURRENT=${RUN_COMPUTE_MAX_CONCURRENT:-1}

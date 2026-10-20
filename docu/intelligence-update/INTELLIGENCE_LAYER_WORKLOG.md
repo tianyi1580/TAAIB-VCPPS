@@ -775,3 +775,7 @@ In `worker` mode, `peek_run_compute` / `start_run_compute` re-read Mongo so ws-a
 
 `deploy-webserver` names services explicitly. First cutover deploy brought up `intelligence-ws-a` with `RUN_COMPUTE_EXECUTOR=worker` but did not start `ws-a-run-compute-worker`. CI now builds/ups that service; `intelligence` also `depends_on` it.
 
+## 2026-10-20 — CP03 worker process_token / executor on claim worker
+
+Live smoke showed Queued then Failed with the SCL-12 restart banner. The companion worker claimed the job (`process_token=worker_id`) then stage updates ran `_ensure_recovered` under default `thread`, which treated the claim token as a foreign process and failed the run. Worker compose now sets `RUN_COMPUTE_EXECUTOR=worker`, and the worker binds `run_jobs._PROCESS_TOKEN` to its worker id before polling.
+

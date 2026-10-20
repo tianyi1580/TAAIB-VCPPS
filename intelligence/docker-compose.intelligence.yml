@@ -68,6 +68,7 @@ services:
         required: false
     environment:
       PYTHONPATH: /app/backend
+      RUN_COMPUTE_EXECUTOR: worker
       RUN_COMPUTE_WORKER_ID: ${RUN_COMPUTE_WORKER_ID:-ws-a-run-compute-worker}
       RUN_COMPUTE_WORKER_POLL_SECONDS: ${RUN_COMPUTE_WORKER_POLL_SECONDS:-2}
       RUN_COMPUTE_MAX_CONCURRENT: ${RUN_COMPUTE_MAX_CONCURRENT:-1}

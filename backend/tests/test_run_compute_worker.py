@@ -99,6 +99,30 @@ class RunComputeWorkerTests(unittest.TestCase):
                 finished = run_jobs.peek_run_compute("run-w")
         self.assertEqual(finished["status"], "completed")
 
+    def test_worker_bind_token_keeps_claimed_job_from_restart_fail(self):
+        """Claimed job must not be marked 'server restarted' during stage notes."""
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-claim"] = {
+            "run_id": "run-claim",
+            "run_compute_job": {
+                "status": "running",
+                "stage": "queued",
+                "process_token": "worker-test",
+                "claimed_by": "worker-test",
+                "force_refresh": True,
+                "idempotency_key": "run-claim",
+            },
+        }
+        run_compute_worker._bind_worker_process_token("worker-test")
+        with run_jobs._lock:
+            run_jobs._jobs["run-claim"] = dict(store.sessions["run-claim"]["run_compute_job"])
+            run_jobs._recovered = False
+        run_jobs.note_run_stage("run-claim", "reading")
+        peek = run_jobs.peek_run_compute("run-claim")
+        self.assertEqual(peek["status"], "running")
+        self.assertEqual(peek["stage"], "reading")
+        self.assertNotIn("restarted", str(peek.get("detail") or "").lower())
+
 
 if __name__ == "__main__":
     unittest.main()
