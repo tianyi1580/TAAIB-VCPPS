@@ -581,6 +581,8 @@ services:
         condition: service_healthy
       ws-c:
         condition: service_healthy
+      ws-a-run-compute-worker:
+        condition: service_started
     expose:
       - "80"
     restart: unless-stopped

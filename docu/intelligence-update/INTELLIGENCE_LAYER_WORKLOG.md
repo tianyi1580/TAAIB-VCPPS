@@ -771,3 +771,7 @@ Formal CP03 PASS still needs live smoke after push/deploy (Queued → worker cla
 
 In `worker` mode, `peek_run_compute` / `start_run_compute` re-read Mongo so ws-a status follows the companion worker (not an in-memory Queued snapshot).
 
+## 2026-10-20 — CP03 worker must be in deploy-webserver service list
+
+`deploy-webserver` names services explicitly. First cutover deploy brought up `intelligence-ws-a` with `RUN_COMPUTE_EXECUTOR=worker` but did not start `ws-a-run-compute-worker`. CI now builds/ups that service; `intelligence` also `depends_on` it.
+

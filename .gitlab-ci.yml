@@ -55,9 +55,9 @@ deploy-webserver:
     - echo "Deploying AAS Services on WebServerVM (45.17.104.90)"
     - mkdir -p ./keycloak_data
     - sudo chown -R 1000:1000 ./keycloak_data || true
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build keycloak dashboard server intelligence ws-a ws-b ws-c ws-d-rag aas-projection-gateway
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build keycloak dashboard server intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag aas-projection-gateway
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d --force-recreate keycloak
-    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag oauth2-intelligence vcpps-api oauth2-vcpps
     - echo "server must have TIMESCALE_* or Grafana Timescale datasource provisioning soft-skips"
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T server sh -c 'test -n "$TIMESCALE_HOST" && test -n "$TIMESCALE_PORT" && test -n "$TIMESCALE_USER" && test -n "$TIMESCALE_PASSWORD" && test -n "$TIMESCALE_DB"'
   only:
