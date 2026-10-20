@@ -71,23 +71,17 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 ### I1. Live model files (`trained_model.pkl` / `scaler.pkl`)
 
-**Status:** open (blocked on ML / deploy of model artifacts)  
-**Priority:** high for Gate A close; does **not** reopen CP02  
-**Owns:** Gate A **A-G03** (slide 20) + MIG-15/16 (slide 17). Sits under Workstream A / **CP01** “per-module parity”, **not** CP02 hierarchy and **not** CP03 job queue.
+**Status:** open — deferred (ML / deploy). **Does not block Gate A or CP01.**  
+**Priority:** medium (scores when ML delivers)  
+**Owns:** anomaly / forecast / PdM **scores** only. Slide 17 MIG-15/16. **Not** CP02. **Not** CP03 job queue.  
+**Closed without this item:** Gate A + **CP01 PASS** 2026-10-20 — see worklog entry *Gate A / CP01 PASS (models waived → I1)*.
 
-**What is missing on the live Intelligence host:**
+**Still missing on the live Intelligence host (when someone wants real scores):**
 
 - `/app/models/live/anomaly/trained_model.pkl` + `scaler.pkl`
-- Same pattern for forecast / PdM when those modules are expected to score
+- Same for forecast / PdM under `models/live/{forecast,pdm}/`
 
-**Already correct without the files (MIG-16):** UI says model unavailable; no fabricated anomaly / RCA score. Tire_Line and CCPP runs already show that.
-
-**Timescale half of CP01** (window count 289,920, `P10M1S4` vs Grafana, 0 of 906 gaps, backend=timescale) is evidenced. Closing Gate A / CP01 as formal PASS still needs either:
-
-1. Deploy the live `.pkl` files and show one real score on CCPP, **or**
-2. Explicit waiver (same style as CP02 / no 10k plant): accept Gate A without scores; keep this item open as “models when ML delivers”.
-
-Until (1) or (2), do **not** claim Gate A PASS or CP01 PASS.
+**Already correct (MIG-16):** UI says model unavailable; no fabricated score. That is enough for Gate A close. Dropping `.pkl` later is this open point, not a reopen of CP01.
 
 ---
 

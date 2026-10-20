@@ -27,6 +27,11 @@ Source list from mid-cutover planning; status below is **as of 2026-09-30**.
 
 ---
 
+## Intelligence Layer (2026-10-20)
+
+- **Gate A + CP01 PASS** — Timescale conformance on CCPP (289,920; `P10M1S4`; 0/906 gaps); Tire_Line A-G04; 504 mitigated. Live model **scores** deferred → still open [`OPEN_POINTS.md` I1](./OPEN_POINTS.md#i1-live-model-files-trained_modelpkl--scalerpkl). Detail: `intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
+- **CP02 PASS** — hierarchy manifest/pages; largest live plant = CCPP; no 10k plant.
+
 ## Other closed (same period)
 
 - **T6** — Grafana Keycloak auto-login (`GF_AUTH_OAUTH_AUTO_LOGIN` default true; break-glass `/login?disableAutoLogin=true`).

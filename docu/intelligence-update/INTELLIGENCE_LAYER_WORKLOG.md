@@ -11,12 +11,12 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. **CP02 is PASS** (accepted 2026-10-20). The others are not PASS. Rough program weight, not a score the deck defines: about **35%**. Gate A is not closed.
+Checkpoints are PASS/FAIL. **CP01 and CP02 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **45%**.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Timescale parity evidenced (289,920; `P10M1S4` vs Grafana; 0 of 906 gaps). **Not a PASS** while Gate A A-G03 model files are missing — see `OPEN_POINTS.md` I1. Waiver option: close without scores (like CP02 / no 10k plant); not taken yet. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. |
@@ -30,7 +30,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 
 | Part | Week focus | Deck ids | State |
 |---|---|---|---|
-| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
+| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01–A-G05, MIG-01, SCL-12 save/compute | **Closed** with Gate A / CP01 PASS 2026-10-20. Model scores → `OPEN_POINTS.md` I1. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
 | **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05**; Slide 23 **SCL-06** | Closed with CP02 PASS 2026-10-20. SCL-03–06 in code. 100/10k fixtures. Live large plant is CCPP. |
 | **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
@@ -670,16 +670,21 @@ Slide 34 CP02 asks for manifest / pages / lazy load and an unchanged small-plant
 
 **PASS** for CP02. Not a Gate A PASS. Not a CP03 PASS. CP04 live-10k is the same waiver: do CCPP faults/resources, do not invent a 10k plant.
 
-## 2026-10-20 — Models open point (Gate A A-G03 / CP01, not CP02)
+## 2026-10-20 — Models open point (scores only → I1)
 
-Live Intelligence still has no `trained_model.pkl` / `scaler.pkl` under `models/live/{anomaly,forecast,pdm}/`. RCA correctly says unavailable (MIG-16). That hole is tracked as **`docu/OPEN_POINTS.md` → I1**.
+Live Intelligence still has no `trained_model.pkl` / `scaler.pkl` under `models/live/{anomaly,forecast,pdm}/`. RCA correctly says unavailable (MIG-16). Tracked as **`docu/OPEN_POINTS.md` → I1** (deferred; does not block Gate A / CP01 after the PASS below).
 
-**Where it belongs:** Gate A **A-G03** (slide 20) and CP01 “per-module parity”. It is **not** CP02 (hierarchy already PASS) and **not** Zayn’s CP03 worker track.
+## 2026-10-20 — Gate A / CP01 PASS (models waived → I1)
 
-**How to close later (pick one):**
+Operator decision: close Gate A and CP01 **without** live model scores. Scores are a separate deliverable on **`OPEN_POINTS.md` I1**, not a reason to keep Timescale conformance open.
 
-1. ML / DevOps drops the live `.pkl` files and one CCPP run shows a real score, **or**
-2. Same class of decision as CP02 (no larger plant): waive scores, keep I1 open as deferred models, then Gate A / CP01 can be accepted without fabricated scores.
+| Gate A | Disposition |
+|---|---|
+| A-G01 | PASS — `GET /api/telemetry-access` inventory (timescale; Influx event tables skipped). |
+| A-G02 | PASS — CCPP `…1791367718720`, 11:45–15:45 +02: **289,920** rows; `P10M1S4` vs Grafana; **0 of 906** document gaps. |
+| A-G03 scores | **Waived** → I1. MIG-16 “unavailable” stays correct; no fabricated score. |
+| A-G04 | PASS — Tire_Line_100312 small plant; CCPP bounded run / Timescale path. |
+| A-G05 | PASS — browser 504 evidence + save/compute mitigation. Server log for 13 Oct is gone; do not invent it. |
 
-No waiver was taken today — only the open-point note.
+**CP01 PASS** with Gate A. **CP02** already PASS. Still open: CP00 paper (SLO), CP03 (Zayn / external worker), CP04 faults/resources, CP05, and **I1** models.
 
