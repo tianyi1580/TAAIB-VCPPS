@@ -83,6 +83,15 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 **Already correct (MIG-16):** UI says model unavailable; no fabricated score. That is enough for Gate A close. Dropping `.pkl` later is this open point, not a reopen of CP01.
 
+### I2. CP04 remainder (after NEG-04)
+
+**Status:** open  
+**Priority:** low while CP03 is with the other developer  
+
+**Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
+
+**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant. Do not touch run_jobs / Spark while CP03 is in flight.
+
 ---
 
 ## Hygiene (optional)

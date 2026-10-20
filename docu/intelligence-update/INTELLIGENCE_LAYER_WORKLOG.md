@@ -11,11 +11,11 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. **CP01 and CP02 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **45%**.
+Checkpoints are PASS/FAIL. **CP00, CP01 and CP02 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **50%**.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
-| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
+| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | **PASS** 2026-10-20. Browser 504 + mitigation evidenced. Server ws-a span for 13 Oct waived (containers recreated; journal empty). Gap list + working SLO note below. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
@@ -42,7 +42,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 | Item | State |
 |---|---|
 | CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
-| CP00 server trace (ws-a log, correlation id, which SQL ran) | unavailable — container recreated many times; 2026-10-17 journal search empty |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | waived with CP00 PASS 2026-10-20 — unavailable after recreates; browser 504 + mitigation stand |
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
@@ -695,4 +695,44 @@ Incognito Network: `POST /intelligence/api/agentic/explain` → **308 Permanent 
 Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a.
 
 **Closed (live):** operator confirmed `POST https://intelligence.tiemac.com/intelligence/agentic/explain` → **200 OK**. UI returned a structured explain (job id visible in Technical details). Evidence: `evidence/2026-10-20-genai-explain-ok.png`. This closes the GenAI "Failed to fetch" bug only — **not** a deck CP (not CP01–05, not Gate A, not I1 models).
+
+## 2026-10-20 — NEG-04 closed (plant immutable + unit test)
+
+Slide 33 NEG-04: AAS/document changes between manifest and paging → revision conflict, no mixed equipment.
+
+**Ops reality:** a defined vCPPS plant is treated as **immutable** while an operator pages hierarchy. We do **not** mutate Mongo mid-session to force a live 409.
+
+**Evidence instead:**
+
+- Code: revision-bound continuation tokens; UI message on API 409.
+- Unit test: `test_revision_mismatch_when_document_equipment_changes` in `backend/tests/test_hierarchy_pages.py`.
+
+**NEG-04 accepted closed** for this program. Remaining CP04 items (other NEG-*, resources) stay open and stay off Zayn’s CP03 track.
+
+## 2026-10-20 — CP00 PASS (gap list + waived server span)
+
+Slide 34 CP00. Same waiver style as models / no 10k plant.
+
+**Have:**
+
+- Deployed Intelligence baseline on `main`; CCPP live traces (window 289,920; overview Current Timescale).
+- Browser capture of the 13 Oct `POST /intelligence/api/modeling-context` **504** (nginx 60s).
+- Mitigation in product: save returns, compute continues (SCL-12); GenAI path fixed separately.
+
+**Waived:** recoverable `intelligence-ws-a` server log for that exact 504 (containers recreated; 2026-10-17 journal empty). Do not invent a span.
+
+**Migration gap list (working):**
+
+1. Timescale is the analytical path (Gate A / CP01 PASS).
+2. Hierarchy must page on large plants (CP02 PASS).
+3. Save must not wait on compute (in product; CP03 formal PASS still with Zayn).
+4. Live `.pkl` scores deferred → `OPEN_POINTS.md` I1.
+5. No live 10k plant; CCPP is the large fixture.
+
+**SLO budgets (working, not a separate approval meeting):**
+
+- Public Intelligence nginx request budget **60s** — long compute must not sit in that request (already the save/compute split).
+- Operator retry after process restart is allowed (SCL-12 banner + Retry).
+
+**CP00 PASS.**
 
