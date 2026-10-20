@@ -1,0 +1,48 @@
+{
+  "file name": "sample.pdf",
+  "number of pages": 2,
+  "author": null,
+  "title": "Filler FX-200 Operating Manual",
+  "creation date": null,
+  "modification date": null,
+  "kids": [
+    {"type": "header", "id": 1, "page number": 1, "bounding box": [56.0, 770.0, 556.0, 782.0],
+     "kids": [{"type": "paragraph", "id": 2, "page number": 1, "bounding box": [56.0, 770.0, 300.0, 782.0], "content": "ACME CONFIDENTIAL"}]},
+    {"type": "heading", "id": 3, "level": "Title", "page number": 1, "bounding box": [56.0, 700.0, 400.0, 730.0],
+     "heading level": 1, "font": "Helvetica-Bold", "font size": 20, "text color": "[0.0]", "content": "Filler FX-200 Operating Manual"},
+    {"type": "heading", "id": 4, "page number": 1, "bounding box": [56.0, 660.0, 300.0, 680.0], "heading level": 2, "content": "5 Start-up"},
+    {"type": "paragraph", "id": 5, "page number": 1, "bounding box": [56.7123, 402.1, 538.6, 611.9], "font": "Helvetica", "font size": 10,
+     "content": "Before start-up, verify that the guard interlocks are closed.\nThe CIP valve must be in the RUN position."},
+    {"type": "list", "id": 6, "page number": 1, "bounding box": [56.0, 300.0, 538.0, 390.0], "numbering style": "arabic numbers", "number of list items": 2,
+     "list items": [
+       {"type": "list item", "id": 7, "page number": 1, "bounding box": [56.0, 360.0, 538.0, 390.0], "content": "1. Check the humidity sensors", "kids": []},
+       {"type": "list item", "id": 8, "page number": 1, "bounding box": [56.0, 300.0, 538.0, 350.0], "content": "2. Verify that the HVAC system runs",
+        "kids": [{"type": "paragraph", "id": 9, "page number": 1, "bounding box": [70.0, 300.0, 538.0, 320.0], "content": "Record the reading in the log."}]}
+     ]},
+    {"type": "image", "id": 10, "page number": 1, "bounding box": [56.0, 100.0, 300.0, 280.0], "source": "images/img1.png"},
+    {"type": "caption", "id": 11, "page number": 1, "bounding box": [56.0, 80.0, 300.0, 95.0], "content": "Figure 3: Guard interlock positions", "linked content id": 10},
+    {"type": "footer", "id": 12, "page number": 1, "bounding box": [56.0, 20.0, 556.0, 32.0],
+     "kids": [{"type": "paragraph", "id": 13, "page number": 1, "bounding box": [290.0, 20.0, 320.0, 32.0], "content": "Page 1"}]},
+    {"type": "text block", "id": 14, "page number": 2, "bounding box": [56.0, 600.0, 538.0, 740.0],
+     "kids": [
+       {"type": "heading", "id": 15, "page number": 2, "bounding box": [56.0, 710.0, 300.0, 730.0], "heading level": 3, "content": "5.1 Pre-start checks"},
+       {"type": "paragraph", "id": 16, "page number": 2, "bounding box": [56.0, 600.0, 538.0, 700.0], "content": "Inspect all seals and gaskets for wear."}
+     ]},
+    {"type": "table", "id": 17, "page number": 2, "bounding box": [56.0, 200.0, 538.0, 400.0], "number of rows": 2, "number of columns": 2,
+     "rows": [
+       {"type": "table row", "row number": 1, "cells": [
+         {"type": "table cell", "page number": 2, "bounding box": [56.0, 350.0, 290.0, 400.0], "row number": 1, "column number": 1, "row span": 1, "column span": 1, "is_header": true,
+          "kids": [{"type": "paragraph", "page number": 2, "bounding box": [60.0, 360.0, 200.0, 390.0], "content": "Parameter"}]},
+         {"type": "table cell", "page number": 2, "bounding box": [290.0, 350.0, 538.0, 400.0], "row number": 1, "column number": 2, "row span": 1, "column span": 1, "is_header": true,
+          "kids": [{"type": "paragraph", "page number": 2, "bounding box": [300.0, 360.0, 400.0, 390.0], "content": "Limit"}]}
+       ]},
+       {"type": "table row", "row number": 2, "cells": [
+         {"type": "table cell", "page number": 2, "bounding box": [56.0, 200.0, 290.0, 350.0], "row number": 2, "column number": 1, "row span": 1, "column span": 1, "is_header": false,
+          "kids": [{"type": "paragraph", "page number": 2, "bounding box": [60.0, 260.0, 200.0, 290.0], "content": "Pressure"}]},
+         {"type": "table cell", "page number": 2, "bounding box": [290.0, 200.0, 538.0, 350.0], "row number": 2, "column number": 2, "row span": 1, "column span": 1, "is_header": false,
+          "kids": [{"type": "paragraph", "page number": 2, "bounding box": [300.0, 260.0, 400.0, 290.0], "content": "3.5 bar"}]}
+       ]}
+     ]},
+    {"type": "formula", "id": 18, "page number": 2, "bounding box": [56.0, 150.0, 300.0, 180.0], "content": "P = F / A"}
+  ]
+}
