@@ -692,5 +692,7 @@ Operator decision: close Gate A and CP01 **without** live model scores. Scores a
 
 Incognito Network: `POST /intelligence/api/agentic/explain` → **308 Permanent Redirect** to `/intelligence/agentic/explain`. Browser `fetch` does not complete that redirect for POST → UI "Failed to fetch". Background red `dashboard` / `review-requests` polls are unrelated.
 
-Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a. After deploy: recreate `intelligence` (+ frontend image) and `ws-a`; retest GenAI — expect `200` on `explain`, not 308.
+Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a.
+
+**Closed (live):** operator confirmed `POST https://intelligence.tiemac.com/intelligence/agentic/explain` → **200 OK**. This closes the GenAI "Failed to fetch" bug only — **not** a deck CP (not CP01–05, not Gate A, not I1 models).
 
