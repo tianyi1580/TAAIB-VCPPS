@@ -7,12 +7,15 @@ modeling-context session. Job status is written onto that same session, so a
 process restart does not forget a run that had not finished: the run is marked
 failed, the reason is kept, and a later retry uses the same setup.
 
+Only one heavy compute runs at a time in this process by default
+(RUN_COMPUTE_MAX_CONCURRENT=1). Extra runs stay queued until a slot opens.
 This does not change which Timescale rows the compute reads.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -26,6 +29,17 @@ _ACTIVE = {"queued", "running"}
 _PROCESS_TOKEN = uuid.uuid4().hex
 _recovered = False
 _job_store: Optional["_JobStore"] = None
+
+
+def _max_concurrent_computes() -> int:
+    raw = (os.getenv("RUN_COMPUTE_MAX_CONCURRENT") or "1").strip()
+    try:
+        return max(1, min(8, int(raw)))
+    except Exception:
+        return 1
+
+
+_compute_slots = threading.BoundedSemaphore(_max_concurrent_computes())
 
 PROCESS_RESTART_DETAIL = (
     "The server restarted before this run finished. The saved setup is still here."
@@ -101,12 +115,13 @@ def _store() -> _JobStore:
 
 
 def reset_run_jobs_for_tests() -> None:
-    global _job_store, _recovered, _PROCESS_TOKEN
+    global _job_store, _recovered, _PROCESS_TOKEN, _compute_slots
     with _lock:
         _jobs.clear()
     _job_store = _MemoryJobStore()
     _recovered = False
     _PROCESS_TOKEN = uuid.uuid4().hex
+    _compute_slots = threading.BoundedSemaphore(_max_concurrent_computes())
 
 
 def job_store_for_tests() -> _MemoryJobStore:
@@ -314,40 +329,45 @@ def _compute_and_persist(run_id: str, *, force_refresh: bool) -> tuple[Any, str]
 
 
 def _execute(run_id: str) -> None:
-    with _lock:
-        job = _jobs.get(run_id)
-        if not job:
-            return
-        job["status"] = "running"
-        job["updated_at"] = datetime.now(timezone.utc).isoformat()
-        running = dict(job)
-        force_refresh = bool(job.get("force_refresh"))
-    _persist(run_id, running)
-
+    # Stay queued until a compute slot is free (default: one heavy job per process).
+    _compute_slots.acquire()
     try:
-        payload, status = _compute_and_persist(run_id, force_refresh=force_refresh)
-    except Exception as exc:
-        logger.exception("Background run compute failed: run_id=%s", run_id)
-        payload, status = None, f"run_compute_exception:{exc}"
+        with _lock:
+            job = _jobs.get(run_id)
+            if not job:
+                return
+            job["status"] = "running"
+            job["updated_at"] = datetime.now(timezone.utc).isoformat()
+            running = dict(job)
+            force_refresh = bool(job.get("force_refresh"))
+        _persist(run_id, running)
 
-    with _lock:
-        job = _jobs.get(run_id)
-        if not job:
-            return
-        if payload:
-            job["status"] = "completed"
-            job["detail"] = str(status or "ok")
-        else:
-            job["status"] = "failed"
-            job["detail"] = str(status or "run_compute_failed")
-        job.pop("partial_payload", None)
-        job["updated_at"] = datetime.now(timezone.utc).isoformat()
-        finished = dict(job)
-        logger.info(
-            "Background run compute finished: run_id=%s status=%s detail=%s",
-            run_id,
-            job["status"],
-            job["detail"],
-        )
-    _persist(run_id, finished)
+        try:
+            payload, status = _compute_and_persist(run_id, force_refresh=force_refresh)
+        except Exception as exc:
+            logger.exception("Background run compute failed: run_id=%s", run_id)
+            payload, status = None, f"run_compute_exception:{exc}"
+
+        with _lock:
+            job = _jobs.get(run_id)
+            if not job:
+                return
+            if payload:
+                job["status"] = "completed"
+                job["detail"] = str(status or "ok")
+            else:
+                job["status"] = "failed"
+                job["detail"] = str(status or "run_compute_failed")
+            job.pop("partial_payload", None)
+            job["updated_at"] = datetime.now(timezone.utc).isoformat()
+            finished = dict(job)
+            logger.info(
+                "Background run compute finished: run_id=%s status=%s detail=%s",
+                run_id,
+                job["status"],
+                job["detail"],
+            )
+        _persist(run_id, finished)
+    finally:
+        _compute_slots.release()
     _start_scope_recompute_if_pending(run_id)

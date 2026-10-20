@@ -167,6 +167,45 @@ class RunJobTests(unittest.TestCase):
         run_jobs.note_run_partial("run-p", {"kpis": [{"id": "throughput"}]})
         self.assertNotIn("partial_payload", run_jobs.peek_run_compute("run-p"))
 
+    def test_second_run_stays_queued_until_first_compute_slot_frees(self):
+        """CP03: one heavy compute at a time; other runs wait queued."""
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-a"] = {"run_id": "run-a"}
+        store.sessions["run-b"] = {"run_id": "run-b"}
+        first_started = threading.Event()
+        release_first = threading.Event()
+        second_started = threading.Event()
+        order = []
+
+        def slow(run_id, force_refresh=False):
+            order.append(run_id)
+            if run_id == "run-a":
+                first_started.set()
+                self.assertTrue(release_first.wait(2))
+            else:
+                second_started.set()
+            return {"kpis": []}, "ok"
+
+        with patch.object(run_jobs, "_compute_and_persist", slow):
+            run_jobs.start_run_compute("run-a", force_refresh=True)
+            self.assertTrue(first_started.wait(2))
+            run_jobs.start_run_compute("run-b", force_refresh=True)
+            # Second job is accepted but must not enter compute while A holds the slot.
+            time.sleep(0.05)
+            peek_b = run_jobs.peek_run_compute("run-b")
+            self.assertEqual(peek_b["status"], "queued")
+            self.assertFalse(second_started.is_set())
+            release_first.set()
+            self.assertTrue(second_started.wait(2))
+            finished_b = None
+            for _ in range(50):
+                finished_b = run_jobs.peek_run_compute("run-b")
+                if finished_b and finished_b["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(order, ["run-a", "run-b"])
+        self.assertEqual(finished_b["status"], "completed")
+
     def test_forecast_history_keeps_the_cards_already_ready(self):
         store = run_jobs.job_store_for_tests()
         store.sessions["run-h"] = {"run_id": "run-h"}

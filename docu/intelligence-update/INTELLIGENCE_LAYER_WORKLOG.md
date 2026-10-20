@@ -18,7 +18,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. Worker is still one thread in this process. Not a PASS. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -602,6 +602,39 @@ First Open after the picker/SCL-07–11 deploys showed SCL-12 restart: Failed + 
 
 Merged current `main` into `georgia-tech/production` (`d9fa3ac`) and pushed that branch only. GT-only commits stay. No push to `main`. They now have SCL-04/05, SCL-07–11, the picker fix, and the live CCPP notes.
 
+## 2026-10-19 — CP03 mid-job resume (Timescale partitions)
 
+Marek open item #1. Not a CP03 PASS.
 
+- After each finished time partition, `compute_read_checkpoint` writes a slice file + `checkpoint.json` under `RUN_COMPUTE_CHECKPOINT_ROOT` (or lakehouse/tmp).
+- `query_sensor_telemetry_batched` can continue from `resume_from_slice_index` (or auto when fingerprint matches).
+- Spark materializer enables checkpoints for the Timescale bronze read (`--resume-from-slice`, `--checkpoint-dir`).
+- `run_compute` clears the checkpoint after a successful materialization (including manifest-reuse).
+- Same window + machine scope resumes; a changed fingerprint clears and starts over.
+- Unit tests: `backend/tests/test_compute_read_checkpoint.py`. Concurrency gate tests already in `test_run_jobs.py`.
+
+Still open for CP03: external worker/queue, orchestration outside the uvicorn process.
+
+## 2026-10-19 — Live CCPP after CP03 deploy (`0369d80`)
+
+Pipeline passed; Intelligence auto-deployed. Smoke + concurrency on CCPP `…1791367718720`, window **13 Oct 2026 11:45–15:45** (+02), **289,920** points.
+
+- Form selected window **289,920** (Timescale). Evidence: `evidence/2026-10-19-intelligence-window-289920.png`
+- Overview **Reading the selected window.** Evidence: `evidence/2026-10-19-intelligence-reading-selected-window.png`
+- Finished **Current**: Timescale, Influx unused, **0 of 906** document signals missing. Evidence: `evidence/2026-10-19-intelligence-current-timescale.png`
+- Second Open while first was reading stayed **Queued** (`RUN_COMPUTE_MAX_CONCURRENT=1`). Evidence: `evidence/2026-10-19-intelligence-cp03-queued-while-other-reading.png`, `evidence/2026-10-19-intelligence-cp03-reading-holds-slot.png`
+- When the first finished reading, the queued run started. Evidence: `evidence/2026-10-19-intelligence-cp03-second-run-starts-after.png`
+- Back-to-back second job hit Spark **Java heap space** OOM (`run-…093859`). Concurrency still OK; heap is a separate risk.
+
+### Mid-job resume (live, same day)
+
+Run `…105350-5361`. Interrupted Spark while partition checkpoints existed; Retry finished **Current**.
+
+- `docker top` with `spark_materialize` + Java: `evidence/2026-10-19-cp03-resume-docker-top-spark-running.png`
+- `kill` Spark PIDs + `checkpoint.json` (`next_slice_index: 4`, `slice_count: 4`): `evidence/2026-10-19-cp03-resume-kill-and-checkpoint-json.png`
+- UI **Failed** after kill: `evidence/2026-10-19-cp03-resume-failed-after-kill.png`
+- Retry restarted `spark_materialize` same `run-id`: `evidence/2026-10-19-cp03-resume-retry-spark-restarted.png`
+- Retry finished **Current** (Timescale, 0 of 906 missing): `evidence/2026-10-19-cp03-resume-retry-current-timescale.png`
+
+Not a formal CP03 PASS (still no external worker / orchestration outside ws-a). In-process concurrency + disk partition resume exercised live.
 
