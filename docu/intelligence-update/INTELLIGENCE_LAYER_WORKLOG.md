@@ -16,7 +16,7 @@ Checkpoints are PASS/FAIL. **CP02 is PASS** (accepted 2026-10-20). The others ar
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Timescale parity evidenced (289,920; `P10M1S4` vs Grafana; 0 of 906 gaps). **Not a PASS** while Gate A A-G03 model files are missing — see `OPEN_POINTS.md` I1. Waiver option: close without scores (like CP02 / no 10k plant); not taken yet. |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. |
@@ -669,4 +669,17 @@ Slide 34 CP02 asks for manifest / pages / lazy load and an unchanged small-plant
 | Small plant | 4 machines stay familiar | Tire_Line_100312: 4/4 cards, no Show machines (A-G04, 2026-10-17). |
 
 **PASS** for CP02. Not a Gate A PASS. Not a CP03 PASS. CP04 live-10k is the same waiver: do CCPP faults/resources, do not invent a 10k plant.
+
+## 2026-10-20 — Models open point (Gate A A-G03 / CP01, not CP02)
+
+Live Intelligence still has no `trained_model.pkl` / `scaler.pkl` under `models/live/{anomaly,forecast,pdm}/`. RCA correctly says unavailable (MIG-16). That hole is tracked as **`docu/OPEN_POINTS.md` → I1**.
+
+**Where it belongs:** Gate A **A-G03** (slide 20) and CP01 “per-module parity”. It is **not** CP02 (hierarchy already PASS) and **not** Zayn’s CP03 worker track.
+
+**How to close later (pick one):**
+
+1. ML / DevOps drops the live `.pkl` files and one CCPP run shows a real score, **or**
+2. Same class of decision as CP02 (no larger plant): waive scores, keep I1 open as deferred models, then Gate A / CP01 can be accepted without fabricated scores.
+
+No waiver was taken today — only the open-point note.
 

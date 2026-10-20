@@ -65,6 +65,32 @@ Same pattern still needed for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `s
 
 ---
 
+## Intelligence Layer (Gate A / CP01)
+
+Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
+
+### I1. Live model files (`trained_model.pkl` / `scaler.pkl`)
+
+**Status:** open (blocked on ML / deploy of model artifacts)  
+**Priority:** high for Gate A close; does **not** reopen CP02  
+**Owns:** Gate A **A-G03** (slide 20) + MIG-15/16 (slide 17). Sits under Workstream A / **CP01** “per-module parity”, **not** CP02 hierarchy and **not** CP03 job queue.
+
+**What is missing on the live Intelligence host:**
+
+- `/app/models/live/anomaly/trained_model.pkl` + `scaler.pkl`
+- Same pattern for forecast / PdM when those modules are expected to score
+
+**Already correct without the files (MIG-16):** UI says model unavailable; no fabricated anomaly / RCA score. Tire_Line and CCPP runs already show that.
+
+**Timescale half of CP01** (window count 289,920, `P10M1S4` vs Grafana, 0 of 906 gaps, backend=timescale) is evidenced. Closing Gate A / CP01 as formal PASS still needs either:
+
+1. Deploy the live `.pkl` files and show one real score on CCPP, **or**
+2. Explicit waiver (same style as CP02 / no 10k plant): accept Gate A without scores; keep this item open as “models when ML delivers”.
+
+Until (1) or (2), do **not** claim Gate A PASS or CP01 PASS.
+
+---
+
 ## Hygiene (optional)
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.
