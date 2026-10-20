@@ -11,15 +11,15 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **27%**. Gate A is not closed. The move from 24% is slide 22 SCL-03 (revision-bound page tokens) on top of Part 2 SCL-01/SCL-02.
+Checkpoints are PASS/FAIL. **CP02 is PASS** (accepted 2026-10-20). The others are not PASS. Rough program weight, not a score the deck defines: about **35%**. Gate A is not closed.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-06 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. 100- and 10,000-machine paging fixtures in `test_hierarchy_pages.py`. Not a live 10k plant (that is CP04). |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
@@ -32,7 +32,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 |---|---|---|---|
 | **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
-| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05**; Slide 23 **SCL-06** | SCL-03–05 shipped. SCL-04 100/10k paging fixtures in `test_hierarchy_pages.py`. SCL-06: pages re-read the live document; no second cached tree. |
+| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05**; Slide 23 **SCL-06** | Closed with CP02 PASS 2026-10-20. SCL-03–06 in code. 100/10k fixtures. Live large plant is CCPP. |
 | **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
 
 **SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
@@ -651,4 +651,22 @@ Slide 22 SCL-04 asked for measured page caps under 100- and 10,000-machine fixtu
 SCL-06 (slide 23): pages re-read the live vCPPS document and reject a stale revision. There is no second cached tree.
 
 This is not a live 10k plant and not a CP02 formal PASS. It closes the coded SCL-01–06 + fixture hole without touching CP03 jobs.
+
+## 2026-10-20 — CP02 PASS accepted (CCPP is the largest live plant)
+
+Operator decision: there will be no plant larger than CCPP. Waiting for a live 100- or 10,000-machine line is not a real next step.
+
+Slide 34 CP02 asks for manifest / pages / lazy load and an unchanged small-plant screen. That is already the live path:
+
+| SCL | What it means | Evidence |
+|---|---|---|
+| SCL-01 | First answer is counts, not the full tree | CCPP Plant Hierarchy uses `/manifest`. Template size: 10 SKUs, ~285 machines, 906 unique signals. |
+| SCL-02 | Machines load in pages | CCPP: **Show machines** then **Load more** (20 per page). |
+| SCL-03 | Old page token is rejected if the plant moved | Revision tokens in API. Live false-409 on first Show machines was fixed (`b128e03`). |
+| SCL-04 | Caps under 100 / 10k | Live CCPP is already larger than 100 machines. 10k has no live plant; `test_hierarchy_pages.py` walks 10,000 unique ids with page size clamped to 100. UI fetch gate max 2. |
+| SCL-05 | Browse hierarchy while Overview computes | CCPP run stays on "Reading the selected window." Hierarchy stays usable. |
+| SCL-06 | No second tree | Pages re-read the Mongo document. Stale revision → 409. |
+| Small plant | 4 machines stay familiar | Tire_Line_100312: 4/4 cards, no Show machines (A-G04, 2026-10-17). |
+
+**PASS** for CP02. Not a Gate A PASS. Not a CP03 PASS. CP04 live-10k is the same waiver: do CCPP faults/resources, do not invent a 10k plant.
 
