@@ -1,0 +1,106 @@
+# rag-ingest
+
+One-shot ingestion job for the RAG Documents source (R) of the five-source workbench. It
+reads one vCPPS's documents, parses the PDFs with
+[OpenDataLoader PDF](https://github.com/opendataloader-project/opendataloader-pdf), cuts them
+into chunks, embeds the chunks with the local embeddings service and indexes them in Qdrant.
+MongoDB (`plant_knowledge`) is the system of record; Qdrant only holds vectors and filter fields.
+
+The behaviour follows the RAG Track 1 spec (data-model §1-§6, architecture §5, api.md §4).
+This first version is task DOC-01: `sync` from a fixture folder, and `status`.
+
+## Status
+
+| Done | Not yet |
+|---|---|
+| Content-derived IDs, document registry and lifecycle | Live vcpps-api source (DOC-04) |
+| OpenDataLoader batch parsing and validation | `approve`, `retire`, `reindex` commands (DOC-04) |
+| Structure-aware chunking (D-10) | Search API in ws-d (DOC-03) |
+| Embeddings client, Qdrant writer (REST) | Deployment compose and CI wiring |
+| `sync --source`, `sync --dry-run`, `status` | |
+| Local stack `intelligence/docker-compose.rag-local.yml` with `services/embeddings` | |
+
+## Run
+
+Locally, with Python 3.10+ and a Java 11+ runtime on the `PATH`:
+
+```bash
+pip install -r services/rag-ingest/requirements.txt
+python services/rag-ingest/cli.py sync --tenant tenant-A --vcpps vcpps-line-01 \
+  --source fixtures/tenant-A/line-01 --dry-run --approx-tokens --offline
+```
+
+`--dry-run` parses and chunks the PDFs and prints what would be indexed, writing nothing.
+`--approx-tokens` estimates tokens instead of calling the embeddings service, and
+`--offline` skips MongoDB and treats the registry as empty, so this preview needs no
+service at all. Both flags are refused without `--dry-run`.
+
+With the local stack (MongoDB, Qdrant and the embeddings service in Docker), from the
+repository root:
+
+```bash
+python services/rag-ingest/tests/make_local_fixtures.py   # sample PDFs in services/rag-ingest/.local-fixtures
+docker-compose -f intelligence/docker-compose.rag-local.yml up -d mongo qdrant embeddings
+docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest \
+  sync --tenant tenant-A --vcpps vcpps-line-01 --source /fixtures/tenant-A/line-01 --approve --by test@example.com
+```
+
+Set `RAG_FIXTURES` to mount another fixture folder at `/fixtures`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `sync --tenant T --vcpps V --source DIR [--approve --by EMAIL] [--dry-run [--approx-tokens] [--offline]]` | Register new or changed files, parse them in one OpenDataLoader run, chunk, embed and index. Supersede changed slots, retire slots missing from the listing. |
+| `status --vcpps V [--tenant T]` | Print the registry table of one vCPPS. |
+
+`sync` prints the job ID, the counts (`listed`, `skipped_unchanged`, `registered`, `indexed`,
+`failed`, `unsupported`, `superseded`, `retired`) and one line per document.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | OK |
+| 1 | At least one listed document is `failed` |
+| 2 | Configuration, manifest or service error |
+| 3 | The source belongs to another tenant or vCPPS |
+
+The fixture folder holds the PDFs and a `manifest.json` that names each file's BaSyx slot;
+the format is in the docstring of `source_fixture.py`.
+
+## Configuration
+
+| Variable | Default |
+|---|---|
+| `MONGO_URI`, `MONGO_DB_NAME` | `mongodb://localhost:27017`, `plant_knowledge` |
+| `QDRANT_URL`, `QDRANT_COLLECTION` | `http://qdrant:6333`, `rag_chunks__bge_small_en_v1_5__384` |
+| `EMBEDDINGS_URL`, `EMBEDDING_DIM` | `http://embeddings:8080`, `384` |
+| `INGEST_MAX_FILE_MB`, `INGEST_MAX_PAGES` | `50`, `500` |
+
+## Behaviour beyond the spec
+
+- `header`, `footer` and `image` elements are skipped. Captions are kept as text.
+- A parse failure is not retried while the file is unchanged, because the same bytes fail
+  the same way. Embedding and indexing failures are retried on the next `sync`.
+- A document that failed at embedding or indexing keeps no cards and no points.
+- A listing with no documents retires nothing, since an empty listing is more likely a
+  source error than a vCPPS whose every document was removed.
+- If a slot gets an earlier file back, that earlier version is reopened (its IDs are
+  content-derived) and the current one is superseded.
+- `sync --approve` approves the documents indexed in that run only.
+
+## Tests
+
+```bash
+cd services/rag-ingest
+python -m unittest discover -s tests -t .
+```
+
+The unit tests need no services. `tests/test_integration_odl.py` runs the real parser on
+generated PDFs and is skipped unless `opendataloader-pdf` and Java are installed.
+`tests/test_e2e_services.py` checks DOC-01 acceptance criteria 2-7 against the local stack,
+in its own database and collection that it drops afterwards:
+
+```bash
+docker-compose -f intelligence/docker-compose.rag-local.yml run --rm -e RAG_E2E=1 \
+  --entrypoint python rag-ingest -m unittest tests.test_e2e_services -v
+```
