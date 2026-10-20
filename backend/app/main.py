@@ -270,7 +270,16 @@ def _enforce_gateway_tenant(payload_tenant: Optional[str], header_tenant: Option
 
 
 def _legacy_ai_route_guard(path: str) -> None:
+    """Block split-service AI entrypoints on ws-a when legacy is off.
+
+    Review-queue routes stay on ws-a (they are not on ws-c yet), so they are
+    not blocked here even when WS_A_ENABLE_LEGACY_AI_ROUTES=false.
+    """
     if WS_A_ENABLE_LEGACY_AI_ROUTES:
+        return
+    normalized = str(path or "")
+    review_on_ws_a = normalized.startswith("/api/agentic/review")
+    if review_on_ws_a:
         return
     raise HTTPException(
         status_code=404,

@@ -688,3 +688,9 @@ Operator decision: close Gate A and CP01 **without** live model scores. Scores a
 
 **CP01 PASS** with Gate A. **CP02** already PASS. Still open: CP00 paper (SLO), CP03 (Zayn / external worker), CP04 faults/resources, CP05, and **I1** models.
 
+## 2026-10-20 — GenAI "Failed to fetch" = gateway 308 on POST explain
+
+Incognito Network: `POST /intelligence/api/agentic/explain` → **308 Permanent Redirect** to `/intelligence/agentic/explain`. Browser `fetch` does not complete that redirect for POST → UI "Failed to fetch". Background red `dashboard` / `review-requests` polls are unrelated.
+
+Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a. After deploy: recreate `intelligence` (+ frontend image) and `ws-a`; retest GenAI — expect `200` on `explain`, not 308.
+
