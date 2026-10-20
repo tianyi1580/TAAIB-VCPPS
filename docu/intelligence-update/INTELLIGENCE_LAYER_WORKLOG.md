@@ -17,7 +17,7 @@ Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the d
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-06 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. 100- and 10,000-machine paging fixtures in `test_hierarchy_pages.py`. Not a live 10k plant (that is CP04). |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
@@ -32,7 +32,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 |---|---|---|---|
 | **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
-| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05** | SCL-03 tokens shipped. SCL-04: UI fetch gate max 2 concurrent hierarchy page calls. SCL-05: Hierarchy banner while Overview compute continues. |
+| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05**; Slide 23 **SCL-06** | SCL-03–05 shipped. SCL-04 100/10k paging fixtures in `test_hierarchy_pages.py`. SCL-06: pages re-read the live document; no second cached tree. |
 | **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
 
 **SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
@@ -637,4 +637,18 @@ Run `…105350-5361`. Interrupted Spark while partition checkpoints existed; Ret
 - Retry finished **Current** (Timescale, 0 of 906 missing): `evidence/2026-10-19-cp03-resume-retry-current-timescale.png`
 
 Not a formal CP03 PASS (still no external worker / orchestration outside ws-a). In-process concurrency + disk partition resume exercised live.
+
+## 2026-10-20 — CP02 100 / 10k hierarchy fixtures
+
+Slide 22 SCL-04 asked for measured page caps under 100- and 10,000-machine fixtures. Those plants do not exist live (10k is CP04). The remaining CP02 gap was the fixture, not another hierarchy API.
+
+`backend/tests/test_hierarchy_pages.py` now walks:
+
+- 100 machines, page size 20: 5 pages, 100 unique ids, no gaps.
+- 10,000 machines: requested page size 500 is clamped to 100; 100 pages; 10,000 unique ids.
+- Manifest still returns counts only (no machine bodies). Four-machine plants stay `smallPlant`.
+
+SCL-06 (slide 23): pages re-read the live vCPPS document and reject a stale revision. There is no second cached tree.
+
+This is not a live 10k plant and not a CP02 formal PASS. It closes the coded SCL-01–06 + fixture hole without touching CP03 jobs.
 
