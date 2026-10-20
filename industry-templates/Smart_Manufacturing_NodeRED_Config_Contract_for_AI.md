@@ -57,14 +57,16 @@ Do **not** write dotted tags like `P1.M1.S1` into rules. Sensor state is keyed `
 |---|---|---|
 | `condition.processArea` / `action.processArea` | process area **`id`** (`"P1"`) | `evaluate-rules` also accepts PA name when finding config, but then reads `sensorStates[cond.processArea]` which is keyed by **id**. Using the name here silently fails. |
 | `condition.machine` / `action.machine` | machine **`name`** (`"Liquid Filler"`) | `m.name === action.machine` only — **id will not match** |
-| `condition.sensor` | sensor **`name`** (UI). Id also works | `s.name` or `s.id` |
-| `action.actuator` | actuator **`name`** (UI). Id also works | same |
+| `condition.sensor` | sensor **`id`** recommended for generated packs (UI stores the name; both work) | `s.name` or `s.id` |
+| `action.actuator` | actuator **`id`** recommended for generated packs (UI stores the name; both work) | same |
 | `rule.sku` | SKU **`id`** (`"SKU1"`) | **Not used by `evaluate-rules`.** Used by `material-flow` when deriving actuator production threshold. Still set it — UI copy-SKU and threshold logic need it. |
 | `rule.plc` | PLC **`id`** or `""` | stored only |
 | `inputSources[].processArea` / `outputDestinations[].processArea` | process area **`name`**, or `"System"` for start/end bins | `resolveProcessArea` accepts id or name |
 | `mbpConfig.sensors` / `.actuators` keys | `component.id` or `component.name` | Sprite uses `S1` / `A1`. Grain dump often has **empty** maps — runtime still works from the arrays. Always write the maps for Commit/BaSyx. |
 
 Names must match the catalog **exactly** (case and spacing). Unknown names = invalid.
+
+**Names: trim and prefer ids in rules.** Some catalogs carry leading/trailing spaces (CCPP EMPTY had 37 PA names and 3 sensor names like `" LNG inlet pressure"`). When generating a pack, trim `name` on PAs, machines, sensors and actuators. But PLC Logic import matches existing plant objects by id or name and does **not** rename them, so a live plant may still hold the untrimmed name. Rules should therefore reference **sensor and actuator by `id`** (`"P1M1S1"`, `"P1M1A1"`), which the runtime accepts and which spacing cannot break. `condition.machine` / `action.machine` must stay the machine **name** (no id lookup there), so machine names must be trimmed consistently in the pack and the plant.
 
 ---
 
@@ -220,10 +222,11 @@ This is the only rule shape the runtime evaluates.
 }
 ```
 
-Typical pair (same sensor, complementary commands):
+Typical pair (same **independent** sensor, complementary commands, see §3a):
 
-- `gt` threshold → `command: "true"`
-- `lt` same threshold → `command: "false"`
+- `gt` ON-threshold → `command: "true"`
+- `lt` OFF-threshold → `command: "false"`, with OFF-threshold below ON-threshold (gap = hysteresis; inside the gap no rule fires and the actuator holds its last value)
+- Safe default: ON at `from + 0.2·(to−from)`, OFF at `from + 0.1·(to−from)` of the **sensor** range.
 
 ### Allowed enums (rules)
 
@@ -276,6 +279,94 @@ Only if catalog names exist:
 ```
 
 If A4 is analog 0–100 and intent is “set 60%”: still use `"true"`/`"false"`. There is no setpoint command. Optionally set actuator BP `motionType: "constant"` / `motionParams.value: 60` instead.
+
+---
+
+## 3a) Rule safety — no self-loops, reachable thresholds (critical)
+
+A pack can be 100 % schema-valid and still produce **nothing**. These rules prevent that. Check every rule against them before output.
+
+### Rule S1 — a rule's condition sensor must never depend on the actuator the same rule drives
+
+Forbidden: rule condition on sensor **S**, rule action on actuator **A**, and **S** is `behaviorType: "linked"` with `linkedActuator` = **A** (directly), or linked to another actuator that is itself only switched by rules whose sensors depend on **A** (indirectly, any chain length).
+
+Why (PLC view): this is a self-holding circuit with no start contact. In ladder terms: `A1 := (S1 > 12.5)` where `S1 := A1`. At start-up every actuator is at its `from` value (usually 0), so:
+
+1. A1 = 0 → linked sensor S1 (`linkFunction: "direct"`) reads 0
+2. `S1 lt 12.5` is true → rule writes A1 = `"false"` → A1 stays 0
+3. `S1 gt 12.5` can never become true → A1 never switches on
+4. `material-flow` produces on a machine only when **all** its actuators are ON → the machine never produces → every downstream machine starves → plant output 0, `Process Start` bin never drains.
+
+Nothing crashes and no error is logged. The simulation just runs with all counters at 0. It is a deadlock, not a bug in Node-RED.
+
+**Real case — Combined Cycle Power Plant (CCPP) FILLED pack (fixed Oct 2026):** the generator set every machine's sensor0 to `linked` + `direct` on actuator A1 and created `sensor0 gt mid → A1 "true"` / `sensor0 lt mid → A1 "false"`. Live Mongo after 21 500+ cycles: 282 / 282 primary actuators at 0, every production count 0, `Process Start` still 10000. The Automated Beverage Bottling Line FILLED pack had the same loop on Rotary Rinser and High-Torque Capper (8 of 12 rules).
+
+Wrong (self-loop — S1 linked to A1, and the rules on S1 drive A1):
+
+```json
+"sensors": [{
+  "id": "P1M1S1", "name": "LNG inlet pressure", "from": 0, "to": 25,
+  "behaviorType": "linked", "linkedActuator": "P1M1A1", "linkFunction": "direct"
+}],
+"plcLogic": [
+  { "conditions": [{ "processArea": "P1", "machine": "LNG Receiving Header", "sensor": "P1M1S1", "comparison": "gt", "value": 12.5 }],
+    "actions":    [{ "processArea": "P1", "machine": "LNG Receiving Header", "actuator": "P1M1A1", "command": "true" }] },
+  { "conditions": [{ "processArea": "P1", "machine": "LNG Receiving Header", "sensor": "P1M1S1", "comparison": "lt", "value": 12.5 }],
+    "actions":    [{ "processArea": "P1", "machine": "LNG Receiving Header", "actuator": "P1M1A1", "command": "false" }] }
+]
+```
+
+Correct (condition sensor is an independent process variable; thresholds with hysteresis):
+
+```json
+"sensors": [{
+  "id": "P1M1S1", "name": "LNG inlet pressure", "from": 0, "to": 25,
+  "behaviorType": "time-based", "timePattern": "sinusoidal",
+  "timeParams": { "rate": 0.5, "min": 0, "max": 25 },
+  "linkedActuator": "", "linkFunction": "direct"
+}],
+"plcLogic": [
+  { "conditions": [{ "processArea": "P1", "machine": "LNG Receiving Header", "sensor": "P1M1S1", "comparison": "gt", "value": 5 }],
+    "actions":    [{ "processArea": "P1", "machine": "LNG Receiving Header", "actuator": "P1M1A1", "command": "true" }] },
+  { "conditions": [{ "processArea": "P1", "machine": "LNG Receiving Header", "sensor": "P1M1S1", "comparison": "lt", "value": 2.5 }],
+    "actions":    [{ "processArea": "P1", "machine": "LNG Receiving Header", "actuator": "P1M1A1", "command": "false" }] }
+]
+```
+
+(Rules abridged: real output still needs every field from §3.)
+
+Allowed alternatives for the condition sensor: `random`, `time-based` (any pattern), `constant`, or `linked` to a **different** actuator that does not depend on the driven one. A linked sensor is fine as feedback/monitoring as long as **no rule uses it to switch the actuator it is linked to**. Vary `timeParams.rate` between machines (e.g. 0.5–1.4) so all machines do not switch on the same cycle.
+
+If the intent really is "keep running once started" (self-holding), the start condition must come from an independent sensor: add a rule `independentSensor gt X → A "true"` and never add an OFF rule on the linked sensor.
+
+Runtime guard (since branch `fix/ccpp-production-hardening`): `evaluate-rules` emits one `[RULE SELF-LOOP]` warning and a yellow status, and PLC Logic import/save shows a warning. Do not rely on it. Generate loop-free rules.
+
+### Rule S2 — thresholds must be reachable
+
+- A condition `value` must lie strictly **inside** the condition sensor's `from`–`to`, so that both `gt` and `lt` can become true.
+- If the sensor is `linked`, the sensor value is the **actuator** value (`direct`: `S = A`, no scaling, no clamping to the sensor range). The threshold must then be inside the **actuator** range too. Real case: Bottling Line Rotary Rinser, `Proximity Sensors` 0–50 linked `direct` to `Solenoid Water Valve` 0–5, rule `gt 25`. The valve max is 5, so S never exceeds 5 and the ON rule can never fire (besides being a self-loop).
+- `inverse` gives `S = sensor.to − A`; `percentage` gives `S = A / sensor.to · 100`; `linear` gives `S = A·multiplier + offset`. Compute the reachable band before choosing thresholds.
+- Do not round thresholds to integers on small ranges. Bottling SKU2 had a 0–1 sensor with `Math.round(0.5) = 1` → `gt 1` never true. Use `from + 0.2·range` / `from + 0.1·range` and keep decimals.
+- For numeric actuators the runtime maps `"true"` to the actuator maximum (`motionParams.end` / `to`) and `"false"` to 0 (hardening branch). Production then requires `currentValue > 0`, or `>= minOperationalValue` if that is set on the actuator. A `minOperationalValue` above the actuator `to` makes the machine permanently OFF.
+
+### Rule S3 — monitoring machines and capacity
+
+- `material-flow` chains machines in series; the slowest machine sets the plant rate. `capacity` is units per **hour**, scaled by cycle time (`capacity · cycleSeconds / 3600` per cycle).
+- Pure monitoring/auxiliary equipment (analysers, CEMS, metering, fire & gas, control rooms, transformers, water treatment side streams…) should **not** be in the material chain. If the tool forces them into the chain, give them a high `capacity` (≥ the line's real throughput, e.g. 10× the main machine) so they never bottleneck. CCPP SKU1 chains 99 machines; several have `capacity: 1` → max ≈ 1 unit/h for the whole plant, and with discrete output and a 45 s cycle the first unit appears only after many cycles.
+- Every actuator of a chained machine must be able to be ON (all-actuators-ON rule), so do not put never-switched or always-0 actuators on chained machines, or give them a `constant` motion with `value > 0`.
+
+### Rule S4 — `outputType`
+
+- Use `"continuous"` for process-industry areas where the product is a flow or quantity (MWh, m³, t, kg, Nm³): power plants, gas, chemicals, grain milling, liquids before filling. Continuous output adds fractional amounts every cycle, so counters move immediately.
+- Use `"discrete"` only for countable units (bottles, tyres, cartons). Discrete output accumulates fractional work and only counts whole parts, so with low capacity it can look like "nothing happens" for a long time.
+- For hybrid lines (continuous in, discrete out, e.g. liquid → bottles) use `"discrete"` on the filling/packing PA and `"continuous"` upstream.
+
+### Pre-output checklist for rules
+
+1. For each rule: condition sensor ≠ linked (directly or via chain) to any actuator in its actions.
+2. ON/OFF thresholds inside the reachable band of the condition sensor (for linked sensors, also the actuator range), ON > OFF.
+3. Sensor/actuator referenced by `id`; PA by `id`; machine by trimmed `name`.
+4. No machine in the chain with a capacity far below its neighbours unless intended.
 
 ---
 
@@ -622,13 +713,13 @@ Generated SM extras:
 }
 ```
 
-Rule `value: 20` is inside S1 range 5–100. Command is only `"true"` / `"false"`.
+Rule `value: 20` is inside S1 range 5–100. Command is only `"true"` / `"false"`. Proximity Sensors here must be `random`/`time-based` (or linked to some actuator other than Hydraulic Actuators). If it were linked to Hydraulic Actuators this pair would be the §3a self-loop. For a production pack, also use an OFF threshold below the ON threshold (hysteresis), e.g. `gt 24.0` / `lt 14.5`.
 
 ---
 
 ## Validation before accepting model output
 
-1. Every `plcLogic` processArea is a PA **id**; machine is a **name**; sensor/actuator is a name (id also ok).
+1. Every `plcLogic` processArea is a PA **id**; machine is a **name**; sensor/actuator is an **id** (name also works).
 2. Flow `inputSources`/`outputDestinations` use PA **name** (or `System`). Each SKU’s PAs have `wipBins` (`Process Start` type `input` on first PA, `Process End` type `finished` on last PA).
 3. Display names go on `skuDisplayName` / `skuName` of the PA, not `skuProduction.name` (Sprite Mongo has no such field).
 4. Every `comparison` / `command` / `motionType` / `behaviorType` / AMBP `distribution` is in the enums above.
@@ -639,6 +730,11 @@ Rule `value: 20` is inside S1 range 5–100. Command is only `"true"` / `"false"
 9. Every machine has a full `ambp` object (enabled flags may be false).
 10. Default flow uses self-buffer outputs, not “output to next machine”.
 11. `dropped[]` lists anything from the intent that was not encoded.
+12. **No self-loops (§3a S1):** no rule's condition sensor is linked, directly or through other rules, to an actuator that rule drives.
+13. **Reachable thresholds (§3a S2):** both the ON and OFF condition can become true given the sensor range, and for linked sensors the actuator range.
+14. **No bottleneck by accident (§3a S3):** monitoring/aux machines out of the chain or high capacity.
+15. `outputType` matches the product (`continuous` for flows/energy/bulk, `discrete` for countable units).
+16. Names trimmed; rules reference sensor/actuator by `id`.
 
 If validation fails, regenerate only the failing SKU/PLC chunk — do not dump the whole plant into one unconstrained prompt.
 

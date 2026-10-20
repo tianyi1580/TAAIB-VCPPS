@@ -1944,7 +1944,9 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
             skuId: route.route === 'bom' ? resolvedSkuId : null,
             target: route.route === 'bom'
                 ? 'bom'
-                : (submodelId === submodels.processArea ? 'process-area' : 'machinery'),
+                : route.route === 'maintenance'
+                    ? 'maintenance'
+                    : (submodelId === submodels.processArea ? 'process-area' : 'machinery'),
         });
     } catch (err) {
         const details = err && err.response ? err.response.data : undefined;

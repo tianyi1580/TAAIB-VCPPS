@@ -1940,7 +1940,20 @@ def main() -> None:
     parser.add_argument("--output-root", default=str(REPO_ROOT / "backend" / "runtime_data" / "lakehouse"), help="Base output path.")
     parser.add_argument("--source", default="both", choices=["influx", "mongo", "both"], help="Sources to ingest.")
     parser.add_argument("--machine-ids", default="", help="Comma-separated machine ids. Empty reads every machine in the window.")
+    parser.add_argument(
+        "--resume-from-slice",
+        type=int,
+        default=-1,
+        help="Timescale partition index to continue from. -1 = auto from disk checkpoint when fingerprint matches.",
+    )
+    parser.add_argument(
+        "--checkpoint-dir",
+        default="",
+        help="Optional override root for run_compute read checkpoints (sets RUN_COMPUTE_CHECKPOINT_ROOT).",
+    )
     args = parser.parse_args()
+    if str(args.checkpoint_dir or "").strip():
+        os.environ["RUN_COMPUTE_CHECKPOINT_ROOT"] = str(args.checkpoint_dir).strip()
 
     backend_env = REPO_ROOT / "backend" / ".env"
     load_dotenv(backend_env, override=False)
@@ -2022,12 +2035,23 @@ def main() -> None:
                 meta: Dict[str, Any] = {}
 
                 if dataset_name == "bronze_influx_telemetry_long" and is_timescale_configured():
+                    machine_scope = _parse_list_arg(getattr(args, "machine_ids", ""))
+                    # -1 = auto-resume from a matching disk checkpoint after the
+                    # batched reader knows the final machine list / fingerprint.
+                    resume_arg = (
+                        int(args.resume_from_slice)
+                        if int(args.resume_from_slice) >= 0
+                        else None
+                    )
                     raw_df, meta = query_sensor_telemetry_batched(
                         args.vcpps_id,
                         tenant_hint=args.tenant_id,
                         time_window_start_utc=scope_start.isoformat(),
                         time_window_end_utc=scope_end.isoformat(),
-                        machine_ids=_parse_list_arg(getattr(args, "machine_ids", "")),
+                        machine_ids=machine_scope,
+                        run_id=run_id,
+                        resume_from_slice_index=resume_arg,
+                        enable_checkpoint=True,
                     )
                     if raw_df is None:
                         raw_err = str(meta.get("detail") or "timescale_query_failed")
@@ -2055,12 +2079,18 @@ def main() -> None:
                         )
 
                 if raw_err:
-                    dataset_reports[dataset_name] = {
+                    err_report: Dict[str, Any] = {
                         "status": "query_error",
                         "table": table_name,
                         "error": raw_err,
                         "rows": 0,
                     }
+                    if dataset_name == "bronze_influx_telemetry_long" and meta:
+                        err_report["failed_slice_index"] = meta.get("failedSliceIndex")
+                        err_report["resume_from_slice_index"] = meta.get("resumeFromSliceIndex")
+                        err_report["next_slice_index"] = meta.get("nextSliceIndex")
+                        err_report["read_fingerprint"] = meta.get("readFingerprint")
+                    dataset_reports[dataset_name] = err_report
                     dataset_frames[dataset_name] = pd.DataFrame()
                     continue
 
@@ -2094,7 +2124,7 @@ def main() -> None:
                     schema_version=schema_version,
                 )
                 dataset_frames[dataset_name] = normalized
-                dataset_reports[dataset_name] = {
+                report = {
                     "status": "ok",
                     "table": table_name,
                     "rows_raw": int(len(raw_df)),
@@ -2106,6 +2136,12 @@ def main() -> None:
                     "machine_count": meta.get("machineCount") if dataset_name == "bronze_influx_telemetry_long" else None,
                     "signal_types": meta.get("signalTypes") if dataset_name == "bronze_influx_telemetry_long" else None,
                 }
+                if dataset_name == "bronze_influx_telemetry_long" and meta:
+                    report["resume_from_slice_index"] = meta.get("resumeFromSliceIndex")
+                    report["resumed_slices"] = meta.get("resumedSlices")
+                    report["time_partition_count"] = meta.get("timePartitionCount")
+                    report["read_fingerprint"] = meta.get("readFingerprint")
+                dataset_reports[dataset_name] = report
 
         if args.source in {"mongo", "both"}:
             for dataset_name, env_key in MONGO_DATASET_COLLECTIONS.items():

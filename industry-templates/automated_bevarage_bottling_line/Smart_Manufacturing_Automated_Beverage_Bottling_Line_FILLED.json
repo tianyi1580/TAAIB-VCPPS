@@ -23,15 +23,15 @@
   },
   "plcLogic": [
     {
-      "id": 1790756335654,
+      "id": 1792353297502,
       "groupLogic": "AND",
       "conditions": [
         {
           "processArea": "P1",
           "machine": "Rotary Rinser",
-          "sensor": "Proximity Sensors",
+          "sensor": "P1M1S1",
           "comparison": "gt",
-          "value": 25,
+          "value": 10,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -43,7 +43,7 @@
         {
           "processArea": "P1",
           "machine": "Rotary Rinser",
-          "actuator": "Solenoid Water Valve",
+          "actuator": "P1M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -52,154 +52,18 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Rotary Rinser: enable when Proximity Sensors > 25",
+      "comment": "Rotary Rinser: enable Solenoid Water Valve when Proximity Sensors > 10",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335655,
+      "id": 1792353297503,
       "groupLogic": "AND",
       "conditions": [
         {
           "processArea": "P1",
           "machine": "Rotary Rinser",
-          "sensor": "Proximity Sensors",
-          "comparison": "lt",
-          "value": 25,
-          "evaluationMode": "real-time",
-          "duration": 0,
-          "hysteresis": 0,
-          "fuzzyThreshold": 0.1,
-          "spcRule": "none"
-        }
-      ],
-      "actions": [
-        {
-          "processArea": "P1",
-          "machine": "Rotary Rinser",
-          "actuator": "Solenoid Water Valve",
-          "command": "false",
-          "pulseDuration": 0,
-          "safetyInterlock": "none"
-        }
-      ],
-      "sku": "SKU1",
-      "plc": "",
-      "priority": 1,
-      "comment": "Rotary Rinser: disable when Proximity Sensors < 25",
-      "isContinuous": false,
-      "wipBinCapacity": 100
-    },
-    {
-      "id": 1790756335656,
-      "groupLogic": "AND",
-      "conditions": [
-        {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "sensor": "Ultrasonic Level Sensor",
-          "comparison": "gt",
-          "value": 50,
-          "evaluationMode": "real-time",
-          "duration": 0,
-          "hysteresis": 0,
-          "fuzzyThreshold": 0.1,
-          "spcRule": "none"
-        }
-      ],
-      "actions": [
-        {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "actuator": "Filling Nozzle Cylinder",
-          "command": "true",
-          "pulseDuration": 0,
-          "safetyInterlock": "none"
-        }
-      ],
-      "sku": "SKU1",
-      "plc": "",
-      "priority": 1,
-      "comment": "Linear Gravity Filler: enable when Ultrasonic Level Sensor > 50",
-      "isContinuous": false,
-      "wipBinCapacity": 100
-    },
-    {
-      "id": 1790756335657,
-      "groupLogic": "AND",
-      "conditions": [
-        {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "sensor": "Ultrasonic Level Sensor",
-          "comparison": "lt",
-          "value": 50,
-          "evaluationMode": "real-time",
-          "duration": 0,
-          "hysteresis": 0,
-          "fuzzyThreshold": 0.1,
-          "spcRule": "none"
-        }
-      ],
-      "actions": [
-        {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "actuator": "Filling Nozzle Cylinder",
-          "command": "false",
-          "pulseDuration": 0,
-          "safetyInterlock": "none"
-        }
-      ],
-      "sku": "SKU1",
-      "plc": "",
-      "priority": 1,
-      "comment": "Linear Gravity Filler: disable when Ultrasonic Level Sensor < 50",
-      "isContinuous": false,
-      "wipBinCapacity": 100
-    },
-    {
-      "id": 1790756335658,
-      "groupLogic": "AND",
-      "conditions": [
-        {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "sensor": "Proximity Sensors",
-          "comparison": "gt",
-          "value": 5,
-          "evaluationMode": "real-time",
-          "duration": 0,
-          "hysteresis": 0,
-          "fuzzyThreshold": 0.1,
-          "spcRule": "none"
-        }
-      ],
-      "actions": [
-        {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "actuator": "Electric Motors/Servo Motors",
-          "command": "true",
-          "pulseDuration": 0,
-          "safetyInterlock": "none"
-        }
-      ],
-      "sku": "SKU1",
-      "plc": "",
-      "priority": 1,
-      "comment": "High-Torque Capper: enable when Proximity Sensors > 5",
-      "isContinuous": false,
-      "wipBinCapacity": 100
-    },
-    {
-      "id": 1790756335659,
-      "groupLogic": "AND",
-      "conditions": [
-        {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "sensor": "Proximity Sensors",
+          "sensor": "P1M1S1",
           "comparison": "lt",
           "value": 5,
           "evaluationMode": "real-time",
@@ -211,9 +75,9 @@
       ],
       "actions": [
         {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "actuator": "Electric Motors/Servo Motors",
+          "processArea": "P1",
+          "machine": "Rotary Rinser",
+          "actuator": "P1M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -222,20 +86,20 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "High-Torque Capper: disable when Proximity Sensors < 5",
+      "comment": "Rotary Rinser: disable Solenoid Water Valve when Proximity Sensors < 5",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335660,
+      "id": 1792353297504,
       "groupLogic": "AND",
       "conditions": [
         {
-          "processArea": "P1",
-          "machine": "Rotary Rinser",
-          "sensor": "Proximity Sensors",
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "sensor": "P2M1S1",
           "comparison": "gt",
-          "value": 1,
+          "value": 20,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -245,29 +109,97 @@
       ],
       "actions": [
         {
-          "processArea": "P1",
-          "machine": "Rotary Rinser",
-          "actuator": "Solenoid Water Valve",
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "actuator": "P2M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
         }
       ],
-      "sku": "SKU2",
+      "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Rotary Rinser: enable when Proximity Sensors > 1",
+      "comment": "Linear Gravity Filler: enable Filling Nozzle Cylinder when Ultrasonic Level Sensor > 20",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335661,
+      "id": 1792353297505,
       "groupLogic": "AND",
       "conditions": [
         {
-          "processArea": "P1",
-          "machine": "Rotary Rinser",
-          "sensor": "Proximity Sensors",
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "sensor": "P2M1S1",
+          "comparison": "lt",
+          "value": 10,
+          "evaluationMode": "real-time",
+          "duration": 0,
+          "hysteresis": 0,
+          "fuzzyThreshold": 0.1,
+          "spcRule": "none"
+        }
+      ],
+      "actions": [
+        {
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "actuator": "P2M1A1",
+          "command": "false",
+          "pulseDuration": 0,
+          "safetyInterlock": "none"
+        }
+      ],
+      "sku": "SKU1",
+      "plc": "",
+      "priority": 1,
+      "comment": "Linear Gravity Filler: disable Filling Nozzle Cylinder when Ultrasonic Level Sensor < 10",
+      "isContinuous": false,
+      "wipBinCapacity": 100
+    },
+    {
+      "id": 1792353297506,
+      "groupLogic": "AND",
+      "conditions": [
+        {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "sensor": "P3M1S1",
+          "comparison": "gt",
+          "value": 2,
+          "evaluationMode": "real-time",
+          "duration": 0,
+          "hysteresis": 0,
+          "fuzzyThreshold": 0.1,
+          "spcRule": "none"
+        }
+      ],
+      "actions": [
+        {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "actuator": "P3M1A1",
+          "command": "true",
+          "pulseDuration": 0,
+          "safetyInterlock": "none"
+        }
+      ],
+      "sku": "SKU1",
+      "plc": "",
+      "priority": 1,
+      "comment": "High-Torque Capper: enable Electric Motors/Servo Motors when Proximity Sensors > 2",
+      "isContinuous": false,
+      "wipBinCapacity": 100
+    },
+    {
+      "id": 1792353297507,
+      "groupLogic": "AND",
+      "conditions": [
+        {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "sensor": "P3M1S1",
           "comparison": "lt",
           "value": 1,
           "evaluationMode": "real-time",
@@ -279,31 +211,31 @@
       ],
       "actions": [
         {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "actuator": "P3M1A1",
+          "command": "false",
+          "pulseDuration": 0,
+          "safetyInterlock": "none"
+        }
+      ],
+      "sku": "SKU1",
+      "plc": "",
+      "priority": 1,
+      "comment": "High-Torque Capper: disable Electric Motors/Servo Motors when Proximity Sensors < 1",
+      "isContinuous": false,
+      "wipBinCapacity": 100
+    },
+    {
+      "id": 1792353297508,
+      "groupLogic": "AND",
+      "conditions": [
+        {
           "processArea": "P1",
           "machine": "Rotary Rinser",
-          "actuator": "Solenoid Water Valve",
-          "command": "false",
-          "pulseDuration": 0,
-          "safetyInterlock": "none"
-        }
-      ],
-      "sku": "SKU2",
-      "plc": "",
-      "priority": 1,
-      "comment": "Rotary Rinser: disable when Proximity Sensors < 1",
-      "isContinuous": false,
-      "wipBinCapacity": 100
-    },
-    {
-      "id": 1790756335662,
-      "groupLogic": "AND",
-      "conditions": [
-        {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "sensor": "Ultrasonic Level Sensor",
+          "sensor": "P1M1S1",
           "comparison": "gt",
-          "value": 50,
+          "value": 0.2,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -313,9 +245,9 @@
       ],
       "actions": [
         {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "actuator": "Filling Nozzle Cylinder",
+          "processArea": "P1",
+          "machine": "Rotary Rinser",
+          "actuator": "P1M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -324,20 +256,20 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Linear Gravity Filler: enable when Ultrasonic Level Sensor > 50",
+      "comment": "Rotary Rinser: enable Solenoid Water Valve when Proximity Sensors > 0.2",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335663,
+      "id": 1792353297509,
       "groupLogic": "AND",
       "conditions": [
         {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "sensor": "Ultrasonic Level Sensor",
+          "processArea": "P1",
+          "machine": "Rotary Rinser",
+          "sensor": "P1M1S1",
           "comparison": "lt",
-          "value": 50,
+          "value": 0.1,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -347,9 +279,9 @@
       ],
       "actions": [
         {
-          "processArea": "P2",
-          "machine": "Linear Gravity Filler",
-          "actuator": "Filling Nozzle Cylinder",
+          "processArea": "P1",
+          "machine": "Rotary Rinser",
+          "actuator": "P1M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -358,20 +290,20 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Linear Gravity Filler: disable when Ultrasonic Level Sensor < 50",
+      "comment": "Rotary Rinser: disable Solenoid Water Valve when Proximity Sensors < 0.1",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335664,
+      "id": 1792353297510,
       "groupLogic": "AND",
       "conditions": [
         {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "sensor": "Proximity Sensors",
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "sensor": "P2M1S1",
           "comparison": "gt",
-          "value": 5,
+          "value": 20,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -381,9 +313,9 @@
       ],
       "actions": [
         {
-          "processArea": "P3",
-          "machine": "High-Torque Capper",
-          "actuator": "Electric Motors/Servo Motors",
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "actuator": "P2M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -392,20 +324,54 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "High-Torque Capper: enable when Proximity Sensors > 5",
+      "comment": "Linear Gravity Filler: enable Filling Nozzle Cylinder when Ultrasonic Level Sensor > 20",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
     {
-      "id": 1790756335665,
+      "id": 1792353297511,
+      "groupLogic": "AND",
+      "conditions": [
+        {
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "sensor": "P2M1S1",
+          "comparison": "lt",
+          "value": 10,
+          "evaluationMode": "real-time",
+          "duration": 0,
+          "hysteresis": 0,
+          "fuzzyThreshold": 0.1,
+          "spcRule": "none"
+        }
+      ],
+      "actions": [
+        {
+          "processArea": "P2",
+          "machine": "Linear Gravity Filler",
+          "actuator": "P2M1A1",
+          "command": "false",
+          "pulseDuration": 0,
+          "safetyInterlock": "none"
+        }
+      ],
+      "sku": "SKU2",
+      "plc": "",
+      "priority": 1,
+      "comment": "Linear Gravity Filler: disable Filling Nozzle Cylinder when Ultrasonic Level Sensor < 10",
+      "isContinuous": false,
+      "wipBinCapacity": 100
+    },
+    {
+      "id": 1792353297512,
       "groupLogic": "AND",
       "conditions": [
         {
           "processArea": "P3",
           "machine": "High-Torque Capper",
-          "sensor": "Proximity Sensors",
-          "comparison": "lt",
-          "value": 5,
+          "sensor": "P3M1S1",
+          "comparison": "gt",
+          "value": 2,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -417,7 +383,41 @@
         {
           "processArea": "P3",
           "machine": "High-Torque Capper",
-          "actuator": "Electric Motors/Servo Motors",
+          "actuator": "P3M1A1",
+          "command": "true",
+          "pulseDuration": 0,
+          "safetyInterlock": "none"
+        }
+      ],
+      "sku": "SKU2",
+      "plc": "",
+      "priority": 1,
+      "comment": "High-Torque Capper: enable Electric Motors/Servo Motors when Proximity Sensors > 2",
+      "isContinuous": false,
+      "wipBinCapacity": 100
+    },
+    {
+      "id": 1792353297513,
+      "groupLogic": "AND",
+      "conditions": [
+        {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "sensor": "P3M1S1",
+          "comparison": "lt",
+          "value": 1,
+          "evaluationMode": "real-time",
+          "duration": 0,
+          "hysteresis": 0,
+          "fuzzyThreshold": 0.1,
+          "spcRule": "none"
+        }
+      ],
+      "actions": [
+        {
+          "processArea": "P3",
+          "machine": "High-Torque Capper",
+          "actuator": "P3M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -426,7 +426,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "High-Torque Capper: disable when Proximity Sensors < 5",
+      "comment": "High-Torque Capper: disable Electric Motors/Servo Motors when Proximity Sensors < 1",
       "isContinuous": false,
       "wipBinCapacity": 100
     }
@@ -482,16 +482,16 @@
                 "unit": "Custom",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P1M1A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.5,
                   "min": 0,
                   "max": 50
                 },
@@ -526,13 +526,13 @@
               "sensors": {
                 "P1M1S1": {
                   "name": "Proximity Sensors",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.5,
                     "min": 0,
                     "max": 50
                   },
@@ -664,7 +664,7 @@
                 },
                 "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.6,
                   "min": 0,
                   "max": 100
                 },
@@ -705,7 +705,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.6,
                     "min": 0,
                     "max": 100
                   },
@@ -834,16 +834,16 @@
                 "unit": "",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P3M1A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.7,
                   "min": 0,
                   "max": 10
                 },
@@ -878,13 +878,13 @@
               "sensors": {
                 "P3M1S1": {
                   "name": "Proximity Sensors",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.7,
                     "min": 0,
                     "max": 10
                   },
@@ -1015,16 +1015,16 @@
                 "unit": "Custom",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P1M1A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.5,
                   "min": 0,
                   "max": 1
                 },
@@ -1059,13 +1059,13 @@
               "sensors": {
                 "P1M1S1": {
                   "name": "Proximity Sensors",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.5,
                     "min": 0,
                     "max": 1
                   },
@@ -1197,7 +1197,7 @@
                 },
                 "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.6,
                   "min": 0,
                   "max": 100
                 },
@@ -1238,7 +1238,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.6,
                     "min": 0,
                     "max": 100
                   },
@@ -1367,16 +1367,16 @@
                 "unit": "",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P3M1A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
-                  "rate": 1,
+                  "rate": 0.7,
                   "min": 0,
                   "max": 10
                 },
@@ -1411,13 +1411,13 @@
               "sensors": {
                 "P3M1S1": {
                   "name": "Proximity Sensors",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1,
+                    "rate": 0.7,
                     "min": 0,
                     "max": 10
                   },
@@ -1501,10 +1501,10 @@
   },
   "dropped": [
     "Auto-filled from EMPTY xlsx per Smart_Manufacturing_NodeRED_Config_Contract_for_AI.md.",
-    "Catalog ids/names preserved (incl. typo Decontaminationtion).",
+    "Catalog ids preserved; names trimmed (typo Decontaminationtion kept).",
     "Flow: sequential source-buffer Process Start → … → Process End.",
-    "Rules: per machine complementary gt/lt on first sensor → first actuator true/false.",
-    "BP: proximity linked to actuator; level sensors time-based sinusoidal; actuators linear.",
+    "Rules: per machine first sensor > 20 % of range → first actuator true, < 10 % → false (by id).",
+    "BP: first (rule) sensor time-based sinusoidal, never linked to the actuator its rule drives; other proximity sensors linked; level sensors sinusoidal; actuators linear.",
     "AMBP: rinser/filler liquidFlow; filler/capper quality; capper/filler energy; capper mttf.",
     "Protocol normalized to OPC-UA (EMPTY had \"OPC UA\")."
   ]
