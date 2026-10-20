@@ -86,11 +86,11 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 ### I2. CP04 remainder (after NEG-04)
 
 **Status:** open  
-**Priority:** low while CP03 is with the other developer  
+**Priority:** next after CP03 PASS (2026-10-20)  
 
 **Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
 
-**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant. Do not touch run_jobs / Spark while CP03 is in flight.
+**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant.
 
 ---
 

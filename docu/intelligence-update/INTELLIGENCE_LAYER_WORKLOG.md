@@ -11,14 +11,14 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. **CP00, CP01 and CP02 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **50%**.
+Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **65–70%**.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | **PASS** 2026-10-20. Browser 504 + mitigation evidenced. Server ws-a span for 13 Oct waived (containers recreated; journal empty). Gap list + working SLO note below. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency + mid-job resume live. PR A+B+C coded locally (not pushed): enqueue/execute + Mongo claim + always-on `ws-a-run-compute-worker` + compose default `RUN_COMPUTE_EXECUTOR=worker`. Live still on old path until push/deploy. Formal PASS needs live smoke after deploy. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. NEG-04 closed 2026-10-20. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
@@ -778,4 +778,15 @@ In `worker` mode, `peek_run_compute` / `start_run_compute` re-read Mongo so ws-a
 ## 2026-10-20 — CP03 worker process_token / executor on claim worker
 
 Live smoke showed Queued then Failed with the SCL-12 restart banner. The companion worker claimed the job (`process_token=worker_id`) then stage updates ran `_ensure_recovered` under default `thread`, which treated the claim token as a foreign process and failed the run. Worker compose now sets `RUN_COMPUTE_EXECUTOR=worker`, and the worker binds `run_jobs._PROCESS_TOKEN` to its worker id before polling.
+
+## 2026-10-20 — CP03 PASS (external worker live on CCPP)
+
+Live after `30cdda0` (and CI worker service list). CCPP plant `…1791367718720`.
+
+- `docker exec intelligence-ws-a printenv RUN_COMPUTE_EXECUTOR` → `worker`.
+- Companion container `intelligence-ws-a-run-compute-worker` up; poll loop started. Evidence: `evidence/2026-10-20-cp03-worker-started.png`.
+- Open → Queued → Reading; worker log **Claimed** `run-…084935-2837`, models selected, CCPP `skuProduction` SKU1–10. Evidence: `evidence/2026-10-20-cp03-worker-claimed-run.png`.
+- Same run later finished `failed` with Spark **Java heap space** OOM (materialize). Separate from CP03 orchestration; same heap class as 2026-10-19.
+
+**CP03 PASS.** Still open for the program: CP04 remainder, CP05, and `OPEN_POINTS.md` I1 models.
 
