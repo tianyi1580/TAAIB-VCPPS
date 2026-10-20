@@ -42,6 +42,8 @@ services:
       WS_A_READY_REQUIRE_PEERS: ${WS_A_READY_REQUIRE_PEERS:-true}
       WS_A_PEER_READY_URLS: ${WS_A_PEER_READY_URLS:-http://ws-b:8001/ready,http://ws-c:8002/ready}
       WS_A_ENABLE_LEGACY_AI_ROUTES: ${WS_A_ENABLE_LEGACY_AI_ROUTES:-false}
+      # CP03 PR C: enqueue on ws-a; companion worker claims and executes.
+      RUN_COMPUTE_EXECUTOR: ${RUN_COMPUTE_EXECUTOR:-worker}
     expose:
       - "8000"
     healthcheck:
@@ -50,6 +52,24 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    networks:
+      - intelligence_internal
+    restart: unless-stopped
+
+  # CP03 external compute worker (always on with this stack).
+  ws-a-run-compute-worker:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PYTHONPATH: /app/backend
+      RUN_COMPUTE_WORKER_ID: ${RUN_COMPUTE_WORKER_ID:-ws-a-run-compute-worker}
+      RUN_COMPUTE_WORKER_POLL_SECONDS: ${RUN_COMPUTE_WORKER_POLL_SECONDS:-2}
+      RUN_COMPUTE_MAX_CONCURRENT: ${RUN_COMPUTE_MAX_CONCURRENT:-1}
+    command: ["python", "-m", "app.run_compute_worker"]
     networks:
       - intelligence_internal
     restart: unless-stopped

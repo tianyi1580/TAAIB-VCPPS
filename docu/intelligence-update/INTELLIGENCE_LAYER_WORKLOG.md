@@ -18,8 +18,8 @@ Checkpoints are PASS/FAIL. **CP00, CP01 and CP02 are PASS** (2026-10-20). Gate A
 | CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | **PASS** 2026-10-20. Browser 504 + mitigation evidenced. Server ws-a span for 13 Oct waived (containers recreated; journal empty). Gap list + working SLO note below. |
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency + mid-job resume live. PR A+B+C coded locally (not pushed): enqueue/execute + Mongo claim + always-on `ws-a-run-compute-worker` + compose default `RUN_COMPUTE_EXECUTOR=worker`. Live still on old path until push/deploy. Formal PASS needs live smoke after deploy. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. NEG-04 closed 2026-10-20. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
@@ -735,4 +735,39 @@ Slide 34 CP00. Same waiver style as models / no 10k plant.
 - Operator retry after process restart is allowed (SCL-12 banner + Retry).
 
 **CP00 PASS.**
+
+## 2026-10-19 — CP03 PR A: enqueue/execute split (`RUN_COMPUTE_EXECUTOR`)
+
+Default stays `thread` so live Intelligence is unchanged. **Local only — not pushed.**
+
+- `RUN_COMPUTE_EXECUTOR=thread` (default): `start_run_compute` still starts the daemon thread.
+- `RUN_COMPUTE_EXECUTOR=worker`: `start_run_compute` only writes `queued` on the modeling-context session; does not start a thread. Restart recovery does not fail ACTIVE jobs (worker owns them).
+- `execute_run_compute(run_id)` runs a queued/claimed job (for the upcoming worker).
+- `ModelingContextStore.claim_queued_run_compute_job(worker_id=...)` atomically claims one queued job (Mongo `find_one_and_update`, file/memory fallback).
+- Env note: `intelligence/.env.example`. Unit tests in `backend/tests/test_run_jobs.py`.
+
+Still open at that point: PR B (worker process + compose), PR C (flip live to `worker`).
+
+## 2026-10-20 — CP03 PR B: external worker + compose profile (local)
+
+Same branch as PR A. **Local only — not pushed. Default live path unchanged.**
+
+- `backend/app/run_compute_worker.py`: poll → `claim_queued_run_compute_job` → `execute_run_compute`.
+- Compose service `ws-a-run-compute-worker` behind profile `run-compute-worker` in root `docker-compose.yml` and `intelligence/docker-compose.intelligence.yml`. Default `up` does **not** start it.
+- `ws-a` keeps `RUN_COMPUTE_EXECUTOR=${RUN_COMPUTE_EXECUTOR:-thread}`.
+- Enable worker only with: `docker compose --profile run-compute-worker up -d ws-a-run-compute-worker`
+- Unit tests: `backend/tests/test_run_compute_worker.py`.
+
+## 2026-10-20 — CP03 PR C: cutover defaults (local)
+
+**Local only — not pushed.** Python unset-env fallback stays `thread` (tests / bare uvicorn).
+
+- Removed compose profile gate: `ws-a-run-compute-worker` starts with the Intelligence stack.
+- Compose / `.env.example` default: `RUN_COMPUTE_EXECUTOR=worker` on ws-a.
+- Effect after deploy: Open/Save only enqueues on Mongo; worker claims and runs compute outside uvicorn.
+- Rollback: set `RUN_COMPUTE_EXECUTOR=thread` on ws-a (worker can stay idle).
+
+Formal CP03 PASS still needs live smoke after push/deploy (Queued → worker claim → Current on CCPP).
+
+In `worker` mode, `peek_run_compute` / `start_run_compute` re-read Mongo so ws-a status follows the companion worker (not an in-memory Queued snapshot).
 

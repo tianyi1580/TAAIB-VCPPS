@@ -596,6 +596,8 @@ services:
       - WS_A_READY_REQUIRE_PEERS=true
       - WS_A_PEER_READY_URLS=http://ws-b:8001/ready,http://ws-c:8002/ready
       - WS_A_ENABLE_LEGACY_AI_ROUTES=false
+      # CP03 PR C: enqueue on ws-a; ws-a-run-compute-worker claims and executes.
+      - RUN_COMPUTE_EXECUTOR=${RUN_COMPUTE_EXECUTOR:-worker}
       - CORS_ALLOW_ORIGINS=https://intelligence.tiemac.com
       - VCPPS_API_URL=http://vcpps-api:5000
       - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
@@ -629,6 +631,42 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+    restart: unless-stopped
+
+  # CP03 PR C: external compute worker (always on with the Intelligence stack).
+  # ws-a enqueues; this process claims Mongo queued jobs and runs Spark/compute.
+  # Keep data env aligned with ws-a so materialize/dashboard write paths match.
+  ws-a-run-compute-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: intelligence-ws-a-run-compute-worker
+    environment:
+      - PYTHONPATH=/app/backend
+      - RUN_COMPUTE_WORKER_ID=${RUN_COMPUTE_WORKER_ID:-ws-a-run-compute-worker}
+      - RUN_COMPUTE_WORKER_POLL_SECONDS=${RUN_COMPUTE_WORKER_POLL_SECONDS:-2}
+      - RUN_COMPUTE_MAX_CONCURRENT=${RUN_COMPUTE_MAX_CONCURRENT:-1}
+      - VCPPS_API_URL=http://vcpps-api:5000
+      - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+      - TIEMAC_API_BASE_URL=http://vcpps-api:5000
+      - TIEMAC_API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
+      - TIEMAC_VCPPS_CONTROL_PATH_TEMPLATE=/vcpps/{vcppsId}
+      - TIMESCALE_HOST=${TIMESCALE_HOST:-45.17.104.83}
+      - TIMESCALE_PORT=${TIMESCALE_PORT:-6543}
+      - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
+      - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
+      - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
+      - INFLUX_HOST=http://45.17.104.83:8086/
+      - INFLUX_DATABASE=basyx
+      - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
+      - MONGODB_DB=vcpps
+      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
+      - MONGO_DB=vcpps
+      - BASYX_BASE_URL=https://basyx.tiemac.com
+      - BASYX_API_TOKEN=
+      - BASYX_TIMEOUT=20
+    command: ["python", "-m", "app.run_compute_worker"]
     restart: unless-stopped
 
   ws-d-rag:

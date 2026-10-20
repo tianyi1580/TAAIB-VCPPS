@@ -10,6 +10,12 @@ failed, the reason is kept, and a later retry uses the same setup.
 Only one heavy compute runs at a time in this process by default
 (RUN_COMPUTE_MAX_CONCURRENT=1). Extra runs stay queued until a slot opens.
 This does not change which Timescale rows the compute reads.
+
+Executor mode (RUN_COMPUTE_EXECUTOR):
+- Compose / live default after PR C: worker (ws-a enqueues; companion
+  `ws-a-run-compute-worker` claims and executes outside uvicorn).
+- Python fallback when unset: thread (keeps unit tests and bare uvicorn safe).
+- thread: emergency rollback — daemon inside ws-a again.
 """
 
 from __future__ import annotations
@@ -37,6 +43,14 @@ def _max_concurrent_computes() -> int:
         return max(1, min(8, int(raw)))
     except Exception:
         return 1
+
+
+def _executor_mode() -> str:
+    """thread = in-process daemon; worker = enqueue only for external claim."""
+    raw = (os.getenv("RUN_COMPUTE_EXECUTOR") or "thread").strip().lower()
+    if raw in {"worker", "external"}:
+        return "worker"
+    return "thread"
 
 
 _compute_slots = threading.BoundedSemaphore(_max_concurrent_computes())
@@ -168,6 +182,9 @@ def _ensure_recovered() -> None:
         if _recovered:
             return
         _recovered = True
+    # External worker owns queued/running jobs; ws-a must not fail them on restart.
+    if _executor_mode() == "worker":
+        return
     try:
         interrupted = _store().interrupted()
     except Exception:
@@ -241,10 +258,13 @@ def peek_run_compute(run_id: str) -> Optional[Dict[str, Any]]:
     key = str(run_id or "").strip()
     if not key:
         return None
-    with _lock:
-        current = _jobs.get(key)
-        if current:
-            return dict(current)
+    # thread mode: same process owns the job, memory is fine.
+    # worker mode: companion process updates Mongo — never trust stale ACTIVE memory.
+    if _executor_mode() != "worker":
+        with _lock:
+            current = _jobs.get(key)
+            if current:
+                return dict(current)
     try:
         durable = _store().read_job(key)
     except Exception:
@@ -253,6 +273,10 @@ def peek_run_compute(run_id: str) -> Optional[Dict[str, Any]]:
     if not durable:
         return None
     if durable.get("status") in _ACTIVE and str(durable.get("process_token") or "") != _PROCESS_TOKEN:
+        if _executor_mode() == "worker":
+            with _lock:
+                _jobs[key] = dict(durable)
+            return dict(durable)
         failed = dict(durable)
         failed["status"] = "failed"
         failed["detail"] = PROCESS_RESTART_DETAIL
@@ -264,7 +288,7 @@ def peek_run_compute(run_id: str) -> Optional[Dict[str, Any]]:
 
 
 def start_run_compute(run_id: str, *, force_refresh: bool = False) -> Dict[str, Any]:
-    """Start compute unless this run already has a queued or running job."""
+    """Enqueue compute. Thread mode also starts a daemon; worker mode only persists queued."""
     _ensure_recovered()
     key = str(run_id or "").strip()
     if not key:
@@ -275,6 +299,17 @@ def start_run_compute(run_id: str, *, force_refresh: bool = False) -> Dict[str, 
     except Exception:
         logger.exception("Could not read stored run compute status: run_id=%s", key)
         durable = None
+
+    # Prefer durable ACTIVE in worker mode so a finished/claimed job is not re-enqueued
+    # from stale ws-a memory.
+    if (
+        _executor_mode() == "worker"
+        and durable
+        and durable.get("status") in _ACTIVE
+    ):
+        with _lock:
+            _jobs[key] = dict(durable)
+        return dict(durable)
 
     with _lock:
         current = _jobs.get(key)
@@ -292,13 +327,34 @@ def start_run_compute(run_id: str, *, force_refresh: bool = False) -> Dict[str, 
         _jobs[key] = state
         persisted = dict(state)
     _persist(key, persisted)
-    threading.Thread(
-        target=_execute,
-        args=(key,),
-        name=f"run-compute-{key[:24]}",
-        daemon=True,
-    ).start()
+    if _executor_mode() == "thread":
+        threading.Thread(
+            target=_execute,
+            args=(key,),
+            name=f"run-compute-{key[:24]}",
+            daemon=True,
+        ).start()
+    else:
+        logger.info("Run compute enqueued for external worker: run_id=%s", key)
     return dict(persisted)
+
+
+def execute_run_compute(run_id: str) -> None:
+    """Run a job that is already queued or claimed. Used by the external worker (PR B)."""
+    key = str(run_id or "").strip()
+    if not key:
+        return
+    try:
+        durable = _store().read_job(key)
+    except Exception:
+        logger.exception("Could not load run compute for execute: run_id=%s", key)
+        durable = None
+    with _lock:
+        if key not in _jobs and isinstance(durable, dict):
+            _jobs[key] = dict(durable)
+        elif key not in _jobs:
+            return
+    _execute(key)
 
 
 def _start_scope_recompute_if_pending(run_id: str) -> None:
