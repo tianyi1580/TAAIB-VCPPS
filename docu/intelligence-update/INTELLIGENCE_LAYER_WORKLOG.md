@@ -694,5 +694,5 @@ Incognito Network: `POST /intelligence/api/agentic/explain` → **308 Permanent 
 
 Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a.
 
-**Closed (live):** operator confirmed `POST https://intelligence.tiemac.com/intelligence/agentic/explain` → **200 OK**. This closes the GenAI "Failed to fetch" bug only — **not** a deck CP (not CP01–05, not Gate A, not I1 models).
+**Closed (live):** operator confirmed `POST https://intelligence.tiemac.com/intelligence/agentic/explain` → **200 OK**. UI returned a structured explain (job id visible in Technical details). Evidence: `evidence/2026-10-20-genai-explain-ok.png`. This closes the GenAI "Failed to fetch" bug only — **not** a deck CP (not CP01–05, not Gate A, not I1 models).
 

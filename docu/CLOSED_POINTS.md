@@ -31,7 +31,7 @@ Source list from mid-cutover planning; status below is **as of 2026-09-30**.
 
 - **Gate A + CP01 PASS** — Timescale conformance on CCPP (289,920; `P10M1S4`; 0/906 gaps); Tire_Line A-G04; 504 mitigated. Live model **scores** deferred → still open [`OPEN_POINTS.md` I1](./OPEN_POINTS.md#i1-live-model-files-trained_modelpkl--scalerpkl). Detail: `intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 - **CP02 PASS** — hierarchy manifest/pages; largest live plant = CCPP; no 10k plant.
-- **GenAI Failed to fetch (2026-10-20)** — `POST /intelligence/agentic/explain` → 200. Was gateway 308 on legacy `/api/agentic/*` + POST fetch. Not a slide-34 checkpoint.
+- **GenAI Failed to fetch (2026-10-20)** — `POST /intelligence/agentic/explain` → 200. Was gateway 308 on legacy `/api/agentic/*` + POST fetch. Evidence: `intelligence-update/evidence/2026-10-20-genai-explain-ok.png`. Not a slide-34 checkpoint.
 
 ## Other closed (same period)
 
