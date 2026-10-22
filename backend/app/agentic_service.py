@@ -33,11 +33,12 @@ from .rag.output_contracts import (
     SensorTrigger,
     ActuatorAction,
 )
+import os
 from .rag.agentic_helpers_utils import AgenticHelpersUtils
 
 # LLM API Configuration
-LLM_API_URL = "https://llm-api.tiemac.com/v1/chat/completions"
-LLM_API_TOKEN = "cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf"
+LLM_API_URL = os.getenv("LLM_API_URL", "https://llm-api.tiemac.com/v1/chat/completions")
+LLM_API_TOKEN = os.getenv("LLM_API_TOKEN", "")
 
 # Broad operator questions are allowed for demo/operator usability. Set this
 # back to True if the narrow manufacturing-topic gate is needed later.

@@ -1,0 +1,181 @@
+import { computed, reactive, ref } from 'vue'
+import type {
+  ActorContext,
+  ContextSpine,
+  SourceAvailability,
+  SourceCode,
+  SourcePolicyProfile,
+  SourceTestResponse,
+  WorkbenchMode,
+  WorkbenchPlanResult,
+  WorkbenchResult,
+  WorkbenchStatus
+} from '../types'
+import { WorkbenchApi, type WorkbenchApiLike } from '../services/api'
+
+export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | `test-${SourceCode}`
+
+export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
+  const mode = ref<WorkbenchMode>('operator')
+  const context = reactive<ContextSpine>({ tenant_id: '', vcpps_id: '' })
+  const actor = reactive<ActorContext>({ roles: [] })
+  const question = ref('')
+  const availability = ref<SourceAvailability[]>([])
+  const planResult = ref<WorkbenchPlanResult | null>(null)
+  const result = ref<WorkbenchResult | null>(null)
+  const status = ref<WorkbenchStatus | null>(null)
+  const policies = ref<SourcePolicyProfile[]>([])
+  const sourceTests = ref<Partial<Record<SourceCode, SourceTestResponse>>>({})
+  const busy = reactive(new Set<BusyOperation>())
+  const error = ref<string | null>(null)
+  const lastCompletedOperation = ref<BusyOperation | null>(null)
+
+  const loading = computed(() => busy.size > 0)
+  const executing = computed(() => busy.has('execute'))
+  const replaying = computed(() => busy.has('replay'))
+  const contextReady = computed(() => Boolean(context.tenant_id.trim() && context.vcpps_id.trim()))
+  const queryReady = computed(() => contextReady.value && Boolean(question.value.trim()))
+  const activePlan = computed(() => result.value?.plan ?? planResult.value?.plan ?? null)
+  const decisions = computed(() => activePlan.value?.decisions ?? [])
+  const selectedCount = computed(() => decisions.value.filter(x => x.selected).length)
+  const contributedCount = computed(() => result.value?.plan.decisions.filter(x => x.contributed).length ?? 0)
+  const blockingGaps = computed(() => result.value?.gaps.filter(x => x.required && ['error', 'critical'].includes(x.severity.toLowerCase())) ?? [])
+  const partialGaps = computed(() => result.value?.gaps.filter(x => !blockingGaps.value.includes(x)) ?? [])
+
+  async function withBusy<T>(operation: BusyOperation, fn: () => Promise<T>): Promise<T | undefined> {
+    busy.add(operation)
+    error.value = null
+    try {
+      const value = await fn()
+      lastCompletedOperation.value = operation
+      return value
+    } catch (e) {
+      error.value = e instanceof Error ? e.message : String(e)
+      return undefined
+    } finally {
+      busy.delete(operation)
+    }
+  }
+
+  function setContext(value: ContextSpine) {
+    Object.assign(context, value)
+  }
+
+  function setActor(value: ActorContext) {
+    Object.assign(actor, value)
+  }
+
+  async function refreshStatus() {
+    const value = await withBusy('status', () => api.status())
+    if (value) status.value = value
+    return value
+  }
+
+  async function refreshHealth() {
+    if (!contextReady.value) {
+      error.value = 'Tenant and selected vCPPS are required before source readiness can be checked.'
+      return
+    }
+    const value = await withBusy('health', () => api.health(context))
+    if (value) availability.value = value
+    return value
+  }
+
+  async function previewPlan() {
+    if (!queryReady.value) {
+      error.value = 'Enter a question and select Tenant + vCPPS context before previewing a source plan.'
+      return
+    }
+    const value = await withBusy('plan', () => api.plan(question.value.trim(), context, actor, mode.value))
+    if (value) {
+      planResult.value = value
+      availability.value = value.availability
+    }
+    return value
+  }
+
+  async function run() {
+    if (!queryReady.value) {
+      error.value = 'Enter a question and select Tenant + vCPPS context before executing.'
+      return
+    }
+    const value = await withBusy('execute', () => api.execute(question.value.trim(), context, actor, mode.value))
+    if (value) {
+      result.value = value
+      planResult.value = {
+        correlation_id: value.correlation_id,
+        request_id: value.request_id,
+        context: value.context,
+        availability: value.availability,
+        plan: value.plan
+      }
+      availability.value = value.availability
+    }
+    return value
+  }
+
+  async function loadReplay(correlationId: string) {
+    if (!correlationId.trim()) return
+    const value = await withBusy('replay', () => api.replay(correlationId.trim()))
+    if (value) {
+      result.value = value
+      planResult.value = {
+        correlation_id: value.correlation_id,
+        request_id: value.request_id,
+        context: value.context,
+        availability: value.availability,
+        plan: value.plan
+      }
+      availability.value = value.availability
+      setContext(value.context)
+    }
+    return value
+  }
+
+  async function testSource(source: SourceCode, capability?: string, parameters: Record<string, unknown> = {}) {
+    if (!contextReady.value) {
+      error.value = 'Tenant and selected vCPPS are required before testing a source.'
+      return
+    }
+    const value = await withBusy(`test-${source}`, () => api.testSource(source, context, capability, actor, parameters))
+    if (value) {
+      sourceTests.value = { ...sourceTests.value, [source]: value }
+      const index = availability.value.findIndex(x => x.source === source)
+      if (index >= 0) availability.value[index] = value.availability
+    }
+    return value
+  }
+
+  async function loadPolicies() {
+    const value = await withBusy('policies', () => api.listPolicies())
+    if (value) policies.value = value
+    return value
+  }
+
+  async function savePolicy(profile: SourcePolicyProfile) {
+    const value = await withBusy('policy-save', () => api.updatePolicy(profile, actor))
+    if (value) {
+      const index = policies.value.findIndex(x => x.source === value.source)
+      policies.value = index < 0
+        ? [...policies.value, value]
+        : policies.value.map((x, i) => i === index ? value : x)
+    }
+    return value
+  }
+
+  function clearError() { error.value = null }
+  function clearTransaction() {
+    planResult.value = null
+    result.value = null
+    sourceTests.value = {}
+    error.value = null
+  }
+
+  return {
+    mode, context, actor, question, availability, planResult, result, status, policies, sourceTests,
+    busy, loading, executing, replaying, error, lastCompletedOperation, contextReady, queryReady,
+    activePlan, decisions, selectedCount, contributedCount, blockingGaps, partialGaps,
+    setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,
+    testSource, loadPolicies, savePolicy, clearError, clearTransaction
+  }
+}
