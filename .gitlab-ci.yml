@@ -1,6 +1,82 @@
+stages:
+  - test
+  - deploy
+
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
+  MONGO_ADMIN_USER: "taaib-mongo-admin"
+
+# ==========================================
+# Automated Test & Security Stage (W-03)
+# Runs on all branches, merge requests & pushes
+# ==========================================
+
+security:secret-scan:
+  stage: test
+  image: python:3.11-slim
+  script:
+    - python3 scripts/security_scan.py
+
+test:backend-and-rag:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
+    - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic
+    - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
+    - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
+    - mkdir -p reports
+  script:
+    - echo "Running backend unit and contract tests..."
+    - PYTHONPATH=. pytest backend/tests --junitxml=reports/backend-junit.xml
+    - echo "Running RAG ingestion unit tests..."
+    - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
+    - echo "Running RAG embeddings unit tests..."
+    - PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: reports/*.xml
+
+test:seed-workbench-matrix:
+  stage: test
+  image: python:3.11-slim
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git curl
+    - pip install --no-cache-dir fastapi uvicorn pydantic httpx pytest pytest-asyncio
+    - pip install -e services/five-source-workbench || true
+  script:
+    - cd services/five-source-workbench
+    - echo "Running Five-Source Workbench Seed unit and security tests..."
+    - PYTHONPATH=src pytest --junitxml=regression-output/seed-tests.junit.xml
+    - echo "Running 100-row deterministic question matrix runner (fixture mode)..."
+    - PYTHONPATH=src python scripts/run_question_matrix.py --mode fixture --out-dir regression-output
+    - echo "Running 7 failure permutations runner..."
+    - PYTHONPATH=src python scripts/run_failure_permutations.py --out-dir regression-output
+  artifacts:
+    when: always
+    paths:
+      - services/five-source-workbench/regression-output/
+    reports:
+      junit: services/five-source-workbench/regression-output/*.junit.xml
+
+test:frontend:
+  stage: test
+  image: node:20-slim
+  script:
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+
+# ==========================================
+# Deployment Jobs (Main Branch Only)
+# ==========================================
+
 deploy-database:
   stage: deploy
   tags:
@@ -13,9 +89,10 @@ deploy-database:
     - echo "Waiting for MongoDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
-    - MONGO_VER=$(docker exec mongo mongosh --quiet --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval 'db.version().split(".").slice(0,2).join(".")' 2>/dev/null | tail -1)
+    - 'MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}"'
+    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval '\''db.version().split(".").slice(0,2).join(".")'\'' 2>/dev/null | tail -1)'
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
-    - 'docker exec mongo mongosh --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
+    - 'docker exec mongo mongosh --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     # T1-temp (docu/OPEN_POINTS.md): do NOT re-lock 6543 while Intelligence local
@@ -26,7 +103,8 @@ deploy-database:
     - echo "TimescaleDB schema (sensor_telemetry) auto-inits via docker-entrypoint-initdb.d on first empty volume only"
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
-    - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"
+    - 'INFLUX_TOK="${INFLUX_ADMIN_TOKEN:-$(docker exec influxdb printenv INFLUX_TOKEN 2>/dev/null || cat ./influxdb/admin-token.json 2>/dev/null | grep -o "\"token\": *\"[^\"]*\"" | cut -d"\"" -f4 || echo "")}"'
+    - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token "$INFLUX_TOK" || echo "Database basyx already exists, skipping"
     - docker restart nginxdb
     - docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "nginxdb|oauth2-influx|influx-token|influxdb|timescaledb|oauth2-proxy" || true
     - curl -sI https://influxdb.tiemac.com/ | head -20 || true
