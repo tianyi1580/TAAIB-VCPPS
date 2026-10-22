@@ -11,7 +11,7 @@ from taaib_workbench.domain.models import ActorContext, ContextSpine
 logger = logging.getLogger(__name__)
 
 WS_A_BASE_URL = (os.getenv("WS_A_BASE_URL") or "http://ws-a:8000").strip().rstrip("/")
-STRICT_CONTEXT_CHECK = os.getenv("TAAIB_STRICT_CONTEXT_CHECK", "false").lower() in {"1", "true", "yes"}
+STRICT_CONTEXT_CHECK = os.getenv("TAAIB_STRICT_CONTEXT_CHECK", "true").lower() in {"1", "true", "yes"}
 
 
 class HostContextAuthorizer:
