@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0",
+  "cases": [
+    {
+      "scenario": "telemetry-unavailable",
+      "case_id": "Q006",
+      "expected_sufficiency": "insufficient",
+      "expected_gap_codes": ["SOURCE_CALL_FAILED"],
+      "expected_source_states": {"T": "unavailable"},
+      "note": "Current-state question cannot claim live evidence when Telemetry is unavailable."
+    },
+    {
+      "scenario": "analytics-error",
+      "case_id": "Q011",
+      "expected_sufficiency": "insufficient",
+      "expected_gap_codes": ["SOURCE_CALL_FAILED"],
+      "expected_source_states": {"D": "unavailable"},
+      "note": "Throughput diagnosis must expose the failed analytics dependency."
+    },
+    {
+      "scenario": "documents-no-data",
+      "case_id": "Q001",
+      "expected_sufficiency": "insufficient",
+      "expected_gap_codes": ["SOURCE_NO_DATA"],
+      "expected_source_states": {"R": "no_data"},
+      "note": "Procedure lookup must not fabricate a procedure when scoped document evidence is empty."
+    },
+    {
+      "scenario": "erp-blocked",
+      "case_id": "Q026",
+      "expected_sufficiency": "insufficient",
+      "expected_gap_codes": ["SOURCE_BLOCKED"],
+      "expected_policy_reason_codes": ["SOURCE_DISABLED"],
+      "expected_source_states": {"E": "blocked"},
+      "note": "Inventory question must surface policy denial rather than substitute plant evidence for ERP authority."
+    },
+    {
+      "scenario": "erp-stale",
+      "case_id": "Q026",
+      "expected_sufficiency": "partial",
+      "expected_policy_reason_codes": ["STALE_EVIDENCE"],
+      "expected_source_states": {"E": "returned"},
+      "note": "Returned ERP evidence can still be rejected for freshness after invocation."
+    },
+    {
+      "scenario": "erp-redaction",
+      "case_id": "Q026",
+      "expected_sufficiency": "sufficient",
+      "expected_policy_reason_codes": ["FIELDS_REDACTED"],
+      "expected_source_states": {"E": "returned"},
+      "note": "Field redaction should preserve usable evidence when the protected field is not needed for the answer."
+    },
+    {
+      "scenario": "rag-stale",
+      "case_id": "Q001",
+      "expected_sufficiency": "partial",
+      "expected_policy_reason_codes": ["STALE_EVIDENCE"],
+      "expected_source_states": {"R": "returned"},
+      "note": "Static/indexed evidence can be subject to an explicitly configured freshness rule."
+    }
+  ]
+}

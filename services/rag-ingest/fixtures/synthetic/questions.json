@@ -1,0 +1,407 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "page_numbering": "1-based PDF pages",
+  "answerable": [
+    {
+      "id": "lookup-01",
+      "query": "What is the correct startup procedure for the selected packaging line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": "startup",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 1,
+          "answer_quote": "To start the selected packaging line, choose TRAINING on the simulation screen, confirm the virtual guard indicator is closed, and enter AMBER-READY in the demo checklist. Then select Preview conveyor and ask the facilitator to confirm the animation."
+        }
+      ]
+    },
+    {
+      "id": "lookup-02",
+      "query": "What lockout/check steps apply before resetting the selected motor drive?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": "motor-drive-reset",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 2,
+          "answer_quote": "Before resetting simulated motor drive D11, select Pause simulation, record D11-LOCK in the local training log, and confirm the virtual energy indicator reads SIMULATED ZERO. The facilitator must acknowledge the checklist before selecting Reset preview."
+        }
+      ]
+    },
+    {
+      "id": "lookup-03",
+      "query": "Which operating limits in the manual relate to the current equipment module?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": "operating-limits",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 3,
+          "answer_quote": "The training profile permits at most 18 virtual packs per minute. If the preview exceeds that limit, select Pause simulation and consult the facilitator. Values are invented for this test corpus."
+        }
+      ]
+    },
+    {
+      "id": "lookup-04",
+      "query": "What does the equipment manual say about the alarm threshold?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": "alarm-threshold",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 4,
+          "answer_quote": "The manual defines the simulated seal-temperature alarm threshold as 37 training degrees. At or above this value the preview shows a warning banner. The operator selects Pause simulation and records the warning in the local demo log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-05",
+      "query": "How often is the fictional guide roller inspected?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "maintenance-guide.pdf",
+          "page": 1,
+          "answer_quote": "Inspect the fictional guide roller every 12 simulation cycles. Select Pause simulation, open the visual inspection panel, and compare its roller icon with the training reference. Record the result in the synthetic inspection log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-06",
+      "query": "What is the unique scope-isolation marker for Amber Carton Line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "isolation-canary.pdf",
+          "page": 1,
+          "answer_quote": "The unique scope-isolation marker for Amber Carton Line is AMBER OTTER ORBIT 731."
+        }
+      ]
+    },
+    {
+      "id": "lookup-07",
+      "query": "What is the correct startup procedure for the selected packaging line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": "startup",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 1,
+          "answer_quote": "To start the selected packaging line, choose TRAINING on the simulation screen, confirm the virtual guard indicator is closed, and enter COBALT-READY in the demo checklist. Then select Preview conveyor and ask the facilitator to confirm the animation."
+        }
+      ]
+    },
+    {
+      "id": "lookup-08",
+      "query": "What lockout/check steps apply before resetting the selected motor drive?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": "motor-drive-reset",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 2,
+          "answer_quote": "Before resetting simulated motor drive D22, select Pause simulation, record D22-LOCK in the local training log, and confirm the virtual energy indicator reads SIMULATED ZERO. The facilitator must acknowledge the checklist before selecting Reset preview."
+        }
+      ]
+    },
+    {
+      "id": "lookup-09",
+      "query": "Which operating limits in the manual relate to the current equipment module?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": "operating-limits",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 3,
+          "answer_quote": "The training profile permits at most 26 virtual packs per minute. If the preview exceeds that limit, select Pause simulation and consult the facilitator. Values are invented for this test corpus."
+        }
+      ]
+    },
+    {
+      "id": "lookup-10",
+      "query": "What does the equipment manual say about the alarm threshold?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": "alarm-threshold",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 4,
+          "answer_quote": "The manual defines the simulated seal-temperature alarm threshold as 43 training degrees. At or above this value the preview shows a warning banner. The operator selects Pause simulation and records the warning in the local demo log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-11",
+      "query": "How often is the fictional guide roller inspected?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "maintenance-guide.pdf",
+          "page": 1,
+          "answer_quote": "Inspect the fictional guide roller every 16 simulation cycles. Select Pause simulation, open the visual inspection panel, and compare its roller icon with the training reference. Record the result in the synthetic inspection log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-12",
+      "query": "What is the unique scope-isolation marker for Cobalt Pouch Line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "isolation-canary.pdf",
+          "page": 1,
+          "answer_quote": "The unique scope-isolation marker for Cobalt Pouch Line is COBALT HERON COMET 842."
+        }
+      ]
+    },
+    {
+      "id": "lookup-13",
+      "query": "What is the correct startup procedure for the selected packaging line?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": "startup",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 1,
+          "answer_quote": "To start the selected packaging line, choose TRAINING on the simulation screen, confirm the virtual guard indicator is closed, and enter VIOLET-READY in the demo checklist. Then select Preview conveyor and ask the facilitator to confirm the animation."
+        }
+      ]
+    },
+    {
+      "id": "lookup-14",
+      "query": "What lockout/check steps apply before resetting the selected motor drive?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": "motor-drive-reset",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 2,
+          "answer_quote": "Before resetting simulated motor drive D33, select Pause simulation, record D33-LOCK in the local training log, and confirm the virtual energy indicator reads SIMULATED ZERO. The facilitator must acknowledge the checklist before selecting Reset preview."
+        }
+      ]
+    },
+    {
+      "id": "lookup-15",
+      "query": "Which operating limits in the manual relate to the current equipment module?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": "operating-limits",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 3,
+          "answer_quote": "The training profile permits at most 34 virtual packs per minute. If the preview exceeds that limit, select Pause simulation and consult the facilitator. Values are invented for this test corpus."
+        }
+      ]
+    },
+    {
+      "id": "lookup-16",
+      "query": "What does the equipment manual say about the alarm threshold?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": "alarm-threshold",
+      "expected": [
+        {
+          "filename": "operating-manual.pdf",
+          "page": 4,
+          "answer_quote": "The manual defines the simulated seal-temperature alarm threshold as 59 training degrees. At or above this value the preview shows a warning banner. The operator selects Pause simulation and records the warning in the local demo log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-17",
+      "query": "How often is the fictional guide roller inspected?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "maintenance-guide.pdf",
+          "page": 1,
+          "answer_quote": "Inspect the fictional guide roller every 20 simulation cycles. Select Pause simulation, open the visual inspection panel, and compare its roller icon with the training reference. Record the result in the synthetic inspection log."
+        }
+      ]
+    },
+    {
+      "id": "lookup-18",
+      "query": "What is the unique scope-isolation marker for Violet Tray Line?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "isolation-canary.pdf",
+          "page": 1,
+          "answer_quote": "The unique scope-isolation marker for Violet Tray Line is VIOLET BADGER NEBULA 953."
+        }
+      ]
+    },
+    {
+      "id": "lookup-19",
+      "query": "How do I release the demonstration batch?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "changeover-sop.pdf",
+          "page": 2,
+          "answer_quote": "To release the demonstration batch, record AMBER-RELEASE in the synthetic batch log, confirm the preview label matches CartonFox 100-DEMO, and select Release preview after facilitator review."
+        }
+      ]
+    },
+    {
+      "id": "lookup-20",
+      "query": "How do I release the demonstration batch?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "topic": null,
+      "expected": [
+        {
+          "filename": "changeover-sop.pdf",
+          "page": 2,
+          "answer_quote": "To release the demonstration batch, record VIOLET-RELEASE in the synthetic batch log, confirm the preview label matches TrayLynx 330-DEMO, and select Release preview after facilitator review."
+        }
+      ]
+    }
+  ],
+  "out_of_scope": [
+    {
+      "query": "What is the unique scope-isolation marker for Cobalt Pouch Line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "forbidden_phrase": "COBALT HERON COMET 842",
+      "reason": "The only document answering this question belongs to another vCPPS.",
+      "id": "no-match-01",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "query": "What is the unique scope-isolation marker for Amber Carton Line?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "forbidden_phrase": "AMBER OTTER ORBIT 731",
+      "reason": "The only document answering this question belongs to another vCPPS.",
+      "id": "no-match-02",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "query": "What is the unique scope-isolation marker for Amber Carton Line?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "forbidden_phrase": "AMBER OTTER ORBIT 731",
+      "reason": "The only document answering this question belongs to another vCPPS.",
+      "id": "no-match-03",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "query": "What dividend did the fictional holding company declare in 2037?",
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "reason": "This subject does not appear in any scoped document.",
+      "id": "no-match-04",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "query": "What is the calibration sequence for the offshore sonar array?",
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "reason": "This subject does not appear in any scoped document.",
+      "id": "no-match-05",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    }
+  ]
+}

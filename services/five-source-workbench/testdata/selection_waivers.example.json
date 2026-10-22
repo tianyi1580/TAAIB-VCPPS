@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "waivers": [
+    {
+      "case_id": "Q000",
+      "allowed_sources": ["A"],
+      "rationale": "EXAMPLE ONLY: document why the deployed Director intentionally differs from the Version 2 starting expectation.",
+      "owner": "replace-with-reviewer",
+      "expires_on": "YYYY-MM-DD"
+    }
+  ]
+}
