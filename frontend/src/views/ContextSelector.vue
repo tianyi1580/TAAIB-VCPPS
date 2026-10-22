@@ -802,7 +802,7 @@ function toggleGoal(id: ModelingGoalId) {
   syncGoalsWithConfiguration(false)
 }
 
-const emit = defineEmits<{ setContext: [ctx: ModelingContextContract]; toggleTheme: []; exitConfiguration: [] }>()
+const emit = defineEmits<{ setContext: [ctx: ModelingContextContract]; toggleTheme: []; exitConfiguration: []; launchDemo: [] }>()
 
 function buildContract(overrides?: Partial<ModelingContextContract>): ModelingContextContract {
   const nextRunId = generateFrontendRunId()
@@ -1221,16 +1221,31 @@ async function handleProduce() {
     </div>
 
     <div class="border-b border-gray-200 dark:border-white/10 px-6 py-4 bg-white dark:bg-[rgba(20,20,20,0.85)]">
-      <div class="max-w-[1500px] mx-auto rounded-2xl border border-amber-200 dark:border-white/10 bg-[#F7F4EE] dark:bg-[rgba(40,40,40,0.60)] px-5 py-4">
-        <h1 class="text-[28px] font-semibold text-gray-900 dark:text-slate-100">Configure Your Plant Analysis</h1>
-        <p class="mt-1.5 text-[17px] text-gray-700 dark:text-slate-200">
-          Choose the plant scope, analysis models, and time window, then open the dashboard.
-        </p>
-        <div class="mt-3 flex flex-wrap gap-2 text-sm">
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">1. Select Plant</span>
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">2. Choose Models</span>
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">3. Set Scope</span>
-          <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">4. Set Time Window</span>
+      <div class="max-w-[1500px] mx-auto rounded-2xl border border-amber-200 dark:border-white/10 bg-[#F7F4EE] dark:bg-[rgba(40,40,40,0.60)] px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 class="text-[28px] font-semibold text-gray-900 dark:text-slate-100">Configure Your Plant Analysis</h1>
+          <p class="mt-1.5 text-[17px] text-gray-700 dark:text-slate-200">
+            Choose the plant scope, analysis models, and time window, then open the dashboard.
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2 text-sm">
+            <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">1. Select Plant</span>
+            <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">2. Choose Models</span>
+            <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">3. Set Scope</span>
+            <span class="inline-flex items-center rounded-full border border-amber-300/70 bg-white px-3 py-1.5 font-medium text-brand-burnt dark:border-white/15 dark:bg-white/5 dark:text-brand-amber">4. Set Time Window</span>
+          </div>
+        </div>
+        <div class="shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-white bg-gradient-to-r from-[#ff720d] to-[#e65c00] hover:from-[#ff852e] hover:to-[#ff720d] shadow-lg shadow-orange-500/20 transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+            title="Immediately open and showcase the Five-Source Adapter Workbench"
+            @click="emit('launchDemo')"
+          >
+            <svg class="w-5 h-5 text-amber-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span>Showcase Five-Source Workbench</span>
+          </button>
         </div>
       </div>
     </div>
