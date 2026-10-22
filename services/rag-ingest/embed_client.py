@@ -1,7 +1,7 @@
 """
-Client for the local embeddings service (api.md §3.2, data-model §5).
+Client for the local embeddings service.
 
-Passages are embedded in batches of 32 (architecture §5). The same service counts
+Passages are embedded in batches of 32. The same service counts
 tokens with the model's tokenizer, so `EmbeddingsClient` is also the chunker's
 `TokenCounter`.
 """

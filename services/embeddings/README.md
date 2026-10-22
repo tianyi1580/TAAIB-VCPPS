@@ -1,9 +1,8 @@
 # embeddings
 
-Local embeddings service for the RAG Documents source (task DOC-02; api.md §3.2,
-data-model §5). It serves `BAAI/bge-small-en-v1.5` (384 dimensions, 512-token input, MIT)
-on CPU. The weights are downloaded at image build time and pinned to one Hugging Face
-revision, so nothing is fetched at runtime.
+Local embeddings service for the RAG Documents source. It serves `BAAI/bge-small-en-v1.5`
+(384 dimensions, 512-token input, MIT) on CPU. The weights are downloaded at image build
+time and pinned to one Hugging Face revision, so nothing is fetched at runtime.
 
 | Method | Path | Request | Response |
 |---|---|---|---|

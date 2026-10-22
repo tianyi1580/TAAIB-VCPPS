@@ -10,8 +10,8 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
 COPY services/embeddings/requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
-# The weights are baked in at build time and pinned to one Hugging Face revision (Q-10).
-# A model change needs a new Qdrant collection and a full re-index (D-08).
+# The weights are baked in at build time and pinned to one Hugging Face revision.
+# A model change needs a new Qdrant collection and a full re-index.
 ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ARG EMBEDDING_MODEL_REVISION=5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
 ENV EMBEDDING_MODEL=${EMBEDDING_MODEL} \

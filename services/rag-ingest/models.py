@@ -61,7 +61,7 @@ class ParsedDocument:
 
 
 class ParseFailure(Exception):
-    """The parser could not produce usable text. `code` is a data-model §2.1 failure code."""
+    """The parser could not produce usable text. `code` is the failure code."""
 
     def __init__(self, code: str, message: str):
         super().__init__(f"{code}: {message}")

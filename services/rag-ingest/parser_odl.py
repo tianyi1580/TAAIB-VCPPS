@@ -1,5 +1,5 @@
 """
-OpenDataLoader PDF wrapper (D-07, data-model §4).
+OpenDataLoader PDF wrapper.
 
 All new PDFs of one sync run are converted in a single `opendataloader_pdf.convert`
 call, because every call starts a JVM. The JSON output is flattened into `Element`s in

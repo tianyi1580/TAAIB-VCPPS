@@ -1,5 +1,5 @@
 """
-Content-derived identifiers (data-model §1).
+Content-derived identifiers.
 
 Every ID is derived from content, so re-ingesting the same file always produces the
 same document, chunk and Qdrant point IDs.

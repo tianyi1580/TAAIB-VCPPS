@@ -1,5 +1,5 @@
 """
-DOC-01 acceptance criteria 2-7 against real MongoDB, Qdrant and the embeddings service.
+The sync lifecycle against real MongoDB, Qdrant and the embeddings service.
 
 Skipped unless RAG_E2E=1. The test uses its own database and collection and drops both at the end:
 
@@ -63,17 +63,17 @@ class RealServicesTest(unittest.TestCase):
         points = self.qdrant("POST", "/points/count", {"exact": True})["count"]
         return documents, cards, points
 
-    def test_doc01_acceptance_criteria(self):
+    def test_sync_lifecycle(self):
         manual = source("fx200-manual.pdf", "OperatingManual", manual_pdf())
         manual_v5 = source("fx200-manual.pdf", "OperatingManual", manual_pdf(edition="5.0"))
         sop = source("changeover-sop.pdf", "SOP", sop_pdf())
         scan = source("scan.pdf", "Certifications", image_pdf())
 
-        # 2: two text PDFs are registered, parsed, indexed and approved; the run exits 0.
+        # Two text PDFs are registered, parsed, indexed and approved; the run exits 0.
         first = self.run_sync([manual, sop])
         self.assertEqual((first.counts["registered"], first.counts["indexed"], first.exit_code), (2, 2, 0))
 
-        # 3 and 4, with the real tokenizer and Qdrant.
+        # Cards match their Qdrant points and stay within the limits, with the real tokenizer.
         for filename in ("fx200-manual.pdf", "changeover-sop.pdf"):
             document = self.current(filename)
             cards = self.store.cards_for_doc(document["_id"])
@@ -88,13 +88,13 @@ class RealServicesTest(unittest.TestCase):
             self.assertEqual(set(point["payload"]), set(PAYLOAD_FIELDS))
             self.assertEqual((point["payload"]["status"], point["payload"]["approval_status"]), ("active", "approved"))
 
-        # 5: re-running with unchanged files changes nothing.
+        # Re-running with unchanged files changes nothing.
         before = self.snapshot()
         again = self.run_sync([manual, sop])
         self.assertEqual(again.counts["skipped_unchanged"], 2)
         self.assertEqual(self.snapshot(), before)
 
-        # 6: new content supersedes the old version and deletes its points.
+        # New content supersedes the old version and deletes its points.
         old = self.current("fx200-manual.pdf")
         replaced = self.run_sync([manual_v5, sop])
         new = self.current("fx200-manual.pdf")
@@ -102,13 +102,13 @@ class RealServicesTest(unittest.TestCase):
         self.assertEqual(self.indexer.count_doc(old["_id"]), 0)
         self.assertEqual(self.indexer.count_doc(new["_id"]), new["chunk_count"])
 
-        # 7: the image-only PDF fails with PARSE_EMPTY, gets no cards or points, and the run exits 1.
+        # The image-only PDF fails with PARSE_EMPTY, gets no cards or points, and the run exits 1.
         with_scan = self.run_sync([manual_v5, sop, scan])
         failed = self.current("scan.pdf")
         self.assertEqual((failed["status"], failed["failure"]["code"], with_scan.exit_code), ("failed", "PARSE_EMPTY", 1))
         self.assertEqual((self.store.cards_for_doc(failed["_id"]), self.indexer.count_doc(failed["_id"])), ([], 0))
 
-        # Retrieval check ahead of DOC-03: the mandatory filter finds the manual for a start-up question.
+        # Retrieval check ahead of the ws-d search API: the mandatory filter finds the manual for a start-up question.
         vectors, _ = self.embedder.embed(["What has to be checked before start-up?"], kind="query")
         must = [{"key": k, "match": {"value": v}} for k, v in
                 (("tenant_id", TENANT), ("vcpps_id", VCPPS), ("status", "active"), ("approval_status", "approved"))]

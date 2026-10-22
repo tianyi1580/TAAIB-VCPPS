@@ -1,5 +1,5 @@
 """
-Write a sample fixture folder for the local RAG stack, until the team's test data (C-02) exists.
+Write a sample fixture folder for the local RAG stack.
 
     python services/rag-ingest/tests/make_local_fixtures.py [target]
 

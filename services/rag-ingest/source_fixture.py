@@ -1,6 +1,6 @@
 """
-Fixture source (api.md §4): PDFs in a folder plus a manifest.json that names each file's
-BaSyx slot. Used in tests and until the vcpps-api key arrives (Q-05).
+Fixture source: PDFs in a folder plus a manifest.json that names each file's
+BaSyx slot. Used in tests and until the vcpps-api key arrives.
 
     {
       "tenant_id": "tenant-A",

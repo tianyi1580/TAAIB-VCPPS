@@ -1,4 +1,4 @@
-# Local stack for the RAG Documents source (task DOC-01). Development only: MongoDB runs
+# Local stack for the RAG Documents source. Development only: MongoDB runs
 # without auth, and host ports are published here (bound to 127.0.0.1) and nowhere else.
 #
 #   docker-compose -f intelligence/docker-compose.rag-local.yml up -d mongo qdrant embeddings

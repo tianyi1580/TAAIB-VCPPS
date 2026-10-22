@@ -1,5 +1,5 @@
 """
-rag-ingest configuration, read from the environment (architecture §9).
+rag-ingest configuration, read from the environment.
 """
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """
-Structure-aware chunking over OpenDataLoader elements (D-10, data-model §4).
+Structure-aware chunking over OpenDataLoader elements.
 
 1. Elements are walked in reading order with a heading path updated by headings.
 2. A heading of level <= 2 starts a new chunk. Otherwise a new chunk starts when the

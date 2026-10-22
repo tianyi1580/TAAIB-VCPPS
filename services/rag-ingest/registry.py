@@ -1,5 +1,5 @@
 """
-Document registry (data-model §2.1-§2.3, §6).
+Document registry.
 
 `rag_documents` holds one record per document version, `knowledge_cards` its chunks and
 `rag_ingest_jobs` one record per run. MongoDB is the system of record; Qdrant only
@@ -26,7 +26,7 @@ _FLOW = {
     "failed": {"registered"},
     "unsupported": set(),
 }
-# data-model §6, with these additions:
+# On top of the forward flow above:
 # - A version can be superseded (its slot got new content) or retired (its slot
 #   disappeared) from any open state, not only from `indexed`.
 # - A version left in progress by a crashed run restarts from `registered`.

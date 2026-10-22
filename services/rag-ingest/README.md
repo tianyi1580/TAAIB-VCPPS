@@ -6,16 +6,15 @@ reads one vCPPS's documents, parses the PDFs with
 into chunks, embeds the chunks with the local embeddings service and indexes them in Qdrant.
 MongoDB (`plant_knowledge`) is the system of record; Qdrant only holds vectors and filter fields.
 
-The behaviour follows the RAG Track 1 spec (data-model §1-§6, architecture §5, api.md §4).
-This first version is task DOC-01: `sync` from a fixture folder, and `status`.
+This first version implements `sync` from a fixture folder, and `status`.
 
 ## Status
 
 | Done | Not yet |
 |---|---|
-| Content-derived IDs, document registry and lifecycle | Live vcpps-api source (DOC-04) |
-| OpenDataLoader batch parsing and validation | `approve`, `retire`, `reindex` commands (DOC-04) |
-| Structure-aware chunking (D-10) | Search API in ws-d (DOC-03) |
+| Content-derived IDs, document registry and lifecycle | Live vcpps-api source |
+| OpenDataLoader batch parsing and validation | `approve`, `retire`, `reindex` commands |
+| Structure-aware chunking | Search API in ws-d |
 | Embeddings client, Qdrant writer (REST) | Deployment compose and CI wiring |
 | `sync --source`, `sync --dry-run`, `status` | |
 | Local stack `intelligence/docker-compose.rag-local.yml` with `services/embeddings` | |
@@ -76,7 +75,7 @@ the format is in the docstring of `source_fixture.py`.
 | `EMBEDDINGS_URL`, `EMBEDDING_DIM` | `http://embeddings:8080`, `384` |
 | `INGEST_MAX_FILE_MB`, `INGEST_MAX_PAGES` | `50`, `500` |
 
-## Behaviour beyond the spec
+## Edge cases
 
 - `header`, `footer` and `image` elements are skipped. Captions are kept as text.
 - A parse failure is not retried while the file is unchanged, because the same bytes fail
@@ -97,7 +96,8 @@ python -m unittest discover -s tests -t .
 
 The unit tests need no services. `tests/test_integration_odl.py` runs the real parser on
 generated PDFs and is skipped unless `opendataloader-pdf` and Java are installed.
-`tests/test_e2e_services.py` checks DOC-01 acceptance criteria 2-7 against the local stack,
+`tests/test_e2e_services.py` runs a full sync cycle (indexing, an unchanged re-run, a
+superseded file, a failed scan) against the local stack,
 in its own database and collection that it drops afterwards:
 
 ```bash

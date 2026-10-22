@@ -1,5 +1,5 @@
 """
-Qdrant writer over the REST API (data-model §3).
+Qdrant writer over the REST API.
 
 Qdrant is an index only: points carry the vector and the filter payload, never text.
 The point ID is the chunk ID, so re-ingesting a file overwrites the same points.

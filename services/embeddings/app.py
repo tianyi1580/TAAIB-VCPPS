@@ -1,5 +1,5 @@
 """
-Local embeddings service for the RAG Documents source (api.md §3.2, data-model §5).
+Local embeddings service for the RAG Documents source.
 
 Serves BAAI/bge-small-en-v1.5 on CPU with sentence-transformers. The weights are baked
 into the image at build time and pinned to one Hugging Face revision, so nothing is

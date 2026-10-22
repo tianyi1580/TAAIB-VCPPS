@@ -1,5 +1,5 @@
 """
-Token counting for the chunk limits (data-model §4, rule 8).
+Token counting for the chunk limits.
 
 Real ingestion counts with the embedding model's tokenizer through the embeddings
 service (`EmbeddingsClient.count`). `ApproxTokenCounter` is an offline estimate for

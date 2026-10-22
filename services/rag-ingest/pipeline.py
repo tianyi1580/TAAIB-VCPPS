@@ -1,6 +1,5 @@
 """
-`sync`: register, parse, chunk, embed and index one vCPPS's documents
-(architecture §5, data-model §6).
+`sync`: register, parse, chunk, embed and index one vCPPS's documents.
 """
 
 from __future__ import annotations

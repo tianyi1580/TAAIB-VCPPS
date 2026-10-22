@@ -1,8 +1,8 @@
 """
-rag-ingest command line (api.md §4).
+rag-ingest command line.
 
 This version implements `sync` in fixture mode (`--source`) and `status`. The live
-vcpps-api source and the `approve`, `retire` and `reindex` commands follow in DOC-04.
+vcpps-api source and the `approve`, `retire` and `reindex` commands follow later.
 
 Exit codes: 0 OK, 1 at least one document failed, 2 configuration or service error,
 3 the source belongs to another tenant or vCPPS.
@@ -78,7 +78,7 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
     if (args.approx_tokens or args.offline) and not args.dry_run:
         raise ConfigError("--approx-tokens and --offline are only allowed with --dry-run")
     if args.source is None:
-        raise ConfigError("the live vcpps-api source is not implemented yet (DOC-04); pass --source <fixture folder>")
+        raise ConfigError("the live vcpps-api source is not implemented yet; pass --source <fixture folder>")
 
     sources = load_fixture(args.source, args.tenant, args.vcpps)
     store = MemoryStore() if args.offline else _mongo(settings, create_indexes=not args.dry_run)

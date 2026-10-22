@@ -22,7 +22,7 @@ class CliArgumentTest(unittest.TestCase):
     def test_sync_without_a_source_is_a_configuration_error(self):
         code, message = self.run_cli("sync", "--tenant", TENANT, "--vcpps", VCPPS)
         self.assertEqual(code, 2)
-        self.assertIn("DOC-04", message)
+        self.assertIn("--source", message)
 
     def test_approve_needs_the_approver(self):
         code, _ = self.run_cli("sync", "--tenant", TENANT, "--vcpps", VCPPS, "--source", ".", "--approve")

@@ -1,4 +1,4 @@
-"""DOC-01 acceptance criteria 2-7 against in-memory MongoDB, Qdrant and embeddings doubles."""
+"""The sync lifecycle against in-memory MongoDB, Qdrant and embeddings doubles."""
 
 import copy
 import unittest
@@ -67,16 +67,16 @@ class SyncTest(unittest.TestCase):
             cards = self.store.cards_for_doc(document["_id"])
             self.assertEqual(document["status"], "indexed")
             self.assertEqual(document["chunk_count"], len(cards))
-            self.assertEqual(self.indexer.count_doc(document["_id"]), len(cards))  # criterion 3
+            self.assertEqual(self.indexer.count_doc(document["_id"]), len(cards))
             for card in cards:
                 self.assertEqual(card["status"], "active")
                 self.assertEqual(set(self.indexer.points[card["_id"]]["payload"]), set(PAYLOAD_FIELDS))
-                self.assertLessEqual(card["token_count"], 480)  # criterion 4
+                self.assertLessEqual(card["token_count"], 480)
                 pages = {location["page"] for location in card["locations"]}
                 self.assertTrue(pages <= set(range(1, document["page_count"] + 1)))
                 self.assertLessEqual(len(pages), 2)
 
-        scan = self.current("scan.pdf")  # criterion 7
+        scan = self.current("scan.pdf")
         self.assertEqual((scan["status"], scan["failure"]["code"]), ("failed", "PARSE_EMPTY"))
         self.assertEqual((self.store.cards_for_doc(scan["_id"]), self.indexer.count_doc(scan["_id"])), ([], 0))
         self.assertEqual(result.errors, [{"doc_id": scan["_id"], "stage": "parse", "code": "PARSE_EMPTY"}])
@@ -94,7 +94,7 @@ class SyncTest(unittest.TestCase):
     def test_rerun_with_unchanged_files_changes_nothing(self):
         self.sync(self.first_set())
         before = copy.deepcopy((self.store.documents, self.store.cards, self.indexer.points, self.embedder.calls))
-        result = self.sync(self.first_set())  # criterion 5
+        result = self.sync(self.first_set())
         self.assertEqual(result.counts["skipped_unchanged"], 3)
         self.assertEqual(sum(result.counts[k] for k in ("registered", "indexed", "failed", "superseded", "retired")), 0)
         self.assertEqual((self.store.documents, self.store.cards, self.indexer.points, self.embedder.calls), before)
@@ -103,7 +103,7 @@ class SyncTest(unittest.TestCase):
     def test_changed_file_supersedes_the_old_version(self):
         self.sync(self.first_set())
         old = self.current("manual.pdf")
-        result = self.sync(self.first_set(manual=MANUAL_V2))  # criterion 6
+        result = self.sync(self.first_set(manual=MANUAL_V2))
         new = self.current("manual.pdf")
         old_now = self.store.documents[old["_id"]]
         self.assertEqual((old_now["status"], old_now["superseded_by"], new["supersedes"]), ("superseded", new["_id"], old["_id"]))
