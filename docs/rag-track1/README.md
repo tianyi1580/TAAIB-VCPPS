@@ -75,6 +75,10 @@ Audited on 11 Oct 2026 against this repository (`main` at `2e86692`, which conta
 
 ### 3.2 Stretch, in priority order: start the next only when the previous is done and the MVP is green
 
+**Update 23 Oct:** S1 (T) and S2 (D) moved into the MVP as tasks T-01 and D-01 in Sprint 2, to meet the Seed handoff guide (Phase B, §9 representative rows). M5 therefore binds A, T, D and R.
+
+**Update 23 Oct (2):** Track 2 is dropped (S7 and the IaC status app no longer apply). The remaining Track 1 requirements, including the §3.3 deferrals, are now stretch S1-S7 in [client-plan.md](client-plan.md) §2; the table below is kept for history.
+
 | # | Stretch goal | Why this order |
 |---|---|---|
 | S1 | Bind **T** (Telemetry) to the existing ws-a telemetry functions (read-only) | Cheapest. The code exists in `backend/app/telemetry_adapter.py`. Unlocks A+T and A+T+R rows. |
@@ -105,7 +109,7 @@ Full reasoning is in the linked files. A decision changes only by team agreement
 | D-01 | Work in the client platform repo on branch **`georgia-tech/production`**, through feature branches and merge requests. The GitHub copy is a mirror for course review. | Tiemac designated this branch for GT work (`docu/GEORGIA_TECH_BRANCH.md` on that branch, commit `da307f5`), and deploys run from GitLab CI. | delivery-plan §1 |
 | D-02 | **Preserve first.** Graft the Seed and extend the existing services. Existing routes `/intelligence/rag/query` and `/intelligence/agentic/*` keep their request and response contracts. The only behaviour change: the legacy `/rag/query` gains the same authorisation check, because it will start returning real documents (api.md §6). | Kickoff p.42 #06; Workbench v2 s.12; Seed handoff §12 | architecture §1 |
 | D-03 | **Mount the Seed workbench API in ws-b** (the RAG boundary service) at `/rag/workbench/*`, which is exposed as `/intelligence/rag/workbench/*`. | ws-b is already the RAG boundary behind the gateway's edge check, so no nginx change is needed. Its dependencies are unpinned and compatible with the Seed; ws-d pins FastAPI 0.104 and Pydantic 2.5, which are too old for the Seed. ws-a and the dashboard stay untouched. | architecture §2 |
-| D-04 | **R uses the ws-d pipeline copy**, which is the deployed `/rag/query` path. `backend/app/rag/agentic_*` (ws-c) is not modified in Track 1. | Touch one copy only. Merging them is deferred (§3.3). | architecture §2, §10 |
+| D-04 | **Under review (client feedback, 23 Oct; settle in IR-01):** the client wants the workbench flow to run through the existing seven-module Agentic path, which the GenAI Assistant reaches through ws-c `AgenticService`. Original decision: **R uses the ws-d pipeline copy**, which is the deployed `/rag/query` path. `backend/app/rag/agentic_*` (ws-c) is not modified in Track 1. | Touch one copy only. Merging them is deferred (§3.3). | architecture §2, §10 |
 | D-05 | **The Director is the existing ws-d `Director`**, extended with an additive `plan_sources()` method that returns a reason-coded A/T/D/R/E plan from deterministic rules. No second Director, and no LLM in source selection. | Seed: "the current Director remains the source-selection authority". Workbench v2 s.41: deterministic reason codes. Deterministic rules are testable against the matrix. | architecture §4 |
 | D-06 | The **document source of truth is BaSyx**, accessed through vcpps-api list and download with a server-side key. There is no new upload UI in the MVP. | Documents already live there (Kickoff p.57 "AAS uploads → Registry"). | architecture §5 |
 | D-07 | **OpenDataLoader PDF** (`opendataloader-pdf`, local CPU mode, Java 11+ in the image) produces JSON elements with page and bounding box. Any parse error or empty text means the whole document is `failed`. | Kickoff p.58. Apache-2.0 for v2.0+. No GPU required. | data-model §4 |
@@ -143,11 +147,13 @@ From Kickoff p.24, p.42, p.123 and Seed CP05 §3-6.
 | Q-04 | Which **3 demo vCPPS** (ideally in 2 tenants) and which approved sample manuals should we use for isolation tests? (Kickoff p.130 Q5) | Sprint 1, week 1 | Marek |
 | Q-05 | A **vcpps-api key scoped to GT** for server-side document listing and download | Sprint 1, week 2 | Marek |
 | Q-06 | **LLM endpoint** for answer composition from ws-b (URL, model, token through the secret store). Please also **rotate the token hard-coded in `backend/app/llm.py`**. | Sprint 2, week 3 | Zayn / Marek |
-| Q-07 | **ERP handoff package**: base URL, `deploymentCode`, `x-api-key`, contract artifacts, test vectors (ERP guide p.20). When? | Stretch S3 | Michael |
+| Q-07 | **ERP handoff package**: base URL, `deploymentCode` per demo tenant/vCPPS, `x-api-key`, contract artifacts, test vectors (ERP guide p.20). When? | **Now** (E-01 in Sprint 2 since 23 Oct) | Michael |
 | Q-08 | Do you accept the **deferrals in §3.3**, namely the AAS tree UI, the throughput KPI and the IaC status app? | Go/No-Go | Dr. Treasure |
-| Q-09 | Can documents be attached **per machine or module**? The upload API currently targets only `machinery` or `process-area` (`vcpps-api/server.js:1812`). Until then, module-level narrowing (Kickoff p.60 #02) is not possible. | Sprint 2 | Zayn |
+| Q-09 | Can documents be attached **per machine or module**? The upload API currently targets only `machinery` or `process-area` (`vcpps-api/server.js:1812`). Until then, module-level narrowing (Kickoff p.60 #02) is not possible. | Sprint 2 | Zayn (answered 19 Oct by `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md`: plant-level slots only) |
 | Q-10 | May the embeddings image download its model from Hugging Face at **build time**, or must we mirror it? | Sprint 1, week 2 | Marek |
 | Q-11 | How long may **replay records** (which include question text) be kept? We propose 90 days. | Sprint 2 | Dr. Treasure |
+| Q-12 | Is there a **test environment** for `georgia-tech/production`? If not, do we validate on the local stack and hand the branch to Tiemac for review and merge into `main`? (Added 22 Oct) | Sprint 2, week 4 | Marek |
+| Q-13 | May real client documents be processed on **team laptops** for local testing, or only on Tiemac infrastructure? (Kickoff p.130 #06; added 22 Oct) | Before real documents are shared | Dr. Treasure |
 
 ---
 
