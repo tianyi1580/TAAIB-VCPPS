@@ -1,5 +1,9 @@
 # RAG Track 1: Data Model
 
+**Aligned 24 October 2026 with the 23 October plan (Word v5).** This is the target data contract. DOC-01/02 provide the fixture ingestion/embedding baseline; DOC-03/04, EV-01 and E-01/E-02 still supply retrieval, live lifecycle, persistent replay and ERP integration. Planned fields, indexes and retention are not evidence of deployment.
+
+Tenant identity comes from the host session and vCPPS/modeling scope from Guided Workflow Steps 1-7, verified server-side. W-05/IR-01 maps the workflow's telemetry/model/GRASP artifacts into T/D evidence; do not invent a second context store or equate workflow stream IDs with AAS module IDs.
+
 This file defines the identifiers, MongoDB collections, Qdrant collection, parsing and chunking rules, and document lifecycle for the RAG Documents source (R). MongoDB is the **system of record**. Qdrant is an **index only**: it never holds text that is not also in MongoDB (D-09, Workbench v2 s.15).
 
 ## 1. Identifiers
@@ -38,7 +42,7 @@ This file defines the identifiers, MongoDB collections, Qdrant collection, parsi
 | `failure` | object | when failed | `{stage: download\|parse\|chunk\|embed\|index, code, message}`. Codes: `PARSE_EMPTY`, `PARSE_ERROR`, `LIMIT_EXCEEDED`, `EMBED_ERROR`, `INDEX_ERROR`, `DOWNLOAD_ERROR` |
 | `approval_status` | enum | yes | `pending` (default) \| `approved` \| `rejected` |
 | `approved_by`, `approved_at` | string / date | when approved | |
-| `confidentiality` | enum | yes | `internal` (default). Reserved for ERP `knowledge-governance` (stretch). |
+| `confidentiality` | enum | yes | `internal` (default). Preserve the classification; E-02 checks ERP `knowledge-governance` AI-eligibility in the MVP. Approval authority remains Q-03. |
 | `page_count`, `chunk_count` | int | after parse / index | |
 | `parser` | object | after parse | `{name: "opendataloader-pdf", version}` |
 | `embedding_model` | string | after index | e.g. `BAAI/bge-small-en-v1.5@<revision>` |
@@ -103,9 +107,12 @@ The collection name is the one already in `config.py` (`MONGO_KNOWLEDGE_COLLECTI
 
 ### 2.4 `rag_replay_records`: one record per workbench query
 
-This is the Seed `ReplayRecord` model stored by the Seed `MongoAuditStore`. It contains `correlation_id`, `request_id`, `context`, `availability[]`, `plan`, `trace[]`, `evidence[]`, `policy_decisions[]`, `gaps[]`, `sufficiency`, `answer`, `created_at`, `release_version`, `model_route`, `service_version` and `ui_version`. These match the Workbench v2 s.38 minimum fields.
+EV-01 targets the Seed `ReplayRecord` / `MongoAuditStore` with host-path integration. The target record contains `correlation_id`, `request_id`, `context`, `availability[]`, `plan`, `trace[]`, `evidence[]`, `policy_decisions[]`, `gaps[]`, `sufficiency`, `answer`, `created_at`, `release_version`, `model_route`, `service_version` and `ui_version`. Record the actual intent class, confidence, expected source profile and release/model/service/UI versions required by Workbench v2 s.38. Any fields missing in the vendored Seed model need EV-01 integration work; their presence here is not a claim that the baseline already stores them.
 
 Additions we make:
+- **Workflow scope.** Preserve the authorized selected modeling context or stable run/artifact references from Steps 1-7, including the time window and applicable model/goal/stream/horizon/SKU selections. Exact serialization is mapped by W-05/IR-01; no browser-owned scope becomes authorization.
+- **T/D evidence.** Keep source timestamps, selected run/artifact references and freshness. Recorded local validation output must be labelled as recorded.
+- **ERP evidence.** Preserve permitted resource references, `realityClass`, freshness, authoritative source, contribution and correlation/audit linkage. Resolve the deployment server-side; never store API keys, raw prompts in ERP audit, or protected ERP payloads. ACTUAL and HYPOTHETICAL evidence remain distinguishable.
 - **Question text and actor.** `question`, `actor.user_id` and `actor.roles` are kept with the record, because s.38 requires question, user and role.
 - **R evidence.** Each R `EvidenceEnvelope` keeps `source_record_id = chunk_id`, its `citations[]` (`label`, `source_ref = doc_id`, `page`, `bbox`) and a **text snapshot** in `structured_data.text`. Replay then still works after a document is superseded.
 
@@ -152,7 +159,7 @@ The name encodes the model and vector size, so vectors from two models can never
 - Call: `opendataloader_pdf.convert(input_path=[…all new PDFs…], output_dir=<tmp>, format="json")`. Files are batched in one call because each call starts a JVM.
 - Element fields used: `type` (heading, paragraph, list, table, caption, image, …), `page number` (1-based), `bounding box` (`[left, bottom, right, top]` in PDF points), `heading level` and `content`.
 - Reading order is the order of elements in the output (the parser's XY-Cut++ ordering).
-- **Hybrid / OCR mode is not used in the MVP** (stretch S5).
+- **Hybrid / OCR mode is not used in the MVP** (stretch S3).
 
 **Validation, before any chunk is written:**
 
@@ -205,7 +212,8 @@ stateDiagram-v2
 ```
 
 - **Retrievable** means `status = indexed` (cards `active`) **and** `approval_status = approved`. Nothing else can be retrieved.
-- **Approval** is independent of indexing. A pending document can be fully indexed, but it stays invisible to search until approved. `rag-ingest approve` updates the document, its cards and its Qdrant payloads together.
+- **Approval authority** is pending Q-03: the proposed tenant-admin registry decision must be reconciled with ERP `knowledge-governance` metadata in E-02. Registry approval alone must not override a known AI-ineligible/prohibited policy result. UI approval is stretch S1.
+- **Approval** is independent of indexing. A pending document can be fully indexed, but it stays invisible to search until approved. The planned DOC-04 `rag-ingest approve` command updates the document, its cards and its Qdrant payloads together.
 - **Overwrite in BaSyx.** BaSyx keeps no history, so when the content hash for a slot changes, the old version is superseded **immediately**. If the new version then fails, that slot has no retrievable document, and the status list shows `failed`. We never serve the replaced file's content as current.
 - **Retirement.** A slot that disappears from the vcpps-api document list on the next `sync` is retired.
 
@@ -229,7 +237,7 @@ stateDiagram-v2
 | `source.fileName`, `source.page` | `filename`, `locations[].page` (+ `bbox`) |
 | `status: "approved"`, `version` | `approval_status`, `doc_version` (plus `status` for the index lifecycle) |
 | Answer evidence `answerId`, `documentCardIds` | `rag_replay_records.correlation_id`, R evidence `source_record_id` |
-| Telemetry in InfluxDB | Deployed code reads TimescaleDB since 23 Sep (`ed5ed89`). The T adapter (stretch S1) uses whatever ws-a uses. **DD v2 must be updated.** |
+| Telemetry in InfluxDB | Deployed code reads TimescaleDB since 23 Sep (`ed5ed89`). T-01 is MVP work and reuses the scoped Step 7 telemetry window through the existing path; D-01 reuses selected model outputs and GRASP/RL artifacts. Their function map is W-05/IR-01. **DD v2 must be updated.** |
 
 | BaSyx `{idShort}_Meta` (vcpps-api upload fields) | `rag_documents.basyx_meta` |
 |---|---|
