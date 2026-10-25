@@ -1,0 +1,254 @@
+[
+  {
+    "name": "rag_manual_no_match_baseline",
+    "service": "ws-b",
+    "path": "/rag/query",
+    "request": {
+      "query": "What does the maintenance manual say about vibration?",
+      "tenantId": "tenant-w05-a",
+      "plantId": "line-w05-01",
+      "assetId": "mixer-w05"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "rag_context_only",
+    "service": "ws-b",
+    "path": "/rag/query",
+    "request": {
+      "query": "Hello",
+      "tenantId": "tenant-w05-a",
+      "plantId": "line-w05-02"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "rag_tenant_mismatch",
+    "service": "ws-b",
+    "path": "/rag/query",
+    "request": {
+      "query": "manual",
+      "tenantId": "tenant-w05-b",
+      "plantId": "line-w05-02"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "explain_no_evidence",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Why did throughput drop in the selected mixing line over the last two hours?"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "explain_llm_down",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Why did throughput drop in the selected mixing line over the last two hours?",
+      "telemetry_data": {
+        "actual_value": 72,
+        "predicted_value": 100,
+        "residual": -28,
+        "anomaly_score": 0.8,
+        "threshold": 0.5,
+        "timestamp": "2026-10-24T12:00:00Z"
+      },
+      "model_outputs": {
+        "anomaly_detected": true,
+        "anomaly_regime": "degraded"
+      }
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "recommend_missing_evidence",
+    "service": "ws-c",
+    "path": "/agentic/recommend",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "How can the selected line recover throughput?",
+      "goal": "restore throughput"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "draft_missing_evidence",
+    "service": "ws-c",
+    "path": "/agentic/draft-logic",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Draft bounded monitoring logic for the selected mixer.",
+      "goal": "monitor throughput"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "hitl_broad_baseline_without_topic_gate",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Explain everything",
+      "human_in_loop_enabled": true,
+      "interaction_mode": "human_in_loop"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "agentic_tenant_mismatch",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-b",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Explain line throughput"
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "explain_empty_question",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": ""
+    },
+    "headers": {
+      "X-TAAIB-Tenant-ID": "tenant-w05-a",
+      "X-TAAIB-User-ID": "operator-w05"
+    }
+  },
+  {
+    "name": "ws-b_missing_identity",
+    "service": "ws-b",
+    "path": "/rag/query",
+    "request": {
+      "query": "What does the maintenance manual say about vibration?",
+      "tenantId": "tenant-w05-a",
+      "plantId": "line-w05-01",
+      "assetId": "mixer-w05"
+    },
+    "headers": {}
+  },
+  {
+    "name": "ws-c_missing_identity",
+    "service": "ws-c",
+    "path": "/agentic/explain",
+    "request": {
+      "tenant_id": "tenant-w05-a",
+      "plant_id": "line-w05-01",
+      "machine_ids": [
+        "mixer-w05"
+      ],
+      "time_range_start_utc": "2026-10-24T10:00:00Z",
+      "time_range_end_utc": "2026-10-24T12:00:00Z",
+      "sku": "sku-w05",
+      "modeling_goals": [
+        "explain_system_behavior"
+      ],
+      "question": "Why did throughput drop in the selected mixing line over the last two hours?"
+    },
+    "headers": {}
+  }
+]
