@@ -1,4 +1,4 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import type {
   ActorContext,
   ContextSpine,
@@ -15,7 +15,22 @@ import { WorkbenchApi, type WorkbenchApiLike } from '../services/api'
 
 export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | `test-${SourceCode}`
 
-export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
+export interface UseWorkbenchOptions {
+  /** Policy writes stay off unless the host has bound admin authorization. */
+  allowPolicyMutation?: () => boolean
+  /** Reload source readiness (and policies in admin mode) each time a new scope becomes ready. */
+  reloadOnScopeChange?: boolean
+}
+
+// Status describes the service, not the selected scope, so a scope change does not cancel it.
+const scopedOperation = (operation: BusyOperation) => operation !== 'status'
+
+export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options: UseWorkbenchOptions = {}) {
+  const allowPolicyMutation = options.allowPolicyMutation ?? (() => false)
+  const contextVersion = ref(0)
+  const inflight = new Map<BusyOperation, { version: number }>()
+  let selectedContextKey: string | undefined
+  const blockedReason = ref<string | null>(null)
   const mode = ref<WorkbenchMode>('operator')
   const context = reactive<ContextSpine>({ tenant_id: '', vcpps_id: '' })
   const actor = reactive<ActorContext>({ roles: [] })
@@ -33,8 +48,8 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
   const loading = computed(() => busy.size > 0)
   const executing = computed(() => busy.has('execute'))
   const replaying = computed(() => busy.has('replay'))
-  const contextReady = computed(() => Boolean(context.tenant_id.trim() && context.vcpps_id.trim()))
-  const queryReady = computed(() => contextReady.value && Boolean(question.value.trim()))
+  const contextReady = computed(() => !blockedReason.value && Boolean(context.tenant_id.trim() && context.vcpps_id.trim()))
+  const queryReady = computed(() => contextReady.value && !loading.value && Boolean(question.value.trim()))
   const activePlan = computed(() => result.value?.plan ?? planResult.value?.plan ?? null)
   const decisions = computed(() => activePlan.value?.decisions ?? [])
   const selectedCount = computed(() => decisions.value.filter(x => x.selected).length)
@@ -43,29 +58,69 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
   const partialGaps = computed(() => result.value?.gaps.filter(x => !blockingGaps.value.includes(x)) ?? [])
 
   async function withBusy<T>(operation: BusyOperation, fn: () => Promise<T>): Promise<T | undefined> {
+    // One call per operation and scope. A call left over from an earlier scope
+    // neither blocks a call for the current scope nor delivers its result.
+    if (inflight.has(operation)) return undefined
+    const call = { version: contextVersion.value }
+    const current = () => !scopedOperation(operation) || call.version === contextVersion.value
+    inflight.set(operation, call)
     busy.add(operation)
     error.value = null
     try {
       const value = await fn()
+      if (!current()) return undefined
       lastCompletedOperation.value = operation
       return value
     } catch (e) {
-      error.value = e instanceof Error ? e.message : String(e)
+      if (current()) error.value = e instanceof Error ? e.message : String(e)
       return undefined
     } finally {
-      busy.delete(operation)
+      if (inflight.get(operation) === call) {
+        inflight.delete(operation)
+        busy.delete(operation)
+      }
     }
   }
 
-  function setContext(value: ContextSpine) {
-    Object.assign(context, value)
+  function invalidateScope() {
+    contextVersion.value += 1
+    for (const operation of [...inflight.keys()]) {
+      if (!scopedOperation(operation)) continue
+      inflight.delete(operation)
+      busy.delete(operation)
+    }
+    clearTransaction()
+    availability.value = []
+    policies.value = []
+  }
+
+  function setContext(value: ContextSpine, key?: string) {
+    if (JSON.stringify(context) === JSON.stringify(value) && selectedContextKey === key) return
+    selectedContextKey = key
+    for (const field of Object.keys(context)) delete (context as unknown as Record<string, unknown>)[field]
+    Object.assign(context, JSON.parse(JSON.stringify(value)))
+    invalidateScope()
   }
 
   function setActor(value: ActorContext) {
+    for (const field of Object.keys(actor)) delete (actor as unknown as Record<string, unknown>)[field]
     Object.assign(actor, value)
   }
 
+  function setBlockedReason(value: string | null) {
+    if (blockedReason.value === value) return
+    blockedReason.value = value
+    invalidateScope()
+  }
+
+  function requireContext() {
+    if (contextReady.value) return true
+    error.value = blockedReason.value ?? 'Complete Guided Workflow before using the workbench.'
+    return false
+  }
+
   async function refreshStatus() {
+    status.value = null
     const value = await withBusy('status', () => api.status())
     if (value) status.value = value
     return value
@@ -76,6 +131,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
       error.value = 'Tenant and selected vCPPS are required before source readiness can be checked.'
       return
     }
+    availability.value = []
     const value = await withBusy('health', () => api.health(context))
     if (value) availability.value = value
     return value
@@ -86,6 +142,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
       error.value = 'Enter a question and select Tenant + vCPPS context before previewing a source plan.'
       return
     }
+    clearTransaction()
     const value = await withBusy('plan', () => api.plan(question.value.trim(), context, actor, mode.value))
     if (value) {
       planResult.value = value
@@ -99,6 +156,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
       error.value = 'Enter a question and select Tenant + vCPPS context before executing.'
       return
     }
+    clearTransaction()
     const value = await withBusy('execute', () => api.execute(question.value.trim(), context, actor, mode.value))
     if (value) {
       result.value = value
@@ -115,7 +173,8 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
   }
 
   async function loadReplay(correlationId: string) {
-    if (!correlationId.trim()) return
+    if (!requireContext() || !correlationId.trim()) return
+    clearTransaction()
     const value = await withBusy('replay', () => api.replay(correlationId.trim()))
     if (value) {
       result.value = value
@@ -127,7 +186,6 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
         plan: value.plan
       }
       availability.value = value.availability
-      setContext(value.context)
     }
     return value
   }
@@ -147,12 +205,18 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
   }
 
   async function loadPolicies() {
+    if (!requireContext()) return
     const value = await withBusy('policies', () => api.listPolicies())
     if (value) policies.value = value
     return value
   }
 
   async function savePolicy(profile: SourcePolicyProfile) {
+    if (!requireContext()) return
+    if (!allowPolicyMutation()) {
+      error.value = 'Policy editing is disabled until platform admin authorization is bound.'
+      return
+    }
     const value = await withBusy('policy-save', () => api.updatePolicy(profile, actor))
     if (value) {
       const index = policies.value.findIndex(x => x.source === value.source)
@@ -171,11 +235,19 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi()) {
     error.value = null
   }
 
+  if (options.reloadOnScopeChange) {
+    watch([contextVersion, contextReady], ([, ready]) => {
+      if (!ready) return
+      void refreshHealth()
+      if (mode.value === 'admin') void loadPolicies()
+    })
+  }
+
   return {
     mode, context, actor, question, availability, planResult, result, status, policies, sourceTests,
     busy, loading, executing, replaying, error, lastCompletedOperation, contextReady, queryReady,
     activePlan, decisions, selectedCount, contributedCount, blockingGaps, partialGaps,
-    setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,
+    blockedReason, setBlockedReason, setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,
     testSource, loadPolicies, savePolicy, clearError, clearTransaction
   }
 }

@@ -22,66 +22,17 @@ import OptimizationStudio from './components/OptimizationStudio.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
 import FiveSourceWorkbench from './modules/five-source-workbench/FiveSourceWorkbench.vue'
-import { WorkbenchApi, type WorkbenchApiLike } from './modules/five-source-workbench/services/api'
-import { DemoWorkbenchApi } from './modules/five-source-workbench/development/DemoWorkbenchApi'
-import { ENABLE_DEV_FALLBACK_DATA } from './config/runtimeFlags'
-import type {
-  ContextSpine,
-  ActorContext,
-  SourceAvailability,
-  SourceCode,
-  SourcePolicyProfile,
-  SourceTestResponse,
-  WorkbenchMode,
-  WorkbenchPlanResult,
-  WorkbenchResult,
-  WorkbenchStatus,
-} from './modules/five-source-workbench/types'
+import { WorkbenchApi } from './modules/five-source-workbench/services/api'
+import { hostContext } from './modules/five-source-workbench/integration/hostContext'
+import { usePlatformSession } from './composables/usePlatformSession'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
 import { isOperationalLiveSource } from './utils/sourceState'
 import { classifyOverviewRunState, documentProcessAreaCards, isComputeFailureStatus, plantScale, totalMachineCount } from './utils/overviewRunState'
 import type { PlantHierarchyV2ProcessArea } from './types'
 
-class AdaptiveWorkbenchApi implements WorkbenchApiLike {
-  private live = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench' })
-  private demo = new DemoWorkbenchApi()
-
-  async status(): Promise<WorkbenchStatus> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.status()
-    try { return await this.live.status() } catch { return this.demo.status() }
-  }
-  async health(context: ContextSpine): Promise<SourceAvailability[]> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.health(context)
-    try { return await this.live.health(context) } catch { return this.demo.health(context) }
-  }
-  async plan(question: string, context: ContextSpine, actor?: ActorContext, requestedMode?: WorkbenchMode): Promise<WorkbenchPlanResult> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.plan(question, context, actor, requestedMode)
-    try { return await this.live.plan(question, context, actor, requestedMode) } catch { return this.demo.plan(question, context, actor, requestedMode) }
-  }
-  async execute(question: string, context: ContextSpine, actor?: ActorContext, requestedMode?: WorkbenchMode): Promise<WorkbenchResult> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.execute(question, context, actor, requestedMode)
-    try { return await this.live.execute(question, context, actor, requestedMode) } catch { return this.demo.execute(question, context, actor, requestedMode) }
-  }
-  async replay(correlationId: string): Promise<WorkbenchResult> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.replay(correlationId)
-    try { return await this.live.replay(correlationId) } catch { return this.demo.replay(correlationId) }
-  }
-  async testSource(source: SourceCode, context: ContextSpine, capability?: string, actor?: ActorContext, parameters?: Record<string, unknown>): Promise<SourceTestResponse> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.testSource(source, context, capability)
-    try { return await this.live.testSource(source, context, capability, actor, parameters) } catch { return this.demo.testSource(source, context, capability) }
-  }
-  async listPolicies(): Promise<SourcePolicyProfile[]> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.listPolicies()
-    try { return await this.live.listPolicies() } catch { return this.demo.listPolicies() }
-  }
-  async updatePolicy(profile: SourcePolicyProfile, actor: ActorContext): Promise<SourcePolicyProfile> {
-    if (ENABLE_DEV_FALLBACK_DATA) return this.demo.updatePolicy(profile)
-    try { return await this.live.updatePolicy(profile, actor) } catch { return this.demo.updatePolicy(profile) }
-  }
-}
-
-const workbenchApi = new AdaptiveWorkbenchApi()
+const workbenchApi = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench', credentials: 'include' })
+const { session: platformSession } = usePlatformSession()
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -94,26 +45,12 @@ const selectedRootCauseZoneId = ref<string | null>(null)
 const { context, setContext } = useModelingContext()
 const { data: dashboardData, loading: isLoading, error: dashboardError, refresh } = useDashboardData(context)
 
-const workbenchContext = computed<ContextSpine>(() => ({
-  tenant_id: context.value?.tenantId || '69e20223788830b899623db8',
-  vcpps_id: context.value?.vcppsId || 'vcpps-01',
-  plant_id: context.value?.vcppsId,
-  module_id: context.value?.streamId,
-  time_window: {
-    start: context.value?.timeRangeStartUtc,
-    end: context.value?.timeRangeEndUtc,
-  },
-}))
-
-const workbenchActor = computed<ActorContext>(() => ({
-  user_id: context.value?.userId || 'platform-operator',
-  display_name: context.value?.userDisplayName || 'Authorized Operator',
-  roles: ['operator'],
-}))
-
+const workbenchHost = computed(() => hostContext(platformSession.value, context.value))
+const workbenchContext = computed(() => workbenchHost.value.context)
+const workbenchActor = computed(() => workbenchHost.value.actor)
 const workbenchConfig = {
   defaultQuestion: 'Why is the selected motor showing abnormal current, and are customer commitments at risk?',
-  allowAdminPolicyMutation: true,
+  allowAdminPolicyMutation: false,
 }
 
 const DESCRIPTIVE_MODELS = ['anomaly_detection', 'predictive_maintenance', 'forecasting'] as const
@@ -594,29 +531,6 @@ function onSetContext(ctx: ModelingContextContract) {
   setActivePage('Overview')
 }
 
-function launchDemoWorkbench() {
-  const demoCtx: ModelingContextContract = {
-    tenantId: 'tenant-demo',
-    vcppsId: 'vcpps-grain-atlanta',
-    streamId: 'stream-01',
-    horizon: 'shift',
-    sku: 'SKU-01',
-    skuMode: 'single',
-    skuValues: ['SKU-01'],
-    modelingTypeId: 'agentic_orchestration',
-    selectedDescriptiveModels: ['anomaly_detection', 'predictive_maintenance', 'forecasting'],
-    agenticEnabled: true,
-    timeRangeStartUtc: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-    timeRangeEndUtc: new Date().toISOString(),
-    runId: 'demo-run-' + Date.now(),
-    userId: 'demo-operator',
-    userDisplayName: 'Georgia Tech Demo Operator',
-  }
-  setContext(demoCtx)
-  isConfigOpen.value = false
-  setActivePage('Five-Source Workbench')
-}
-
 function openConfiguration() {
   isConfigOpen.value = !isConfigOpen.value
 }
@@ -763,7 +677,6 @@ const loadingLabel = computed(() => {
     @set-context="onSetContext"
     @exit-configuration="closeConfiguration"
     @toggle-theme="toggleTheme"
-    @launch-demo="launchDemoWorkbench"
   />
 
   <div v-else class="min-h-screen tiemac-shell">
@@ -1015,6 +928,8 @@ const loadingLabel = computed(() => {
           <FiveSourceWorkbench
             :api="workbenchApi"
             :initial-context="workbenchContext"
+            :blocked-reason="workbenchHost.blockedReason"
+            :context-key="workbenchHost.workflowKey"
             :actor="workbenchActor"
             :config="workbenchConfig"
           />

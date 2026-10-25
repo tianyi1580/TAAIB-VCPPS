@@ -25,6 +25,8 @@ import './styles/workbench.css'
 
 const props = withDefaults(defineProps<{
   api?: WorkbenchApiLike
+  contextKey?: string
+  blockedReason?: string | null
   initialContext?: ContextSpine
   actor?: ActorContext
   config?: WorkbenchUiConfig
@@ -34,12 +36,14 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'executed', correlationId: string): void
-  (e: 'context-change', context: ContextSpine): void
   (e: 'error', message: string): void
 }>()
 
 const api = props.api ?? new WorkbenchApi()
-const wb = useWorkbench(api)
+const wb = useWorkbench(api, {
+  allowPolicyMutation: () => props.config?.allowAdminPolicyMutation === true,
+  reloadOnScopeChange: true,
+})
 const selectedSource = ref<SourceCode | null>(null)
 const initialized = ref(false)
 
@@ -72,12 +76,14 @@ const policyDecisions = computed(() => wb.result.value?.policy_decisions ?? [])
 const title = computed(() => config.value.title ?? 'Five-Source Adapter Workbench')
 const subtitle = computed(() => config.value.subtitle ?? '')
 
-watch(() => props.initialContext, (value: ContextSpine | undefined) => {
-  if (value) wb.setContext(value)
-}, { immediate: true, deep: true })
+watch(() => props.blockedReason, value => wb.setBlockedReason(value ?? null), { immediate: true })
+
+watch(() => [props.initialContext, props.contextKey] as const, ([value, key]) => {
+  wb.setContext(value ?? { tenant_id: '', vcpps_id: '' }, key)
+}, { immediate: true, deep: true, flush: 'sync' })
 
 watch(() => props.actor, (value: ActorContext | undefined) => {
-  if (value) wb.setActor(value)
+  wb.setActor(value ?? { roles: [] })
 }, { immediate: true, deep: true })
 
 watch(() => config.value.defaultQuestion, (value: string | undefined) => {
@@ -91,11 +97,6 @@ watch(() => wb.error.value, (value: string | null) => {
 watch(() => wb.mode.value, (value: 'operator' | 'developer' | 'admin' | 'evidence') => {
   if (value === 'admin' && !wb.policies.value.length) void wb.loadPolicies()
 })
-
-function updateContext(value: ContextSpine) {
-  wb.setContext(value)
-  emit('context-change', { ...value })
-}
 
 async function execute() {
   const value = await wb.run()
@@ -112,9 +113,9 @@ async function loadAdmin() {
   if (!wb.policies.value.length) await wb.loadPolicies()
 }
 
+// Source readiness loads through reloadOnScopeChange whenever the scope becomes ready.
 onMounted(async () => {
   await wb.refreshStatus()
-  if (wb.contextReady.value) await wb.refreshHealth()
   initialized.value = true
 })
 </script>
@@ -137,7 +138,7 @@ onMounted(async () => {
         <ModeTabs v-model="mode" />
         <div class="actor-chip" :title="wb.actor.roles.join(', ')">
           <span>{{ (wb.actor.display_name || wb.actor.user_id || 'User').slice(0, 2).toUpperCase() }}</span>
-          <div><strong>{{ wb.actor.display_name || wb.actor.user_id || 'Authorized User' }}</strong><small>{{ wb.actor.roles[0] || 'Role inherited from parent app' }}</small></div>
+          <div><strong>{{ wb.actor.display_name || wb.actor.user_id || 'Platform session' }}</strong><small>{{ wb.actor.roles[0] || 'Role inherited from parent app' }}</small></div>
         </div>
       </div>
     </header>
@@ -149,7 +150,7 @@ onMounted(async () => {
         <span v-if="wb.status.value">{{ wb.status.value.adapters_bound.length }}/5 adapters bound</span>
         <span v-if="wb.status.value">Director {{ wb.status.value.director_bound ? 'bound' : 'not bound' }}</span>
       </div>
-      <button type="button" class="clear-transaction" :disabled="wb.loading.value" @click="wb.clearTransaction">Clear transaction</button>
+      <button type="button" class="clear-transaction" :disabled="wb.loading.value || !wb.contextReady.value" @click="wb.clearTransaction">Clear transaction</button>
     </div>
 
     <div v-if="wb.error.value" class="error-banner" role="alert">
@@ -158,11 +159,11 @@ onMounted(async () => {
       <button type="button" @click="wb.clearError">×</button>
     </div>
 
+    <div v-if="wb.blockedReason.value" class="error-banner" role="alert">{{ wb.blockedReason.value }}</div>
+
     <ContextHeader
       :context="wb.context"
-      :options="config.contextOptions"
-      :disabled="wb.loading.value"
-      @update:context="updateContext"
+      :disabled="wb.loading.value || !wb.contextReady.value"
       @refresh="wb.refreshHealth"
     />
 
@@ -180,7 +181,7 @@ onMounted(async () => {
         <QueryComposer
           v-model="wb.question.value"
           :loading="wb.executing.value"
-          :disabled="wb.replaying.value"
+          :disabled="wb.loading.value || !wb.contextReady.value"
           :can-plan="wb.queryReady.value"
           :can-run="wb.queryReady.value"
           @plan="wb.previewPlan"
@@ -203,7 +204,7 @@ onMounted(async () => {
           <EvidenceInspector :evidence="evidence" :selected-source="selectedSource" @clear-source-filter="selectedSource = null" />
           <SourceDecisionTable class="grid-span-2" :decisions="decisions" />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
-          <ReplayAuditPanel :result="wb.result.value" :loading="wb.replaying.value" @replay="wb.loadReplay" />
+          <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
         </section>
 
         <section v-else-if="mode === 'admin'" class="dashboard-grid dashboard-grid--admin">
@@ -212,7 +213,7 @@ onMounted(async () => {
             class="grid-span-2"
             :availability="wb.availability.value"
             :context="wb.context"
-            :disabled="wb.loading.value"
+            :disabled="wb.loading.value || !wb.contextReady.value"
             @test="wb.testSource($event.source, $event.capability)"
           />
           <PolicyAdminPanel
@@ -220,18 +221,18 @@ onMounted(async () => {
             :policies="wb.policies.value"
             :actor="wb.actor"
             :allow-mutation="Boolean(config.allowAdminPolicyMutation)"
-            :disabled="wb.loading.value"
+            :disabled="wb.loading.value || !wb.contextReady.value"
             @save="wb.savePolicy"
             @reload="wb.loadPolicies"
           />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
-          <ReplayAuditPanel :result="wb.result.value" :loading="wb.replaying.value" @replay="wb.loadReplay" />
+          <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
         </section>
 
         <section v-else class="dashboard-grid dashboard-grid--evidence">
           <EvidenceInspector class="grid-span-2" :evidence="evidence" :selected-source="selectedSource" @clear-source-filter="selectedSource = null" />
           <SourceDecisionTable class="grid-span-2" :decisions="decisions" />
-          <ReplayAuditPanel :result="wb.result.value" :loading="wb.replaying.value" @replay="wb.loadReplay" />
+          <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
           <AnswerEvidencePanel :result="wb.result.value" />
         </section>
       </main>

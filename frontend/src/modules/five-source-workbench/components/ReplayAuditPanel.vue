@@ -32,6 +32,7 @@ async function copyComplete() {
         <button type="button" :disabled="loading || !effectiveId()" class="primary" @click="emit('replay', effectiveId())">Replay</button>
       </div>
       <code v-if="result">Current: {{ result.correlation_id }}</code>
+      <p v-if="result" class="footnote">Recorded scope: {{ result.context.tenant_id }} / {{ result.context.vcpps_id }}. Your Guided Workflow selection stays unchanged.</p>
     </div>
     <div class="export-grid">
       <button type="button" :disabled="!result" @click="doExport('trace')"><span>↳</span>JSON Trace</button>

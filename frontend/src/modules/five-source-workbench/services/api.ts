@@ -127,8 +127,10 @@ export class WorkbenchApi implements WorkbenchApiLike {
       let detail = response.statusText
       try {
         if (contentType.includes('application/json')) {
-          const body = await response.json() as { detail?: string; message?: string }
-          detail = body.detail ?? body.message ?? JSON.stringify(body)
+          const body = await response.json() as { detail?: unknown; message?: string; correlation_id?: string }
+          const value = body.detail ?? body.message ?? body
+          detail = typeof value === 'string' ? value : JSON.stringify(value)
+          if (body.correlation_id) detail += ` (correlation ${body.correlation_id})`
         } else {
           detail = await response.text()
         }

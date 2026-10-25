@@ -60,3 +60,9 @@ npm run preview   # optional: preview production build
 - **Optimization Studio** — Optimization inputs, RL engine status, recommended actions, and projected outcome.
 
 Backend health is shown in the top bar. If you see **API 500**, the red message now includes the server error detail; ensure the backend is running from the `backend/` directory so it can find `demo_data/`.
+
+## Workbench context and regression checks
+
+The workbench reads the shared `/intelligence/api/session` result and the saved Guided Workflow context. It does not accept editable tenant/vCPPS/time inputs, infer AAS module IDs from stream IDs, or fall back to DemoWorkbenchApi when a live call fails. Incomplete/unverified scope blocks queries; changes to the workflow run, models or selection clear old evidence and invalidate pending responses, and source readiness reloads once the new scope is ready. Replay displays the stored scope without changing the selected workflow. Policy mutation remains disabled.
+
+Run `npm run test:workbench` with Node >=22.15 for the focused session/scope/error tests, and `npm run build` for type checking and production compilation. The existing legacy assistant is covered separately by the [offline legacy-route regression](../scripts/track1-regression/README.md). This frontend gate does not replace backend tenant/vCPPS authorization, which ws-b enforces on every workbench call.

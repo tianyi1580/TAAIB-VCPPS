@@ -1,0 +1,180 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { nextTick } from 'vue'
+import { hostContext } from '../src/modules/five-source-workbench/integration/hostContext.ts'
+import { useWorkbench } from '../src/modules/five-source-workbench/composables/useWorkbench.ts'
+import { WorkbenchApi } from '../src/modules/five-source-workbench/services/api.ts'
+import { usePlatformSession } from '../src/composables/usePlatformSession.ts'
+
+const session = { authenticated: true, tenantId: 'tenant-a', tenantSource: 'vcpps_api_subscription_tenant', userId: 'operator-a' }
+const workflow = { tenantId: 'tenant-a', vcppsId: 'line-a', runId: 'run-a', streamId: 'stream-a', horizon: 'shift', skuMode: 'all', sku: '', selectedDescriptiveModels: ['forecasting'], modelingGoals: ['forecasting'], timeRangeStartUtc: '2026-10-24T10:00:00Z', timeRangeEndUtc: '2026-10-24T12:00:00Z' }
+const scope = { tenant_id: 'tenant-a', vcpps_id: 'line-a', time_window: { start: workflow.timeRangeStartUtc, end: workflow.timeRangeEndUtc } }
+const response = (context = scope) => ({ correlation_id: 'corr-a', request_id: 'request-a', context, availability: [], evidence: [], gaps: [], policy_decisions: [], plan: { decisions: [] }, answer: { text: 'Recorded answer' } })
+function fakeApi(overrides = {}) {
+  return new Proxy(overrides, { get: (target, name) => target[name] ?? (() => { throw new Error(`Unexpected API call: ${String(name)}`) }) })
+}
+
+test('host context uses the session tenant and workflow window without guessed AAS/module/actor values', () => {
+  const value = hostContext(session, workflow)
+  assert.equal(value.blockedReason, null)
+  assert.deepEqual(value.context, scope)
+  assert.deepEqual(value.actor, { user_id: 'operator-a', display_name: undefined, roles: [] })
+})
+
+test('session loss, untrusted tenant headers and cross-tenant workflow block execution', () => {
+  for (const [identity, context] of [[null, workflow], [{ ...session, authenticated: false }, workflow], [{ ...session, tenantSource: 'trusted_header' }, workflow], [session, { ...workflow, tenantId: 'tenant-b' }], [session, null]]) {
+    assert.ok(hostContext(identity, context).blockedReason)
+  }
+})
+
+test('workflow needs a saved run, model/goals/scope/SKU choices and a valid time window', () => {
+  for (const patch of [{ runId: '' }, { vcppsId: '' }, { selectedDescriptiveModels: [] }, { modelingGoals: [] }, { streamId: '' }, { horizon: '' }, { skuMode: 'single' }, { timeRangeStartUtc: 'bad' }, { timeRangeEndUtc: workflow.timeRangeStartUtc }]) {
+    assert.ok(hostContext(session, { ...workflow, ...patch }).blockedReason, JSON.stringify(patch))
+  }
+})
+
+test('blocked context makes no query, health, readiness, replay or policy calls', async () => {
+  const wb = useWorkbench(fakeApi())
+  wb.setContext(scope)
+  wb.setBlockedReason('Workflow incomplete')
+  wb.question.value = 'Why?'
+  for (const action of [() => wb.run(), () => wb.previewPlan(), () => wb.refreshHealth(), () => wb.testSource('R'), () => wb.loadReplay('corr-a'), () => wb.loadPolicies()]) assert.equal(await action(), undefined)
+  assert.equal(wb.result.value, null)
+})
+
+test('switching vCPPS clears evidence and drops a late response from the previous context', async () => {
+  let complete
+  const wb = useWorkbench(fakeApi({ execute: () => new Promise(resolve => { complete = resolve }) }))
+  wb.setContext({ ...scope, aas_path: '/old/asset' })
+  wb.question.value = 'Why?'
+  const pending = wb.run()
+  wb.setContext({ tenant_id: 'tenant-b', vcpps_id: 'line-b' })
+  complete(response())
+  assert.equal(await pending, undefined)
+  assert.equal(wb.result.value, null)
+  assert.equal(wb.context.aas_path, undefined)
+  assert.deepEqual(wb.availability.value, [])
+})
+
+test('session invalidation discards inflight evidence and keeps the gate blocked', async () => {
+  let complete
+  const wb = useWorkbench(fakeApi({ execute: () => new Promise(resolve => { complete = resolve }) }))
+  wb.setContext(scope)
+  wb.question.value = 'Why?'
+  const pending = wb.run()
+  wb.setBlockedReason('Session expired')
+  complete(response())
+  await pending
+  assert.equal(wb.result.value, null)
+  assert.equal(wb.contextReady.value, false)
+})
+
+test('failed execution clears the previous successful answer and exposes the live error', async () => {
+  let fail = false
+  const wb = useWorkbench(fakeApi({ execute: async () => { if (fail) throw new Error('Workbench API 503: R unavailable'); return response() } }))
+  wb.setContext(scope)
+  wb.question.value = 'Why?'
+  await wb.run()
+  assert.ok(wb.result.value)
+  fail = true
+  await wb.run()
+  assert.equal(wb.result.value, null)
+  assert.match(wb.error.value, /503.*R unavailable/)
+})
+
+test('replay displays a stored transaction without changing the host selected scope', async () => {
+  const stored = response({ tenant_id: 'tenant-a', vcpps_id: 'line-other' })
+  const wb = useWorkbench(fakeApi({ replay: async () => stored }))
+  wb.setContext(scope)
+  await wb.loadReplay('corr-a')
+  assert.equal(wb.result.value.context.vcpps_id, 'line-other')
+  assert.equal(wb.context.vcpps_id, 'line-a')
+})
+
+test('policy mutation remains blocked before an API call', async () => {
+  const wb = useWorkbench(fakeApi())
+  wb.setContext(scope)
+  await wb.savePolicy({ source: 'R' })
+  assert.match(wb.error.value, /Policy editing is disabled/)
+})
+
+test('structured service errors preserve gap code and correlation ID without demo data', async () => {
+  const api = new WorkbenchApi({ fetchImpl: async () => new Response(JSON.stringify({ detail: { code: 'CONTEXT_UNAUTHORIZED', correlation_id: 'corr-denied' } }), { status: 403, headers: { 'content-type': 'application/json' } }) })
+  await assert.rejects(api.execute('Why?', scope), /403.*CONTEXT_UNAUTHORIZED.*corr-denied/)
+})
+
+test('network errors propagate through the live API', async () => {
+  const api = new WorkbenchApi({ fetchImpl: async () => { throw new Error('Network offline') } })
+  await assert.rejects(api.health(scope), /Network offline/)
+})
+
+test('session reader shares one request and clears the verified session on refresh failure', async () => {
+  const original = globalThis.fetch
+  let calls = 0
+  let complete
+  globalThis.fetch = () => { calls++; return new Promise(resolve => { complete = resolve }) }
+  try {
+    const shared = usePlatformSession()
+    const first = shared.refreshSession()
+    const second = usePlatformSession().refreshSession()
+    complete(new Response(JSON.stringify(session)))
+    await Promise.all([first, second])
+    assert.equal(calls, 1)
+    assert.equal(shared.session.value.tenantId, 'tenant-a')
+    globalThis.fetch = async () => new Response('', { status: 401 })
+    await assert.rejects(shared.refreshSession(), /401/)
+    assert.equal(shared.session.value, null)
+  } finally { globalThis.fetch = original }
+})
+
+
+test('a new workflow run or model selection invalidates evidence even for the same vCPPS/window', async () => {
+  const wb = useWorkbench(fakeApi({ execute: async () => response() }))
+  const first = hostContext(session, workflow)
+  const next = hostContext(session, { ...workflow, runId: 'run-b', selectedDescriptiveModels: ['anomaly_detection'] })
+  wb.setContext(first.context, first.workflowKey)
+  wb.question.value = 'Why?'
+  await wb.run()
+  assert.ok(wb.result.value)
+  wb.setContext(next.context, next.workflowKey)
+  assert.equal(wb.result.value, null)
+  assert.deepEqual(wb.context, scope)
+})
+
+test('a scope that becomes ready reloads source readiness; a blocked scope makes no call', async () => {
+  const calls = []
+  const wb = useWorkbench(fakeApi({ health: async context => { calls.push(context.vcpps_id); return [{ source: 'R', state: context.vcpps_id }] } }), { reloadOnScopeChange: true })
+  wb.setContext(scope)
+  await nextTick()
+  assert.deepEqual(calls, ['line-a'])
+  await Promise.resolve()
+  assert.equal(wb.availability.value[0].state, 'line-a')
+  wb.setBlockedReason('Session expired')
+  await nextTick()
+  assert.deepEqual(calls, ['line-a'])
+  assert.deepEqual(wb.availability.value, [])
+  wb.setBlockedReason(null)
+  wb.setContext({ ...scope, vcpps_id: 'line-b' })
+  await nextTick()
+  assert.deepEqual(calls, ['line-a', 'line-b'])
+})
+
+test('a request left over from the previous scope neither blocks nor answers the new scope', async () => {
+  const pending = []
+  const wb = useWorkbench(fakeApi({ health: context => new Promise(resolve => pending.push({ context, resolve })) }))
+  wb.setContext(scope)
+  const old = wb.refreshHealth()
+  assert.equal(await wb.refreshHealth(), undefined)
+  assert.equal(pending.length, 1)
+  wb.setContext({ ...scope, vcpps_id: 'line-b' })
+  assert.equal(wb.loading.value, false)
+  const next = wb.refreshHealth()
+  assert.equal(pending.length, 2)
+  assert.equal(wb.loading.value, true)
+  pending[1].resolve([{ source: 'R', state: 'line-b' }])
+  await next
+  pending[0].resolve([{ source: 'R', state: 'line-a' }])
+  assert.equal(await old, undefined)
+  assert.equal(wb.availability.value[0].state, 'line-b')
+  assert.equal(wb.loading.value, false)
+})
