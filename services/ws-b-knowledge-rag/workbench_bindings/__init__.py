@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from pathlib import Path
+
+import httpx
 
 from taaib_workbench.core.settings import AppSettings
 from taaib_workbench.core.source_registry import SourceRegistry
 from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
+from taaib_workbench.integration.ws_a_security import bind_ws_a_security
 from taaib_workbench.development.stubs import (
     DevelopmentAnswerComposer,
     DevelopmentBooster,
@@ -17,15 +19,13 @@ from taaib_workbench.development.stubs import (
     DevelopmentEnforcement,
 )
 
-from .identity import HostIdentityAdapter
-from .context import HostContextAuthorizer
 from .director import WsDDirectorAdapter
 from .utils import normalize_source_code
 
 logger = logging.getLogger(__name__)
 
 
-def build_platform_workbench_services() -> WorkbenchServices:
+def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None = None) -> WorkbenchServices:
     """Build WorkbenchServices configured for the TAAIB platform stack."""
     bindings_file = Path(__file__).resolve().parent / "bindings.json"
     source_bindings = {}
@@ -59,19 +59,17 @@ def build_platform_workbench_services() -> WorkbenchServices:
     if base_urls:
         updates["source_base_urls"] = base_urls
 
-    updates["require_host_identity"] = os.getenv("TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY", "false").lower() in {"1", "true", "yes"}
-    updates["require_context_authorizer"] = os.getenv("TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER", "false").lower() in {"1", "true", "yes"}
-
     settings = replace(settings, **updates)
 
     services = build_seed_services(settings)
 
     # Bind host platform ports
-    services.identity = HostIdentityAdapter()
-    services.context_authorizer = HostContextAuthorizer()
+    # The platform boundary always requires a verified session and live membership.
+    # host_client is caller-owned and permits isolated transport tests of this factory.
+    bind_ws_a_security(services, client=host_client)
     services.director = WsDDirectorAdapter()
 
-    # Seven-module compatibility stubs (to be connected to live ws-d endpoints in Phase B)
+    # Development stubs until the workbench runs through the existing seven-module path.
     services.buckets = DevelopmentBuckets()
     services.booster = DevelopmentBooster()
     services.enforcement = DevelopmentEnforcement()
