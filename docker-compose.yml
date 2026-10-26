@@ -62,6 +62,16 @@ services:
       - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - GRAFANA_TENANT_TIMESCALE_URL=${GRAFANA_TENANT_TIMESCALE_URL:-45.17.104.83:6543}
+      # Starter document publishing (Phase C–G). Flag off until UAT; storage required for upload/preview.
+      - STARTER_DOC_STORAGE_ROOT=${STARTER_DOC_STORAGE_ROOT:-/var/lib/taaib/starter-docs}
+      - STARTER_PUBLIC_PUBLISHING_ENABLED=${STARTER_PUBLIC_PUBLISHING_ENABLED:-false}
+      - STARTER_PUBLIC_EMBED_ORIGINS=${STARTER_PUBLIC_EMBED_ORIGINS:-https://tiemaccorporation.com,https://www.tiemaccorporation.com}
+      - STARTER_DOC_WORKER_ENABLED=${STARTER_DOC_WORKER_ENABLED:-true}
+      - STARTER_DOC_ALLOW_INSPECTION_ONLY=${STARTER_DOC_ALLOW_INSPECTION_ONLY:-false}
+      - STARTER_DOC_CLAMAV_SOCKET=${STARTER_DOC_CLAMAV_SOCKET:-}
+      - CLAMAV_SOCKET=${CLAMAV_SOCKET:-}
+    volumes:
+      - starter_doc_storage:/var/lib/taaib/starter-docs:z
     restart: unless-stopped
 
   mongo-express:
@@ -948,3 +958,4 @@ volumes:
   nodered_data:
   grafana_storage:
   timescaledb_data:
+  starter_doc_storage:

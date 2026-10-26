@@ -783,6 +783,61 @@ router.get('/industry-templates/simulations', async (req, res) => {
   }
 });
 
+const starterDocumentAdminRoutes = require('./starterDocumentAdminRoutes');
+const { PLATFORM_ROLES } = require('../config');
+const {
+  setUseCasePublication,
+} = require('../services/starterDocuments/starterDocumentPublicService');
+const { StarterDocumentDomainError } = require('../services/starterDocuments/starterDocumentErrors');
+
+function requireSuperAdmin(req, res, next) {
+  const roles = req.auth?.roles || [];
+  if (!roles.includes(PLATFORM_ROLES.SUPER_ADMIN)) {
+    return res.status(403).json({ status: false, message: 'Tiemac Super Administrator access required' });
+  }
+  return next();
+}
+
+/** Publish / unpublish a starter use case for the anonymous catalog (Phase E). Super Admin only. */
+router.patch('/starter-use-cases/:templateId/publication', requireSuperAdmin, async (req, res) => {
+  try {
+    const target = req.body?.target;
+    if (!target || !['draft', 'published', 'archived'].includes(String(target))) {
+      return res.status(400).json({ status: false, message: 'target must be draft, published, or archived' });
+    }
+    const useCase = await setUseCasePublication({
+      templateId: req.params.templateId,
+      target: String(target),
+      actorEmail: req.auth?.email || '',
+    });
+    await writeAudit({
+      tenantId: useCase.ownerTenantId,
+      actorEmail: req.auth?.email,
+      actorUserId: req.auth?.userId,
+      actorRole: req.auth?.roles?.[0],
+      actionType: 'starter_use_case_publication',
+      targetEntityType: 'industry_use_case_template',
+      targetEntityId: useCase.id,
+      summary: `Set starter publication to ${target} for ${useCase.id}`,
+      details: { templateId: useCase.id, publication: target },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    res.json({ status: true, useCase });
+  } catch (err) {
+    if (err instanceof StarterDocumentDomainError) {
+      const code = err.code === 'NOT_FOUND' ? 404 : 400;
+      return res.status(code).json({ status: false, code: err.code, message: err.message });
+    }
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.use(
+  '/starter-use-cases/:templateId/documents',
+  starterDocumentAdminRoutes
+);
+
 router.get('/industry-templates/:id', async (req, res) => {
   try {
     const industryTemplateService = require('../services/industryTemplateService');
