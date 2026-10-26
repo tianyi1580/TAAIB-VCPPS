@@ -119,7 +119,8 @@ class LinuxManagedDocumentStorage {
     }
   }
 
-  async streamApprovedPreview(previewStorageKey) {
+  // Must return the async generator directly (not a Promise) so callers can for-await it.
+  streamApprovedPreview(previewStorageKey) {
     return this.readObject(previewStorageKey, 'previews', MAX_PREVIEW_BYTES);
   }
 
