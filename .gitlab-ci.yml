@@ -60,5 +60,7 @@ deploy-webserver:
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag oauth2-intelligence vcpps-api oauth2-vcpps
     - echo "server must have TIMESCALE_* or Grafana Timescale datasource provisioning soft-skips"
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T server sh -c 'test -n "$TIMESCALE_HOST" && test -n "$TIMESCALE_PORT" && test -n "$TIMESCALE_USER" && test -n "$TIMESCALE_PASSWORD" && test -n "$TIMESCALE_DB"'
+    # Starter docs storage must be mode 0700 (no group/other); volume often remounts as 0755 after recreate
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T -u root server sh -c 'mkdir -p /var/lib/taaib/starter-docs/originals /var/lib/taaib/starter-docs/previews && chmod -R 700 /var/lib/taaib/starter-docs && ls -ld /var/lib/taaib/starter-docs'
   only:
     - main
