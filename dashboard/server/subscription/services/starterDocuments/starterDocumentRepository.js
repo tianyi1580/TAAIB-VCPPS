@@ -1,5 +1,4 @@
 const { randomUUID } = require('crypto');
-const mongoose = require('mongoose');
 const StarterUseCaseDocumentAttachment = require('../../models/StarterUseCaseDocumentAttachment');
 const StarterUseCaseDocumentRevision = require('../../models/StarterUseCaseDocumentRevision');
 const StarterUseCaseDocumentProcessingJob = require('../../models/StarterUseCaseDocumentProcessingJob');
@@ -134,58 +133,55 @@ async function updateRevisionProcessingState(revisionId, patch) {
 }
 
 async function activateRevision({ attachmentId, revisionId, expectedAttachmentUpdatedAt }) {
-  const session = await mongoose.startSession();
-  try {
-    let result;
-    await session.withTransaction(async () => {
-      const attachmentDoc = await StarterUseCaseDocumentAttachment.findOne({ attachmentId }).session(session);
-      if (!attachmentDoc) throw new StarterDocumentDomainError('NOT_FOUND', 'Attachment not found');
-      const expected = new Date(expectedAttachmentUpdatedAt);
-      if (attachmentDoc.updatedAt.getTime() !== expected.getTime()) {
-        throw httpConflict('Attachment was updated by another session');
-      }
-
-      const candidateDoc = await StarterUseCaseDocumentRevision.findOne({ revisionId, attachmentId }).session(session);
-      if (!candidateDoc) throw new StarterDocumentDomainError('NOT_FOUND', 'Revision not found');
-
-      let previousDoc = null;
-      if (attachmentDoc.activeRevisionId) {
-        previousDoc = await StarterUseCaseDocumentRevision.findOne({
-          revisionId: attachmentDoc.activeRevisionId,
-        }).session(session);
-      }
-
-      const useCase = await getUseCaseSnapshotByTemplateId(attachmentDoc.templateId);
-      const attachmentRecord = attachmentToRecord(attachmentDoc.toObject());
-      assertMatchesParent(attachmentRecord, useCase);
-
-      const planned = planRevisionActivation(
-        attachmentRecord,
-        revisionToRecord(candidateDoc.toObject()),
-        previousDoc ? revisionToRecord(previousDoc.toObject()) : null,
-        new Date().toISOString()
-      );
-
-      candidateDoc.status = planned.candidate.status;
-      await candidateDoc.save({ session });
-      if (previousDoc && planned.previous) {
-        previousDoc.status = planned.previous.status;
-        await previousDoc.save({ session });
-      }
-      attachmentDoc.activeRevisionId = planned.attachment.activeRevisionId;
-      attachmentDoc.markModified('activeRevisionId');
-      await attachmentDoc.save({ session });
-
-      result = {
-        attachment: attachmentToRecord(attachmentDoc.toObject()),
-        candidate: revisionToRecord(candidateDoc.toObject()),
-        previous: previousDoc ? revisionToRecord(previousDoc.toObject()) : null,
-      };
-    });
-    return result;
-  } finally {
-    session.endSession();
+  // Avoid Mongo multi-doc transactions: prod Mongo is often standalone (no replica set).
+  // Optimistic lock on attachment.updatedAt still prevents concurrent activate races.
+  const attachmentDoc = await StarterUseCaseDocumentAttachment.findOne({ attachmentId });
+  if (!attachmentDoc) throw new StarterDocumentDomainError('NOT_FOUND', 'Attachment not found');
+  const expected = new Date(expectedAttachmentUpdatedAt);
+  if (Number.isNaN(expected.getTime()) || attachmentDoc.updatedAt.getTime() !== expected.getTime()) {
+    throw httpConflict('Attachment was updated by another session');
   }
+
+  const candidateDoc = await StarterUseCaseDocumentRevision.findOne({ revisionId, attachmentId });
+  if (!candidateDoc) throw new StarterDocumentDomainError('NOT_FOUND', 'Revision not found');
+
+  let previousDoc = null;
+  if (attachmentDoc.activeRevisionId) {
+    previousDoc = await StarterUseCaseDocumentRevision.findOne({
+      revisionId: attachmentDoc.activeRevisionId,
+    });
+  }
+
+  const useCase = await getUseCaseSnapshotByTemplateId(attachmentDoc.templateId);
+  const attachmentRecord = attachmentToRecord(attachmentDoc.toObject());
+  assertMatchesParent(attachmentRecord, useCase);
+
+  const planned = planRevisionActivation(
+    attachmentRecord,
+    revisionToRecord(candidateDoc.toObject()),
+    previousDoc ? revisionToRecord(previousDoc.toObject()) : null,
+    new Date().toISOString()
+  );
+
+  candidateDoc.status = planned.candidate.status;
+  await candidateDoc.save();
+  if (previousDoc && planned.previous) {
+    previousDoc.status = planned.previous.status;
+    await previousDoc.save();
+  }
+
+  const locked = await StarterUseCaseDocumentAttachment.findOneAndUpdate(
+    { attachmentId, updatedAt: attachmentDoc.updatedAt },
+    { $set: { activeRevisionId: planned.attachment.activeRevisionId } },
+    { new: true }
+  );
+  if (!locked) throw httpConflict('Attachment was updated by another session');
+
+  return {
+    attachment: attachmentToRecord(locked.toObject()),
+    candidate: revisionToRecord(candidateDoc.toObject()),
+    previous: previousDoc ? revisionToRecord(previousDoc.toObject()) : null,
+  };
 }
 
 async function getAttachmentForTemplate(attachmentId, templateId) {

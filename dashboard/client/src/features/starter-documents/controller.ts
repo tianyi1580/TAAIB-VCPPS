@@ -78,7 +78,7 @@ export class DocumentAdminController {
       const doc=this.doc(id);
       const rev=doc.revisions.find(r=>r.id===revisionId);
       if(!rev||!readyForActivation(rev))throw new Error('Revision has not passed processing checks');
-      const ok=await this.mutate(id,()=>this.api.activate(this.useCaseId,id,revisionId,doc.activeRevisionId));
+      const ok=await this.mutate(id,()=>this.api.activate(this.useCaseId,id,revisionId,doc.activeRevisionId,doc.updatedAt));
       // Activation modifies revision status, so re-read server-authoritative revision list.
       if(ok)await this.refresh();
       return ok;

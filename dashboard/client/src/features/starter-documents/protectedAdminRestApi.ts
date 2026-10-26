@@ -168,9 +168,9 @@ export function createProtectedAdminRestApi(config: AdminRestConfig): AdminDocum
     update: (caseId, id, body: MetadataUpdate) => request<AdminDocument>('PATCH', doc(caseId, id), body),
     publish: (caseId, id, target: Publication, expectedUpdatedAt: string) =>
       request<AdminDocument>('PATCH', `${doc(caseId, id)}/publication`, { target, expectedUpdatedAt }),
-    activate: (caseId, id, revisionId: string, expectedActiveRevisionId: string | null) =>
+    activate: (caseId, id, revisionId: string, _expectedActiveRevisionId: string | null, expectedUpdatedAt?: string) =>
       request<AdminDocument>('POST', `${doc(caseId, id)}/revisions/${encodeId(revisionId)}/activate`, {
-        expectedActiveRevisionId,
+        expectedUpdatedAt,
       }),
     upload,
     protectedPreviewUrl: (caseId, id, revisionId) => `${doc(caseId, id)}/revisions/${encodeId(revisionId)}/preview`,

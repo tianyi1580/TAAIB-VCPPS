@@ -34,7 +34,7 @@ export interface AdminDocumentApi {
   create(useCaseId:string,metadata:MetadataInput):Promise<AdminDocument>;
   update(useCaseId:string,documentId:string,changes:MetadataUpdate):Promise<AdminDocument>;
   publish(useCaseId:string,documentId:string,target:Publication,expectedUpdatedAt:string):Promise<AdminDocument>;
-  activate(useCaseId:string,documentId:string,revisionId:string,expectedActiveRevisionId:string|null):Promise<AdminDocument>;
+  activate(useCaseId:string,documentId:string,revisionId:string,expectedActiveRevisionId:string|null,expectedUpdatedAt?:string):Promise<AdminDocument>;
   upload(request:UploadRequest):Promise<UploadedRevision>;
   /** Protected GET PDF endpoint; its server must check Keycloak+tenant per request. */
   protectedPreviewUrl(useCaseId:string,documentId:string,revisionId:string):string;
