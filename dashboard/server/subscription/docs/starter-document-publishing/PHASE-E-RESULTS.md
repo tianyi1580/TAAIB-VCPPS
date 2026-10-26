@@ -10,7 +10,7 @@
 | Feature flag | `STARTER_PUBLIC_PUBLISHING_ENABLED` (`starterDocumentPublicFlag.js`) |
 | Public service | `starterDocumentPublicService.js` |
 | Public routes | `routes/starterDocumentPublicRoutes.js` |
-| Server mount | `/api/public` only in `dashboard/server/index.js` (SPA owns `/public/starter-use-cases`) |
+| Server mount | `/api/public` + `/public` dual mount in `dashboard/server/index.js` (Phase G; SPA HTML still served by nginx) |
 | Use-case publish (admin) | `PATCH /api/subscription/admin/starter-use-cases/:templateId/publication` — **Super Admin only** |
 | Document publish | `PATCH …/documents/:attachmentId/publication` — **Super Admin only** (Michael) |
 

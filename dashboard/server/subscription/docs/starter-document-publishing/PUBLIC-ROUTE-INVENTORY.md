@@ -28,11 +28,13 @@ SPA pages (Phase F — implemented; Keycloak skipped via `publicPaths.ts`):
 - `/public/starter-use-cases`, `/public/starter-use-cases/:templateId`
 - `/embed/starter-use-cases/:templateId` (allowlist origin: `https://tiemaccorporation.com`)
 
-## Edge / oauth2
+## Edge / oauth2 (Phase G)
 
-- `client.tiemac.com` dashboard behind existing oauth2-proxy pattern
-- Intelligence and other hosts use separate oauth2 — **out of scope** for starter documents
-- **Before enabling the flag in staging/prod:** add oauth2/nginx exceptions for `/api/public/starter-use-cases` and `/public/starter-use-cases` only. Do not widen bypass for `/api/subscription/admin/*`.
+- `client.tiemac.com` SPA + `/api/` are **not** behind oauth2-proxy (Keycloak is in the Vue app). Starter public pages skip Keycloak via `publicPaths.ts`.
+- Phase G nginx (`dashboard/client/nginx.conf`) adds explicit anonymous locations for `/public/starter-use-cases`, `/embed/starter-use-cases`, and `/api/public/starter-use-cases` (no `/api` strip on that API location; CSP `frame-ancestors` for marketing embed).
+- Node dual-mounts `/api/public` and `/public` so a stripped `/api` path still works.
+- Intelligence and other hosts use separate oauth2 — **out of scope** for starter documents.
+- **Do not** widen bypass for `/api/subscription/admin/*`.
 
 ## Phase A / E rule
 

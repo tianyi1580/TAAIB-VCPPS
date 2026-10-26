@@ -103,9 +103,12 @@ app.use(express.urlencoded({ limit: '200mb', extended: true }));
 app.use('/api/subscription', subscriptionRouter);
 app.use('/subscription', subscriptionRouter);
 
-// Starter document public catalog (Phase E/F). API only under /api/public so SPA can own /public/starter-use-cases.
+// Starter document public catalog (Phase E–G).
+// Dual mount: local/dev uses /api/public; production nginx strips /api → /public/...
+// SPA HTML for /public/starter-use-cases is served by dashboard nginx static, not Node.
 const starterDocumentPublicRoutes = require('./subscription/routes/starterDocumentPublicRoutes');
 app.use('/api/public', starterDocumentPublicRoutes);
+app.use('/public', starterDocumentPublicRoutes);
 
 // External ERP APIs (Bearer or X-API-Key). Dual mount for nginx /api strip.
 const externalV1Router = require('./external/v1/externalV1Routes');

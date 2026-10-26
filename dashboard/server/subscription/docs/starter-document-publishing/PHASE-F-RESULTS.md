@@ -52,8 +52,8 @@ Do **not** open `/api/subscription/admin/*`.
 
 ## Not in Phase F
 
-- Staging/prod nginx PR (ops / Phase G)
-- ClamAV + Office converter (ops)
+- Staging/prod nginx + env go-live → **Phase G** (`PHASE-G-RESULTS.md`)
+- ClamAV + Office converter (ops; still open after Phase G)
 - Turning the public flag on (UAT: Zayn + Marek, Michael double-check)
 
 ## Verify (after client build)

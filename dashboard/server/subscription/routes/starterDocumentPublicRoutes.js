@@ -1,6 +1,7 @@
 /**
- * Phase E — anonymous read API for published Starter Use Case documents.
- * Mounted at /api/public only (SPA owns /public/starter-use-cases HTML routes).
+ * Phase E/G — anonymous read API for published Starter Use Case documents.
+ * Mounted at /api/public and /public (nginx may strip /api). SPA HTML for
+ * /public/starter-use-cases is served by dashboard nginx, not this router.
  * Disabled unless STARTER_PUBLIC_PUBLISHING_ENABLED is truthy.
  */
 const express = require('express');

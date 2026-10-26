@@ -234,7 +234,8 @@ test('index.js wires simulation + feature enforcement and dual API mount', () =>
   assert.ok(idx.includes("app.use('/api/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/subscription', subscriptionRouter)"));
   assert.ok(idx.includes("app.use('/api/public', starterDocumentPublicRoutes)"));
-  assert.ok(!idx.includes("app.use('/public', starterDocumentPublicRoutes)"));
+  // Phase G: dual mount so nginx /api strip still reaches public starter routes
+  assert.ok(idx.includes("app.use('/public', starterDocumentPublicRoutes)"));
   assert.ok(idx.includes("app.use('/api/external/v1', externalV1Router)"));
   assert.ok(idx.includes("app.use('/external/v1', externalV1Router)"));
   assert.ok(idx.includes('mountSubscriptionApi'));
