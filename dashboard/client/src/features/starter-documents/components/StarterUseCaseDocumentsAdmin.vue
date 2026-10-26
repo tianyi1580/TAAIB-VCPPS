@@ -59,7 +59,10 @@ function stageReplacement(file:File){if(currentDocument.value&&queue.value)queue
 async function openPreview(revisionId:string){
   if(!currentDocument.value)return;
   try{await openStarterDocumentPreview(props.api,props.useCaseId,currentDocument.value.id,revisionId);}
-  catch{state.value={...state.value,error:{message:'PDF preview could not be opened. Try refresh after processing completes.',retryable:true,conflict:false,code:'PREVIEW_FAILED'}};}
+  catch(err){
+    const detail=err instanceof Error&&err.message?err.message:'Try refresh after processing completes.';
+    state.value={...state.value,error:{message:`PDF preview could not be opened. ${detail}`,retryable:true,conflict:false,code:'PREVIEW_FAILED'}};
+  }
 }
 </script>
 
