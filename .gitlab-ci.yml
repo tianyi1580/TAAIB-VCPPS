@@ -65,7 +65,7 @@ check:ingestion:
   - pip check
   - java -version
   - python -c "import opendataloader_pdf; import shutil; assert shutil.which('java')"
-  - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests -q -p no:cacheprovider --junitxml=reports/ingestion.xml
+  - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --ignore=services/rag-ingest/tests/test_e2e_services.py -q -p no:cacheprovider --junitxml=reports/ingestion.xml
   - pytest scripts/rag_fixtures/tests -q -p no:cacheprovider --junitxml=reports/fixtures.xml
 check:embeddings:
   extends: .python-check
@@ -138,6 +138,7 @@ check:rag-services:
   script:
   - apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless
   - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
+  - pip install -r scripts/ci/requirements/test.txt
   - pip install -r services/embeddings/requirements.txt -r services/rag-ingest/requirements.txt
   - pip check
   - python scripts/ci/prepare_embeddings.py
@@ -145,7 +146,7 @@ check:rag-services:
     &
   - python scripts/ci/wait_services.py
   - python scripts/sprint1-closeout/verify_ingestion.py --out reports/ingestion --source-commit "$CI_COMMIT_SHA"
-  - RAG_E2E=1 PYTHONPATH=services/rag-ingest python -m unittest tests.test_e2e_services -v
+  - RAG_E2E=1 PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests/test_e2e_services.py -q -p no:cacheprovider --junitxml=reports/ingestion-e2e.xml
 
 deploy-database:
   stage: deploy

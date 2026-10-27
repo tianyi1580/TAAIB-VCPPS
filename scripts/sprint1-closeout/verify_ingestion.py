@@ -206,11 +206,15 @@ def run(args):
         store._client.close()
     return report
 
-if __name__ == '__main__':
+def argument_parser():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--fixtures', default='/app/fixtures/synthetic')
+    ap.add_argument('--fixtures', default=str(APP / 'fixtures/synthetic'))
     ap.add_argument('--out', required=True)
     ap.add_argument('--source-commit', required=True)
-    report = run(ap.parse_args())
+    return ap
+
+
+if __name__ == '__main__':
+    report = run(argument_parser().parse_args())
     print(json.dumps({'status': report['status'], 'database': report['database'], 'collection': report['collection'],
                       'snapshots': report['snapshots']}, indent=2), flush=True)

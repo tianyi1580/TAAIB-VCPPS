@@ -1,5 +1,8 @@
 from pathlib import Path
+import json
+import os
 import subprocess
+import sys
 
 import yaml
 
@@ -59,4 +62,23 @@ def test_real_parser_and_model_checks_cannot_silently_use_test_doubles():
     actual = config["check:rag-services"]
     assert len(actual["services"]) == 2
     assert any("verify_ingestion.py" in x for x in actual["script"])
+    assert any("RAG_E2E=1" in x and "test_e2e_services.py" in x and "--junitxml=" in x
+               for x in actual["script"])
     assert not actual.get("allow_failure", False)
+
+
+def test_review_fixtures_resolve_inside_the_gitlab_checkout(tmp_path):
+    program = """
+import json, runpy
+from pathlib import Path
+module = runpy.run_path('scripts/sprint1-closeout/verify_ingestion.py')
+args = module['argument_parser']().parse_args(['--out', 'reports/ingestion', '--source-commit', 'synthetic'])
+root = Path(args.fixtures)
+assert all((root / scope / 'manifest.json').is_file() for scope in ['tenant-a/line-01', 'tenant-a/line-02', 'tenant-b/line-03'])
+print(json.dumps(str(root.resolve())))
+"""
+    environment = dict(os.environ, RAG_INGEST_SOURCE="services/rag-ingest", PYTHONDONTWRITEBYTECODE="1")
+    result = subprocess.run([sys.executable, "-c", program], cwd=ROOT, env=environment,
+                            text=True, capture_output=True)
+    assert result.returncode == 0, result.stderr
+    assert Path(json.loads(result.stdout)) == ROOT / "services/rag-ingest/fixtures/synthetic"
