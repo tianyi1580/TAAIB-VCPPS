@@ -18,7 +18,7 @@ default:
   - apt-get update && apt-get install -y --no-install-recommends git
   - python -m venv /tmp/check-env
   - . /tmp/check-env/bin/activate
-  - pip install --upgrade pip
+  - pip install --upgrade pip setuptools wheel
   artifacts:
     when: always
     expire_in: 1 week
@@ -140,7 +140,9 @@ check:rag-services:
   - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
   - pip install -r scripts/ci/requirements/test.txt
   - pip install -r services/embeddings/requirements.txt -r services/rag-ingest/requirements.txt
+  - pip install -r scripts/ci/requirements/security.txt
   - pip check
+  - python scripts/ci/audit_environment.py --out-dir reports/installed-audit
   - python scripts/ci/prepare_embeddings.py
   - python -m uvicorn app:app --app-dir services/embeddings --host 127.0.0.1 --port 8080 > /tmp/embeddings.log 2>&1
     &

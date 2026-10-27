@@ -4,3 +4,4 @@ pydantic==2.14.1
 sentence-transformers==5.6.0
 transformers==5.10.0
 huggingface-hub==1.33.0
+filelock==4.2.4
