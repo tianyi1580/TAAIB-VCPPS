@@ -11,15 +11,15 @@ The rest of `docu/` and all of `docs/` are gitignored. This file is an explicit 
 
 ## Completion against slide 34
 
-Checkpoints are PASS/FAIL. None is PASS. Rough program weight, not a score the deck defines: about **27%**. Gate A is not closed. The move from 24% is slide 22 SCL-03 (revision-bound page tokens) on top of Part 2 SCL-01/SCL-02.
+Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS (models deferred to `OPEN_POINTS.md` **I1**). Rough program weight, not a score the deck defines: about **65–70%**.
 
 | Checkpoint | Deck asks | Where we are |
 |---|---|---|
-| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | Browser 504 captured. Server trace and SLO approval missing. |
-| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | Form window count matches Grafana: plant `…1791367718720`, 2026-10-13 11:45–15:45 +02, **289,920** rows. `P10M1S4` value check matches Grafana at the displayed precision: 320 points, min 5.4442 (Grafana 5.44), max 25, avg 19.4161 (Grafana 19.4). That check is an API response, not a hierarchy card. Not a PASS. |
-| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | SCL-01–SCL-05 in code. Manifest + paged machines + revision tokens + fetch concurrency gate + hierarchy usable during compute. A-G04 small plant live on Tire_Line_100312. Not a formal CP02 PASS (100/10k fixtures remain). |
-| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | Save returns without waiting. Job status is stored on the saved session. Timescale compute now requires a closed window, splits that window into time partitions, and records per-partition cost. In-process concurrency gate (`RUN_COMPUTE_MAX_CONCURRENT`, default 1) + mid-job Timescale partition resume on disk are in code (uncommitted). Worker is still inside this process; no external queue yet. Not a PASS. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. |
+| CP00 Baseline + diagnosis | Deployed baseline, CCPP traces, gap list, SLO budgets | **PASS** 2026-10-20. Browser 504 + mitigation evidenced. Server ws-a span for 13 Oct waived (containers recreated; journal empty). Gap list + working SLO note below. |
+| CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
+| CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
+| CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. NEG-04 closed 2026-10-20. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
@@ -30,9 +30,9 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 
 | Part | Week focus | Deck ids | State |
 |---|---|---|---|
-| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01/A-G02/A-G05, MIG-01, SCL-12 save/compute | Live evidence. Gate A not PASS. |
+| **Part 1** | Timescale conformance + 504 mitigation + document-signal completeness | Gate A A-G01–A-G05, MIG-01, SCL-12 save/compute | **Closed** with Gate A / CP01 PASS 2026-10-20. Model scores → `OPEN_POINTS.md` I1. |
 | **Part 2** | Scalable hierarchy first slice + progressive overview UX | Slide 22 **SCL-01**, **SCL-02**; Slide 28 **SCL-19** (large-plant progressive + 4-machine path coded) | Shipped on `main` (`c3da674`, `906d8a2`). CCPP live hierarchy and Zayn CCPP progressive UX checked. |
-| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05** | SCL-03 tokens shipped. SCL-04: UI fetch gate max 2 concurrent hierarchy page calls. SCL-05: Hierarchy banner while Overview compute continues. |
+| **Part 3** | Hierarchy paging correctness | Slide 22 **SCL-03**, **SCL-04**, **SCL-05**; Slide 23 **SCL-06** | Closed with CP02 PASS 2026-10-20. SCL-03–06 in code. 100/10k fixtures. Live large plant is CCPP. |
 | **Part 4** | Bounded Timescale reads | Slide 24 **SCL-07**–**SCL-11** | In code. Models (A-G03 pkl) stay with the other track. |
 
 **SCL-03 in plain language:** after Part 2, pages use a simple offset cursor (`"20"`, `"40"`). SCL-03 means that cursor is a **stable continuation token**, every page response carries the plant **revision**, and if the plant document changed (or the client resumes an old page) the API rejects or restarts instead of returning missing/duplicated machines. Same for refresh, resume, and Apply mutations. Part 2 answered “do not ship the full tree.” Part 3 answers “paging must not lie when the plant moves.”
@@ -42,7 +42,7 @@ Use these labels in standup / boss notes. Dated entries below stay as history.
 | Item | State |
 |---|---|
 | CP00 browser evidence for the Run 504 | captured 2026-10-13, see entry below |
-| CP00 server trace (ws-a log, correlation id, which SQL ran) | unavailable — container recreated many times; 2026-10-17 journal search empty |
+| CP00 server trace (ws-a log, correlation id, which SQL ran) | waived with CP00 PASS 2026-10-20 — unavailable after recreates; browser 504 + mitigation stand |
 | NFR-04 / SCL-12 config ACK (save returns, compute is a separate read) | deployed in `1dd5a6e` |
 | SCL-19 keep a drawn forecast; do not call health/behavior while compute is in progress | this follow-up, pushed after `1dd5a6e` |
 | Timescale vs Influx on this exact request | not proven from the browser capture |
@@ -637,4 +637,156 @@ Run `…105350-5361`. Interrupted Spark while partition checkpoints existed; Ret
 - Retry finished **Current** (Timescale, 0 of 906 missing): `evidence/2026-10-19-cp03-resume-retry-current-timescale.png`
 
 Not a formal CP03 PASS (still no external worker / orchestration outside ws-a). In-process concurrency + disk partition resume exercised live.
+
+## 2026-10-20 — CP02 100 / 10k hierarchy fixtures
+
+Slide 22 SCL-04 asked for measured page caps under 100- and 10,000-machine fixtures. Those plants do not exist live (10k is CP04). The remaining CP02 gap was the fixture, not another hierarchy API.
+
+`backend/tests/test_hierarchy_pages.py` now walks:
+
+- 100 machines, page size 20: 5 pages, 100 unique ids, no gaps.
+- 10,000 machines: requested page size 500 is clamped to 100; 100 pages; 10,000 unique ids.
+- Manifest still returns counts only (no machine bodies). Four-machine plants stay `smallPlant`.
+
+SCL-06 (slide 23): pages re-read the live vCPPS document and reject a stale revision. There is no second cached tree.
+
+This is not a live 10k plant and not a CP02 formal PASS. It closes the coded SCL-01–06 + fixture hole without touching CP03 jobs.
+
+## 2026-10-20 — CP02 PASS accepted (CCPP is the largest live plant)
+
+Operator decision: there will be no plant larger than CCPP. Waiting for a live 100- or 10,000-machine line is not a real next step.
+
+Slide 34 CP02 asks for manifest / pages / lazy load and an unchanged small-plant screen. That is already the live path:
+
+| SCL | What it means | Evidence |
+|---|---|---|
+| SCL-01 | First answer is counts, not the full tree | CCPP Plant Hierarchy uses `/manifest`. Template size: 10 SKUs, ~285 machines, 906 unique signals. |
+| SCL-02 | Machines load in pages | CCPP: **Show machines** then **Load more** (20 per page). |
+| SCL-03 | Old page token is rejected if the plant moved | Revision tokens in API. Live false-409 on first Show machines was fixed (`b128e03`). |
+| SCL-04 | Caps under 100 / 10k | Live CCPP is already larger than 100 machines. 10k has no live plant; `test_hierarchy_pages.py` walks 10,000 unique ids with page size clamped to 100. UI fetch gate max 2. |
+| SCL-05 | Browse hierarchy while Overview computes | CCPP run stays on "Reading the selected window." Hierarchy stays usable. |
+| SCL-06 | No second tree | Pages re-read the Mongo document. Stale revision → 409. |
+| Small plant | 4 machines stay familiar | Tire_Line_100312: 4/4 cards, no Show machines (A-G04, 2026-10-17). |
+
+**PASS** for CP02. Not a Gate A PASS. Not a CP03 PASS. CP04 live-10k is the same waiver: do CCPP faults/resources, do not invent a 10k plant.
+
+## 2026-10-20 — Models open point (scores only → I1)
+
+Live Intelligence still has no `trained_model.pkl` / `scaler.pkl` under `models/live/{anomaly,forecast,pdm}/`. RCA correctly says unavailable (MIG-16). Tracked as **`docu/OPEN_POINTS.md` → I1** (deferred; does not block Gate A / CP01 after the PASS below).
+
+## 2026-10-20 — Gate A / CP01 PASS (models waived → I1)
+
+Operator decision: close Gate A and CP01 **without** live model scores. Scores are a separate deliverable on **`OPEN_POINTS.md` I1**, not a reason to keep Timescale conformance open.
+
+| Gate A | Disposition |
+|---|---|
+| A-G01 | PASS — `GET /api/telemetry-access` inventory (timescale; Influx event tables skipped). |
+| A-G02 | PASS — CCPP `…1791367718720`, 11:45–15:45 +02: **289,920** rows; `P10M1S4` vs Grafana; **0 of 906** document gaps. |
+| A-G03 scores | **Waived** → I1. MIG-16 “unavailable” stays correct; no fabricated score. |
+| A-G04 | PASS — Tire_Line_100312 small plant; CCPP bounded run / Timescale path. |
+| A-G05 | PASS — browser 504 evidence + save/compute mitigation. Server log for 13 Oct is gone; do not invent it. |
+
+**CP01 PASS** with Gate A. **CP02** already PASS. Still open: CP00 paper (SLO), CP03 (Zayn / external worker), CP04 faults/resources, CP05, and **I1** models.
+
+## 2026-10-20 — GenAI "Failed to fetch" = gateway 308 on POST explain
+
+Incognito Network: `POST /intelligence/api/agentic/explain` → **308 Permanent Redirect** to `/intelligence/agentic/explain`. Browser `fetch` does not complete that redirect for POST → UI "Failed to fetch". Background red `dashboard` / `review-requests` polls are unrelated.
+
+Fix: gateway proxies those legacy `/api/rag` and `/api/agentic/{explain,recommend,draft-logic}` paths internally to ws-b/ws-c (no 308). Frontend GenAI calls use `/intelligence/agentic/*` and `/intelligence/rag/*` when `VITE_API_BASE_URL=/intelligence`. Review-queue stays on ws-a.
+
+**Closed (live):** operator confirmed `POST https://intelligence.tiemac.com/intelligence/agentic/explain` → **200 OK**. UI returned a structured explain (job id visible in Technical details). Evidence: `evidence/2026-10-20-genai-explain-ok.png`. This closes the GenAI "Failed to fetch" bug only — **not** a deck CP (not CP01–05, not Gate A, not I1 models).
+
+## 2026-10-20 — NEG-04 closed (plant immutable + unit test)
+
+Slide 33 NEG-04: AAS/document changes between manifest and paging → revision conflict, no mixed equipment.
+
+**Ops reality:** a defined vCPPS plant is treated as **immutable** while an operator pages hierarchy. We do **not** mutate Mongo mid-session to force a live 409.
+
+**Evidence instead:**
+
+- Code: revision-bound continuation tokens; UI message on API 409.
+- Unit test: `test_revision_mismatch_when_document_equipment_changes` in `backend/tests/test_hierarchy_pages.py`.
+
+**NEG-04 accepted closed** for this program. Remaining CP04 items (other NEG-*, resources) stay open and stay off Zayn’s CP03 track.
+
+## 2026-10-20 — CP00 PASS (gap list + waived server span)
+
+Slide 34 CP00. Same waiver style as models / no 10k plant.
+
+**Have:**
+
+- Deployed Intelligence baseline on `main`; CCPP live traces (window 289,920; overview Current Timescale).
+- Browser capture of the 13 Oct `POST /intelligence/api/modeling-context` **504** (nginx 60s).
+- Mitigation in product: save returns, compute continues (SCL-12); GenAI path fixed separately.
+
+**Waived:** recoverable `intelligence-ws-a` server log for that exact 504 (containers recreated; 2026-10-17 journal empty). Do not invent a span.
+
+**Migration gap list (working):**
+
+1. Timescale is the analytical path (Gate A / CP01 PASS).
+2. Hierarchy must page on large plants (CP02 PASS).
+3. Save must not wait on compute (in product; CP03 formal PASS still with Zayn).
+4. Live `.pkl` scores deferred → `OPEN_POINTS.md` I1.
+5. No live 10k plant; CCPP is the large fixture.
+
+**SLO budgets (working, not a separate approval meeting):**
+
+- Public Intelligence nginx request budget **60s** — long compute must not sit in that request (already the save/compute split).
+- Operator retry after process restart is allowed (SCL-12 banner + Retry).
+
+**CP00 PASS.**
+
+## 2026-10-19 — CP03 PR A: enqueue/execute split (`RUN_COMPUTE_EXECUTOR`)
+
+Default stays `thread` so live Intelligence is unchanged. **Local only — not pushed.**
+
+- `RUN_COMPUTE_EXECUTOR=thread` (default): `start_run_compute` still starts the daemon thread.
+- `RUN_COMPUTE_EXECUTOR=worker`: `start_run_compute` only writes `queued` on the modeling-context session; does not start a thread. Restart recovery does not fail ACTIVE jobs (worker owns them).
+- `execute_run_compute(run_id)` runs a queued/claimed job (for the upcoming worker).
+- `ModelingContextStore.claim_queued_run_compute_job(worker_id=...)` atomically claims one queued job (Mongo `find_one_and_update`, file/memory fallback).
+- Env note: `intelligence/.env.example`. Unit tests in `backend/tests/test_run_jobs.py`.
+
+Still open at that point: PR B (worker process + compose), PR C (flip live to `worker`).
+
+## 2026-10-20 — CP03 PR B: external worker + compose profile (local)
+
+Same branch as PR A. **Local only — not pushed. Default live path unchanged.**
+
+- `backend/app/run_compute_worker.py`: poll → `claim_queued_run_compute_job` → `execute_run_compute`.
+- Compose service `ws-a-run-compute-worker` behind profile `run-compute-worker` in root `docker-compose.yml` and `intelligence/docker-compose.intelligence.yml`. Default `up` does **not** start it.
+- `ws-a` keeps `RUN_COMPUTE_EXECUTOR=${RUN_COMPUTE_EXECUTOR:-thread}`.
+- Enable worker only with: `docker compose --profile run-compute-worker up -d ws-a-run-compute-worker`
+- Unit tests: `backend/tests/test_run_compute_worker.py`.
+
+## 2026-10-20 — CP03 PR C: cutover defaults (local)
+
+**Local only — not pushed.** Python unset-env fallback stays `thread` (tests / bare uvicorn).
+
+- Removed compose profile gate: `ws-a-run-compute-worker` starts with the Intelligence stack.
+- Compose / `.env.example` default: `RUN_COMPUTE_EXECUTOR=worker` on ws-a.
+- Effect after deploy: Open/Save only enqueues on Mongo; worker claims and runs compute outside uvicorn.
+- Rollback: set `RUN_COMPUTE_EXECUTOR=thread` on ws-a (worker can stay idle).
+
+Formal CP03 PASS still needs live smoke after push/deploy (Queued → worker claim → Current on CCPP).
+
+In `worker` mode, `peek_run_compute` / `start_run_compute` re-read Mongo so ws-a status follows the companion worker (not an in-memory Queued snapshot).
+
+## 2026-10-20 — CP03 worker must be in deploy-webserver service list
+
+`deploy-webserver` names services explicitly. First cutover deploy brought up `intelligence-ws-a` with `RUN_COMPUTE_EXECUTOR=worker` but did not start `ws-a-run-compute-worker`. CI now builds/ups that service; `intelligence` also `depends_on` it.
+
+## 2026-10-20 — CP03 worker process_token / executor on claim worker
+
+Live smoke showed Queued then Failed with the SCL-12 restart banner. The companion worker claimed the job (`process_token=worker_id`) then stage updates ran `_ensure_recovered` under default `thread`, which treated the claim token as a foreign process and failed the run. Worker compose now sets `RUN_COMPUTE_EXECUTOR=worker`, and the worker binds `run_jobs._PROCESS_TOKEN` to its worker id before polling.
+
+## 2026-10-20 — CP03 PASS (external worker live on CCPP)
+
+Live after `30cdda0` (and CI worker service list). CCPP plant `…1791367718720`.
+
+- `docker exec intelligence-ws-a printenv RUN_COMPUTE_EXECUTOR` → `worker`.
+- Companion container `intelligence-ws-a-run-compute-worker` up; poll loop started. Evidence: `evidence/2026-10-20-cp03-worker-started.png`.
+- Open → Queued → Reading; worker log **Claimed** `run-…084935-2837`, models selected, CCPP `skuProduction` SKU1–10. Evidence: `evidence/2026-10-20-cp03-worker-claimed-run.png`.
+- Same run later finished `failed` with Spark **Java heap space** OOM (materialize). Separate from CP03 orchestration; same heap class as 2026-10-19.
+
+**CP03 PASS.** Still open for the program: CP04 remainder, CP05, and `OPEN_POINTS.md` I1 models.
 

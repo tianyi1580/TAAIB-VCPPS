@@ -9,7 +9,10 @@
       "dailyMinimumVolume": 500,
       "dailyTarget": 500,
       "maximumSimulationVolume": 2000,
-      "defaultPercentage": 50
+      "defaultPercentage": 50,
+      "totalTarget": 2000,
+      "additive": true,
+      "productionUnit": "units"
     },
     "SKU2": {
       "volume": 5000,
@@ -18,12 +21,15 @@
       "dailyMinimumVolume": 500,
       "dailyTarget": 500,
       "maximumSimulationVolume": 2000,
-      "defaultPercentage": 50
+      "defaultPercentage": 50,
+      "totalTarget": 2000,
+      "additive": true,
+      "productionUnit": "units"
     }
   },
   "plcLogic": [
     {
-      "id": 1792353297502,
+      "id": 1792407252923,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -57,7 +63,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297503,
+      "id": 1792407252924,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91,7 +97,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297504,
+      "id": 1792407252925,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -125,7 +131,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297505,
+      "id": 1792407252926,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -159,7 +165,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297506,
+      "id": 1792407252927,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -193,7 +199,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297507,
+      "id": 1792407252928,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -227,7 +233,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297508,
+      "id": 1792407252929,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -261,7 +267,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297509,
+      "id": 1792407252930,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -295,7 +301,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297510,
+      "id": 1792407252931,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -329,7 +335,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297511,
+      "id": 1792407252932,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -363,7 +369,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297512,
+      "id": 1792407252933,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -397,7 +403,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353297513,
+      "id": 1792407252934,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -609,7 +615,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       },
       {
@@ -782,7 +791,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       },
       {
@@ -961,7 +973,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       }
     ],
@@ -1142,7 +1157,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       },
       {
@@ -1315,7 +1333,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       },
       {
@@ -1494,7 +1515,10 @@
           "minSimulationVolume": 5000,
           "dailyMinSimulationVolume": 500,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 2000
+          "maximumSimulationVolume": 2000,
+          "totalTarget": 2000,
+          "additive": true,
+          "productionUnit": "units"
         }
       }
     ]

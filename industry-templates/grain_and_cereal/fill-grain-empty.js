@@ -5,12 +5,15 @@
 const fs = require('fs');
 const path = require('path');
 
-const XLSX = require('C:/Users/marek/Desktop/tiemac/git/node-red-tiemac/rev4/code/node_modules/xlsx');
+const { loadXlsx, applyRuntimeDefaults, packToWorkbook: sharedPackToWorkbook } = require('../_shared/sm-pack-workbook');
+const XLSX = loadXlsx(['C:/Users/marek/Desktop/tiemac/git/node-red-tiemac/rev4/code/node_modules/xlsx']);
 
 const DIR = __dirname;
 const EMPTY_PATH = path.join(DIR, 'Smart_Manufacturing_Grain_and_Cereal_Manufacturing_2_EMPTY.json');
 const OUT_JSON = path.join(DIR, 'Smart_Manufacturing_Grain_and_Cereal_Manufacturing_2_FILLED.json');
 const OUT_XLSX = path.join(DIR, 'Smart_Manufacturing_Grain_and_Cereal_Manufacturing_2_FILLED.xlsx');
+const OUT_SUBSET = (sku, ext) => path.join(DIR, `Smart_Manufacturing_Grain_and_Cereal_Manufacturing_2_FILLED_${sku}.${ext}`);
+const { checkRuleSafety } = require('../_shared/rule-safety');
 
 function num(v, fallback = 0) {
   const n = Number(v);
@@ -83,9 +86,12 @@ function applyDefaultSequentialFlow(areas) {
   const firstPa = orderedPas[0];
   const lastPa = orderedPas[orderedPas.length - 1];
   const vol = 10000;
+  // fix/v6: Process Start is the raw grain supply for the whole run (SKU targets up to 30600 units);
+  // 10000 ran dry before the target. Process End stays 10000 (dispatched to finishedArchive when full).
+  const startVol = START_VOLUME;
   if (firstPa) {
-    firstPa.wipBins = [{ name: 'Process Start', capacity: vol, type: 'input' }];
-    firstPa.wipBinCapacity = vol;
+    firstPa.wipBins = [{ name: 'Process Start', capacity: startVol, type: 'input' }];
+    firstPa.wipBinCapacity = startVol;
     firstPa.outputType = firstPa.outputType || 'discrete';
   }
   if (lastPa && lastPa !== firstPa) {
@@ -93,7 +99,7 @@ function applyDefaultSequentialFlow(areas) {
     lastPa.wipBinCapacity = vol;
   } else if (firstPa) {
     firstPa.wipBins = [
-      { name: 'Process Start', capacity: vol, type: 'input' },
+      { name: 'Process Start', capacity: startVol, type: 'input' },
       { name: 'Process End', capacity: vol, type: 'finished' },
     ];
   }
@@ -137,10 +143,16 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
     s.timeParams = { rate: 1, min: from, max: to };
     s.constantValue = null;
     if (primaryAct && sIdx === 0) {
-      s.behaviorType = 'linked';
-      s.linkedActuator = primaryAct.id || primaryAct.name;
+      // fix/v6 (rule safety S1): the rule condition sensor is an independent process signal.
+      // Before it was 'linked' (direct) to primaryAct = the actuator the same rules drive: A1 starts at 0,
+      // the sensor reads 0, the OFF rule keeps firing, the machine never produces (self-loop, contract 3a).
+      // ONE common sinusoidal rate for all machines: the default flow is a long series chain and a
+      // machine produces only while ALL its actuators are ON, so synchronized phases keep the chain ON.
+      s.behaviorType = 'time-based';
+      s.linkedActuator = '';
       s.linkFunction = 'direct';
-      s.timePattern = 'linear';
+      s.timePattern = 'sinusoidal';
+      s.timeParams = { rate: COMMON_SENSOR_RATE, min: from, max: to };
     } else {
       s.behaviorType = 'random';
       s.linkedActuator = '';
@@ -163,9 +175,14 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
     const sensor = sensors[0];
     const from = num(sensor.from);
     const to = num(sensor.to);
-    const mid = Math.round((from + to) / 2);
-    const sensorRef = sensor.name;
-    const actuatorRef = primaryAct.name;
+    // fix/v6 (rule safety S2): ON above 20 % of range, OFF below 10 % of range (10-20 % = hysteresis
+    // band, ~70 % ON time on a sine). No integer rounding (small ranges). Sensor/actuator by id: Grain 2
+    // has machines with several sensors of the same name (e.g. 3x 'Moisture/Humidity Sensors').
+    const range = to - from;
+    const onThr = Math.round((from + 0.2 * range) * 1000) / 1000;
+    const offThr = Math.round((from + 0.1 * range) * 1000) / 1000;
+    const sensorRef = sensor.id || sensor.name;
+    const actuatorRef = primaryAct.id || primaryAct.name;
     rulesOut.push({
       id: ruleIdBase,
       groupLogic: 'AND',
@@ -174,7 +191,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'gt',
-        value: mid,
+        value: onThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -192,7 +209,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: enable when ${sensorRef} > ${mid}`,
+      comment: `${machine.name}: enable ${primaryAct.name} when ${sensor.name} > ${onThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
@@ -204,7 +221,7 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
         machine: machine.name,
         sensor: sensorRef,
         comparison: 'lt',
-        value: mid,
+        value: offThr,
         evaluationMode: 'real-time',
         duration: 0,
         hysteresis: 0,
@@ -222,11 +239,40 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut) {
       sku: skuId,
       plc: '',
       priority: 1,
-      comment: `${machine.name}: disable when ${sensorRef} < ${mid}`,
+      comment: `${machine.name}: disable ${primaryAct.name} when ${sensor.name} < ${offThr}`,
       isContinuous: false,
       wipBinCapacity: 100,
     });
   }
+}
+
+// ---------------------------------------------------------------------------
+// fix/v6 CAPACITY / OUTPUT POLICY (contract 3a, rules S3/S4)
+// The default flow chains EVERY machine in series (P1 ... P30), including dust collection, air handling,
+// utilities, sanitation, safety and QC analyzers. In a real mill these do not limit flour output, but in
+// the chain e.g. Water Softener 12/h, Maintenance Hoist 12/h, Sanitation 15/h would throttle the whole
+// plant. They get MONITORING_CAPACITY. The value-adding train keeps its catalog rates; the real bottleneck
+// is Palletizing 35/h (SKU2 target 280/day = 11.7/h).
+// outputType = 'continuous' on all areas: grain/flour is a quantity, output accrues every cycle instead of
+// waiting for whole parts in each of ~95 chained machines.
+// ---------------------------------------------------------------------------
+const COMMON_SENSOR_RATE = 1;
+const START_VOLUME = 100000;
+const MONITORING_CAPACITY = 10000;
+const SUPPORT_RE = /dust collector|air handler|maintenance hoist|waste recycler|sanitation|utility pump|boiler|compressor|electrical panel|waste water|backup generator|hvac|water softener|fire suppression|lighting control|security gate|analyzer|contaminant detector/i;
+
+function applyCapacityPolicy(areas, changes) {
+  (areas || []).forEach((pa) => {
+    pa.outputType = 'continuous';
+    pa.isContinuous = true;
+    (pa.machineries || []).forEach((m) => {
+      const before = num(m.capacity, 100);
+      if (SUPPORT_RE.test(m.name) && before < MONITORING_CAPACITY) {
+        m.capacity = MONITORING_CAPACITY;
+        if (changes) changes.push(`${pa.id}/${m.name}: ${before} -> ${MONITORING_CAPACITY}`);
+      }
+    });
+  });
 }
 
 function fillPack(empty) {
@@ -235,10 +281,12 @@ function fillPack(empty) {
   pack.communicationProtocol = pack.communicationProtocol || 'MQTT';
   pack.plcLogic = [];
   pack.dropped = [
-    'Auto-filled from EMPTY: sequential source-buffer flow, complementary gt/lt rules per machine, linked/random BP, light AMBP. Catalog ids/names preserved.',
+    'Auto-filled from EMPTY: sequential source-buffer flow, per machine gt 20 % -> A1 true / lt 10 % -> A1 false on an independent time-based sinusoidal sensor0 (no sensor/actuator self-loop, ids), random BP for other sensors, light AMBP. Catalog ids/names preserved.',
   ];
 
-  let ruleId = Date.now();
+  const capacityLog = [];
+  // fix/v6: deterministic rule ids (regenerating gives identical files; ids only need to be unique)
+  let ruleId = 1760000000000;
   Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
     (areas || []).forEach((pa) => {
       pa.skuName = pa.skuName || skuId;
@@ -247,6 +295,9 @@ function fillPack(empty) {
       pa.isContinuous = !!pa.isContinuous;
     });
     applyDefaultSequentialFlow(areas || []);
+    const capChanges = [];
+    applyCapacityPolicy(areas || [], capChanges);
+    if (skuId === 'SKU2') capacityLog.push(...capChanges);
     (areas || []).forEach((pa) => {
       (pa.machineries || []).forEach((m) => {
         fillMachineBpAndRules(skuId, pa, m, ruleId, pack.plcLogic);
@@ -266,6 +317,19 @@ function fillPack(empty) {
     }
   });
 
+  pack.dropped.push(
+    `fix/v6 capacity: support/utility/QC-analyzer machines -> ${MONITORING_CAPACITY}/h (not throughput-limiting in a real mill); value-adding train kept (bottleneck Palletizing 35/h). outputType continuous on all areas. Process Start ${START_VOLUME}.`,
+    `SKU2 capacity changes (${capacityLog.length}): ${capacityLog.join('; ')}`,
+  );
+  return pack;
+}
+
+function skuOnly(filled, sku) {
+  const pack = JSON.parse(JSON.stringify(filled));
+  pack.processAreas = { [sku]: pack.processAreas[sku] || [] };
+  pack.skuProduction = { [sku]: pack.skuProduction[sku] };
+  pack.plcLogic = (pack.plcLogic || []).filter((r) => r.sku === sku);
+  pack.dropped = [...(pack.dropped || []), `${sku}-only subset (Mongo BSON / Commit safety). Full FILLED kept beside this file.`];
   return pack;
 }
 
@@ -279,88 +343,37 @@ function packToWorkbook(pack) {
     [''],
     ['Notes'],
     ['Flow', 'Sequential source-buffer (Process Start → … → Process End)'],
-    ['Rules', 'Per machine: sensor0 mid gt→true / lt→false'],
-    ['BP', 'First sensor linked to first actuator; others random; actuators linear/constant'],
+    ['Rules', 'Per machine: sensor0 > 20 % of range -> A1 true, < 10 % -> A1 false (sensor/actuator by id)'],
+    ['BP', 'First sensor time-based sinusoidal (independent of A1, no self-loop); others random; actuators linear/constant'],
+    ['Capacity', 'Support/utility/QC analyzers 10000/h; value-adding train as catalog (bottleneck Palletizing 35/h)'],
+    ['outputType', 'continuous on all areas'],
   ];
-  const skus = [[
-    'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',
-    'dailyMinimumVolume', 'dailyTarget', 'maximumSimulationVolume',
-    'skuSwitchingMode', 'communicationProtocol',
-  ]];
-  Object.entries(pack.skuProduction || {}).forEach(([skuId, prod]) => {
-    const displayName = (pack.processAreas?.[skuId] || []).map((pa) => pa.skuDisplayName).find(Boolean) || skuId;
-    skus.push([
-      skuId, displayName, prod.volume, prod.dailyVolume, prod.minimumSimulationVolume,
-      prod.dailyMinimumVolume, prod.dailyTarget, prod.maximumSimulationVolume,
-      pack.skuSwitchingMode, pack.communicationProtocol,
-    ]);
-  });
-  const pas = [['skuId', 'paId', 'paName', 'skuDisplayName', 'outputType', 'isContinuous', 'wipBinCapacity', 'wipBinName', 'wipBinType', 'wipBinCap']];
-  const flow = [['skuId', 'paId', 'paName', 'machineId', 'machineName', 'capacity', 'direction', 'type', 'name', 'processArea']];
-  const sensors = [['skuId', 'paId', 'machineName', 'sensorId', 'sensorName', 'from', 'to', 'unit', 'behaviorType', 'linkedActuator', 'linkFunction', 'timePattern', 'randomness']];
-  const actuators = [['skuId', 'paId', 'machineName', 'actuatorId', 'actuatorName', 'from', 'to', 'unit', 'motionType', 'motionParamsJson']];
-  const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution']];
-  const rules = [['skuId', 'paId', 'machineName', 'sensorName', 'comparison', 'value', 'actuatorName', 'command', 'groupLogic', 'comment']];
-
-  Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
-    (areas || []).forEach((pa) => {
-      if (Array.isArray(pa.wipBins) && pa.wipBins.length) {
-        pa.wipBins.forEach((wb) => {
-          pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), wb.name, wb.type || 'intermediate', num(wb.capacity, 100)]);
-        });
-      } else {
-        pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), '', '', '']);
-      }
-      (pa.machineries || []).forEach((m) => {
-        (m.inputSources || []).forEach((src) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'input', src.type, src.name, src.processArea]);
-        });
-        (m.outputDestinations || []).forEach((dest) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'output', dest.type, dest.name, dest.processArea]);
-        });
-        (m.sensors || []).forEach((s) => {
-          sensors.push([skuId, pa.id, m.name, s.id || s.name, s.name, num(s.from), num(s.to), s.unit || '', s.behaviorType || '', s.linkedActuator || '', s.linkFunction || '', s.timePattern || '', num(s.randomness, 5)]);
-        });
-        (m.actuators || []).forEach((a) => {
-          actuators.push([skuId, pa.id, m.name, a.id || a.name, a.name, num(a.from), num(a.to), a.unit || '', a.motionType || '', JSON.stringify(a.motionParams || {})]);
-        });
-        Object.entries(m.ambp || {}).forEach(([family, cfg]) => {
-          ambp.push([skuId, pa.id, m.name, family, !!(cfg && cfg.enabled), (cfg && cfg.distribution) || '']);
-        });
-      });
-    });
-  });
-
-  (pack.plcLogic || []).forEach((rule) => {
-    const c = rule.conditions?.[0];
-    const a = rule.actions?.[0];
-    if (!c || !a) return;
-    rules.push([rule.sku, c.processArea, c.machine, c.sensor, c.comparison, c.value, a.actuator, a.command, rule.groupLogic || 'AND', rule.comment || '']);
-  });
-
-  const dropped = [['dropped'], ...((pack.dropped || []).map((d) => [d]))];
-  const wb = XLSX.utils.book_new();
-  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
-  add('README', readme);
-  add('SKUs', skus);
-  add('ProcessAreas', pas);
-  add('Flow', flow);
-  add('Rules', rules);
-  add('Sensors', sensors);
-  add('Actuators', actuators);
-  add('AMBP', ambp);
-  add('Dropped', dropped);
-  return wb;
+  // fix/v5: sheets/columns shared with the PLC Logic UI export (incl. optional v5 columns)
+  return sharedPackToWorkbook(XLSX, pack, readme);
 }
 
 console.log('Loading EMPTY…');
 const empty = JSON.parse(fs.readFileSync(EMPTY_PATH, 'utf8'));
 console.log('Filling…');
 const filled = fillPack(empty);
+// fix/v5: generic runtime fields with neutral defaults (totalTarget = maximumSimulationVolume,
+// additive = true, productionUnit) -> SKUs columns + skuData; plant-level fields stay unset.
+applyRuntimeDefaults(filled, { productionUnit: 'units' });
 console.log('rules', filled.plcLogic.length, 'skus', Object.keys(filled.processAreas).length);
+const issues = checkRuleSafety(filled);
+if (issues.length) { console.error('rule safety violations', issues.length, issues.slice(0, 5)); process.exit(1); }
+console.log('rule safety OK (no self-loops, thresholds reachable)');
 fs.writeFileSync(OUT_JSON, JSON.stringify(filled, null, 2));
 console.log('Wrote', OUT_JSON, (fs.statSync(OUT_JSON).size / 1e6).toFixed(2), 'MB');
 console.log('Building xlsx…');
 const wb = packToWorkbook(filled);
 XLSX.writeFile(wb, OUT_XLSX);
 console.log('Wrote', OUT_XLSX, (fs.statSync(OUT_XLSX).size / 1e6).toFixed(2), 'MB');
+// fix/v6: per-SKU subsets (the full 10-SKU pack is too big for one Mongo document / Commit).
+// SKU1 = the short line, SKU2 = the line with Secondary Milling + the second 'Sifting' area (P8).
+['SKU1', 'SKU2'].forEach((sku) => {
+  const sub = skuOnly(filled, sku);
+  fs.writeFileSync(OUT_SUBSET(sku, 'json'), JSON.stringify(sub, null, 2));
+  XLSX.writeFile(packToWorkbook(sub), OUT_SUBSET(sku, 'xlsx'));
+  console.log('Wrote', path.basename(OUT_SUBSET(sku, 'json')), (fs.statSync(OUT_SUBSET(sku, 'json')).size / 1e6).toFixed(2), 'MB +', path.basename(OUT_SUBSET(sku, 'xlsx')), 'rules', sub.plcLogic.length);
+});

@@ -64,6 +64,13 @@ async function initSubscriptionModule() {
   }
 
   try {
+    const { startStarterDocumentProcessingWorker } = require('./services/starterDocuments/starterDocumentProcessingWorker');
+    startStarterDocumentProcessingWorker();
+  } catch (err) {
+    console.warn('[subscription] starter document worker start failed:', err.message);
+  }
+
+  try {
     const { ensureInitialized } = require('./services/platformContentService');
     await ensureInitialized();
   } catch (err) {

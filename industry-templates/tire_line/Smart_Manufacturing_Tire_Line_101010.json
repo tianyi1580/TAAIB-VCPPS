@@ -9,7 +9,10 @@
       "dailyMinimumVolume": 1440,
       "dailyTarget": 1440,
       "maximumSimulationVolume": 1440,
-      "defaultPercentage": 50
+      "defaultPercentage": 50,
+      "totalTarget": 1440,
+      "additive": true,
+      "productionUnit": "units"
     },
     "SKU2": {
       "volume": 1440,
@@ -18,7 +21,10 @@
       "dailyMinimumVolume": 1440,
       "dailyTarget": 1440,
       "maximumSimulationVolume": 1440,
-      "defaultPercentage": 50
+      "defaultPercentage": 50,
+      "totalTarget": 1440,
+      "additive": true,
+      "productionUnit": "units"
     }
   },
   "plcLogic": [
@@ -29,9 +35,9 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "sensor": "Batch Temperature",
-          "comparison": "gte",
-          "value": 95,
+          "sensor": "P1M1S1",
+          "comparison": "gt",
+          "value": 89,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -43,7 +49,7 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "actuator": "Compound Feed Valve",
+          "actuator": "P1M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -52,7 +58,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: mixer feed when batch is in range (on)",
+      "comment": "Compound Mixer: enable when Batch Temperature > 89 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -63,9 +69,9 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "sensor": "Batch Temperature",
+          "sensor": "P1M1S1",
           "comparison": "lt",
-          "value": 95,
+          "value": 87,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -77,7 +83,7 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "actuator": "Compound Feed Valve",
+          "actuator": "P1M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -86,7 +92,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: mixer feed when batch is in range (off)",
+      "comment": "Compound Mixer: disable when Batch Temperature < 87 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -97,9 +103,9 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "sensor": "Ply Tension",
-          "comparison": "gte",
-          "value": 120,
+          "sensor": "P1M2S2",
+          "comparison": "gt",
+          "value": 110,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -111,7 +117,7 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "actuator": "Bead Clamp",
+          "actuator": "P1M2A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -120,7 +126,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: clamp when ply tension is in working range (on)",
+      "comment": "Tire Builder: enable when Ply Tension > 110 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -131,9 +137,9 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "sensor": "Ply Tension",
+          "sensor": "P1M2S2",
           "comparison": "lt",
-          "value": 120,
+          "value": 105,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -145,7 +151,7 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "actuator": "Bead Clamp",
+          "actuator": "P1M2A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -154,7 +160,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: clamp when ply tension is in working range (off)",
+      "comment": "Tire Builder: disable when Ply Tension < 105 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -165,9 +171,9 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "sensor": "Mold Temperature",
-          "comparison": "gte",
-          "value": 170,
+          "sensor": "P2M1S1",
+          "comparison": "gt",
+          "value": 167,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -179,7 +185,7 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "actuator": "Heat Zone",
+          "actuator": "P2M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -188,7 +194,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: heat zone on at cure temperature (on)",
+      "comment": "Curing Press: enable when Mold Temperature > 167 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -199,9 +205,9 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "sensor": "Mold Temperature",
+          "sensor": "P2M1S1",
           "comparison": "lt",
-          "value": 170,
+          "value": 166,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -213,7 +219,7 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "actuator": "Heat Zone",
+          "actuator": "P2M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -222,7 +228,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: heat zone on at cure temperature (off)",
+      "comment": "Curing Press: disable when Mold Temperature < 166 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -233,9 +239,9 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "sensor": "Uniformity Index",
-          "comparison": "gte",
-          "value": 97,
+          "sensor": "P2M2S2",
+          "comparison": "gt",
+          "value": 96,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -247,7 +253,7 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "actuator": "Reject Gate",
+          "actuator": "P2M2A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -256,7 +262,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: allow flow when uniformity is acceptable (on)",
+      "comment": "Inspection Station: enable when Uniformity Index > 96 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -267,9 +273,9 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "sensor": "Uniformity Index",
+          "sensor": "P2M2S2",
           "comparison": "lt",
-          "value": 97,
+          "value": 95.5,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -281,7 +287,7 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "actuator": "Reject Gate",
+          "actuator": "P2M2A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -290,7 +296,7 @@
       "sku": "SKU1",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: allow flow when uniformity is acceptable (off)",
+      "comment": "Inspection Station: disable when Uniformity Index < 95.5 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -301,9 +307,9 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "sensor": "Batch Temperature",
-          "comparison": "gte",
-          "value": 95,
+          "sensor": "P1M1S1",
+          "comparison": "gt",
+          "value": 89,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -315,7 +321,7 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "actuator": "Compound Feed Valve",
+          "actuator": "P1M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -324,7 +330,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: mixer feed when batch is in range (on)",
+      "comment": "Compound Mixer: enable when Batch Temperature > 89 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -335,9 +341,9 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "sensor": "Batch Temperature",
+          "sensor": "P1M1S1",
           "comparison": "lt",
-          "value": 95,
+          "value": 87,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -349,7 +355,7 @@
         {
           "processArea": "P1",
           "machine": "Compound Mixer",
-          "actuator": "Compound Feed Valve",
+          "actuator": "P1M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -358,7 +364,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: mixer feed when batch is in range (off)",
+      "comment": "Compound Mixer: disable when Batch Temperature < 87 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -369,9 +375,9 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "sensor": "Ply Tension",
-          "comparison": "gte",
-          "value": 120,
+          "sensor": "P1M2S2",
+          "comparison": "gt",
+          "value": 110,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -383,7 +389,7 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "actuator": "Bead Clamp",
+          "actuator": "P1M2A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -392,7 +398,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: clamp when ply tension is in working range (on)",
+      "comment": "Tire Builder: enable when Ply Tension > 110 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -403,9 +409,9 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "sensor": "Ply Tension",
+          "sensor": "P1M2S2",
           "comparison": "lt",
-          "value": 120,
+          "value": 105,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -417,7 +423,7 @@
         {
           "processArea": "P1",
           "machine": "Tire Builder",
-          "actuator": "Bead Clamp",
+          "actuator": "P1M2A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -426,7 +432,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: clamp when ply tension is in working range (off)",
+      "comment": "Tire Builder: disable when Ply Tension < 105 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -437,9 +443,9 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "sensor": "Mold Temperature",
-          "comparison": "gte",
-          "value": 170,
+          "sensor": "P2M1S1",
+          "comparison": "gt",
+          "value": 167,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -451,7 +457,7 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "actuator": "Heat Zone",
+          "actuator": "P2M1A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -460,7 +466,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: heat zone on at cure temperature (on)",
+      "comment": "Curing Press: enable when Mold Temperature > 167 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -471,9 +477,9 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "sensor": "Mold Temperature",
+          "sensor": "P2M1S1",
           "comparison": "lt",
-          "value": 170,
+          "value": 166,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -485,7 +491,7 @@
         {
           "processArea": "P2",
           "machine": "Curing Press",
-          "actuator": "Heat Zone",
+          "actuator": "P2M1A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -494,7 +500,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: heat zone on at cure temperature (off)",
+      "comment": "Curing Press: disable when Mold Temperature < 166 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -505,9 +511,9 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "sensor": "Uniformity Index",
-          "comparison": "gte",
-          "value": 97,
+          "sensor": "P2M2S2",
+          "comparison": "gt",
+          "value": 96,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -519,7 +525,7 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "actuator": "Reject Gate",
+          "actuator": "P2M2A1",
           "command": "true",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -528,7 +534,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: allow flow when uniformity is acceptable (on)",
+      "comment": "Inspection Station: enable when Uniformity Index > 96 (20 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     },
@@ -539,9 +545,9 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "sensor": "Uniformity Index",
+          "sensor": "P2M2S2",
           "comparison": "lt",
-          "value": 97,
+          "value": 95.5,
           "evaluationMode": "real-time",
           "duration": 0,
           "hysteresis": 0,
@@ -553,7 +559,7 @@
         {
           "processArea": "P2",
           "machine": "Inspection Station",
-          "actuator": "Reject Gate",
+          "actuator": "P2M2A1",
           "command": "false",
           "pulseDuration": 0,
           "safetyInterlock": "none"
@@ -562,7 +568,7 @@
       "sku": "SKU2",
       "plc": "",
       "priority": 1,
-      "comment": "Gateway test: allow flow when uniformity is acceptable (off)",
+      "comment": "Inspection Station: disable when Uniformity Index < 95.5 (10 % of range)",
       "isContinuous": false,
       "wipBinCapacity": 100
     }
@@ -581,7 +587,10 @@
           "minSimulationVolume": 1440,
           "dailyMinSimulationVolume": 1440,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "totalTarget": 1440,
+          "additive": true,
+          "productionUnit": "units"
         },
         "wipBins": [
           {
@@ -618,7 +627,7 @@
                 "name": "Batch Temperature",
                 "from": 85,
                 "to": 105,
-                "unit": "\u00b0C",
+                "unit": "°C",
                 "randomness": 5,
                 "errorRate": 0,
                 "behaviorType": "time-based",
@@ -763,7 +772,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -780,7 +789,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": false,
@@ -859,14 +868,14 @@
                 "unit": "N",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P1M2A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
                   "rate": 1,
                   "min": 100,
@@ -927,7 +936,7 @@
                 },
                 "P1M2S2": {
                   "name": "Ply Tension",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
@@ -970,7 +979,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -987,7 +996,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": true,
@@ -1019,7 +1028,10 @@
           "minSimulationVolume": 1440,
           "dailyMinSimulationVolume": 1440,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "totalTarget": 1440,
+          "additive": true,
+          "productionUnit": "units"
         },
         "wipBins": [
           {
@@ -1056,7 +1068,7 @@
                 "name": "Mold Temperature",
                 "from": 165,
                 "to": 175,
-                "unit": "\u00b0C",
+                "unit": "°C",
                 "randomness": 5,
                 "errorRate": 0,
                 "behaviorType": "time-based",
@@ -1201,7 +1213,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -1218,7 +1230,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": false,
@@ -1297,14 +1309,14 @@
                 "unit": "%",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "random",
+                "behaviorType": "time-based",
                 "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
                   "rate": 1,
                   "min": 95,
@@ -1366,7 +1378,7 @@
                 },
                 "P2M2S2": {
                   "name": "Uniformity Index",
-                  "behaviorType": "random",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
@@ -1410,7 +1422,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -1427,7 +1439,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": true,
@@ -1461,7 +1473,10 @@
           "minSimulationVolume": 1440,
           "dailyMinSimulationVolume": 1440,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "totalTarget": 1440,
+          "additive": true,
+          "productionUnit": "units"
         },
         "wipBins": [
           {
@@ -1498,7 +1513,7 @@
                 "name": "Batch Temperature",
                 "from": 85,
                 "to": 105,
-                "unit": "\u00b0C",
+                "unit": "°C",
                 "randomness": 5,
                 "errorRate": 0,
                 "behaviorType": "time-based",
@@ -1643,7 +1658,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -1660,7 +1675,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": false,
@@ -1739,14 +1754,14 @@
                 "unit": "N",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "linked",
-                "linkedActuator": "P1M2A1",
+                "behaviorType": "time-based",
+                "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
                   "rate": 1,
                   "min": 100,
@@ -1807,7 +1822,7 @@
                 },
                 "P1M2S2": {
                   "name": "Ply Tension",
-                  "behaviorType": "linked",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
@@ -1850,7 +1865,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -1867,7 +1882,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": true,
@@ -1899,7 +1914,10 @@
           "minSimulationVolume": 1440,
           "dailyMinSimulationVolume": 1440,
           "defaultPercentage": 50,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "totalTarget": 1440,
+          "additive": true,
+          "productionUnit": "units"
         },
         "wipBins": [
           {
@@ -1936,7 +1954,7 @@
                 "name": "Mold Temperature",
                 "from": 165,
                 "to": 175,
-                "unit": "\u00b0C",
+                "unit": "°C",
                 "randomness": 5,
                 "errorRate": 0,
                 "behaviorType": "time-based",
@@ -2081,7 +2099,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -2098,7 +2116,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": false,
@@ -2177,14 +2195,14 @@
                 "unit": "%",
                 "randomness": 5,
                 "errorRate": 0,
-                "behaviorType": "random",
+                "behaviorType": "time-based",
                 "linkedActuator": "",
                 "linkFunction": "direct",
                 "linkParams": {
                   "multiplier": 1,
                   "offset": 0
                 },
-                "timePattern": "linear",
+                "timePattern": "sinusoidal",
                 "timeParams": {
                   "rate": 1,
                   "min": 95,
@@ -2246,7 +2264,7 @@
                 },
                 "P2M2S2": {
                   "name": "Uniformity Index",
-                  "behaviorType": "random",
+                  "behaviorType": "time-based",
                   "linkParams": {
                     "multiplier": 1,
                     "offset": 0
@@ -2290,7 +2308,7 @@
                 "distribution": "weibull",
                 "beta": 1.5,
                 "eta": 50000,
-                "lambda": 2e-05
+                "lambda": 0.00002
               },
               "liquidFlow": {
                 "enabled": false,
@@ -2307,7 +2325,7 @@
                 "stdDev": 20,
                 "shape": 3,
                 "scale": 100,
-                "lambda": 1e-05
+                "lambda": 0.00001
               },
               "quality": {
                 "enabled": true,
@@ -2331,6 +2349,7 @@
   },
   "dropped": [
     "Create Simulation PLC protocol Profinet is not a PLC Logic radio value; pack uses MQTT.",
-    "Old GWT rule defaults 80/160/90 were outside sensor from\u2013to; pack uses in-range midpoints 95/120/170/97."
+    "Old GWT rule defaults 80/160/90 were outside sensor from–to; pack uses in-range midpoints 95/120/170/97.",
+    "fix/v6 rule safety: rule sensors independent time-based sinusoidal (common rate 1), ON gt 20 % / OFF lt 10 % of range, ids; Tire Builder Ply Tension no longer linked to Bead Clamp (self-loop)."
   ]
 }

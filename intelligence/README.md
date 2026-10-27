@@ -17,10 +17,12 @@ External ingress paths:
 - /intelligence/rag/* -> ws-b
 - /intelligence/agentic/* -> ws-c
 
-Compatibility redirects:
+Compatibility (internal proxy, not browser 308 — POST fetch breaks on 308):
 
-- /intelligence/api/rag/* -> /intelligence/rag/*
-- /intelligence/api/agentic/* -> /intelligence/agentic/*
+- /intelligence/api/rag/* -> ws-b /rag/*
+- /intelligence/api/agentic/explain|recommend|draft-logic -> ws-c /agentic/*
+- /intelligence/api/agentic/review* stays on ws-a
+- Preferred UI paths: /intelligence/rag/* and /intelligence/agentic/*
 
 ## Modes
 

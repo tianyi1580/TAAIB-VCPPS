@@ -146,6 +146,9 @@ export const adminApi = {
     axios.post(`${BASE}/admin/industry-templates/${id}/unmark`, {}, auth()).then((r) => r.data),
   deleteIndustryTemplate: (id: string) =>
     axios.post(`${BASE}/admin/industry-templates/${id}/delete`, {}, auth()).then((r) => r.data),
+  /** Starter use case document library (Phase D UI uses `createTaaibStarterDocumentAdminApi` for uploads). */
+  listStarterUseCaseDocuments: (templateId: string) =>
+    axios.get(`${BASE}/admin/starter-use-cases/${templateId}/documents`, auth()).then((r) => r.data),
   scanBasyxOrphans: () =>
     axios.get(`${BASE}/admin/basyx-orphans`, auth()).then((r) => r.data),
   deleteBasyxOrphans: (shellIds: string[]) =>

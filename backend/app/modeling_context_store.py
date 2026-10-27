@@ -339,3 +339,86 @@ class ModelingContextStore:
                 seen.add(run_id)
                 found.append({"run_id": run_id, "run_compute_job": dict(job)})
         return found
+
+    def claim_queued_run_compute_job(self, *, worker_id: str) -> Optional[Dict[str, Any]]:
+        """Atomically take one queued run_compute_job for an external worker (CP03).
+
+        Returns {"run_id", "run_compute_job"} or None when the queue is empty.
+        """
+        from datetime import datetime, timezone
+
+        claimant = str(worker_id or "").strip() or "unknown_worker"
+        now = datetime.now(timezone.utc).isoformat()
+
+        collection, _mongo_err = self._get_mongo_collection()
+        if collection is not None:
+            try:
+                pymongo = importlib.import_module("pymongo")
+                doc = collection.find_one_and_update(
+                    {"run_compute_job.status": "queued"},
+                    {
+                        "$set": {
+                            "run_compute_job.status": "running",
+                            "run_compute_job.claimed_by": claimant,
+                            "run_compute_job.claimed_at": now,
+                            "run_compute_job.updated_at": now,
+                            "run_compute_job.process_token": claimant,
+                        }
+                    },
+                    sort=[("run_compute_job.updated_at", 1)],
+                    return_document=pymongo.ReturnDocument.AFTER,
+                    projection={"_id": 0, "run_id": 1, "run_compute_job": 1},
+                )
+                if doc and doc.get("run_id"):
+                    return {
+                        "run_id": str(doc.get("run_id")),
+                        "run_compute_job": dict(doc.get("run_compute_job") or {}),
+                    }
+            except Exception as exc:  # pragma: no cover - runtime storage behavior
+                logger.warning("Queued job claim failed in MongoDB: %s", exc)
+
+        def _claim_in_records(records: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            best_idx: Optional[int] = None
+            best_updated = ""
+            for idx, record in enumerate(records):
+                job = record.get("run_compute_job")
+                if not isinstance(job, dict) or str(job.get("status") or "") != "queued":
+                    continue
+                run_id = str(record.get("run_id") or "").strip()
+                if not run_id:
+                    continue
+                updated = str(job.get("updated_at") or "")
+                if best_idx is None or updated < best_updated:
+                    best_idx = idx
+                    best_updated = updated
+            if best_idx is None:
+                return None
+            record = records[best_idx]
+            job = dict(record.get("run_compute_job") or {})
+            run_id = str(record.get("run_id") or "").strip()
+            job["status"] = "running"
+            job["stage"] = str(job.get("stage") or "queued")
+            job["claimed_by"] = claimant
+            job["claimed_at"] = now
+            job["updated_at"] = now
+            job["process_token"] = claimant
+            record["run_compute_job"] = job
+            return {"run_id": run_id, "run_compute_job": dict(job)}
+
+        try:
+            with self._lock:
+                records = self._read_file_records()
+                claimed = _claim_in_records(records)
+                if claimed:
+                    self._write_file_records(records)
+                    self._upsert_memory(
+                        next(r for r in records if str(r.get("run_id") or "") == claimed["run_id"])
+                    )
+                # File backend is authoritative when readable; do not re-claim from stale memory.
+                return claimed
+        except Exception as exc:  # pragma: no cover - runtime storage behavior
+            logger.warning("Queued job claim failed in file storage: %s", exc)
+
+        with self._lock:
+            claimed = _claim_in_records(self._memory_records)
+        return claimed

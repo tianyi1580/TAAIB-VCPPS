@@ -240,6 +240,77 @@ class RunJobTests(unittest.TestCase):
         self.assertEqual(partial["forecast"]["points"][0]["phase"], "history_actual")
         self.assertEqual(partial["forecast"]["futurePoints"], 0)
 
+    def test_worker_executor_enqueues_without_starting_compute(self):
+        """CP03 PR A: RUN_COMPUTE_EXECUTOR=worker only persists queued."""
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-w"] = {"run_id": "run-w"}
+        calls = {"n": 0}
+
+        def boom(run_id, force_refresh=False):
+            calls["n"] += 1
+            return {"kpis": []}, "ok"
+
+        with patch.dict("os.environ", {"RUN_COMPUTE_EXECUTOR": "worker"}):
+            with patch.object(run_jobs, "_compute_and_persist", boom):
+                started = run_jobs.start_run_compute("run-w", force_refresh=True)
+                self.assertEqual(started["status"], "queued")
+                time.sleep(0.05)
+                peek = run_jobs.peek_run_compute("run-w")
+        self.assertEqual(peek["status"], "queued")
+        self.assertEqual(calls["n"], 0)
+        self.assertEqual(store.sessions["run-w"]["run_compute_job"]["status"], "queued")
+
+    def test_worker_executor_keeps_queued_job_after_restart(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-w"] = {
+            "run_id": "run-w",
+            "run_compute_job": {
+                "status": "queued",
+                "stage": "queued",
+                "detail": "",
+                "process_token": "previous-process",
+                "idempotency_key": "run-w",
+            },
+        }
+        with patch.dict("os.environ", {"RUN_COMPUTE_EXECUTOR": "worker"}):
+            peek = run_jobs.peek_run_compute("run-w")
+        self.assertEqual(peek["status"], "queued")
+        self.assertEqual(store.sessions["run-w"]["run_compute_job"]["status"], "queued")
+
+    def test_worker_execute_runs_after_enqueue(self):
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-x"] = {"run_id": "run-x"}
+
+        def done(run_id, force_refresh=False):
+            return {"kpis": []}, "ok"
+
+        with patch.dict("os.environ", {"RUN_COMPUTE_EXECUTOR": "worker"}):
+            with patch.object(run_jobs, "_compute_and_persist", done):
+                started = run_jobs.start_run_compute("run-x", force_refresh=True)
+                self.assertEqual(started["status"], "queued")
+                run_jobs.execute_run_compute("run-x")
+                finished = run_jobs.peek_run_compute("run-x")
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(store.sessions["run-x"]["run_compute_job"]["status"], "completed")
+
+    def test_worker_peek_refreshes_from_durable_not_stale_memory(self):
+        """ws-a memory stays queued while worker updates Mongo — UI must see durable."""
+        store = run_jobs.job_store_for_tests()
+        store.sessions["run-stale"] = {"run_id": "run-stale"}
+        with patch.dict("os.environ", {"RUN_COMPUTE_EXECUTOR": "worker"}):
+            started = run_jobs.start_run_compute("run-stale", force_refresh=True)
+            self.assertEqual(started["status"], "queued")
+            store.sessions["run-stale"]["run_compute_job"] = {
+                "status": "completed",
+                "detail": "ok",
+                "stage": "scoring",
+                "process_token": "worker-1",
+                "idempotency_key": "run-stale",
+            }
+            peek = run_jobs.peek_run_compute("run-stale")
+        self.assertEqual(peek["status"], "completed")
+        self.assertEqual(peek["detail"], "ok")
+
 
 class ModelingContextJobStoreTests(unittest.TestCase):
     def test_patch_and_idempotency_key_round_trip(self):
@@ -287,6 +358,52 @@ class ModelingContextJobStoreTests(unittest.TestCase):
             self.assertEqual(status, "deleted")
             remaining, _backend, _status, _warnings = store.list_sessions("tenant-a", "plant-a")
             self.assertEqual([item["run_id"] for item in remaining], ["run-2"])
+
+    def test_claim_queued_run_compute_job_takes_oldest_queued(self):
+        import tempfile
+        from pathlib import Path
+
+        from backend.app.modeling_context_store import ModelingContextStore
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = ModelingContextStore()
+            store._mongo_uri = None
+            store._mongo_collection = None
+            store._file_path = Path(tmp) / "sessions.json"
+            store.create_session({
+                "run_id": "run-old",
+                "tenant": "tenant-a",
+                "vcpps": "plant-a",
+                "created_at": "1",
+                "run_compute_job": {
+                    "status": "queued",
+                    "stage": "queued",
+                    "force_refresh": True,
+                    "updated_at": "2026-10-19T10:00:00+00:00",
+                },
+            })
+            store.create_session({
+                "run_id": "run-new",
+                "tenant": "tenant-a",
+                "vcpps": "plant-a",
+                "created_at": "2",
+                "run_compute_job": {
+                    "status": "queued",
+                    "stage": "queued",
+                    "force_refresh": False,
+                    "updated_at": "2026-10-19T11:00:00+00:00",
+                },
+            })
+            claimed = store.claim_queued_run_compute_job(worker_id="worker-1")
+            self.assertIsNotNone(claimed)
+            self.assertEqual(claimed["run_id"], "run-old")
+            self.assertEqual(claimed["run_compute_job"]["status"], "running")
+            self.assertEqual(claimed["run_compute_job"]["claimed_by"], "worker-1")
+            self.assertTrue(claimed["run_compute_job"]["force_refresh"])
+            again = store.claim_queued_run_compute_job(worker_id="worker-1")
+            self.assertEqual(again["run_id"], "run-new")
+            empty = store.claim_queued_run_compute_job(worker_id="worker-1")
+            self.assertIsNone(empty)
 
 
 if __name__ == "__main__":

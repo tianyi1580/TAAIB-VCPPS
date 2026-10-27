@@ -5,6 +5,8 @@ Slide 22 SCL-02: machines arrive in pages. A plant with 4 machines or fewer
 keeps the existing full hierarchy.
 Slide 22 SCL-03: continuation tokens carry the plant revision so a later page
 still belongs to the same document snapshot the operator started paging.
+Slide 23 SCL-06: pages re-read the live vCPPS document. There is no second
+cached tree; revision mismatch rejects a stale continuation.
 """
 
 from __future__ import annotations

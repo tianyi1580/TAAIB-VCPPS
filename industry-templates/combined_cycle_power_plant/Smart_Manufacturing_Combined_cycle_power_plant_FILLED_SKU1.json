@@ -9,7 +9,11 @@
       "dailyMinimumVolume": 960,
       "dailyTarget": 960,
       "maximumSimulationVolume": 1440,
-      "defaultPercentage": 3.3333333333333335
+      "defaultPercentage": 3.3333333333333335,
+      "totalTarget": 28800,
+      "additive": true,
+      "productionUnit": "MWh",
+      "unit": "MWh"
     }
   },
   "processAreas": {
@@ -19,9 +23,9 @@
         "name": "LNG Receiving Interface",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
-        "wipBinCapacity": 10000,
-        "outputType": "discrete",
+        "isContinuous": true,
+        "wipBinCapacity": 100000,
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P1M1",
@@ -223,7 +227,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -1449,7 +1453,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -1753,7 +1757,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 5000
                 },
@@ -2266,7 +2270,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 5000
                   },
@@ -2462,12 +2466,15 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
         },
         "wipBins": [
           {
             "name": "Process Start",
-            "capacity": 10000,
+            "capacity": 100000,
             "type": "input"
           }
         ]
@@ -2477,9 +2484,9 @@
         "name": "LNG Storage System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P2M1",
@@ -2601,7 +2608,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -3706,7 +3713,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -4035,7 +4042,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -4958,7 +4965,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -5255,17 +5262,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P3",
         "name": "LNG Boil-Off Gas and Pressure Management",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P3M1",
@@ -5337,7 +5348,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -5979,7 +5990,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -6841,17 +6852,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P4",
         "name": "LNG Regasification",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P4M1",
@@ -6943,7 +6958,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 500
                 },
@@ -7777,7 +7792,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 500
                   },
@@ -8078,7 +8093,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 500
                 },
@@ -8716,7 +8731,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 500
                   },
@@ -8942,17 +8957,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P5",
         "name": "Natural Gas Conditioning and Filtration",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P5M1",
@@ -9054,7 +9073,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -9759,7 +9778,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -10030,7 +10049,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -10607,7 +10626,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -10858,7 +10877,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -11305,7 +11324,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -11499,17 +11518,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P6",
         "name": "Natural Gas Pressure Regulation and Metering",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P6M1",
@@ -11601,7 +11624,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -12242,7 +12265,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -12503,7 +12526,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -13016,7 +13039,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -13257,7 +13280,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 5000
                 },
@@ -13626,7 +13649,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 5000
                   },
@@ -13811,17 +13834,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P7",
         "name": "Backup Fuel Oil Storage",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P7M1",
@@ -13913,7 +13940,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -14717,7 +14744,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -15836,17 +15863,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P8",
         "name": "Fuel Oil Treatment and Heating",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P8M1",
@@ -15928,7 +15959,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -16503,7 +16534,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -16752,7 +16783,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -17223,7 +17254,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -17462,7 +17493,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -17871,7 +17902,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -18067,17 +18098,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P9",
         "name": "Fuel Oil Transfer and Forwarding",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P9M1",
@@ -18139,7 +18174,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -18681,7 +18716,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -18943,7 +18978,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -19411,7 +19446,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -19628,17 +19663,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P10",
         "name": "Fuel Switching and Dual-Fuel Blending",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P10M1",
@@ -19730,7 +19769,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -20425,7 +20464,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -20697,7 +20736,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -21224,7 +21263,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -21420,17 +21459,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P11",
         "name": "CT1 Fuel Gas Feed System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P11M1",
@@ -21492,7 +21535,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -22042,7 +22085,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -22272,17 +22315,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P12",
         "name": "CT2 Fuel Gas Feed System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P12M1",
@@ -22334,7 +22381,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -22844,7 +22891,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -23074,17 +23121,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P13",
         "name": "CT1 Air Intake and Filtration",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P13M1",
@@ -23817,17 +23868,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P14",
         "name": "CT2 Air Intake and Filtration",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P14M1",
@@ -23879,7 +23934,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -24345,7 +24400,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -24560,17 +24615,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P15",
         "name": "CT1 Compressor and Inlet Guide Vane System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P15M1",
@@ -24622,7 +24681,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -25128,7 +25187,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -25354,17 +25413,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P16",
         "name": "CT2 Compressor and Inlet Guide Vane System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P16M1",
@@ -25416,7 +25479,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -25922,7 +25985,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -26148,17 +26211,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P17",
         "name": "Combustion Turbine 1 Generation Train",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P17M1",
@@ -26230,7 +26297,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 4000
                 },
@@ -27120,7 +27187,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 4000
                   },
@@ -27460,7 +27527,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -28049,7 +28116,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -28300,17 +28367,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P18",
         "name": "Combustion Turbine 2 Generation Train",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P18M1",
@@ -28382,7 +28453,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 4000
                 },
@@ -29272,7 +29343,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 4000
                   },
@@ -29612,7 +29683,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -30241,7 +30312,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -30492,17 +30563,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P19",
         "name": "CT1 Exhaust Duct and Diverter System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P19M1",
@@ -30554,7 +30629,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 700
                 },
@@ -30963,7 +31038,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 700
                   },
@@ -31159,17 +31234,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P20",
         "name": "CT2 Exhaust Duct and Diverter System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P20M1",
@@ -31221,7 +31300,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 700
                 },
@@ -31630,7 +31709,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 700
                   },
@@ -31826,17 +31905,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P21",
         "name": "HRSG1 Heat Recovery Steam Generator",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P21M1",
@@ -32612,7 +32695,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -33021,7 +33104,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -33262,7 +33345,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 600
                 },
@@ -33669,7 +33752,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 600
                   },
@@ -33863,17 +33946,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P22",
         "name": "HRSG2 Heat Recovery Steam Generator",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P22M1",
@@ -33945,7 +34032,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -34482,7 +34569,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -34733,7 +34820,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -35206,7 +35293,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -35447,7 +35534,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 600
                 },
@@ -35854,7 +35941,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 600
                   },
@@ -36048,17 +36135,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P23",
         "name": "Common Steam Header and Pressure Control",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P23M1",
@@ -36120,7 +36211,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 150
                 },
@@ -36688,7 +36779,7 @@
               },
               {
                 "id": "P23M1A5",
-                "name": "",
+                "name": "P23M1A5",
                 "type": "",
                 "unit": "",
                 "customUnit": "",
@@ -36746,7 +36837,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 150
                   },
@@ -37030,7 +37121,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 600
                 },
@@ -37338,7 +37429,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 600
                   },
@@ -37500,17 +37591,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P24",
         "name": "Steam Turbine Generator",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P24M1",
@@ -37582,7 +37677,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 150
                 },
@@ -38384,7 +38479,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 150
                   },
@@ -38716,7 +38811,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -39283,7 +39378,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -39532,17 +39627,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P25",
         "name": "Condenser and Hotwell",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P25M1",
@@ -40471,7 +40570,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -40880,7 +40979,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -41076,17 +41175,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P26",
         "name": "Condensate Extraction and Polishing",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P26M1",
@@ -41158,7 +41261,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -41693,7 +41796,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -41942,7 +42045,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -42413,7 +42516,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -42652,7 +42755,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 50
                 },
@@ -43061,7 +43164,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 50
                   },
@@ -43257,17 +43360,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P27",
         "name": "Boiler Feedwater Pumping",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P27M1",
@@ -43349,7 +43456,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -44103,7 +44210,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -44396,7 +44503,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -45016,7 +45123,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -45289,7 +45396,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -45797,7 +45904,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -46025,17 +46132,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P28",
         "name": "Deaerator and Feedwater Tank",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P28M1",
@@ -46097,7 +46208,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -46570,7 +46681,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -46811,7 +46922,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -47220,7 +47331,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -47416,17 +47527,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P29",
         "name": "Raw Water and Demineralization",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P29M1",
@@ -48282,7 +48397,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 50
                 },
@@ -48755,7 +48870,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 50
                   },
@@ -48996,7 +49111,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 50
                 },
@@ -49405,7 +49520,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 50
                   },
@@ -49601,22 +49716,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P30",
         "name": "Cooling Tower System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P30M1",
             "name": "Cooling Tower Cell 1",
-            "capacity": 25,
+            "capacity": 500,
             "process": "cooling tower system",
             "sensors": [
               {
@@ -49703,7 +49822,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -50539,7 +50658,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -50765,7 +50884,7 @@
           {
             "id": "P30M2",
             "name": "Cooling Tower Cell 2",
-            "capacity": 25,
+            "capacity": 500,
             "process": "cooling tower system",
             "sensors": [
               {
@@ -50842,7 +50961,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -51534,7 +51653,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -51751,7 +51870,7 @@
           {
             "id": "P30M3",
             "name": "Cooling Tower Cell 3",
-            "capacity": 25,
+            "capacity": 500,
             "process": "cooling tower system",
             "sensors": [
               {
@@ -51818,7 +51937,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -52490,7 +52609,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -52716,7 +52835,7 @@
           {
             "id": "P30M4",
             "name": "Cooling Tower Cell 4",
-            "capacity": 25,
+            "capacity": 500,
             "process": "cooling tower system",
             "sensors": [
               {
@@ -52773,7 +52892,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -53331,7 +53450,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -53559,17 +53678,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P31",
         "name": "Circulating Water Pumps",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P31M1",
@@ -53651,7 +53774,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -54341,7 +54464,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -54623,7 +54746,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -55239,7 +55362,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -55511,7 +55634,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -56047,7 +56170,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -56264,17 +56387,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P32",
         "name": "Closed Cooling Water and Auxiliary Cooling",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P32M1",
@@ -57214,7 +57341,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -57749,7 +57876,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -57941,7 +58068,7 @@
           {
             "id": "P32M3",
             "name": "Heat Exchanger A",
-            "capacity": 40,
+            "capacity": 500,
             "process": " closed cooling water and auxiliary cooling",
             "sensors": [
               {
@@ -57988,7 +58115,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 100
                 },
@@ -58357,7 +58484,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 100
                   },
@@ -58542,22 +58669,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P33",
         "name": "Lube Oil Systems",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P33M1",
             "name": "CT1 Lube Oil System",
-            "capacity": 40,
+            "capacity": 500,
             "process": " lube oil systems",
             "sensors": [
               {
@@ -58624,7 +58755,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 10
                 },
@@ -59294,7 +59425,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 10
                   },
@@ -59518,7 +59649,7 @@
           {
             "id": "P33M2",
             "name": "CT2 Lube Oil System",
-            "capacity": 40,
+            "capacity": 500,
             "process": " lube oil systems",
             "sensors": [
               {
@@ -59575,7 +59706,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 10
                 },
@@ -60163,7 +60294,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 10
                   },
@@ -60387,7 +60518,7 @@
           {
             "id": "P33M3",
             "name": "STG Lube Oil System",
-            "capacity": 40,
+            "capacity": 500,
             "process": " lube oil systems",
             "sensors": [
               {
@@ -60434,7 +60565,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 10
                 },
@@ -60940,7 +61071,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 10
                   },
@@ -61166,22 +61297,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P34",
         "name": "Fire and Gas Detection",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P34M1",
             "name": "Gas Detection Zone 1: LNG / Fuel Area",
-            "capacity": 1,
+            "capacity": 10000,
             "process": " fire and gas detection",
             "sensors": [
               {
@@ -61258,7 +61393,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -61921,7 +62056,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -62124,7 +62259,7 @@
           {
             "id": "P34M2",
             "name": "Gas Detection Zone 2: Turbine Hall",
-            "capacity": 1,
+            "capacity": 10000,
             "process": " fire and gas detection",
             "sensors": [
               {
@@ -62191,7 +62326,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -62782,7 +62917,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -62985,7 +63120,7 @@
           {
             "id": "P34M3",
             "name": "Gas Detection Zone 3: HRSG / Steam Area",
-            "capacity": 1,
+            "capacity": 10000,
             "process": " fire and gas detection",
             "sensors": [
               {
@@ -63042,7 +63177,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -63561,7 +63696,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -63764,7 +63899,7 @@
           {
             "id": "P34M4",
             "name": "Gas Detection Zone 4: Electrical/Switchyard Area",
-            "capacity": 1,
+            "capacity": 10000,
             "process": " fire and gas detection",
             "sensors": [
               {
@@ -63811,7 +63946,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -64258,7 +64393,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -64463,22 +64598,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P35",
         "name": "SCR and Ammonia Injection",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P35M1",
             "name": "SCR Reactor 1",
-            "capacity": 40,
+            "capacity": 500,
             "process": "scr and ammonia injection",
             "sensors": [
               {
@@ -65355,7 +65494,7 @@
           {
             "id": "P35M2",
             "name": "SCR Reactor 2",
-            "capacity": 40,
+            "capacity": 500,
             "process": "scr and ammonia injection",
             "sensors": [
               {
@@ -65402,7 +65541,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 500
                 },
@@ -65912,7 +66051,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 500
                   },
@@ -66142,22 +66281,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P36",
         "name": "Continuous Emissions Monitoring System",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P36M1",
             "name": "CEMS Analyzer Rack",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "continuous emissions monitoring system",
             "sensors": [
               {
@@ -66204,7 +66347,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 500
                 },
@@ -66712,7 +66855,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 500
                   },
@@ -66940,22 +67083,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P37",
         "name": "Generator Excitation and AVR",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P37M1",
             "name": "CT1 AVR / Excitation System",
-            "capacity": 40,
+            "capacity": 500,
             "process": "generator excitation and avr",
             "sensors": [
               {
@@ -67072,7 +67219,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -67929,7 +68076,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -68123,7 +68270,7 @@
           {
             "id": "P37M2",
             "name": "CT2 AVR / Excitation System",
-            "capacity": 40,
+            "capacity": 500,
             "process": "generator excitation and avr",
             "sensors": [
               {
@@ -68220,7 +68367,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -68861,7 +69008,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -69055,7 +69202,7 @@
           {
             "id": "P37M3",
             "name": "STG AVR / Excitation System",
-            "capacity": 40,
+            "capacity": 500,
             "process": "generator excitation and avr",
             "sensors": [
               {
@@ -69122,7 +69269,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -69571,7 +69718,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -69767,17 +69914,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P38",
         "name": "Main Step-Up Transformers",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P38M1",
@@ -69929,7 +70080,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.6,
+                  "rate": 1,
                   "min": 0,
                   "max": 150
                 },
@@ -71159,7 +71310,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.6,
+                    "rate": 1,
                     "min": 0,
                     "max": 150
                   },
@@ -71500,7 +71651,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 150
                 },
@@ -72548,7 +72699,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 150
                   },
@@ -72869,7 +73020,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 150
                 },
@@ -73533,7 +73684,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 150
                   },
@@ -73759,22 +73910,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P39",
         "name": "Switchyard, Synchronization, and Grid Interconnection",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P39M1",
             "name": "Synchronization Panel",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "switchyard, synchronization, and grid interconnection",
             "sensors": [
               {
@@ -73871,7 +74026,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -74613,7 +74768,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -75581,17 +75736,21 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P40",
         "name": "SCADA / DCS / Plant Historian Interface",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P40M1",
@@ -75663,7 +75822,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -76297,7 +76456,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -76527,22 +76686,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P41",
         "name": "Protection Relays and Emergency Shutdown",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P41M1",
             "name": "Generator Protection Relay Panel",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "protection relays and emergency shutdown",
             "sensors": [
               {
@@ -76629,7 +76792,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -77371,7 +77534,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -77588,7 +77751,7 @@
           {
             "id": "P41M2",
             "name": "Plant Emergency Shutdown Panel",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "protection relays and emergency shutdown",
             "sensors": [
               {
@@ -77645,7 +77808,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 1,
                   "max": 5
                 },
@@ -78134,7 +78297,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 1,
                     "max": 5
                   },
@@ -78341,22 +78504,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P42",
         "name": "Plant Auxiliary Power, MCC, UPS, and DC Systems",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P42M1",
             "name": "Motor Control Center MCC-A",
-            "capacity": 60,
+            "capacity": 500,
             "process": " plant auxiliary power, mcc, ups, and dc systems",
             "sensors": [
               {
@@ -78443,7 +78610,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.4,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -79082,7 +79249,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.4,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -79274,7 +79441,7 @@
           {
             "id": "P42M2",
             "name": "Motor Control Center MCC-B",
-            "capacity": 60,
+            "capacity": 500,
             "process": " plant auxiliary power, mcc, ups, and dc systems",
             "sensors": [
               {
@@ -79341,7 +79508,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.5,
+                  "rate": 1,
                   "min": 0,
                   "max": 25
                 },
@@ -79852,7 +80019,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.5,
+                    "rate": 1,
                     "min": 0,
                     "max": 25
                   },
@@ -80044,7 +80211,7 @@
           {
             "id": "P42M3",
             "name": "UPS / DC Battery System",
-            "capacity": 120,
+            "capacity": 500,
             "process": " plant auxiliary power, mcc, ups, and dc systems",
             "sensors": [
               {
@@ -80541,22 +80708,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P43",
         "name": "Startup, Ignition, and Black-Start Support",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P43M1",
             "name": "CT1 Startup Package",
-            "capacity": 40,
+            "capacity": 500,
             "process": " startup, ignition, and black-start support",
             "sensors": [
               {
@@ -80623,7 +80794,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.7,
+                  "rate": 1,
                   "min": 0,
                   "max": 4000
                 },
@@ -81184,7 +81355,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.7,
+                    "rate": 1,
                     "min": 0,
                     "max": 4000
                   },
@@ -81389,7 +81560,7 @@
           {
             "id": "P43M2",
             "name": "CT2 Startup Package",
-            "capacity": 40,
+            "capacity": 500,
             "process": " startup, ignition, and black-start support",
             "sensors": [
               {
@@ -81436,7 +81607,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.8,
+                  "rate": 1,
                   "min": 0,
                   "max": 4000
                 },
@@ -81885,7 +82056,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.8,
+                    "rate": 1,
                     "min": 0,
                     "max": 4000
                   },
@@ -82092,22 +82263,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P44",
         "name": "Ambient Weather and Site Conditions",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P44M1",
             "name": "Weather Station",
-            "capacity": 1,
+            "capacity": 10000,
             "process": "ambient weather and site conditions",
             "sensors": [
               {
@@ -82164,7 +82339,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 0.9,
+                  "rate": 1,
                   "min": -20,
                   "max": 50
                 },
@@ -82715,7 +82890,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 0.9,
+                    "rate": 1,
                     "min": -20,
                     "max": 50
                   },
@@ -82946,22 +83121,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P45",
         "name": "Transmission and Distribution Deliverability Interface",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 100,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P45M1",
             "name": "Transmission Interface Node",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "transmission and distribution deliverability interface",
             "sensors": [
               {
@@ -84096,7 +84275,7 @@
           {
             "id": "P45M2",
             "name": "Distribution Readiness Signal Node",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "transmission and distribution deliverability interface",
             "sensors": [
               {
@@ -84163,7 +84342,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.1,
+                  "rate": 1,
                   "min": 0,
                   "max": 120
                 },
@@ -84608,7 +84787,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.1,
+                    "rate": 1,
                     "min": 0,
                     "max": 120
                   },
@@ -84800,22 +84979,26 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
-        }
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
+        },
+        "wipBins": []
       },
       {
         "id": "P46",
         "name": "Central Planning / Power Portfolio Decision Interface",
         "skuName": "SKU1",
         "skuDisplayName": "CT1 Gross Power",
-        "isContinuous": false,
+        "isContinuous": true,
         "wipBinCapacity": 10000,
-        "outputType": "discrete",
+        "outputType": "continuous",
         "machineries": [
           {
             "id": "P46M1",
             "name": "Source Portfolio Decision Engine",
-            "capacity": 120,
+            "capacity": 10000,
             "process": "central planning / power portfolio decision interface",
             "sensors": [
               {
@@ -84892,7 +85075,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.2,
+                  "rate": 1,
                   "min": 0,
                   "max": 120
                 },
@@ -85854,7 +86037,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.2,
+                    "rate": 1,
                     "min": 0,
                     "max": 120
                   },
@@ -86139,7 +86322,7 @@
           {
             "id": "P46M2",
             "name": "AI Decision Support Console",
-            "capacity": 1,
+            "capacity": 10000,
             "process": "central planning / power portfolio decision interface",
             "sensors": [
               {
@@ -86196,7 +86379,7 @@
                   "offset": 0
                 },
                 "timeParams": {
-                  "rate": 1.3,
+                  "rate": 1,
                   "min": 2,
                   "max": 2
                 },
@@ -86796,7 +86979,7 @@
                     "offset": 0
                   },
                   "timeParams": {
-                    "rate": 1.3,
+                    "rate": 1,
                     "min": 2,
                     "max": 2
                   },
@@ -87037,7 +87220,10 @@
           "minSimulationVolume": 28800,
           "dailyMinSimulationVolume": 0,
           "defaultPercentage": 3.3333333333333335,
-          "maximumSimulationVolume": 1440
+          "maximumSimulationVolume": 1440,
+          "additive": true,
+          "productionUnit": "MWh",
+          "totalTarget": 28800
         },
         "wipBins": [
           {
@@ -87051,7 +87237,7 @@
   },
   "plcLogic": [
     {
-      "id": 1792353163699,
+      "id": 1792407904866,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87085,7 +87271,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163700,
+      "id": 1792407904867,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87119,7 +87305,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163701,
+      "id": 1792407904868,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87153,7 +87339,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163702,
+      "id": 1792407904869,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87187,7 +87373,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163703,
+      "id": 1792407904870,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87221,7 +87407,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163704,
+      "id": 1792407904871,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87255,7 +87441,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163705,
+      "id": 1792407904872,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87289,7 +87475,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163706,
+      "id": 1792407904873,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87323,7 +87509,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163707,
+      "id": 1792407904874,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87357,7 +87543,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163708,
+      "id": 1792407904875,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87391,7 +87577,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163709,
+      "id": 1792407904876,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87425,7 +87611,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163710,
+      "id": 1792407904877,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87459,7 +87645,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163711,
+      "id": 1792407904878,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87493,7 +87679,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163712,
+      "id": 1792407904879,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87527,7 +87713,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163713,
+      "id": 1792407904880,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87561,7 +87747,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163714,
+      "id": 1792407904881,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87595,7 +87781,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163715,
+      "id": 1792407904882,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87629,7 +87815,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163716,
+      "id": 1792407904883,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87663,7 +87849,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163717,
+      "id": 1792407904884,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87697,7 +87883,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163718,
+      "id": 1792407904885,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87731,7 +87917,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163719,
+      "id": 1792407904886,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87765,7 +87951,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163720,
+      "id": 1792407904887,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87799,7 +87985,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163721,
+      "id": 1792407904888,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87833,7 +88019,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163722,
+      "id": 1792407904889,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87867,7 +88053,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163723,
+      "id": 1792407904890,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87901,7 +88087,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163724,
+      "id": 1792407904891,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87935,7 +88121,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163725,
+      "id": 1792407904892,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -87969,7 +88155,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163726,
+      "id": 1792407904893,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88003,7 +88189,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163727,
+      "id": 1792407904894,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88037,7 +88223,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163728,
+      "id": 1792407904895,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88071,7 +88257,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163729,
+      "id": 1792407904896,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88105,7 +88291,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163730,
+      "id": 1792407904897,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88139,7 +88325,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163731,
+      "id": 1792407904898,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88173,7 +88359,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163732,
+      "id": 1792407904899,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88207,7 +88393,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163733,
+      "id": 1792407904900,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88241,7 +88427,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163734,
+      "id": 1792407904901,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88275,7 +88461,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163735,
+      "id": 1792407904902,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88309,7 +88495,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163736,
+      "id": 1792407904903,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88343,7 +88529,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163737,
+      "id": 1792407904904,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88377,7 +88563,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163738,
+      "id": 1792407904905,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88411,7 +88597,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163739,
+      "id": 1792407904906,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88445,7 +88631,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163740,
+      "id": 1792407904907,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88479,7 +88665,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163741,
+      "id": 1792407904908,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88513,7 +88699,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163742,
+      "id": 1792407904909,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88547,7 +88733,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163743,
+      "id": 1792407904910,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88581,7 +88767,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163744,
+      "id": 1792407904911,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88615,7 +88801,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163745,
+      "id": 1792407904912,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88649,7 +88835,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163746,
+      "id": 1792407904913,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88683,7 +88869,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163747,
+      "id": 1792407904914,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88717,7 +88903,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163748,
+      "id": 1792407904915,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88751,7 +88937,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163749,
+      "id": 1792407904916,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88785,7 +88971,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163750,
+      "id": 1792407904917,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88819,7 +89005,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163751,
+      "id": 1792407904918,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88853,7 +89039,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163752,
+      "id": 1792407904919,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88887,7 +89073,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163753,
+      "id": 1792407904920,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88921,7 +89107,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163754,
+      "id": 1792407904921,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88955,7 +89141,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163755,
+      "id": 1792407904922,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -88989,7 +89175,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163756,
+      "id": 1792407904923,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89023,7 +89209,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163757,
+      "id": 1792407904924,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89057,7 +89243,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163758,
+      "id": 1792407904925,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89091,7 +89277,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163759,
+      "id": 1792407904926,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89125,7 +89311,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163760,
+      "id": 1792407904927,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89159,7 +89345,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163761,
+      "id": 1792407904928,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89193,7 +89379,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163762,
+      "id": 1792407904929,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89227,7 +89413,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163763,
+      "id": 1792407904930,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89261,7 +89447,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163764,
+      "id": 1792407904931,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89295,7 +89481,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163765,
+      "id": 1792407904932,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89329,7 +89515,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163766,
+      "id": 1792407904933,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89363,7 +89549,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163767,
+      "id": 1792407904934,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89397,7 +89583,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163768,
+      "id": 1792407904935,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89431,7 +89617,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163769,
+      "id": 1792407904936,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89465,7 +89651,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163770,
+      "id": 1792407904937,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89499,7 +89685,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163771,
+      "id": 1792407904938,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89533,7 +89719,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163772,
+      "id": 1792407904939,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89567,7 +89753,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163773,
+      "id": 1792407904940,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89601,7 +89787,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163774,
+      "id": 1792407904941,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89635,7 +89821,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163775,
+      "id": 1792407904942,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89669,7 +89855,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163776,
+      "id": 1792407904943,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89703,7 +89889,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163777,
+      "id": 1792407904944,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89737,7 +89923,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163778,
+      "id": 1792407904945,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89771,7 +89957,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163779,
+      "id": 1792407904946,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89805,7 +89991,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163780,
+      "id": 1792407904947,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89839,7 +90025,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163781,
+      "id": 1792407904948,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89873,7 +90059,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163782,
+      "id": 1792407904949,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89907,7 +90093,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163783,
+      "id": 1792407904950,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89941,7 +90127,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163784,
+      "id": 1792407904951,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -89975,7 +90161,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163785,
+      "id": 1792407904952,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90009,7 +90195,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163786,
+      "id": 1792407904953,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90043,7 +90229,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163787,
+      "id": 1792407904954,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90077,7 +90263,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163788,
+      "id": 1792407904955,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90111,7 +90297,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163789,
+      "id": 1792407904956,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90145,7 +90331,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163790,
+      "id": 1792407904957,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90179,7 +90365,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163791,
+      "id": 1792407904958,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90213,7 +90399,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163792,
+      "id": 1792407904959,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90247,7 +90433,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163793,
+      "id": 1792407904960,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90281,7 +90467,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163794,
+      "id": 1792407904961,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90315,7 +90501,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163795,
+      "id": 1792407904962,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90349,7 +90535,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163796,
+      "id": 1792407904963,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90383,7 +90569,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163797,
+      "id": 1792407904964,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90417,7 +90603,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163798,
+      "id": 1792407904965,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90451,7 +90637,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163799,
+      "id": 1792407904966,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90485,7 +90671,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163800,
+      "id": 1792407904967,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90519,7 +90705,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163801,
+      "id": 1792407904968,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90553,7 +90739,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163802,
+      "id": 1792407904969,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90587,7 +90773,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163803,
+      "id": 1792407904970,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90621,7 +90807,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163804,
+      "id": 1792407904971,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90655,7 +90841,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163805,
+      "id": 1792407904972,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90689,7 +90875,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163806,
+      "id": 1792407904973,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90723,7 +90909,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163807,
+      "id": 1792407904974,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90757,7 +90943,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163808,
+      "id": 1792407904975,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90791,7 +90977,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163809,
+      "id": 1792407904976,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90825,7 +91011,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163810,
+      "id": 1792407904977,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90859,7 +91045,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163811,
+      "id": 1792407904978,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90893,7 +91079,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163812,
+      "id": 1792407904979,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90927,7 +91113,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163813,
+      "id": 1792407904980,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90961,7 +91147,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163814,
+      "id": 1792407904981,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -90995,7 +91181,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163815,
+      "id": 1792407904982,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91029,7 +91215,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163816,
+      "id": 1792407904983,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91063,7 +91249,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163817,
+      "id": 1792407904984,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91097,7 +91283,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163818,
+      "id": 1792407904985,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91131,7 +91317,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163819,
+      "id": 1792407904986,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91165,7 +91351,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163820,
+      "id": 1792407904987,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91199,7 +91385,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163821,
+      "id": 1792407904988,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91233,7 +91419,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163822,
+      "id": 1792407904989,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91267,7 +91453,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163823,
+      "id": 1792407904990,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91301,7 +91487,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163824,
+      "id": 1792407904991,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91335,7 +91521,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163825,
+      "id": 1792407904992,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91369,7 +91555,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163826,
+      "id": 1792407904993,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91403,7 +91589,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163827,
+      "id": 1792407904994,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91437,7 +91623,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163828,
+      "id": 1792407904995,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91471,7 +91657,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163829,
+      "id": 1792407904996,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91505,7 +91691,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163830,
+      "id": 1792407904997,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91539,7 +91725,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163831,
+      "id": 1792407904998,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91573,7 +91759,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163832,
+      "id": 1792407904999,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91607,7 +91793,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163833,
+      "id": 1792407905000,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91641,7 +91827,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163834,
+      "id": 1792407905001,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91675,7 +91861,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163835,
+      "id": 1792407905002,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91709,7 +91895,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163836,
+      "id": 1792407905003,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91743,7 +91929,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163837,
+      "id": 1792407905004,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91777,7 +91963,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163838,
+      "id": 1792407905005,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91811,7 +91997,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163839,
+      "id": 1792407905006,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91845,7 +92031,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163840,
+      "id": 1792407905007,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91879,7 +92065,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163841,
+      "id": 1792407905008,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91913,7 +92099,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163842,
+      "id": 1792407905009,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91947,7 +92133,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163843,
+      "id": 1792407905010,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -91981,7 +92167,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163844,
+      "id": 1792407905011,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92015,7 +92201,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163845,
+      "id": 1792407905012,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92049,7 +92235,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163846,
+      "id": 1792407905013,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92083,7 +92269,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163847,
+      "id": 1792407905014,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92117,7 +92303,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163848,
+      "id": 1792407905015,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92151,7 +92337,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163849,
+      "id": 1792407905016,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92185,7 +92371,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163850,
+      "id": 1792407905017,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92219,7 +92405,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163851,
+      "id": 1792407905018,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92253,7 +92439,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163852,
+      "id": 1792407905019,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92287,7 +92473,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163853,
+      "id": 1792407905020,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92321,7 +92507,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163854,
+      "id": 1792407905021,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92355,7 +92541,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163855,
+      "id": 1792407905022,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92389,7 +92575,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163856,
+      "id": 1792407905023,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92423,7 +92609,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163857,
+      "id": 1792407905024,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92457,7 +92643,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163858,
+      "id": 1792407905025,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92491,7 +92677,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163859,
+      "id": 1792407905026,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92525,7 +92711,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163860,
+      "id": 1792407905027,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92559,7 +92745,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163861,
+      "id": 1792407905028,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92593,7 +92779,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163862,
+      "id": 1792407905029,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92627,7 +92813,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163863,
+      "id": 1792407905030,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92661,7 +92847,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163864,
+      "id": 1792407905031,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92695,7 +92881,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163865,
+      "id": 1792407905032,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92729,7 +92915,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163866,
+      "id": 1792407905033,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92763,7 +92949,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163867,
+      "id": 1792407905034,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92797,7 +92983,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163868,
+      "id": 1792407905035,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92831,7 +93017,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163869,
+      "id": 1792407905036,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92865,7 +93051,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163870,
+      "id": 1792407905037,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92899,7 +93085,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163871,
+      "id": 1792407905038,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92933,7 +93119,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163872,
+      "id": 1792407905039,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -92967,7 +93153,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163873,
+      "id": 1792407905040,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93001,7 +93187,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163874,
+      "id": 1792407905041,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93035,7 +93221,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163875,
+      "id": 1792407905042,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93069,7 +93255,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163876,
+      "id": 1792407905043,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93103,7 +93289,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163877,
+      "id": 1792407905044,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93137,7 +93323,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163878,
+      "id": 1792407905045,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93171,7 +93357,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163879,
+      "id": 1792407905046,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93205,7 +93391,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163880,
+      "id": 1792407905047,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93239,7 +93425,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163883,
+      "id": 1792407905050,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93273,7 +93459,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163884,
+      "id": 1792407905051,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93307,7 +93493,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163885,
+      "id": 1792407905052,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93341,7 +93527,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163886,
+      "id": 1792407905053,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93375,7 +93561,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163887,
+      "id": 1792407905054,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93409,7 +93595,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163888,
+      "id": 1792407905055,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93443,7 +93629,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163889,
+      "id": 1792407905056,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93477,7 +93663,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163890,
+      "id": 1792407905057,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93511,7 +93697,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163891,
+      "id": 1792407905058,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93545,7 +93731,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163892,
+      "id": 1792407905059,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93579,7 +93765,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163893,
+      "id": 1792407905060,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93613,7 +93799,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163894,
+      "id": 1792407905061,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93647,7 +93833,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163895,
+      "id": 1792407905062,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93681,7 +93867,7 @@
       "wipBinCapacity": 100
     },
     {
-      "id": 1792353163896,
+      "id": 1792407905063,
       "groupLogic": "AND",
       "conditions": [
         {
@@ -93717,6 +93903,9 @@
   ],
   "dropped": [
     "Auto-filled Combined Cycle from EMPTY: sequential flow P1→…→P46, per machine gt 20 %→true / lt 10 % →false on an independent time-based sensor0 (no sensor/actuator self-loop), random BP for other sensors, light AMBP. Catalog ids preserved, names trimmed.",
+    "Capacity v2: main energy train (CT, generator, exhaust diverter, HRSG, steam turbine, STG, main transformers) kept at catalog 40/h = SKU1 daily target 960/24 h. Monitoring/control equipment (capacity <= 1 or gas detection, weather, CEMS, SCADA, protection/ESD, sync, grid/portfolio signal nodes, AI console) -> 10000/h; auxiliary support below train rate (cooling tower cells, lube oil, AVR/excitation, startup packages, aux heat exchanger, SCR, MCC) -> 500/h. Reason: the default flow chains every machine in series, so these would otherwise throttle the whole plant (capacity 1/h = ~1 unit per 1000 cycles).",
+    "outputType = continuous on all CCPP process areas (product = energy MWh): output accrues every cycle instead of whole parts per machine.",
+    "SKU1 capacity changes (31): P30/Cooling Tower Cell 1: 25 -> 500; P30/Cooling Tower Cell 2: 25 -> 500; P30/Cooling Tower Cell 3: 25 -> 500; P30/Cooling Tower Cell 4: 25 -> 500; P32/Heat Exchanger A: 40 -> 500; P33/CT1 Lube Oil System: 40 -> 500; P33/CT2 Lube Oil System: 40 -> 500; P33/STG Lube Oil System: 40 -> 500; P34/Gas Detection Zone 1: LNG / Fuel Area: 1 -> 10000; P34/Gas Detection Zone 2: Turbine Hall: 1 -> 10000; P34/Gas Detection Zone 3: HRSG / Steam Area: 1 -> 10000; P34/Gas Detection Zone 4: Electrical/Switchyard Area: 1 -> 10000; P35/SCR Reactor 1: 40 -> 500; P35/SCR Reactor 2: 40 -> 500; P36/CEMS Analyzer Rack: 120 -> 10000; P37/CT1 AVR / Excitation System: 40 -> 500; P37/CT2 AVR / Excitation System: 40 -> 500; P37/STG AVR / Excitation System: 40 -> 500; P39/Synchronization Panel: 120 -> 10000; P41/Generator Protection Relay Panel: 120 -> 10000; P41/Plant Emergency Shutdown Panel: 120 -> 10000; P42/Motor Control Center MCC-A: 60 -> 500; P42/Motor Control Center MCC-B: 60 -> 500; P42/UPS / DC Battery System: 120 -> 500; P43/CT1 Startup Package: 40 -> 500; P43/CT2 Startup Package: 40 -> 500; P44/Weather Station: 1 -> 10000; P45/Transmission Interface Node: 120 -> 10000; P45/Distribution Readiness Signal Node: 120 -> 10000; P46/Source Portfolio Decision Engine: 120 -> 10000; P46/AI Decision Support Console: 1 -> 10000",
     "SKU1-only subset (CT1 Gross Power) for Mongo BSON / Commit safety. Full FILLED kept beside this file."
   ]
 }

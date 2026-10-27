@@ -3,6 +3,19 @@ import type { EvidenceRef } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 
+/**
+ * Gateway split: /intelligence/rag/* → ws-b, /intelligence/agentic/* → ws-c.
+ * Do not use /api/rag or /api/agentic under the gateway base — those used to
+ * 308-redirect and break browser POST fetch ("Failed to fetch").
+ * Direct backend (empty API_BASE) still serves the legacy /api/* paths.
+ */
+function aiServiceUrl(service: 'rag' | 'agentic', path: string): string {
+  const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
+  const cleaned = path.replace(/^\//, '')
+  if (base) return `${base}/${service}/${cleaned}`
+  return `/api/${service}/${cleaned}`
+}
+
 // ─── RAG backend response shape ──────────────────────────────────────────────
 export interface RAGTelemetryEvidence {
   source: string
@@ -283,8 +296,7 @@ export function useGenAi() {
     explainResult.value = null
     error.value = null
     try {
-      const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
-      const url = base ? `${base}/api/rag/query` : '/api/rag/query'
+      const url = aiServiceUrl('rag', 'query')
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -414,8 +426,7 @@ export function useGenAi() {
     explainResult.value = null
     error.value = null
     try {
-      const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
-      const url = base ? `${base}/api/agentic/explain` : '/api/agentic/explain'
+      const url = aiServiceUrl('agentic', 'explain')
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -507,8 +518,7 @@ export function useGenAi() {
     recommendResult.value = null
     error.value = null
     try {
-      const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
-      const url = base ? `${base}/api/agentic/recommend` : '/api/agentic/recommend'
+      const url = aiServiceUrl('agentic', 'recommend')
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -586,8 +596,7 @@ export function useGenAi() {
     const { seq, signal } = beginRequest('draft_logic')
     error.value = null
     try {
-      const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
-      const url = base ? `${base}/api/agentic/draft-logic` : '/api/agentic/draft-logic'
+      const url = aiServiceUrl('agentic', 'draft-logic')
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -685,6 +694,7 @@ export function useGenAi() {
       if (!payload.tenantId || !payload.plantId) {
         throw new Error('Tenant and plant context are required to create a review request.')
       }
+      // Review queue remains on ws-a under /api/agentic/review*.
       const base = API_BASE ? API_BASE.replace(/\/$/, '') : ''
       const url = base ? `${base}/api/agentic/review-request` : '/api/agentic/review-request'
       const res = await fetch(url, {

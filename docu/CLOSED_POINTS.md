@@ -27,6 +27,15 @@ Source list from mid-cutover planning; status below is **as of 2026-09-30**.
 
 ---
 
+## Intelligence Layer (2026-10-20)
+
+- **CP00 PASS** — baseline + CCPP traces + gap list + working SLO (60s nginx / save-compute split). Server log for 13 Oct 504 waived (recreates). Detail: worklog 2026-10-20.
+- **Gate A + CP01 PASS** — Timescale conformance on CCPP (289,920; `P10M1S4`; 0/906 gaps); Tire_Line A-G04; 504 mitigated. Live model **scores** deferred → still open [`OPEN_POINTS.md` I1](./OPEN_POINTS.md#i1-live-model-files-trained_modelpkl--scalerpkl). Detail: `intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
+- **CP02 PASS** — hierarchy manifest/pages; largest live plant = CCPP; no 10k plant.
+- **CP03 PASS** — external `ws-a-run-compute-worker` claims Mongo queued jobs; compute outside uvicorn. Evidence: `intelligence-update/evidence/2026-10-20-cp03-worker-started.png`, `…-cp03-worker-claimed-run.png`. Spark heap OOM on large windows stays a separate risk.
+- **NEG-04** — revision conflict on hierarchy paging. Live Mongo mid-page mutate not used (plant immutable). Covered by unit test `test_revision_mismatch_when_document_equipment_changes`.
+- **GenAI Failed to fetch (2026-10-20)** — `POST /intelligence/agentic/explain` → 200. Was gateway 308 on legacy `/api/agentic/*` + POST fetch. Evidence: `intelligence-update/evidence/2026-10-20-genai-explain-ok.png`. Not a slide-34 checkpoint.
+
 ## Other closed (same period)
 
 - **T6** — Grafana Keycloak auto-login (`GF_AUTH_OAUTH_AUTO_LOGIN` default true; break-glass `/login?disableAutoLogin=true`).

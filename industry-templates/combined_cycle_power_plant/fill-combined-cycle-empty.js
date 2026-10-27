@@ -24,6 +24,7 @@ function loadXlsx() {
 }
 
 const XLSX = loadXlsx();
+const { applyRuntimeDefaults, packToWorkbook: sharedPackToWorkbook } = require('../_shared/sm-pack-workbook');
 
 const DIR = __dirname;
 const EMPTY_PATH = path.join(DIR, 'Smart_Manufacturing_Combined_cycle_power_plant_EMPTY.json');
@@ -121,9 +122,12 @@ function applyDefaultSequentialFlow(areas) {
   const firstPa = orderedPas[0];
   const lastPa = orderedPas[orderedPas.length - 1];
   const vol = 10000;
+  // fix/v4: Process Start is the fuel/raw supply. It must cover a whole run (28,800 MWh in 30 days),
+  // otherwise the line runs dry; Process End stays 10000 and is dispatched to finishedArchive when full.
+  const startVol = 100000;
   if (firstPa) {
-    firstPa.wipBins = [{ name: 'Process Start', capacity: vol, type: 'input' }];
-    firstPa.wipBinCapacity = vol;
+    firstPa.wipBins = [{ name: 'Process Start', capacity: startVol, type: 'input' }];
+    firstPa.wipBinCapacity = startVol;
     firstPa.outputType = firstPa.outputType || 'discrete';
   }
   if (lastPa && lastPa !== firstPa) {
@@ -131,7 +135,7 @@ function applyDefaultSequentialFlow(areas) {
     lastPa.wipBinCapacity = vol;
   } else if (firstPa) {
     firstPa.wipBins = [
-      { name: 'Process Start', capacity: vol, type: 'input' },
+      { name: 'Process Start', capacity: startVol, type: 'input' },
       { name: 'Process End', capacity: vol, type: 'finished' },
     ];
   }
@@ -179,13 +183,18 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut, machine
       // variable. Previously it was 'linked' (direct) to primaryAct, i.e. the same
       // actuator the rule drives -> once A1 was OFF the sensor read 0, the OFF rule
       // kept firing and the machine never produced. Now: sinusoidal process signal
-      // over the sensor range; rate varies per machine so machines do not all
-      // switch at the same cycle (runtime frequency = rate / 10 rad per cycle).
+      // over the sensor range. v3: ONE common rate for all machines (plant load /
+      // dispatch profile). The default flow is a 99-machine series chain with no
+      // buffer slack and a machine only produces while ALL its actuators are ON, so
+      // per-machine phases multiplied the downtime (chain almost never fully ON:
+      // ~6 units / 1000 cycles). Synchronized: whole train ON ~73 % of the time,
+      // output ~29/h = 40/h bottleneck x duty. Same as what xlsx import yields
+      // (no timeParams column -> rate 1).
       s.behaviorType = 'time-based';
       s.linkedActuator = '';
       s.linkFunction = 'direct';
       s.timePattern = 'sinusoidal';
-      s.timeParams = { rate: Math.round((0.5 + (machineIdx % 10) / 10) * 100) / 100, min: from, max: to };
+      s.timeParams = { rate: COMMON_SENSOR_RATE, min: from, max: to };
     } else {
       s.behaviorType = 'random';
       s.linkedActuator = '';
@@ -281,6 +290,51 @@ function fillMachineBpAndRules(skuId, pa, machine, ruleIdBase, rulesOut, machine
   }
 }
 
+// ---------------------------------------------------------------------------
+// CAPACITY / OUTPUT POLICY (v2)
+// Unit = SKU units per hour (runtime: capacity * cycleSeconds / 3600 per cycle).
+// SKU1 "CT1 Gross Power" daily target 960 / 24 h = 40 / h, so the catalog's 40/h on the
+// main energy train (CT, generator, exhaust diverter, HRSG, steam turbine, STG, main
+// transformers) is the plant's real nameplate rate and is KEPT.
+// The default flow chains EVERY machine in series, so pure monitoring / control
+// equipment and auxiliary support systems also sit in the material path. In a real
+// plant they do not limit MWh output, so:
+//   - MONITORING / CONTROL (capacity <= 1 or name match below) -> 10000 / h
+//     (gas detection, weather station, CEMS, SCADA, protection/ESD panels,
+//      synchronization, grid/portfolio signal nodes, AI decision console)
+//   - AUXILIARY SUPPORT below the train rate (cooling tower cells 25/h, lube oil,
+//     AVR/excitation, startup packages, aux heat exchanger, SCR, MCC 60/h) -> 500 / h
+// outputType = 'continuous' for all CCPP areas: the product is energy (MWh), a flow,
+// so output accrues fractionally every cycle instead of waiting for whole parts in
+// each of ~99 chained machines (discrete needed ~600 cycles before the first unit).
+// ---------------------------------------------------------------------------
+const COMMON_SENSOR_RATE = 1; // sinusoidal rate shared by all rule sensors (see fillMachineBpAndRules)
+const MONITORING_CAPACITY = 10000;
+const AUX_CAPACITY = 500;
+const MONITORING_RE = /gas detection|weather station|decision support console|decision engine|cems|analy[sz]er rack|scada|historian|data interface|protection relay|emergency shutdown panel|synchronization panel|readiness signal|interface node/i;
+const AUX_RE = /cooling tower cell|lube oil system|avr|excitation|startup package|heat exchanger|scr reactor|motor control center|ups \/ dc/i;
+const MAIN_TRAIN_RE = /combustion turbine|generator|exhaust diverter|hrsg|steam turbine|main transformer/i;
+
+function applyCapacityPolicy(areas, changes) {
+  (areas || []).forEach((pa) => {
+    pa.outputType = 'continuous';
+    pa.isContinuous = true;
+    (pa.machineries || []).forEach((m) => {
+      const before = num(m.capacity, 100);
+      let after = before;
+      if (before <= 1 || MONITORING_RE.test(m.name)) {
+        after = Math.max(before, MONITORING_CAPACITY);
+      } else if (!MAIN_TRAIN_RE.test(m.name) && AUX_RE.test(m.name)) {
+        after = Math.max(before, AUX_CAPACITY);
+      }
+      if (after !== before) {
+        m.capacity = after;
+        if (changes) changes.push(`${pa.id}/${m.name}: ${before} -> ${after}`);
+      }
+    });
+  });
+}
+
 function fillPack(empty) {
   const pack = JSON.parse(JSON.stringify(empty));
   pack.skuSwitchingMode = pack.skuSwitchingMode || 'total';
@@ -290,6 +344,7 @@ function fillPack(empty) {
     'Auto-filled Combined Cycle from EMPTY: sequential flow P1→…→P46, per machine gt 20 %→true / lt 10 % →false on an independent time-based sensor0 (no sensor/actuator self-loop), random BP for other sensors, light AMBP. Catalog ids preserved, names trimmed.',
   ];
 
+  const capacityLog = [];
   let ruleId = Date.now();
   Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
     (areas || []).forEach((pa) => {
@@ -300,6 +355,9 @@ function fillPack(empty) {
     });
     trimPlantNames(areas || []);
     applyDefaultSequentialFlow(areas || []);
+    const capChanges = [];
+    applyCapacityPolicy(areas || [], capChanges);
+    if (skuId === 'SKU1') capacityLog.push(...capChanges);
     let machineIdx = 0;
     (areas || []).forEach((pa) => {
       (pa.machineries || []).forEach((m) => {
@@ -318,11 +376,32 @@ function fillPack(empty) {
       prod.dailyTarget = num(prod.dailyTarget, daily);
       prod.maximumSimulationVolume = num(prod.maximumSimulationVolume, Math.max(volume, daily));
       prod.defaultPercentage = num(prod.defaultPercentage, 50);
+      // fix/v4 (BUG-06 / productionUnit): explicit per-SKU target, additivity and unit.
+      // E1-E3 (SKU1-SKU3) are additive energy; E4-E10 are derived/aggregate signals that must not be
+      // summed into the plant total. totalTarget = volume (0 = no target, SKU never blocks the stop).
+      const additive = ADDITIVE_SKUS.has(skuId);
+      // volume 0 (E7, E9, E10): no totalTarget key -> legacy maximumSimulationVolume applies (open decision)
+      if (volume > 0) prod.totalTarget = volume; else delete prod.totalTarget;
+      prod.additive = additive;
+      prod.productionUnit = PRODUCTION_UNIT;
+      prod.unit = PRODUCTION_UNIT;
+      (areas || []).forEach((pa) => {
+        pa.skuData = { ...(pa.skuData || {}), additive, productionUnit: PRODUCTION_UNIT };
+        if (volume > 0) pa.skuData.totalTarget = volume; else delete pa.skuData.totalTarget;
+      });
     }
   });
 
+  pack.dropped.push(
+    'Capacity v2: main energy train (CT, generator, exhaust diverter, HRSG, steam turbine, STG, main transformers) kept at catalog 40/h = SKU1 daily target 960/24 h. Monitoring/control equipment (capacity <= 1 or gas detection, weather, CEMS, SCADA, protection/ESD, sync, grid/portfolio signal nodes, AI console) -> 10000/h; auxiliary support below train rate (cooling tower cells, lube oil, AVR/excitation, startup packages, aux heat exchanger, SCR, MCC) -> 500/h. Reason: the default flow chains every machine in series, so these would otherwise throttle the whole plant (capacity 1/h = ~1 unit per 1000 cycles).',
+    'outputType = continuous on all CCPP process areas (product = energy MWh): output accrues every cycle instead of whole parts per machine.',
+    `SKU1 capacity changes (${capacityLog.length}): ${capacityLog.join('; ')}`,
+  );
   return pack;
 }
+
+const ADDITIVE_SKUS = new Set(['SKU1', 'SKU2', 'SKU3']);
+const PRODUCTION_UNIT = 'MWh';
 
 function sku1Only(filled) {
   const pack = JSON.parse(JSON.stringify(filled));
@@ -348,82 +427,20 @@ function packToWorkbook(pack, title) {
     ['Flow', 'Sequential Process Start → machine chain → Process End'],
     ['Rules', 'Per machine: sensor0 > 20 % of range → A1 true, < 10 % → A1 false (sensor/actuator referenced by id)'],
     ['BP', 'First sensor time-based sinusoidal (independent of A1, no self-loop); others random; actuators linear/constant'],
+    ['Capacity', 'Main energy train 40/h (= 960/day target) kept; monitoring/control -> 10000/h; auxiliary support -> 500/h (not throughput-limiting in a real plant)'],
+    ['outputType', 'continuous on all areas (energy / flow product)'],
   ];
-  const skus = [[
-    'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',
-    'dailyMinimumVolume', 'dailyTarget', 'maximumSimulationVolume',
-    'skuSwitchingMode', 'communicationProtocol',
-  ]];
-  Object.entries(pack.skuProduction || {}).forEach(([skuId, prod]) => {
-    const displayName = (pack.processAreas?.[skuId] || []).map((pa) => pa.skuDisplayName).find(Boolean) || skuId;
-    skus.push([
-      skuId, displayName, prod.volume, prod.dailyVolume, prod.minimumSimulationVolume,
-      prod.dailyMinimumVolume, prod.dailyTarget, prod.maximumSimulationVolume,
-      pack.skuSwitchingMode, pack.communicationProtocol,
-    ]);
-  });
-  const pas = [['skuId', 'paId', 'paName', 'skuDisplayName', 'outputType', 'isContinuous', 'wipBinCapacity', 'wipBinName', 'wipBinType', 'wipBinCap']];
-  const flow = [['skuId', 'paId', 'paName', 'machineId', 'machineName', 'capacity', 'direction', 'type', 'name', 'processArea']];
-  const sensors = [['skuId', 'paId', 'machineName', 'sensorId', 'sensorName', 'from', 'to', 'unit', 'behaviorType', 'linkedActuator', 'linkFunction', 'timePattern', 'randomness']];
-  const actuators = [['skuId', 'paId', 'machineName', 'actuatorId', 'actuatorName', 'from', 'to', 'unit', 'motionType', 'motionParamsJson']];
-  const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution']];
-  const rules = [['skuId', 'paId', 'machineName', 'sensorName', 'comparison', 'value', 'actuatorName', 'command', 'groupLogic', 'comment']];
-
-  Object.entries(pack.processAreas || {}).forEach(([skuId, areas]) => {
-    (areas || []).forEach((pa) => {
-      if (Array.isArray(pa.wipBins) && pa.wipBins.length) {
-        pa.wipBins.forEach((wb) => {
-          pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), wb.name, wb.type || 'intermediate', num(wb.capacity, 100)]);
-        });
-      } else {
-        pas.push([skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete', !!pa.isContinuous, num(pa.wipBinCapacity, 100), '', '', '']);
-      }
-      (pa.machineries || []).forEach((m) => {
-        (m.inputSources || []).forEach((src) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'input', src.type, src.name, src.processArea]);
-        });
-        (m.outputDestinations || []).forEach((dest) => {
-          flow.push([skuId, pa.id, pa.name, m.id, m.name, num(m.capacity, 0), 'output', dest.type, dest.name, dest.processArea]);
-        });
-        (m.sensors || []).forEach((s) => {
-          sensors.push([skuId, pa.id, m.name, s.id || s.name, s.name, num(s.from), num(s.to), s.unit || '', s.behaviorType || '', s.linkedActuator || '', s.linkFunction || '', s.timePattern || '', num(s.randomness, 5)]);
-        });
-        (m.actuators || []).forEach((a) => {
-          actuators.push([skuId, pa.id, m.name, a.id || a.name, a.name, num(a.from), num(a.to), a.unit || '', a.motionType || '', JSON.stringify(a.motionParams || {})]);
-        });
-        Object.entries(m.ambp || {}).forEach(([family, cfg]) => {
-          ambp.push([skuId, pa.id, m.name, family, !!(cfg && cfg.enabled), (cfg && cfg.distribution) || '']);
-        });
-      });
-    });
-  });
-
-  (pack.plcLogic || []).forEach((rule) => {
-    const c = rule.conditions?.[0];
-    const a = rule.actions?.[0];
-    if (!c || !a) return;
-    rules.push([rule.sku, c.processArea, c.machine, c.sensor, c.comparison, c.value, a.actuator, a.command, rule.groupLogic || 'AND', rule.comment || '']);
-  });
-
-  const dropped = [['dropped'], ...((pack.dropped || []).map((d) => [d]))];
-  const wb = XLSX.utils.book_new();
-  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
-  add('README', readme);
-  add('SKUs', skus);
-  add('ProcessAreas', pas);
-  add('Flow', flow);
-  add('Rules', rules);
-  add('Sensors', sensors);
-  add('Actuators', actuators);
-  add('AMBP', ambp);
-  add('Dropped', dropped);
-  return wb;
+  // fix/v5: sheets/columns shared with the PLC Logic UI export (incl. optional v5 columns)
+  return sharedPackToWorkbook(XLSX, pack, readme);
 }
 
 console.log('Loading EMPTY…');
 const empty = JSON.parse(fs.readFileSync(EMPTY_PATH, 'utf8'));
 console.log('Filling…');
 const filled = fillPack(empty);
+// fix/v5: generic runtime fields with neutral defaults (totalTarget = maximumSimulationVolume,
+// additive = true, productionUnit) -> SKUs columns + skuData; plant-level fields stay unset.
+applyRuntimeDefaults(filled, { fillTotalTarget: false }); // CCPP: totalTarget set above (volume-based; E7/E9/E10 keep the legacy fallback)
 console.log('rules', filled.plcLogic.length, 'skus', Object.keys(filled.processAreas).length);
 
 fs.writeFileSync(OUT_JSON, JSON.stringify(filled));

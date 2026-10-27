@@ -66,6 +66,12 @@ Do **not** write dotted tags like `P1.M1.S1` into rules. Sensor state is keyed `
 
 Names must match the catalog **exactly** (case and spacing). Unknown names = invalid.
 
+**Ids must be unique, names need not be (v6).** Real catalogs repeat names: Grain 2 has two process areas named `"Sifting"` (P6 in every SKU, P8 in the SKUs with secondary milling) and machines with several sensors of the same name (`Moisture Control System 1`: three `"Moisture/Humidity Sensors"`, P4M1S1/S6/S7). Rules:
+- Every PA / machine / sensor / actuator `id` must be unique in its parent. Never reuse an id for a different object.
+- PLC Logic import (UI, since fix v6) matches a pack item to the plant item **by id first**; the name is only a fallback when no plant item has that id. Before v6 it took the first item whose id **or** name matched: P8's settings and flows went onto P6, P8 stayed unwired (SKU2 chain broken, 0 output), and only the first of the same-name sensors got its behaviour. So a pack must carry the catalog ids, otherwise duplicate names are ambiguous again.
+- Rules: reference sensor and actuator by **id** (a name like `"Moisture/Humidity Sensors"` is ambiguous).
+- Flows (`inputSources` / `outputDestinations`) reference the PA by name; with duplicate PA names the runtime picks the area that contains the referenced machine, so machine names must stay unique across same-name areas (Sifter 1–5 in P6, Sifter 6–9 in P8). Prefer unique PA names in new catalogs.
+
 **Names: trim and prefer ids in rules.** Some catalogs carry leading/trailing spaces (CCPP EMPTY had 37 PA names and 3 sensor names like `" LNG inlet pressure"`). When generating a pack, trim `name` on PAs, machines, sensors and actuators. But PLC Logic import matches existing plant objects by id or name and does **not** rename them, so a live plant may still hold the untrimmed name. Rules should therefore reference **sensor and actuator by `id`** (`"P1M1S1"`, `"P1M1A1"`), which the runtime accepts and which spacing cannot break. `condition.machine` / `action.machine` must stay the machine **name** (no id lookup there), so machine names must be trimmed consistently in the pack and the plant.
 
 ---
@@ -108,6 +114,39 @@ Real Sprite Mongo (`skuProduction`) has **no** `name` field. Display name lives 
 - Keys are SKU **ids**.
 - UI Commit writes `volume` / `dailyVolume` / `minimumSimulationVolume` / `dailyMinimumVolume` / `maximumSimulationVolume`. Sprite also has `dailyTarget` (same as daily volume in daily mode) plus live counters `total`, `dailyTotal`, `defects`, `lastDayChecked` — **do not generate live counters**.
 - Do not invent extra SKU keys.
+- **Optional (runtime fix v4)** per SKU, in `skuProduction[sku]` **and** in `skuData` of the SKU's first PA (init reads `skuData` of the first PA):
+  - `totalTarget` — per-SKU total target for `skuSwitchingMode: "total"`. Takes precedence over the legacy `maximumSimulationVolume` (which stays the fallback). Omit (do not write 0) for SKUs without a target. In total mode the simulation stops with `stopReason` "All SKU total targets met" when every SKU that has a target reached it.
+  - `additive` — `false` for derived / aggregate SKUs (e.g. plant total = sum of trains). Only additive SKUs count toward the plant-level `totalProductionTarget`. Default `true`.
+  - `productionUnit` — unit of the finished product (e.g. `"MWh"`, `"t"`, `"bottles"`); shown in `productionCounts[...].unit`, `skuProduction[sku].unit` and the dashboard. Default `"units"` (v5; v4 showed `"parts"`).
+- These fields are **generic** (any simulation, not CCPP-specific). Safe defaults when missing: `totalTarget` → `maximumSimulationVolume` (old behaviour), `additive` → `true`, `productionUnit` → `"units"`.
+- Since v5 they survive **both** imports: JSON (`skuProduction[sku]` and/or `skuData`) and xlsx (optional columns, see **Optional xlsx columns (v5)** below). Importing writes them into `skuData` of every area of that SKU.
+- **Optional plant-level fields (v5)** at the top level of the pack (next to `skuSwitchingMode`), stored in `data.*` of the vCPPS document:
+  - `totalProductionTarget` — plant target (sum of additive SKUs). `0` = no plant target. Omit to keep the plant's current value (the template must not override the plant by accident).
+  - `cycleTimeSeconds` — model seconds per simulation cycle (wins when > 0). Omit → runtime default: the measured interval between cycles (fallback 5 s).
+  - `cycleTimeSource` — only `"fixed"` has a meaning: legacy 5 model seconds per cycle when `cycleTimeSeconds` is not set. Omit → measured interval.
+
+### Optional xlsx columns (v5)
+
+All new columns are **optional**. Missing column or empty cell = "not set" → the importer uses the old default, so xlsx files without these columns import exactly as before. Booleans: `TRUE`/`FALSE` (also `true`/`false`/`1`/`0`/`yes`/`no`); numbers may be numeric or text cells.
+
+| Sheet | Column | Meaning | Empty → |
+|---|---|---|---|
+| SKUs | `totalTarget` | per-SKU total target | `maximumSimulationVolume` |
+| SKUs | `additive` | counts toward plant target | `true` |
+| SKUs | `productionUnit` | unit label of the finished product | `"units"` |
+| SKUs | `totalProductionTarget` | plant target (first row with a value is used; write it on every row or on the first) | plant value unchanged |
+| SKUs | `cycleTimeSeconds` | model seconds per cycle (plant-level, same rule) | runtime default |
+| SKUs | `cycleTimeSource` | `fixed` = legacy 5 s per cycle (plant-level, same rule) | measured interval |
+| ProcessAreas | `skuDataJson` | the area's `skuData` object as JSON text | not changed |
+| Flow | `share` | relative weight of an **output** destination (e.g. 3 and 1 = 75 %/25 %) | equal split |
+| Flow | `machineJson` | `{"isGrouped":true,"groupWith":"…","batchSize":4}` (only non-default grouping) | `false` / `""` / `1` |
+| Sensors | `timeParamsJson` | sensor `timeParams` as JSON | `{rate:1,min:from,max:to}` |
+| Sensors | `linkParamsJson` | sensor `linkParams` as JSON | `{multiplier:1,offset:0}` |
+| Sensors | `constantValue` | constant sensor value (`0` is a valid value) | `null` |
+| Sensors | `errorRate` | sensor error rate | `0` |
+| AMBP | `paramsJson` | full AMBP family parameters as JSON (`enabled` comes from the `enabled` column) | built-in defaults |
+
+The PLC Logic UI export and the fill scripts (`industry-templates/_shared/sm-pack-workbook.js`) write all of these columns; an xlsx written this way imports to exactly the same configuration as the matching JSON (tested field by field: `tests/xlsx/run-xlsx-tests.js`).
 
 ---
 
@@ -177,6 +216,9 @@ Safe default = `applyDefaultSequentialFlow()` (source-buffer chain):
 
 - `inputSources[].type` / `outputDestinations[].type`: `"wipBin"` | `"machine"`
 - `processArea` here is the **name** (`"Bottling Area"`), not `P1`, except `"System"` for start/end.
+- **Runtime fix v4:** a machine with several `outputDestinations` splits its output between them (material is conserved). Optional `share` per destination is a relative weight (e.g. `3` and `1` = 75 % / 25 %); without `share` the split is equal. Earlier runtimes copied the full output to every destination. xlsx: column `share` on the Flow sheet (output rows, v5).
+- **Runtime fix v4:** the `finished` bin (Process End) never blocks the line: when it reaches its capacity it is dispatched (emptied) into `finishedArchive.bySku[sku]` (`added`, `dispatched`, `dispatches`). Size `Process Start` (type `input`) for the whole run, it is the raw/fuel supply.
+- Hybrid machines (`productionMode: "hybrid"`, `inputMode`, `outputMode`, `conversionRatio`): `conversionRatio` = output units per input unit and applies to the material sent downstream (v4).
 - Do **not** wire “this machine output → next machine”. The next machine’s **input** points at the previous machine; the previous machine’s **output** is itself until the last hop.
 
 ---
@@ -335,7 +377,7 @@ Correct (condition sensor is an independent process variable; thresholds with hy
 
 (Rules abridged: real output still needs every field from §3.)
 
-Allowed alternatives for the condition sensor: `random`, `time-based` (any pattern), `constant`, or `linked` to a **different** actuator that does not depend on the driven one. A linked sensor is fine as feedback/monitoring as long as **no rule uses it to switch the actuator it is linked to**. Vary `timeParams.rate` between machines (e.g. 0.5–1.4) so all machines do not switch on the same cycle.
+Allowed alternatives for the condition sensor: `random`, `time-based` (any pattern), `constant`, or `linked` to a **different** actuator that does not depend on the driven one. A linked sensor is fine as feedback/monitoring as long as **no rule uses it to switch the actuator it is linked to**. In a long **series chain** (default sequential flow) use **one common `timeParams.rate`** for these rule sensors (a shared plant load / dispatch profile): a chained machine produces only while all its actuators are ON and the hop buffers hold at most one cycle of the next machine's capacity, so independent ON/OFF phases multiply the downtime (CCPP, 99 machines with rates 0.5–1.4: ~6 units / 1000 cycles; common rate: ~41 units / 1000 cycles = 40/h × ~73 % duty). Different rates are only reasonable for short lines or machines separated by real buffers (WIP bins).
 
 If the intent really is "keep running once started" (self-holding), the start condition must come from an independent sensor: add a rule `independentSensor gt X → A "true"` and never add an OFF rule on the linked sensor.
 
@@ -353,13 +395,30 @@ Runtime guard (since branch `fix/ccpp-production-hardening`): `evaluate-rules` e
 
 - `material-flow` chains machines in series; the slowest machine sets the plant rate. `capacity` is units per **hour**, scaled by cycle time (`capacity · cycleSeconds / 3600` per cycle).
 - Pure monitoring/auxiliary equipment (analysers, CEMS, metering, fire & gas, control rooms, transformers, water treatment side streams…) should **not** be in the material chain. If the tool forces them into the chain, give them a high `capacity` (≥ the line's real throughput, e.g. 10× the main machine) so they never bottleneck. CCPP SKU1 chains 99 machines; several have `capacity: 1` → max ≈ 1 unit/h for the whole plant, and with discrete output and a 45 s cycle the first unit appears only after many cycles.
+- **Keep the real bottleneck, remove fake ones.** Set the main value-adding train to the rate that matches the SKU target (`dailyVolume / 24` units per hour), and lift everything that does not limit output in reality. Policy used for CCPP (fill script v2, Oct 2026):
+  - main energy train (combustion turbines, generators, exhaust diverters, HRSG sections, steam turbine, STG, main transformers): catalog **40/h** kept (= SKU1 daily target 960 / 24 h)
+  - monitoring / control (capacity ≤ 1, gas detection, weather station, CEMS, SCADA/historian, protection & ESD panels, synchronization, grid/portfolio signal nodes, AI console): **10000/h**
+  - auxiliary support below the train rate (cooling tower cells 25/h, lube oil, AVR/excitation, startup packages, aux heat exchanger, SCR, MCC/UPS): **500/h**
+- **Material conservation (runtime, fix/material-conservation).** `material-flow` reads and consumes a machine's input from the same buffer: the upstream machine's own buffer when it outputs to itself (source-buffer wiring), or the current machine's inbox when the upstream machine outputs to it (destination-buffer wiring). Before this fix a machine whose upstream buffer was empty produced from its own buffer without consuming anything, so downstream machines in destination-buffer chains (e.g. CCPP) produced far more than they received (last machine 366 units vs 1.8 from the 40/h train in 150 cycles). Expected throughput is now ≈ bottleneck capacity × fraction of time the whole chain is ON.
+- **Pipeline fill time.** With `discrete` output every chained machine must finish a whole unit before passing it on; a 40/h machine at a 5 s cycle needs ≈ 18 ON-cycles per unit, so ~17 such machines in series delay the first finished unit by several hundred cycles (CCPP v1: ~600 cycles even after the 1/h fix; at a 45 s wall-clock inject that is ~7.5 h). Check: first output cycle ≈ Σ over chained machines of `3600 / (capacity · cycleSeconds · dutyCycle)`, keep it in the low hundreds.
 - Every actuator of a chained machine must be able to be ON (all-actuators-ON rule), so do not put never-switched or always-0 actuators on chained machines, or give them a `constant` motion with `value > 0`.
 
 ### Rule S4 — `outputType`
 
-- Use `"continuous"` for process-industry areas where the product is a flow or quantity (MWh, m³, t, kg, Nm³): power plants, gas, chemicals, grain milling, liquids before filling. Continuous output adds fractional amounts every cycle, so counters move immediately.
+- Use `"continuous"` for process-industry areas where the product is a flow or quantity (MWh, m³, t, kg, Nm³): power plants, gas, chemicals, grain milling, liquids before filling. Continuous output adds fractional amounts every cycle, so counters move immediately. CCPP FILLED v2 uses `continuous` on all 46 areas.
 - Use `"discrete"` only for countable units (bottles, tyres, cartons). Discrete output accumulates fractional work and only counts whole parts, so with low capacity it can look like "nothing happens" for a long time.
 - For hybrid lines (continuous in, discrete out, e.g. liquid → bottles) use `"discrete"` on the filling/packing PA and `"continuous"` upstream.
+
+### Rule S5 — input bin vs plant target (v6)
+
+On a fresh run in `total` mode the runtime (`init`) tops every `input` bin (`Process Start`) up to `data.totalProductionTarget` when that is larger than the bin level, and `material-flow` then clamps the bin to its `capacity` (known issue BUG-08: the excess disappears in cycle 0, harmless but it shows as a conservation loss). Give `Process Start` a capacity that covers the whole run: ≥ the largest SKU `totalTarget` and ≥ the plant `totalProductionTarget` you expect (CCPP and Grain 2: 100000).
+
+### Real cases fixed in v6 (same pattern as CCPP)
+
+- **Grain and Cereal 2 FILLED** (2164 rules): the fill script set sensor0 `linked`/`direct` to A1 and wrote `sensor0 gt mid → A1 true / lt mid → A1 false` → 2164 self-loops (S1), 1526 thresholds unreachable (S2, sensor reads 0–1). Plus the series chain held utilities with 12–15/h (Water Softener, Maintenance Hoist, Sanitation) and every area `discrete`. Result: 0 output. Fixed in `fill-grain-empty.js`: sensor0 time-based sinusoidal (common rate 1), ON `gt` 20 % / OFF `lt` 10 % of range, ids; support / utility / QC analyzers 10000/h; value-adding train kept (bottleneck Palletizing 35/h); all areas `continuous`; Process Start 100000.
+- **Tire Line 101010**: Tire Builder rule sensor `Ply Tension` (100–150) linked `direct` to `Bead Clamp` (0–1) = the actuator the rule drives (S1) and `gte 120` unreachable (S2). The machine never started, Curing Press and Inspection starved. Fixed in `tire_line/fill-tire-line.js` with the shared helper; capacities kept (Curing Press 60/h = 1440/day is the real bottleneck).
+
+**Automatic check:** `industry-templates/_shared/rule-safety.js` → `checkRuleSafety(pack)` returns every S1 (direct and indirect self-loop) and S2 (unreachable threshold, ON ≤ OFF) violation; `applyRuleSafety(pack, { rate })` rewrites a pack's rules the safe way (independent time-based sinusoidal condition sensor, ON 20 % / OFF 10 %, ids). The grain and tire fill scripts refuse to write a pack with violations. Run it on every generated pack.
 
 ### Pre-output checklist for rules
 
@@ -367,6 +426,8 @@ Runtime guard (since branch `fix/ccpp-production-hardening`): `evaluate-rules` e
 2. ON/OFF thresholds inside the reachable band of the condition sensor (for linked sensors, also the actuator range), ON > OFF.
 3. Sensor/actuator referenced by `id`; PA by `id`; machine by trimmed `name`.
 4. No machine in the chain with a capacity far below its neighbours unless intended.
+5. Ids unique per parent; no rule references an object by a name that occurs twice.
+6. `checkRuleSafety(pack)` (see `_shared/rule-safety.js`) returns an empty list.
 
 ---
 
@@ -555,7 +616,7 @@ Mongo dumps do **not** keep PLC `protocol` in sync with this field:
 - `example.json`: `"MQTT"` vs PLC `"OPC UA"`
 - Grain: `"mixed"` and PLC `"opcua"` — **do not emit `mixed`**. It is not a PLC Logic radio value.
 
-Do not emit per-tag MQTT topics. Do not overwrite `data.productionTime` / `simulationSpeedMultiplier` / `totalProductionTarget` unless asked — `create_vcpps` already set them.
+Do not emit per-tag MQTT topics. Do not overwrite `data.productionTime` / `simulationSpeedMultiplier` / `totalProductionTarget` unless asked — `create_vcpps` already set them. (Pack-level `totalProductionTarget` / `cycleTimeSeconds` / `cycleTimeSource` are optional — emit them only when the user asks for them.)
 
 ---
 

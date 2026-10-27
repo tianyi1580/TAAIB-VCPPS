@@ -65,6 +65,35 @@ Same pattern still needed for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `s
 
 ---
 
+## Intelligence Layer (Gate A / CP01)
+
+Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
+
+### I1. Live model files (`trained_model.pkl` / `scaler.pkl`)
+
+**Status:** open — deferred (ML / deploy). **Does not block Gate A or CP01.**  
+**Priority:** medium (scores when ML delivers)  
+**Owns:** anomaly / forecast / PdM **scores** only. Slide 17 MIG-15/16. **Not** CP02. **Not** CP03 job queue.  
+**Closed without this item:** Gate A + **CP01 PASS** 2026-10-20 — see worklog entry *Gate A / CP01 PASS (models waived → I1)*.
+
+**Still missing on the live Intelligence host (when someone wants real scores):**
+
+- `/app/models/live/anomaly/trained_model.pkl` + `scaler.pkl`
+- Same for forecast / PdM under `models/live/{forecast,pdm}/`
+
+**Already correct (MIG-16):** UI says model unavailable; no fabricated score. That is enough for Gate A close. Dropping `.pkl` later is this open point, not a reopen of CP01.
+
+### I2. CP04 remainder (after NEG-04)
+
+**Status:** open  
+**Priority:** next after CP03 PASS (2026-10-20)  
+
+**Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
+
+**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant.
+
+---
+
 ## Hygiene (optional)
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.
