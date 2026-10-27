@@ -42,6 +42,16 @@ def test_required_checks_are_present_and_setup_does_not_ignore_errors():
                for x in config["check:workbench"]["script"])
 
 
+def test_validation_uses_dedicated_docker_runner_and_preserves_deployment_tags():
+    config = pipeline()
+    assert config["default"]["tags"] == ["intelligence-validation"]
+    for name, job in config.items():
+        if name.startswith("deploy-"):
+            assert job["tags"] and "intelligence-validation" not in job["tags"]
+        elif name.startswith(("check:", "security:")):
+            assert job.get("tags", config["default"]["tags"]) == ["intelligence-validation"]
+
+
 def test_real_parser_and_model_checks_cannot_silently_use_test_doubles():
     config = pipeline()
     ingestion = "\n".join(config["check:ingestion"]["script"])

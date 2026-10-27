@@ -2,6 +2,8 @@
 
 The pipeline runs on branch pushes and merge requests; deployments retain their existing main-only rules. Every required install and check fails on error. Python services have separate dependency environments. Node 22 runs the Workbench tests and type/build checks. Reports are retained even when a job fails.
 
+Validation jobs require a project Docker-executor runner tagged `intelligence-validation`. Existing deployment shell runners may accept untagged jobs and ignore `image`/`services`; they must not receive these checks. Deployment jobs retain their own host tags. GitLab-hosted runner identity verification is separate from project-runner execution. A maintainer must provide an online runner with this tag for repeatable validation; a local Docker runner proves the pipeline but is available only while that runner is running.
+
 Run Python suites from the repository root with the matching `requirements/*.txt` in a fresh Python 3.12 virtual environment. The legacy RAG runtime uses Python 3.11 and its own runtime requirements, independently of the newer Workbench. Ingestion requires Java 17+; its CI job asserts Java and OpenDataLoader are present before testing. The real Mongo/Qdrant/model E2E is a distinct job; a skipped real-services test in the unit suite is not acceptance.
 
 Commands are the job scripts in `.gitlab-ci.yml`. Use `PYTHON_DOTENV_DISABLED=1`, `PYTHONDONTWRITEBYTECODE=1`, and `pytest -p no:cacheprovider` to avoid local deployment credentials and tracked bytecode. Never run deployment commands to validate YAML. The configuration test also parses each deployment shell script with `bash -n` without executing it.

@@ -5,6 +5,9 @@ variables:
 stages:
 - test
 - deploy
+default:
+  tags:
+  - intelligence-validation
 .python-check:
   stage: test
   image: python:3.12-slim-bookworm
