@@ -1,2 +1,2 @@
 opendataloader-pdf==2.5.12
-pymongo==4.6.0
+pymongo==4.18.3

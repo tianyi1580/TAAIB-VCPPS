@@ -1,0 +1,4 @@
+-r test.txt
+-r ../../../services/rag-ingest/requirements.txt
+-r ../../rag_fixtures/requirements-fixtures.txt
+httpx==0.28.1

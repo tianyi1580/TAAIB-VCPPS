@@ -1,0 +1,13 @@
+# Validation before integration
+
+The pipeline runs on branch pushes and merge requests; deployments retain their existing main-only rules. Every required install and check fails on error. Python services have separate dependency environments. Node 22 runs the Workbench tests and type/build checks. Reports are retained even when a job fails.
+
+Run Python suites from the repository root with the matching `requirements/*.txt` in a fresh Python 3.12 virtual environment. The legacy RAG runtime uses Python 3.11 and its own runtime requirements, independently of the newer Workbench. Ingestion requires Java 17+; its CI job asserts Java and OpenDataLoader are present before testing. The real Mongo/Qdrant/model E2E is a distinct job; a skipped real-services test in the unit suite is not acceptance.
+
+Commands are the job scripts in `.gitlab-ci.yml`. Use `PYTHON_DOTENV_DISABLED=1`, `PYTHONDONTWRITEBYTECODE=1`, and `pytest -p no:cacheprovider` to avoid local deployment credentials and tracked bytecode. Never run deployment commands to validate YAML. The configuration test also parses each deployment shell script with `bash -n` without executing it.
+
+Secret scanning covers all Git-tracked regular files regardless of extension, size or fixture directory. It also scans new untracked source files locally, excluding Git-ignored data. Matching output contains only path, rule, line and a fingerprint. The baseline contains only fingerprints of inherited findings at the audited commit: unverified inherited entries remain security debt, not safe credentials. Explicit synthetic entries allow only their exact fingerprints. A new value or new location fails the job. Remove/rotate inherited credentials with the responsible service owner; do not regenerate the baseline to approve new findings. Synthetic placeholders are recognized by their value, not by their directory.
+
+Dependency scanning resolves each service's actual runtime requirements separately with uv, then audits the entire pinned transitive closure with pip-audit; the frontend uses its lockfile and npm audit. `uv.toml` records exact PySpark 4.2.1 source metadata (including all optional requirements and its PKG-INFO digest) to avoid downloading its bundled JVM distribution merely to resolve an audit; it does not exclude PySpark or its dependencies. Reports are uploaded and findings fail their jobs. A local test pass is not a clean vulnerability report or an actual GitLab pipeline result. No audit findings are ignored automatically.
+
+The local baseline probe and current implementation map are in `docu/intelligence-baseline.md`. Client deployment/OIDC/ERP validation requires the approved environment; local fake-host and unavailable-source observations are explicitly identified.

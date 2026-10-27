@@ -7,6 +7,10 @@ from backend.app import run_jobs
 
 class RunComputeWorkerTests(unittest.TestCase):
     def setUp(self):
+        # run_loop sets the executor mode; restore it before other test classes run.
+        environment = patch.dict("os.environ")
+        environment.start()
+        self.addCleanup(environment.stop)
         run_jobs.reset_run_jobs_for_tests()
 
     def tearDown(self):

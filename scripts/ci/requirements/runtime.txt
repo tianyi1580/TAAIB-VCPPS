@@ -1,0 +1,4 @@
+-r test.txt
+-r ../../../services/ws-d-knowledge-rag/requirements.txt
+httpx==0.28.1
+numpy==2.3.5

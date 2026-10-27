@@ -1,6 +1,149 @@
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
+
+stages:
+- test
+- deploy
+.python-check:
+  stage: test
+  image: python:3.12-slim-bookworm
+  variables:
+    PYTHONDONTWRITEBYTECODE: '1'
+    PYTHON_DOTENV_DISABLED: '1'
+  before_script:
+  - apt-get update && apt-get install -y --no-install-recommends git
+  - python -m venv /tmp/check-env
+  - . /tmp/check-env/bin/activate
+  - pip install --upgrade pip
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+    - reports/
+    reports:
+      junit: reports/*.xml
+check:configuration:
+  extends: .python-check
+  script:
+  - pip install -r scripts/ci/requirements/test.txt
+  - pytest scripts/ci/tests -q -p no:cacheprovider --junitxml=reports/configuration.xml
+check:backend:
+  extends: .python-check
+  script:
+  - pip install -r scripts/ci/requirements/backend.txt
+  - pip check
+  - PYTHONPATH=. pytest backend/tests -q -p no:cacheprovider --junitxml=reports/backend.xml
+  - python scripts/ci/baseline_probe.py --out reports/baseline.json
+check:rag-runtime:
+  extends: .python-check
+  image: python:3.11-slim-bookworm
+  script:
+  - pip install -r scripts/ci/requirements/runtime.txt
+  - pip check
+  - PYTHONPATH=services/ws-d-knowledge-rag pytest scripts/ci/runtime_tests -q -p no:cacheprovider --junitxml=reports/runtime.xml
+check:workbench:
+  extends: .python-check
+  script:
+  - pip install -r scripts/ci/requirements/workbench.txt
+  - pip check
+  - PYTHONPATH=services/five-source-workbench/src pytest services/five-source-workbench/tests services/ws-b-knowledge-rag/tests
+    -q -p no:cacheprovider --junitxml=reports/workbench.xml
+  - PYTHONPATH=services/five-source-workbench/src python services/five-source-workbench/scripts/run_question_matrix.py
+    --mode fixture --out-dir reports
+  - PYTHONPATH=services/five-source-workbench/src python services/five-source-workbench/scripts/run_failure_permutations.py
+    --out-dir reports
+  - python scripts/track1-regression/run.py
+check:ingestion:
+  extends: .python-check
+  script:
+  - apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless
+  - pip install -r scripts/ci/requirements/ingestion.txt
+  - pip check
+  - java -version
+  - python -c "import opendataloader_pdf; import shutil; assert shutil.which('java')"
+  - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests -q -p no:cacheprovider --junitxml=reports/ingestion.xml
+  - pytest scripts/rag_fixtures/tests -q -p no:cacheprovider --junitxml=reports/fixtures.xml
+check:embeddings:
+  extends: .python-check
+  script:
+  - pip install -r scripts/ci/requirements/embeddings.txt
+  - pip check
+  - PYTHONPATH=services/embeddings pytest services/embeddings/tests -q -p no:cacheprovider --junitxml=reports/embeddings.xml
+check:frontend:
+  stage: test
+  image: node:22.16.0-bookworm-slim
+  script:
+  - cd frontend
+  - npm ci --ignore-scripts --no-audit --no-fund
+  - npm run test:workbench
+  - npm run build
+  artifacts:
+    when: always
+    paths:
+    - frontend/dist/
+    expire_in: 1 week
+security:credentials:
+  extends: .python-check
+  script:
+  - python scripts/security_scan.py --report reports/credentials.json
+security:python-dependencies:
+  extends: .python-check
+  image: python:3.11-slim-bookworm
+  parallel:
+    matrix:
+    - MANIFEST:
+      - backend/requirements.txt
+      - services/ws-b-knowledge-rag/requirements.txt
+      - services/ws-c-agentic-orchestration/requirements.txt
+      - services/ws-d-knowledge-rag/requirements.txt
+      - services/rag-ingest/requirements.txt
+      - services/embeddings/requirements.txt
+  script:
+  - pip install -r scripts/ci/requirements/security.txt
+  - mkdir -p reports
+  - uv --config-file scripts/ci/uv.toml pip compile "$MANIFEST" --python-version 3.11 --no-annotate --no-header --output-file reports/resolved-requirements.txt
+  - pip-audit --timeout 60 --progress-spinner off --disable-pip --no-deps --requirement reports/resolved-requirements.txt --format json --output reports/python-dependencies.json
+security:frontend-dependencies:
+  stage: test
+  image: node:22.16.0-bookworm-slim
+  script:
+  - mkdir -p reports
+  - cd frontend
+  - npm audit --package-lock-only --audit-level=low --json > ../reports/frontend-dependencies.json
+  artifacts:
+    when: always
+    paths:
+    - reports/frontend-dependencies.json
+    expire_in: 1 week
+check:rag-services:
+  extends: .python-check
+  image: python:3.11-slim-bookworm
+  services:
+  - name: mongo:7.0.16
+    alias: mongo
+  - name: qdrant/qdrant:v1.19.1
+    alias: qdrant
+  variables:
+    MONGO_URI: mongodb://mongo:27017
+    QDRANT_URL: http://qdrant:6333
+    EMBEDDINGS_URL: http://127.0.0.1:8080
+    EMBEDDING_MODEL: BAAI/bge-small-en-v1.5
+    EMBEDDING_MODEL_REVISION: 5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
+    EMBEDDING_MODEL_PATH: /tmp/embedding-model
+    RAG_INGEST_SOURCE: services/rag-ingest
+  script:
+  - apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless
+  - pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
+  - pip install -r services/embeddings/requirements.txt -r services/rag-ingest/requirements.txt
+  - pip check
+  - python scripts/ci/prepare_embeddings.py
+  - python -m uvicorn app:app --app-dir services/embeddings --host 127.0.0.1 --port 8080 > /tmp/embeddings.log 2>&1
+    &
+  - python scripts/ci/wait_services.py
+  - python scripts/sprint1-closeout/verify_ingestion.py --out reports/ingestion --source-commit "$CI_COMMIT_SHA"
+  - RAG_E2E=1 PYTHONPATH=services/rag-ingest python -m unittest tests.test_e2e_services -v
+
 deploy-database:
   stage: deploy
   tags:
@@ -13,9 +156,13 @@ deploy-database:
     - echo "Waiting for MongoDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
-    - MONGO_VER=$(docker exec mongo mongosh --quiet --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval 'db.version().split(".").slice(0,2).join(".")' 2>/dev/null | tail -1)
+    - |
+      MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD)}"
+      test -n "$MONGO_PASS"
+      MONGO_VER=$(docker exec mongo mongosh --quiet --username "${MONGO_ADMIN_USER:-taaib-mongo-admin}" --password "$MONGO_PASS" --authenticationDatabase admin --eval 'db.version().split(".").slice(0,2).join(".")' | tail -1)
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
-    - 'docker exec mongo mongosh --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
+    - |
+      docker exec mongo mongosh --username "${MONGO_ADMIN_USER:-taaib-mongo-admin}" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Re-apply Timescale TCP 6543 allowlist (Docker may rewrite iptables; see README)"
@@ -23,7 +170,10 @@ deploy-database:
     - echo "TimescaleDB schema (sensor_telemetry) auto-inits via docker-entrypoint-initdb.d on first empty volume only"
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
-    - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q== || echo "Database basyx already exists, skipping"
+    - |
+      INFLUX_TOK="${INFLUX_ADMIN_TOKEN:-$(docker exec influxdb printenv INFLUX_TOKEN)}"
+      test -n "$INFLUX_TOK"
+      docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token "$INFLUX_TOK" || echo "Database creation failed or already exists; inspect InfluxDB state"
     - docker restart nginxdb
     - docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "nginxdb|oauth2-influx|influx-token|influxdb|timescaledb|oauth2-proxy" || true
     - curl -sI https://influxdb.tiemac.com/ | head -20 || true

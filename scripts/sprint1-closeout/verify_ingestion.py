@@ -46,7 +46,9 @@ def run(args):
     # Prevent accidental use of client endpoints/configuration; only the named local stack.
     require(settings.mongo_uri == 'mongodb://mongo:27017', 'Expected the local review MongoDB')
     require(settings.qdrant_url == 'http://qdrant:6333', 'Expected the local review Qdrant')
-    require(settings.embeddings_url == 'http://embeddings:8080', 'Expected the local review embeddings')
+    # The local compose model has a service alias; CI starts it inside the job.
+    require(settings.embeddings_url in {'http://embeddings:8080', 'http://127.0.0.1:8080'},
+            'Expected the local review embeddings')
     suffix = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '_' + uuid.uuid4().hex[:8]
     database = 'sprint1_review_' + suffix
     collection = database + '__bge_small_en_v1_5__384'
