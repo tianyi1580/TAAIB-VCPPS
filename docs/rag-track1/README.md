@@ -17,6 +17,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [api.md](api.md) | External contracts, proposed internal interfaces and CLI status |
 | [delivery-plan.md](delivery-plan.md) | Tasks, owners, dependencies, tests, delivery and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
+| [client-access.md](client-access.md) | Client API endpoints and credentials received on 27 Oct (vcpps-api, LLM, Spark master) |
 
 ## 1. Goal
 
