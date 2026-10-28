@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import { adminApi } from '../../api/subscriptionApi';
+import StarterUseCaseDocumentsAdmin from '../../features/starter-documents/components/StarterUseCaseDocumentsAdmin.vue';
+import { createTaaibStarterDocumentAdminApi } from '../../features/starter-documents/taaibAdminApi';
 
 const props = defineProps<{
   canWrite: boolean;
@@ -59,6 +61,8 @@ const markForm = ref({
   active: true,
 });
 const editingTemplateId = ref('');
+const documentsTemplate = ref<IndustryTemplate | null>(null);
+const starterDocumentApi = shallowRef(createTaaibStarterDocumentAdminApi());
 const presentationForm = ref({
   summary: '',
   defaultStartRoute: '',
@@ -189,7 +193,17 @@ async function unmarkIndustryStarter(id: string) {
   }
 }
 
+function openStarterDocuments(tpl: IndustryTemplate) {
+  documentsTemplate.value = tpl;
+  editingTemplateId.value = '';
+}
+
+function closeStarterDocuments() {
+  documentsTemplate.value = null;
+}
+
 function startPresentationEdit(tpl: IndustryTemplate) {
+  documentsTemplate.value = null;
   editingTemplateId.value = tpl.id;
   presentationForm.value = {
     summary: tpl.summary || '',
@@ -319,6 +333,12 @@ defineExpose({ load });
               >Activate</button>
               <button
                 v-if="canWrite"
+                class="text-sky-300 hover:underline"
+                :disabled="saving"
+                @click="openStarterDocuments(tpl)"
+              >Starter documents</button>
+              <button
+                v-if="canWrite"
                 class="text-teal-300 hover:underline"
                 :disabled="saving"
                 @click="startPresentationEdit(tpl)"
@@ -338,6 +358,21 @@ defineExpose({ load });
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <div v-if="documentsTemplate && canWrite" class="mb-8">
+      <div class="flex items-center justify-between gap-3 mb-3">
+        <h3 class="font-semibold text-[#ECBE41]">
+          Starter documents — <span class="font-mono text-sm text-gray-300">{{ documentsTemplate.templateId }}</span>
+        </h3>
+        <button class="text-xs text-gray-400 hover:text-gray-200" type="button" @click="closeStarterDocuments">Close</button>
+      </div>
+      <StarterUseCaseDocumentsAdmin
+        :api="starterDocumentApi"
+        :use-case-id="documentsTemplate.templateId"
+        :use-case-title="documentsTemplate.displayName"
+        :use-case-published="documentsTemplate.status === 'active'"
+      />
     </div>
 
     <div v-if="editingTemplateId" class="mb-8 rounded border border-teal-700/60 bg-gray-900/60 p-4 space-y-3">

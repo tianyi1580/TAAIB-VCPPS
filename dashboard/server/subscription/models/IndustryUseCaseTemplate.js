@@ -21,6 +21,14 @@ const industryUseCaseTemplateSchema = new mongoose.Schema(
     sortOrder: { type: Number, default: 0 },
     markedBy: { type: String, default: '' },
     markedAt: { type: Date },
+    /** Anonymous public starter catalog (documents feature); independent from status active/inactive. */
+    starterPublication: {
+      type: String,
+      enum: ['draft', 'published', 'archived'],
+      default: 'draft',
+      index: true,
+    },
+    starterPublishedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

@@ -105,6 +105,26 @@ const router = createRouter({
       name: 'Industry Explorer',
       component: () => import('../views/subscription/IndustryExplorer.vue'),
     },
+
+    // ─── Starter document public library / embed (Phase F) ─────────────────
+    {
+      path: '/public/starter-use-cases',
+      name: 'Public Starter Use Cases',
+      component: () => import('../views/public/PublicStarterUseCaseLibrary.vue'),
+      meta: { requiresAuth: false },
+    },
+    {
+      path: '/public/starter-use-cases/:templateId',
+      name: 'Public Starter Use Case Detail',
+      component: () => import('../views/public/PublicStarterUseCaseDetail.vue'),
+      meta: { requiresAuth: false },
+    },
+    {
+      path: '/embed/starter-use-cases/:templateId',
+      name: 'Embed Starter Use Case',
+      component: () => import('../views/public/EmbedStarterUseCase.vue'),
+      meta: { requiresAuth: false },
+    },
   ],
 })
 
