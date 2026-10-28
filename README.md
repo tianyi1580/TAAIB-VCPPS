@@ -145,3 +145,34 @@ sudo iptables -t raw -L TAAIB-TS-6543 -n -v
 ```
 
 firewalld rich-rules / `DOCKER-USER --dport 6543` are **not** sufficient on this stack (DNAT). Prefer the script above.
+
+### Temporary local development access (Read-Only student role + open `6543`)
+
+When developers need direct read-only access from local machines (e.g. Intelligence Layer local testing), you can temporarily pause the `raw PREROUTING` allowlist on `.83` and use a read-only PostgreSQL role (`taaib_students_ro` with `pg_read_all_data`):
+
+```bash
+# 1. Temporarily open port 6543 on .83:
+sudo systemctl disable --now taaib-timescale-6543-allowlist.service
+sudo iptables -t raw -F TAAIB-TS-6543 2>/dev/null || true
+sudo iptables-legacy -t raw -F TAAIB-TS-6543 2>/dev/null || true
+
+# 2. Create/update read-only role (SELECT across all taaib_tenant_* schemas, no write/DDL):
+docker exec -i timescaledb psql -U taaib_admin -d taaib_telemetry << 'EOF'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'taaib_students_ro') THEN
+    CREATE ROLE taaib_students_ro WITH LOGIN PASSWORD '<STRONG_PASSWORD>' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+  ELSE
+    ALTER ROLE taaib_students_ro WITH LOGIN PASSWORD '<STRONG_PASSWORD>';
+  END IF;
+END
+$$;
+GRANT CONNECT ON DATABASE taaib_telemetry TO taaib_students_ro;
+GRANT pg_read_all_data TO taaib_students_ro;
+EOF
+
+# 3. Re-enable lockdown once local dev phase is complete (see docu/OPEN_POINTS.md → T1-temp):
+sudo systemctl enable --now taaib-timescale-6543-allowlist.service
+sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
+```
+*(While **T1-temp** is open, `deploy-database` in `.gitlab-ci.yml` skips re-applying the allowlist so a `main` push does not close `6543` again. Uncomment that CI step when restoring lockdown.)*

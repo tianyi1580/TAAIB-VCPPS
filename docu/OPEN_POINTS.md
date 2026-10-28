@@ -7,6 +7,27 @@ Living checklist of **still open / deferred** items.
 
 ## Telemetry / Timescale / Influx
 
+### T1-temp. TimescaleDB TCP `6543` allowlist temporarily opened for student local development
+
+**Status:** open (temporary dev override — re-lock after Intelligence Layer dev phase)  
+**Priority:** high (security hardening before final production lock)
+
+Port `6543` on Database VM (`45.17.104.83`) is temporarily open (`taaib-timescale-6543-allowlist.service` disabled and `TAAIB-TS-6543` raw chain flushed) so the Intelligence Layer team can query TimescaleDB directly from local dev environments using the read-only PostgreSQL role `taaib_students_ro` (`pg_read_all_data`).
+
+**To close & restore lockdown when local dev finishes:**
+1. Re-enable and start the allowlist on `.83`:
+   ```bash
+   sudo systemctl enable --now taaib-timescale-6543-allowlist.service
+   sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
+   ```
+2. Optionally drop or lock the shared student read-only role:
+   ```bash
+   docker exec -i timescaledb psql -U taaib_admin -d taaib_telemetry -c "ALTER ROLE taaib_students_ro NOLOGIN;"
+   ```
+*(Note: `.gitlab-ci.yml` `deploy-database` **temporarily skips** the allowlist re-apply while this T1-temp window is open. When closing T1-temp, uncomment that step again so every `main` deploy to `.83` re-locks `6543`.)*
+
+---
+
 ### T3. Grafana Overview — stale vCPPS IDs (No data)
 
 **Status:** open (UX)  
@@ -62,35 +83,6 @@ Missing `POST /jobs/{id}/retry` and `POST /jobs/{id}/cancel`. Without cancel, an
 
 `intelligence.tiemac.com` uses nginx `auth_request` → `/api/subscription/internal/edge-access` after oauth2.  
 Same pattern still needed for `streamsheets.tiemac.com`, `llm-ui.tiemac.com`, `spark-master.tiemac.com` (today: Keycloak login only). Grafana covered by org revoke on expire/suspend.
-
----
-
-## Intelligence Layer (Gate A / CP01)
-
-Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
-
-### I1. Live model files (`trained_model.pkl` / `scaler.pkl`)
-
-**Status:** open — deferred (ML / deploy). **Does not block Gate A or CP01.**  
-**Priority:** medium (scores when ML delivers)  
-**Owns:** anomaly / forecast / PdM **scores** only. Slide 17 MIG-15/16. **Not** CP02. **Not** CP03 job queue.  
-**Closed without this item:** Gate A + **CP01 PASS** 2026-10-20 — see worklog entry *Gate A / CP01 PASS (models waived → I1)*.
-
-**Still missing on the live Intelligence host (when someone wants real scores):**
-
-- `/app/models/live/anomaly/trained_model.pkl` + `scaler.pkl`
-- Same for forecast / PdM under `models/live/{forecast,pdm}/`
-
-**Already correct (MIG-16):** UI says model unavailable; no fabricated score. That is enough for Gate A close. Dropping `.pkl` later is this open point, not a reopen of CP01.
-
-### I2. CP04 remainder (after NEG-04)
-
-**Status:** open  
-**Priority:** low while CP03 is with the other developer  
-
-**Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
-
-**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant. Do not touch run_jobs / Spark while CP03 is in flight.
 
 ---
 
