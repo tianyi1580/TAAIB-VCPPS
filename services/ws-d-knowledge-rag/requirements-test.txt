@@ -1,0 +1,4 @@
+# Compatible with this service's pinned FastAPI/Starlette TestClient.
+-r requirements.txt
+httpx==0.25.2
+pytest>=7,<10
