@@ -1,7 +1,10 @@
 # Build Stage
+# node:lts-slim is a floating tag; newer digests no longer ship yarn in PATH.
+# yarn.lock is classic v1, so install yarn@1 explicitly before install/build.
 FROM node:lts-slim AS build-stage
 # Set working directory
 WORKDIR /app
+RUN npm install -g yarn@1.22.22
 # Copy the package.json and yarn.lock files
 COPY package.json yarn.lock ./
 # Install dependencies
