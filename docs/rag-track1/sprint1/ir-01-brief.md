@@ -1,6 +1,6 @@
 # IR-01 integration working-session brief
 
-Prepared 24 October; updated 25 October 2026 for the requested 26–27 October session with Marek. This is a local briefing, not a sent invitation or a client-approved design. Evidence: [W-05 map and findings](workflow-baseline.md), offline regression harness (`scripts/track1-regression/README.md` in TAAIB-vCPPS).
+Prepared 24 October; updated 25 October 2026 for the 26–27 October session with Marek, and on 27 October with the decisions recorded so far. Only rows marked as decided in the decision record are agreed; the rest of this briefing remains a proposal. Evidence: [W-05 map and findings](workflow-baseline.md), offline regression harness (`scripts/track1-regression/README.md` in TAAIB-vCPPS).
 
 ## Outcome required before B-02
 
@@ -30,6 +30,7 @@ Record the selected existing orchestration path, exact module/function bindings,
 
 | Item | Decision / owner / due date |
 |---|---|
+| Document storage and R source | **Decided 27 Oct.** Uploaded documents live in AAS: BaSyx File attachments in the plant-level submodels `HandoverDocumentation_{suffix}`, `HandoverDocumentationPA_{suffix}`, `Maintenance_{suffix}` and `BOM_{skuId}_{suffix}`, written by vcpps-api `POST /vcpps/{vcppsId}/documents/upload` or the dashboard Upload Doc. R reads only this source, through server-side vcpps-api list and download; the MongoDB registry/cards and Qdrant points are derived indexes. Starter Documents (dashboard, keyed by industry template, stored on disk and in MongoDB) and ERP knowledge documents are not R sources. Checked against Kickoff p.24, 32, 38, 57 and 80, Workbench deck p.49, the ERP guide p.40 and 43, and `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md`. Owner: Usman (DOC-04), Sprint 2; needs Q-05 |
 | Existing orchestration entry point and seven ports | Pending IR-01 |
 | Shared R repository call boundary | Pending IR-01 |
 | T window and D/GRASP run references | Pending IR-01 |
@@ -46,4 +47,4 @@ Q-05/Q-06/Q-07 values belong in approved server-side secret configuration, never
 
 ## Review package and meeting status
 
-[25 October closeout](closeout-status.md) contains the implementation scope and evidence index. IR-01 has not taken place in this record; no invitation or message has been sent. The table above deliberately retains pending decisions for the requested 26–27 October session. Record the actual selected callable/module mapping, source/run/AAS contracts, owner, date and Marek confirmation in the team decision register after that session. Do not turn a proposal into an approval by editing this briefing.
+[25 October closeout](closeout-status.md) contains the implementation scope and evidence index. The IR-01 session with Marek has taken place (reported 27 October). Decisions are entered in the table above as they are confirmed, and mirrored in the team decision register (README §4); rows still marked Pending have no recorded outcome yet. Do not turn a proposal into an approval by editing this briefing.
