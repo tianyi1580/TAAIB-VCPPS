@@ -82,3 +82,9 @@ A review of the local changes found three items that had to be fixed before a me
 | `56706b7` test(rag) | Local review tooling: ingestion verification, HTTP capture, review compose, runbook |
 
 Each commit passed its tests when checked out on its own. Pipeline #1072 for `56706b7` failed before any job started ("user not being verified"), like #1065-#1070.
+
+## 6. Local validation and dependency follow-up
+
+The [local validation follow-up](local-validation.md) records the checks against `56706b7`: 112 Seed/host tests, 76 existing backend tests, 67 ingestion tests including real services, 4 embeddings tests, the 100-row fixture plan matrix, 7 fixture failure scenarios and 12 legacy goldens all passed. After a compatible frontend lockfile update, a clean install, 15 frontend tests and the build also passed.
+
+The security gate remains open: the frontend audit decreased from 13 affected dependency entries to 5; Python image audits and a focused deployment-file credential check also reported findings. The report lists the scope, evidence and W-01/W-03 follow-up without exposing credentials. The lockfile update and these documentation changes have not been committed or pushed; no new hosted pipeline was verified. Peer review, security remediation, CI and the actual IR-01 decisions are still required before Sprint 1 closure.
