@@ -19,6 +19,12 @@ from abc import ABC, abstractmethod
 logger = logging.getLogger(__name__)
 
 
+class RetrievalError(Exception):
+    """Expected retrieval failure; do not hide it as successful empty evidence."""
+    code = "R_UNAVAILABLE"
+    status_code = 503
+
+
 class KnowledgeRepository(ABC):
     """Abstract base for knowledge repositories"""
 
@@ -232,6 +238,8 @@ class Helpers:
             logger.info(f"rag_search returned {len(results)} results")
             return results
 
+        except RetrievalError:
+            raise
         except Exception as e:
             logger.error(f"Error in rag_search: {str(e)}")
             return []
@@ -273,6 +281,8 @@ class Helpers:
             logger.info(f"rag_get_by_asset returned {len(results)} results")
             return results
 
+        except RetrievalError:
+            raise
         except Exception as e:
             logger.error(f"Error in rag_get_by_asset: {str(e)}")
             return []
@@ -315,6 +325,8 @@ class Helpers:
             logger.info(f"rag_get_by_incident returned {len(results)} results")
             return results
 
+        except RetrievalError:
+            raise
         except Exception as e:
             logger.error(f"Error in rag_get_by_incident: {str(e)}")
             return []

@@ -1,5 +1,7 @@
 # RAG Service
 
+DOC-03 real retrieval configuration, private API contracts and verification: [DOC03.md](DOC03.md).
+
 The **ws-d-knowledge-rag** service implements a complete 7-module Retrieval-Augmented Generation (RAG) pipeline for the TAAIB Intelligence Layer.
 
 ## 7-Module Architecture
