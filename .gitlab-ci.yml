@@ -18,6 +18,22 @@ security:secret-scan:
   script:
     - python3 scripts/security_scan.py
 
+security:dependency-scan:
+  stage: test
+  image: python:3.11-slim
+  allow_failure: true
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends nodejs npm
+    - pip install --no-cache-dir pip-audit
+  script:
+    - mkdir -p reports
+    - pip-audit -r backend/requirements.txt --format json -o reports/pip-audit-backend.json || true
+    - cd frontend && npm audit --json > ../reports/npm-audit.json 2>&1 || true
+  artifacts:
+    when: always
+    paths:
+      - reports/
+
 test:backend-and-rag:
   stage: test
   image: python:3.11-slim
@@ -26,6 +42,7 @@ test:backend-and-rag:
     - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic
     - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
     - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
+    - pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements.txt -r services/ws-d-knowledge-rag/requirements-test.txt || true
     - mkdir -p reports
   script:
     - echo "Running backend unit and contract tests..."
@@ -34,6 +51,8 @@ test:backend-and-rag:
     - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
     - echo "Running RAG embeddings unit tests..."
     - PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
+    - echo "Running ws-d knowledge rag unit and retrieval tests..."
+    - pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
   artifacts:
     when: always
     reports:
@@ -67,6 +86,7 @@ test:frontend:
   script:
     - cd frontend
     - npm ci
+    - npm run test:workbench
     - npm run build
   artifacts:
     paths:
