@@ -26,7 +26,7 @@ Complete the Five-Source Workbench inside the existing Intelligence Layer. The t
 
 The five sources are A (AAS), T (Telemetry), D (Descriptive AI + GRASP), R (RAG Documents) and E (ERP business context). All five are in the MVP. T and D reuse the outputs of Steps 2-7. R adds OpenDataLoader parsing and real scoped retrieval. E uses the ERP RAG API, contract 1.1 / ERP 8.5.2, within the selected vCPPS's server-side deployment binding.
 
-The workbench must run through the existing seven-module path: Director, Buckets, Booster, Helpers, Helpers_Utils, Enforcement and StoryGame. IR-01 determines the exact implementation path and wrappers. Seed types, adapters and UI are reusable; its independent execution service is not the target live orchestration engine.
+The workbench must run through the existing seven-module path: Director, Buckets, Booster, Helpers, Helpers_Utils, Enforcement and StoryGame. IR-01 determines the exact implementation path and wrappers. The Seed code set is used end to end (client requirement, 27 Oct): its execution service runs every workbench query, with its ports bound to these existing modules, and only its development stubs are replaced. The existing Director stays the source-selection authority.
 
 ## 2. Baseline and implementation status
 
@@ -76,7 +76,7 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 
 - Track 2 and the separate Azure/IaC status app are dropped.
 - The proposed matrix baseline is 100 plan-only rows plus the five representative execute paths; full execute is S2.
-- Live ERP is the MVP target. Use explicitly labelled Seed simulators while Q-07 is unavailable; the plan requests a deviation if the package arrives after 11 Nov. Simulator results are not live ERP acceptance.
+- Live ERP is the MVP target. The ERP handoff is the developer package in the Integration Guide, Version 2; Q-07 now asks only for the runtime key and `deploymentCode`. Use explicitly labelled Seed simulators until they are issued; the plan requests a deviation if that happens after 11 Nov. Simulator results are not live ERP acceptance.
 - Documents attach to plant-level slots today. Machine/module attachment is S5; do not invent module IDs.
 - Hierarchy and throughput acceptance still require QA-4 evidence. IR-01 determines ownership; these criteria are not simply removed from acceptance.
 
@@ -111,7 +111,7 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 
 ## 6. Client questions
 
-The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key; Q-06 LLM and token rotation; Q-07 ERP package; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session by 27 Oct.
+The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key (received 27 Oct); Q-06 LLM endpoint (received 27 Oct) and token rotation; Q-07 ERP runtime key and deploymentCode; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session (held 27 Oct).
 
 Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md` (19 Oct). Machine/module attachment remains S5. No open question is treated as answered by this documentation update.
 
@@ -128,7 +128,7 @@ Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOA
 
 ## 8. Sources and traceability
 
-Current planning authority: client-plan (23 Oct, Word v5), delivery-plan, client feedback incorporated there. Original inputs: Kickoff, Workbench v2, Seed handoff/CP05, ERP guide v2 (contract 1.1 / ERP 8.5.2), team Iteration Plan, DD v1 and user research. Original client materials and earlier dated deliverables are historical sources, not rewritten specifications.
+Current planning authority: client-plan (27 Oct revision of Word v5), delivery-plan, client feedback incorporated there. Original inputs: Kickoff, Workbench v2, Seed handoff/CP05, ERP guide v2 (contract 1.1 / ERP 8.5.2), team Iteration Plan, DD v1 and user research. For ERP, the authoritative file is `Client Files/TAAIB-vCPPS_Platform-ERP-Source5-RAG-API-GT-Track1-Development-Guide-Version2.pdf` together with the Developer Package 1.1 it points to; `ERP Platform RAG API Integration Guide.md` is a short summary of it, and the earlier 8.4.8 PDF is superseded. Original client materials and earlier dated deliverables are historical sources, not rewritten specifications.
 
 | Acceptance area | Tasks / evidence |
 |---|---|

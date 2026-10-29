@@ -2,7 +2,7 @@
 
 This plan builds on our Iteration Plan (28 Sep, user stories US1-US12) and the client's Track 1 scope. Effort figures are **rough team-hour estimates** for capacity checking, not commitments.
 
-**Status as of 23 Oct 2026** (`georgia-tech/production` at `89b17d7`). Revised on 23 Oct after three reviews: the comparison with the Seed and Workbench v2 handoff files, the client feedback after the 22-23 Oct weekly meeting, and a final check against the Track 1 acceptance criteria (Kickoff p.80). The client-facing version is [client-plan.md](client-plan.md) (exported as `Track1_Delivery_Plan_2026-10-23_v5`). Keep the two in sync. Where this plan and README §3 differ, this plan wins.
+**Status as of 27 Oct 2026** (`georgia-tech/production` at `476f027`). Revised on 27 Oct after Dr. Treasure's Teams comments: the Seed code set must be used end to end (it is "pluggable but not playable", so we make it playable inside the existing code base), and the ERP handoff is the developer package described in the ERP Source-5 RAG API Integration Guide, Version 2 (`Client Files/TAAIB-vCPPS_Platform-ERP-Source5-RAG-API-GT-Track1-Development-Guide-Version2.pdf`). Earlier revision on 23 Oct after three reviews: the comparison with the Seed and Workbench v2 handoff files, the client feedback after the 22-23 Oct weekly meeting, and a final check against the Track 1 acceptance criteria (Kickoff p.80). The client-facing version is [client-plan.md](client-plan.md) (exported as `Track1_Delivery_Plan_2026-10-23_v5`). Keep the two in sync. Where this plan and README §3 differ, this plan wins.
 
 ## 1. Working model
 
@@ -15,7 +15,7 @@ This plan builds on our Iteration Plan (28 Sep, user stories US1-US12) and the c
   - Sprint 3: 11-24 Nov
   - 25 Nov-1 Dec: handoff and DD v2 (due 1 Dec)
 - **Cadence (Kickoff p.129).** Plan on Monday. Send a short evidence memo each Thursday or Friday. Bring blockers to the weekly client meeting, and review designs with Marek between meetings rather than waiting for Thursday (client request, 23 Oct).
-- **Capacity.** About 4 people × 15 h/week, with about 20 % going to course work: roughly 215 h from 23 Oct to 24 Nov. The MVP is planned at about 328 h (99 + 152 + 77), of which about 115 h are done, so about 213 h remain. **There is no slack for stretch work** unless capacity frees up.
+- **Capacity.** About 4 people × 15 h/week, with about 20 % going to course work: roughly 190 h from 28 Oct to 24 Nov. The MVP is planned at about 336 h (99 + 152 + 85; U-03 moved in from stretch on 27 Oct), of which about 131 h are done, so about 205 h remain, about 15 h more than the capacity. **There is no slack for stretch work**; the week-5 check decides what to trim.
 - **AI-assisted development (Kickoff p.122).**
   - Agents propose plans and code. A person reviews, runs and explains every change before merge.
   - No credentials, tokens or customer data go into prompts.
@@ -23,13 +23,13 @@ This plan builds on our Iteration Plan (28 Sep, user stories US1-US12) and the c
 
 ## 2. Roles (updated 23 Oct)
 
-Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks added on 23 Oct (W-05, B-02, E-01, E-02, DEMO-01, DOC-03 backup) are proposals to confirm with the team.
+Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks added on 23 Oct (W-05, B-02, E-01, E-02, DEMO-01, DOC-03 backup) and of U-03 (moved into the MVP on 27 Oct) are proposals to confirm with the team.
 
 | Person | Primary area | Backup for | Iteration Plan stories |
 |---|---|---|---|
 | Usman Rashid | **Documents (R)**: DOC-03 search, DOC-04 live source, DOC-06 tuning. **ERP (E)** with Niki: E-01, E-02 | Orchestration | US5, US6, US10 |
 | Tianyi Ma | **Orchestration**: B-02 binding to the seven-module path, ORC-01, D-01, CI, DEP-01 | Documents | US4, US7 |
-| Bohan Zhang | **Evidence and UI**: U-01b, B-03, EV-01, U-02, DEMO-01, W-05, handoff lead. Delivered DOC-01 and DOC-02. | Documents (DOC-03), Integration and QA | US8, US9 |
+| Bohan Zhang | **Evidence and UI**: U-01b, B-03, EV-01, U-02, U-03, DEMO-01, W-05, handoff lead. Delivered DOC-01 and DOC-02. | Documents (DOC-03), Integration and QA | US8, US9 |
 | Keyang (Niki) Lyu | **Integration and QA**: C-01, T-01, E-01/E-02 with Usman, L-01, QA-1 to QA-4 (lead), W-05 | Evidence and UI | US1, US11 |
 
 ## 3. Sprint plan
@@ -52,13 +52,13 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 | W-02 | Remove the hard-coded LLM URL and token from `backend/app/llm.py` and `backend/app/agentic_service.py` (read from env) | Tianyi | 3 | — | **Completed** |
 | W-03 | **CI test stage** in `.gitlab-ci.yml`, separate from the deploy jobs: backend pytest, ws-d tests, rag-ingest and embeddings tests, Seed tests + fixture matrix + failure permutations, secret scan, dependency scan (CP05 §10), `npm run build` | Tianyi | 8 | W-04 | In review (`georgia-tech/ci-tests-security`) |
 | W-04 | **Vendor the Seed**: backend to `services/five-source-workbench/`, test data, docs, and the Vue module to `frontend/src/modules/five-source-workbench/`; fix known `vue-tsc` errors | Bohan / Tianyi | 6 | — | **Completed** (22 Oct) |
-| W-05 | **Map Steps 2-7 and both seven-module paths; record the regression baseline** (client feedback). Trace Guided Workflow Steps 2-7 (`frontend/src/views/ContextSelector.vue`) to the compute runs and to the GenAI Assistant (`frontend/src/composables/useGenAi.ts`): ws-c `/agentic/explain\|recommend\|draft-logic` → `AgenticService` (`backend/app/agentic_service.py`, `backend/app/rag/agentic_*`), and `/api/rag/query` → ws-b → ws-d `/rag/retrieve` (`rag_orchestrator.py`). Record the responses of these routes on fixed contexts as golden files; rerun after every change. | Bohan + Niki | 8 | — | Scheduled (this week) |
-| IR-01 | **Integration design session with Marek** (client request). Agenda: read-only context; which seven-module path the workbench flow runs through (ws-c `AgenticService` or the ws-d orchestrator; reopens D-04); how Steps 2-7 outputs feed T and D; where DOC-03 plugs in; whether Kickoff p.80 criteria 3-4 (hierarchy; D+GRASP and throughput KPI from MongoDB) are covered by Tiemac's main-line work | All | 2 | W-05 | Requested for 26-27 Oct (invite not yet sent) |
+| W-05 | **Map Steps 2-7 and both seven-module paths; record the regression baseline** (client feedback). Trace Guided Workflow Steps 2-7 (`frontend/src/views/ContextSelector.vue`) to the compute runs and to the GenAI Assistant (`frontend/src/composables/useGenAi.ts`): ws-c `/agentic/explain\|recommend\|draft-logic` → `AgenticService` (`backend/app/agentic_service.py`, `backend/app/rag/agentic_*`), and `/api/rag/query` → ws-b → ws-d `/rag/retrieve` (`rag_orchestrator.py`). Record the responses of these routes on fixed contexts as golden files; rerun after every change. | Bohan + Niki | 8 | — | **Completed** (25 Oct, `66533aa`) |
+| IR-01 | **Integration design session with Marek** (client request). Agenda: read-only context; which seven-module path the workbench flow runs through (ws-c `AgenticService` or the ws-d orchestrator; reopens D-04); how Steps 2-7 outputs feed T and D; where DOC-03 plugs in; whether Kickoff p.80 criteria 3-4 (hierarchy; D+GRASP and throughput KPI from MongoDB) are covered by Tiemac's main-line work | All | 2 | W-05 | **Held** 27 Oct (arranged by Tianyi); decisions recorded in `sprint1/ir-01-brief.md` as they are confirmed |
 | DOC-01 | **RAG storage and ingestion skeleton (fixture source).** Card in §4. | Bohan | 30 | — | **Completed** (19 Oct; criteria 1-7 met on the local stack, 8 waits for W-03) |
 | DOC-02 | **Embeddings service** (`services/embeddings`): `/embed`, `/tokenize`, `/health`, bge-small baked into the image | Bohan | 8 | Q-10 | **Completed** (19 Oct) |
 | C-01 | **Identity and context authorisation bindings.** `IdentityPort` → `HostIdentityAdapter`; `ContextAuthorizerPort` → `HostContextAuthorizer` (ws-a check, fail-closed) | Niki / Tianyi | 12 | — | **Completed** |
 | C-02 | **Test data.** 3 vCPPS (2 tenants), 3-5 text PDFs each, one canary document per vCPPS, one scanned PDF, `manifest.json` files, 20 questions with known pages plus 5 out-of-scope questions | Niki + Usman | 8 | Q-04 | **Completed** (21 Oct, `services/rag-ingest/fixtures/synthetic/`) |
-| U-01b | **Workbench context, read-only** (client feedback; Handoff Phase F, CP05 §1). Tenant from `/intelligence/api/session`; vCPPS and modeling context from Guided Workflow Steps 1-7, passed from `App.vue`. Remove the editable tenant/site/plant/vCPPS inputs in the Seed `ContextHeader.vue` and the hard-coded fallbacks in `App.vue` (`workbenchContext`, `workbenchActor`); block until the workflow is complete; failed live calls become gaps, never `DemoWorkbenchApi` data; policy editing stays disabled. | Bohan / Tianyi | 6 | U-01 | Scheduled (this week) |
+| U-01b | **Workbench context, read-only** (client feedback; Handoff Phase F, CP05 §1). Tenant from `/intelligence/api/session`; vCPPS and modeling context from Guided Workflow Steps 1-7, passed from `App.vue`. Remove the editable tenant/site/plant/vCPPS inputs in the Seed `ContextHeader.vue` and the hard-coded fallbacks in `App.vue` (`workbenchContext`, `workbenchActor`); block until the workflow is complete; failed live calls become gaps, never `DemoWorkbenchApi` data; policy editing stays disabled. | Bohan / Tianyi | 6 | U-01 | **Completed** (25 Oct, `34bcf7b`) |
 | | **Sprint 1 total** | | **≈ 99** | | |
 
 **Exit criteria (Sprint 1 review, 27 Oct):**
@@ -80,15 +80,15 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 
 | ID | Task | Owner | ~h | Depends on | Status |
 |---|---|---|---|---|---|
-| B-02 | **Run the workbench flow through the existing seven-module path** agreed in IR-01: DirectorPort, HelpersPort and filters (Helpers_Utils), BucketsPort (evidence handles, correlation IDs), BoosterPort, EnforcementPort before and after the answer. The Seed's own execution service is no longer used for live queries. | Tianyi + Niki | 16 | IR-01, W-05 | Scheduled |
-| B-03 | **Answer composition through the existing answer path** (Handoff Phase C): StoryGame returns a clarifying question when evidence is ambiguous; otherwise citation prompt, LLM call, post-answer citation check through the existing Enforcement, extractive fallback. The no-evidence path makes no LLM call, names the scope searched and asks for a document upload or approval (Deck v2 s.40). | Bohan | 14 | B-02, Q-06 | Scheduled |
-| T-01 | **T from the existing path**: the Step 7 telemetry window for the selected vCPPS, as the GenAI Assistant passes `telemetry_data` today; read-only, with freshness | Niki | 8 | IR-01 | Scheduled |
-| D-01 | **D from the existing path**: `model_outputs` of the models selected in Step 2 and `grasp_rl_artifacts`, scoped by Steps 3-6 (goals, stream, horizon, SKUs), as the GenAI Assistant passes them today | Tianyi | 8 | IR-01 | Scheduled |
-| DOC-03 | `QdrantMongoRepository`: ws-d `/rag/search` and `/rag/cards` with mandatory filters, MongoDB re-check and `searched_scope` (api.md §3.1). It replaces `MockMongoRepository` behind the existing `KnowledgeRepository` interface, so legacy `/rag/query` and the GenAI Assistant read the same documents with unchanged contracts. | Usman (Bohan backup) | 12 | DOC-01, DOC-02 | Scheduled; **checkpoint: merge request by 3 Nov** |
+| B-02 | **Make the Seed execution path playable on the existing seven-module path** agreed in IR-01 (client requirement, 27 Oct: the Seed is used end to end). The Seed `WorkbenchExecutionService` runs every workbench query; bind its DirectorPort, HelpersPort and filters (Helpers_Utils), BucketsPort (evidence handles, correlation IDs), BoosterPort and EnforcementPort (before and after the answer) to the existing modules (Handoff Phase C). Replace only the development stubs (`development/stubs.py`, the `Development*` assignments in `workbench_bindings/__init__.py`); the existing Director stays the source-selection authority. | Tianyi + Niki | 16 | IR-01, W-05 | Scheduled |
+| B-03 | **Answer composition through the Seed AnswerComposerPort, bound to the existing answer path** (Handoff Phase C): StoryGame returns a clarifying question when evidence is ambiguous; otherwise citation prompt, LLM call, post-answer citation check through the existing Enforcement, extractive fallback. The no-evidence path makes no LLM call, names the scope searched and asks for a document upload or approval (Deck v2 s.40). | Bohan | 14 | B-02, Q-06 | Scheduled |
+| T-01 | **T through the Seed telemetry adapter, bound to the existing path**: the Step 7 telemetry window for the selected vCPPS, as the GenAI Assistant passes `telemetry_data` today; read-only, with freshness | Niki | 8 | IR-01 | Scheduled |
+| D-01 | **D through the Seed Descriptive AI adapter, bound to the existing path**: `model_outputs` of the models selected in Step 2 and `grasp_rl_artifacts`, scoped by Steps 3-6 (goals, stream, horizon, SKUs), as the GenAI Assistant passes them today | Tianyi | 8 | IR-01 | Scheduled |
+| DOC-03 | `QdrantMongoRepository`: ws-d `/rag/search` and `/rag/cards` with mandatory filters, MongoDB re-check and `searched_scope` (api.md §3.1). It replaces `MockMongoRepository` behind the existing `KnowledgeRepository` interface, and the Seed R adapter (`bindings.json`) calls the same routes, so the workbench, legacy `/rag/query` and the GenAI Assistant read the same documents with unchanged contracts. | Usman (Bohan backup) | 12 | DOC-01, DOC-02 | Scheduled; **checkpoint: merge request by 3 Nov** |
 | DOC-04 | rag-ingest **live source**: vcpps-api list and download (plant-level slots per `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md`), plus the `approve` and `retire` commands | Usman | 8 | Q-05 | Blocked on Q-05 |
 | DOC-06 | **Retrieval tuning** on the 20-question set: `top_k`, `RAG_MIN_SCORE`, a chunk-size check; record the values in the decision log | Usman | 6 | DOC-03, C-02 | Scheduled |
-| EV-01 | **Replay**: TTL index, authorisation against the stored context, `/evidence/{id}`. Record fields per Deck v2 s.38: intent, source plan, trace, policy, gaps, answer, release/model/service/UI versions. `moduleId`/`submoduleId` do not apply at plant-level slots. | Bohan | 6 | B-02 | Scheduled |
-| E-01 | **ERP Source 5 with live data** (Kickoff p.80 #7; `Client Files/ERP Platform RAG API Integration Guide.md`, contract 1.1 / ERP 8.5.2). `deploymentCode` and `X-API-Key` held server-side only; `GET /handshake` fails closed on a version mismatch; `/modules` and `/resources` build the allowed registry without PROHIBITED resources; LIVE resources fetched at reasoning time, INDEX resources kept current through `/changes`; `POST /context`; EvidenceBlock with realityClass, freshness and authoritativeSource; `POST /rag-audit` with the correlation ID. Use the Seed simulators until Q-07 arrives. | Usman + Niki | 20 | Q-07 | Scheduled |
+| EV-01 | **Replay** through the Seed audit store and replay route: TTL index, authorisation against the stored context, `/evidence/{id}`. Record fields per Deck v2 s.38: intent, source plan, trace, policy, gaps, answer, release/model/service/UI versions. `moduleId`/`submoduleId` do not apply at plant-level slots. | Bohan | 6 | B-02 | Scheduled |
+| E-01 | **ERP Source 5 with live data, through the Seed ERP adapter** (Kickoff p.80 #7; ERP Source-5 RAG API Integration Guide, Version 2, contract 1.1 / ERP 8.5.2: `Client Files/TAAIB-vCPPS_Platform-ERP-Source5-RAG-API-GT-Track1-Development-Guide-Version2.pdf`, which supersedes the earlier 8.4.8 PDF; `ERP Platform RAG API Integration Guide.md` is only a summary of it). This guide is the ERP handoff. Start by downloading Developer Package 1.1 from the ERP Developer Handoff page or `https://erp.tiemac.com/contracts/erp-source5/v1.1/` (Word contract, OpenAPI, resource catalog, module/API catalog, Quick Start, 100-question validation matrix, developer ZIP; guide p.8-11): the Word contract is the human guide, the OpenAPI and examples are the implementation source. Our ERP accounts are in the Tiemac Internal tenancy (guide p.6, p.13). `deploymentCode` and `X-API-Key` held server-side only; `GET /handshake` fails closed on a version mismatch; `/modules` and `/resources` build the allowed registry without PROHIBITED resources; LIVE resources fetched at reasoning time, INDEX resources kept current through `/changes`; `POST /context`; EvidenceBlock with realityClass, freshness and authoritativeSource; `POST /rag-audit` with the correlation ID. First proof (guide p.13): `/handshake`, `/modules`, `/resources`, one live module call, one composite request, one audit callback and one diagnostics record. Use the Seed simulators until the Q-07 runtime key is issued. | Usman + Niki | 20 | Q-07 (runtime key and `deploymentCode` only) | Scheduled |
 | DEMO-01 | **Demo environment and data**: the environment from Q-12; otherwise the local stack plus a recorded Step 2-7 run (telemetry window and model outputs exported read-only, labelled as recorded) and the Q-06 LLM endpoint. The local stack has no Timescale/Influx and cannot run the Ministral GPU model. | Bohan | 6 | Q-12, Q-06 | Decide by 4 Nov |
 | ORC-01 | `Director.plan_sources()`, `director_rules.json` and `/rag/plan`, with a script that runs the 100 matrix rows in plan-only mode and reports agreement per source | Tianyi | 14 | W-04 | **Completed**; re-point to the Director agreed in IR-01 |
 | B-01 | **Mount the Seed router in ws-b** and bind the ports, the A and R adapters (`bindings.json`), the normalisation helper (`utils.py`) and the MongoDB audit store | Tianyi | 16 | ORC-01, C-01 | **Completed** |
@@ -101,7 +101,7 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 3. The plan-only matrix report from the Director agreed in IR-01: A selected in 100/100 rows, R agreeing in ≥ 90/100 rows, every mismatch listed with a fix or a waiver.
 4. Replaying a correlation ID shows the same plan, evidence and answer. Replay as another tenant returns 403.
 5. Q006 is answered from the Step 7 telemetry window, or shows a no-data gap where there is no telemetry.
-6. Q010 is answered with live ERP evidence, and its correlation ID appears in the ERP diagnostics log. Simulator evidence, marked as such, is acceptable only if Q-07 has not arrived.
+6. Q010 is answered with live ERP evidence, and its correlation ID appears in the ERP diagnostics log. Simulator evidence, marked as such, is acceptable only if the Q-07 runtime key has not been issued.
 7. The W-05 golden responses for `/rag/query` and `/agentic/*` still match.
 
 **Demo:** Q001, Q006 and Q010 through the workbench, and one replay.
@@ -115,13 +115,14 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 | E-02 | **ERP in the workbench flow**: the Director selects E with reason codes, and Helpers call it within the vCPPS's `deploymentCode`. ERP trace, freshness, realityClass and policy results appear in the trace and the answer evidence. `knowledge-governance` is checked for document AI-eligibility (Q-03). | Usman + Niki | 10 | B-02, E-01 |
 | L-01 | **Harden legacy `/rag/query`**: add the authorisation checks and the `plantId` → `vcpps_id` shim (api.md §6). Re-test the GenAI Assistant. **Must merge before DEP-01.** | Niki | 5 | C-01, DOC-03 |
 | U-02 | **Documents**: status list in the UI, ws-b `/rag/documents` and `/rag/documents/{id}/file`, citations that open the PDF at the page | Bohan + Usman | 8 | DOC-03 |
+| U-03 | **Seed governance views**, moved from stretch S1 on 27 Oct because the Seed is used end to end: the vendored `ModeTabs.vue` (Operator, Developer, Admin, Evidence Export), `SourceReadinessPanel.vue` (credential and mapping status), `PolicyAdminPanel.vue` read-only, evidence export as JSON, all fed by the live bindings | Bohan + Tianyi | 8 | B-02, U-02 |
 | DEP-01 | **Deploy.** Add `qdrant`, `embeddings` and `rag-ingest` to the root `docker-compose.yml` that CI `deploy-webserver` deploys from `main`, on the internal network only (`intelligence/docker-compose.intelligence.yml` is not what CI deploys). Set platform env. Set `TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER` and `TAAIB_WORKBENCH_VERIFY_TLS` to true (CP05 §9; ws-b defaults the first two to false) and check them at start-up. Release label in `/intelligence/health`, post-deploy smoke (Kickoff p.47-48), ingest the real documents. | Tianyi + Niki | 12 | Q-01, Q-02, Q-10, Q-12, L-01 |
 | QA-1 | **Isolation and leakage suite**, automated (§5) | Niki | 8 | C-02, B-02 |
 | QA-2 | **Failure permutations** for every source, including stale data and unavailable sources; for ERP also 401, 403 prohibited resource, 404 and missing data, each shown as a gap (architecture §8) | Niki | 8 | B-02, E-02 |
-| QA-3 | **Matrix**: plan-only report for all 100 rows, plus execute mode for the Handoff §9 representative rows Q001, Q006, Q093, Q010 and Q099, with live ERP; waiver file | Tianyi | 6 | DEP-01, T-01, D-01, E-02 |
+| QA-3 | **Matrix** with the Seed regression harness: plan-only report for all 100 rows, plus execute mode for the Handoff §9 representative rows Q001, Q006, Q093, Q010 and Q099, with live ERP; waiver file | Tianyi | 6 | DEP-01, T-01, D-01, E-02 |
 | QA-4 | **Regression and acceptance evidence**: the W-05 golden responses for `/rag/query` and `/agentic/*`; evidence for Kickoff p.80 criteria 1, 3 and 4 (release hash, hierarchy tree vs API payload, D+GRASP pipelines and throughput KPI source); the smoke checklist for login, navigation, AAS and subscription screens, dashboard, Guided Workflow and GenAI Assistant, with screenshots (Kickoff p.77) | All (Niki leads) | 8 | DEP-01 |
 | H-01 | **Handoff**: the handoff package in §6, plus DD v2 inputs | All (Bohan leads) | 12 | — |
-| | **Sprint 3 MVP total** | | **≈ 77** | |
+| | **Sprint 3 MVP total** | | **≈ 85** | |
 
 ### Stretch, in order, only after the week-5 check
 
@@ -129,7 +130,7 @@ Same list as the client plan. Track 2 is dropped, and ERP live data moved into S
 
 | ID | Stretch goal | Owner | Depends on |
 |---|---|---|---|
-| S1 | Governance views from Workbench v2: Operator, Developer, Admin and Evidence modes; source readiness with credential and mapping status; read-only policy view; document approval from the UI; evidence export as JSON. The Seed components are already vendored. | Bohan + Tianyi | B-02, U-02 |
+| S1 | Document approval from the UI (the Seed governance views moved into the MVP as U-03 on 27 Oct) | Bohan + Tianyi | U-03, Q-03 |
 | S2 | All 100 matrix questions in execute mode on the deployed stack, with reviewed waivers | Tianyi | DEP-01, E-02 |
 | S3 | OCR for scanned PDFs (OpenDataLoader hybrid mode, local) | Bohan | DOC-01 |
 | S4 | Performance and observability: latency and concurrency of search and execute, MongoDB and Qdrant load, logs in the platform's format (Seed known limitations §11-12) | Niki | DEP-01 |
@@ -207,7 +208,7 @@ docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest 
 ## 6. Handoff package (Kickoff p.79-81; Workbench v2 s.74)
 
 1. Code on `georgia-tech/production`, synced with `main`, with a release label in `/intelligence/health`, ready for Tiemac's review and merge
-2. Implementation memo: architecture touched and files changed, why the changes are safe, assumptions and risks, the map of Guided Workflow Steps 1-7 and the seven modules to the workbench flow, source bindings and decisions, deployment and rollback notes
+2. Implementation memo: architecture touched and files changed, why the changes are safe, assumptions and risks, the map of Guided Workflow Steps 1-7 and the seven modules to the workbench flow, the map of every Seed component and port to the code that runs it, source bindings and decisions, deployment and rollback notes
 3. Acceptance evidence for each Kickoff p.80 criterion: release hash; selected-vCPPS context in UI and API requests; Plant Hierarchy against the current AAS hierarchy; D+GRASP pipelines and throughput KPI source; RAG ingest log and chunk metadata; leakage test and citations; ERP trace, answer usage and the ERP diagnostics log entry; smoke checklist
 4. API contracts with request and response examples
 5. Runbook: ingest, approve, re-index, roll back
@@ -227,6 +228,7 @@ docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest 
 Mapped to Kickoff p.80 (criteria #1-#8) and the Seed handoff §10.
 
 - [ ] Deployed with a release label from the reconciled repository state, or ready for Tiemac's merge if Q-12 gives no test environment (Kickoff #1)
+- [ ] The Seed code set runs end to end: router, context spine, source registry and policy, execution service, the five adapters, evidence envelope, audit and replay, Vue module including the governance views, and the regression harness; every port is bound to existing code and no development stub remains on the live path (client requirement, 27 Oct)
 - [ ] The tenant comes from the session, the vCPPS and modeling context from Guided Workflow Steps 1-7, and both are authorised on every workbench call (Seed DoD 1; Kickoff #2)
 - [ ] Plant Hierarchy uses the current AAS hierarchy, and the D+GRASP pipelines and throughput KPI work, as shown by QA-4 evidence; ownership is confirmed in IR-01 (Kickoff #3, #4)
 - [ ] RAG indexes the plant-level AAS document slots of the vCPPS, with ingest logs and chunk metadata (Kickoff #5; module level is stretch S5)
@@ -260,7 +262,7 @@ Mapped to Kickoff p.80 (criteria #1-#8) and the Seed handoff §10.
 | US11 Missing evidence and safe next steps | **MVP**: B-03, QA-2 |
 | US12 Separate status app | **Dropped** (Track 2 no longer exists) |
 
-Team requirements covered by the MVP: R-05-R-08 (context), R-18-R-23 (document RAG), R-24-R-31 (ERP), R-32-R-40 (workbench, in part; governance views are stretch S1), R-55-R-58 (constraints).
+Team requirements covered by the MVP: R-05-R-08 (context), R-18-R-23 (document RAG), R-24-R-31 (ERP), R-32-R-40 (workbench, including the Seed governance views in U-03; document approval from the UI is stretch S1), R-55-R-58 (constraints).
 
 ## 9. Final demo script (about 8 minutes; Workbench v2 s.73)
 

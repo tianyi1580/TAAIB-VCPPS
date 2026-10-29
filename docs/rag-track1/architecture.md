@@ -4,7 +4,7 @@
 
 ## 1. Principles
 
-1. **Extend, don't replace.** Seed contracts and UI wrap the existing seven-module path. The Seed execution engine is not the target live path (B-02). Existing routes keep their contracts: `/intelligence/rag/query`, `/intelligence/rag/status`, `/intelligence/rag/session-summary`, `/intelligence/agentic/*` and every ws-a `/api/*` route (D-02).
+1. **Extend, don't replace.** The Seed code set is used end to end (client requirement, 27 Oct): its execution service, adapters and UI run every workbench query, and its ports are bound to the existing seven-module path, replacing only the development stubs (B-02). Existing routes keep their contracts: `/intelligence/rag/query`, `/intelligence/rag/status`, `/intelligence/rag/session-summary`, `/intelligence/agentic/*` and every ws-a `/api/*` route (D-02).
 2. **One context spine.** Every call carries `tenant_id` and `vcpps_id`, plus `aas_shell_id`, document scope and time window when known. Nothing runs before the context is authorised (D-14).
 3. **MongoDB is the system of record; Qdrant is an index.** Qdrant holds vectors and filter fields only. Text and governance fields live in MongoDB (D-09).
 4. **Visible state over silent fallback.** Every source ends in a lifecycle state, and every missing piece becomes a gap (§8).
