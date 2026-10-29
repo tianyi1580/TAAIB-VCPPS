@@ -401,6 +401,8 @@ services:
       - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
       - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
+      - TAAIB_MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - TAAIB_IDENTITY_MODE=${TAAIB_IDENTITY_MODE:-vcpps-url}
     ports:
       - "127.0.0.1:1880:1880"
     volumes:
