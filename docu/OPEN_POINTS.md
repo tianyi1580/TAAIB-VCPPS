@@ -7,6 +7,27 @@ Living checklist of **still open / deferred** items.
 
 ## Telemetry / Timescale / Influx
 
+### T1-temp. TimescaleDB TCP `6543` allowlist temporarily opened for student local development
+
+**Status:** open (temporary dev override — re-lock after Intelligence Layer dev phase)  
+**Priority:** high (security hardening before final production lock)
+
+Port `6543` on Database VM (`45.17.104.83`) is temporarily open (`taaib-timescale-6543-allowlist.service` disabled and `TAAIB-TS-6543` raw chain flushed) so the Intelligence Layer team can query TimescaleDB directly from local dev environments using the read-only PostgreSQL role `taaib_students_ro` (`pg_read_all_data`).
+
+**To close & restore lockdown when local dev finishes:**
+1. Re-enable and start the allowlist on `.83`:
+   ```bash
+   sudo systemctl enable --now taaib-timescale-6543-allowlist.service
+   sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
+   ```
+2. Optionally drop or lock the shared student read-only role:
+   ```bash
+   docker exec -i timescaledb psql -U taaib_admin -d taaib_telemetry -c "ALTER ROLE taaib_students_ro NOLOGIN;"
+   ```
+*(Note: `.gitlab-ci.yml` `deploy-database` **temporarily skips** the allowlist re-apply while this T1-temp window is open. When closing T1-temp, uncomment that step again so every `main` deploy to `.83` re-locks `6543`.)*
+
+---
+
 ### T3. Grafana Overview — stale vCPPS IDs (No data)
 
 **Status:** open (UX)  

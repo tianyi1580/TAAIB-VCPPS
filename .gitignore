@@ -43,6 +43,7 @@ spark-api/.env
 !/docu/CLOSED_POINTS.md
 !/docu/GEORGIA_TECH_BRANCH.md
 !/docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md
+!/docu/TIMESCALEDB_QUERY_GUIDE.md
 # Intelligence requirements + work log for the other developer. Nothing else under docu/.
 !/docu/intelligence-update/
 !/docu/intelligence-update/**

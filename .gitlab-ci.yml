@@ -18,8 +18,11 @@ deploy-database:
     - 'docker exec mongo mongosh --username taaib-mongo-admin --password 7rKxNv2mPqW9dLbT3z --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
-    - echo "Re-apply Timescale TCP 6543 allowlist (Docker may rewrite iptables; see README)"
-    - 'systemctl start taaib-timescale-6543-allowlist.service || sudo -n systemctl start taaib-timescale-6543-allowlist.service || /usr/local/sbin/taaib-timescale-6543-allowlist.sh || sudo -n /usr/local/sbin/taaib-timescale-6543-allowlist.sh || echo "WARN: Timescale 6543 allowlist not applied - install once on Database VM (see README)"'
+    # T1-temp (docu/OPEN_POINTS.md): do NOT re-lock 6543 while Intelligence local
+    # read-only access is open. Uncomment when closing T1-temp / restoring lockdown.
+    # - echo "Re-apply Timescale TCP 6543 allowlist (Docker may rewrite iptables; see README)"
+    # - 'systemctl start taaib-timescale-6543-allowlist.service || sudo -n systemctl start taaib-timescale-6543-allowlist.service || /usr/local/sbin/taaib-timescale-6543-allowlist.sh || sudo -n /usr/local/sbin/taaib-timescale-6543-allowlist.sh || echo "WARN: Timescale 6543 allowlist not applied - install once on Database VM (see README)"'
+    - echo "SKIP Timescale 6543 allowlist re-apply (T1-temp — local student RO access)"
     - echo "TimescaleDB schema (sensor_telemetry) auto-inits via docker-entrypoint-initdb.d on first empty volume only"
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
