@@ -1,0 +1,13 @@
+/** Embedded product exports. Do NOT import main.ts inside the existing application. */
+export { default as BackupAdminHost } from './BackupAdminHost.vue'
+export { createLiveBackupApi, assertPinnedAzureBinding } from './services/api'
+export { createTiemacProductionBackupHost } from './host/production'
+export type { TiemacBackupProductionBridge } from './host/production'
+export { assessBackupReadiness } from './services/readiness'
+export type { ReadinessResult, ReadinessGate, GateState } from './services/readiness'
+export { createDemoBackupApi } from './services/demo'
+export { can, canApproveRestore, validatePolicyLocally, reasonError } from './services/workflow-validation'
+export { AZURE_BACKUP_TARGET } from './types/backup'
+export type * from './types/backup'
+export type { BackupAdminHost as BackupAdminHostBridge } from './host/bridge'
+import './styles/backup.css'
