@@ -86,20 +86,20 @@ watch(
 </script>
 
 <template>
-  <div class="azure-backup-admin-tab min-w-0">
+  <div class="azure-backup-admin-tab min-w-0 py-1">
     <BackupAdminHost
       v-if="canOpen && productionHost"
       :key="mountKey"
       :host="productionHost"
     />
-    <section v-else class="rounded border border-amber-700/50 bg-amber-900/20 p-4 text-amber-200" role="alert">
+    <section v-else class="rounded-xl border border-amber-700/50 bg-amber-900/20 p-5 text-amber-200" role="alert">
       <h2 class="font-semibold text-[#ECBE41]">Azure Backup access restricted</h2>
       <p class="mt-1 text-sm text-gray-300">
         Requires an authenticated Platform Admin session with backup view permission.
         Backend must still authorize every operation independently.
       </p>
     </section>
-    <p class="mt-3 text-xs text-gray-500">
+    <p class="mt-4 text-xs text-gray-500">
       API: <code class="text-gray-400">/api/admin/backup/v1</code>
       (same-origin). Until Marek’s backup API is proxied, overview calls will fail closed — not demo data.
     </p>
