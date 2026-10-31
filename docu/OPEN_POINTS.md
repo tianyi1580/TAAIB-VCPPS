@@ -106,12 +106,14 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 ### I2. CP04 remainder (after NEG-04)
 
-**Status:** open  
+**Status:** in progress (started 2026-10-30)  
 **Priority:** next after CP03 PASS (2026-10-20)  
 
 **Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
 
-**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant.
+**Done so far (branch `feature/intelligence-cp04`):** Timescale-down-after-save preflight; CCPP resource notes + Spark heap fail class; e2e checklist `CP04_CCPP_E2E_EVIDENCE.md` — see worklog 2026-10-30/31.  
+
+**Still open for CP04:** fill live e2e matrix (E1–E10), other NEG-* (confirm against deck slide 33), formal CP04 PASS. Do not invent a 10k plant.
 
 ---
 
@@ -119,3 +121,4 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.
 - Grain / large starters: prefer SKU1-only FILLED packs if Mongo BSON ~16 MB limit bites.
+

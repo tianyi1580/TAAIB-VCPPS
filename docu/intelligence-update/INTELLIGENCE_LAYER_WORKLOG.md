@@ -19,7 +19,7 @@ Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. NEG-04 closed 2026-10-20. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | **In progress** (branch `feature/intelligence-cp04`). Slices: Timescale-down-after-save; CCPP resource notes + heap tag; **e2e evidence checklist**. Still open: fill live e2e matrix, other NEG-* if deck lists more, formal PASS. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
@@ -789,4 +789,45 @@ Live after `30cdda0` (and CI worker service list). CCPP plant `…1791367718720`
 - Same run later finished `failed` with Spark **Java heap space** OOM (materialize). Separate from CP03 orchestration; same heap class as 2026-10-19.
 
 **CP03 PASS.** Still open for the program: CP04 remainder, CP05, and `OPEN_POINTS.md` I1 models.
+
+## 2026-10-30 — CP04 kickoff + Timescale-down-after-save (first slice)
+
+Zayn resumes Intelligence after Azure Backup host/UI on `main`. Marek cleared continuing Intelligence.
+
+**CP04 checklist (do not invent a 10k plant):**
+
+| Item | Status |
+|---|---|
+| Live 4-machine path (Tire_Line) | already evidenced under CP02 / A-G04 |
+| Live large plant (CCPP >100 machines) | already evidenced under CP02 / CP03 |
+| Live 10k plant | **waived** — use CCPP |
+| NEG-04 (revision / immutable plant) | **closed** 2026-10-20 |
+| Timescale down after save (config kept, job fails clean) | **done** 2026-10-30 — code + unit tests |
+| Resource notes on CCPP (runtime / heap / worker) | **done** 2026-10-30 — `CP04_CCPP_RESOURCE_NOTES.md` + heap fail tag |
+| Other NEG-* from slide 33 (deck) | open — confirm exact list against pptx when available |
+| CCPP end-to-end smoke as CP04 evidence | **checklist ready** — `CP04_CCPP_E2E_EVIDENCE.md` (live fill pending) |
+| Formal CP04 PASS | open |
+
+**Slice 1 (Timescale unavailable after save):**
+
+- `telemetry_adapter.timescale_readiness()` — cheap connect preflight.
+- `compute_and_persist_run_dashboard` returns `timescale_unavailable_after_save:…` before Spark when Timescale is configured but unreachable. Saved modeling-context setup stays; job status becomes `failed` with that detail (same durable path as other compute failures).
+- Unit tests: `backend/tests/test_cp04_timescale_down.py`.
+
+## 2026-10-30 — CP04 slice 2: CCPP resource notes + Spark heap class
+
+- Doc: `docu/intelligence-update/CP04_CCPP_RESOURCE_NOTES.md` — scale facts, nginx/worker budgets, known Spark **Java heap space** class from 2026-10-19/20 live runs (not a heap fix).
+- Code: `_spark_fail_status` tags heap/OOM as `spark_resource_exhausted:java_heap:…` instead of generic `spark_materialization_failed`.
+- Operator copy in `services._humanize_unavailable_reason` for heap + Timescale-after-save.
+- Unit tests: `backend/tests/test_cp04_spark_resources.py`.
+
+Not a CP04 PASS. Next: remaining NEG-* from deck + live CCPP e2e evidence pack.
+
+## 2026-10-31 — CP04 slice 3: CCPP e2e evidence pack (checklist)
+
+- Branch: `feature/intelligence-cp04` (cut from `main` @ `86b1ecf`; holds slices 1–2 + this doc).
+- Checklist: `docu/intelligence-update/CP04_CCPP_E2E_EVIDENCE.md` — E1–E10 matrix for Combined Cycle (`…1791367718720`), optional Tire_Line contrast, worker/Timescale/heap rows.
+- Live screenshots / pass marks **not** filled yet — operator run required on https://intelligence.tiemac.com.
+
+Not a CP04 PASS until the matrix is filled and reviewed.
 
