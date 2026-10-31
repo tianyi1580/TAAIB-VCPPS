@@ -31,10 +31,10 @@ Record the selected existing orchestration path, exact module/function bindings,
 | Item | Decision / owner / due date |
 |---|---|
 | Document storage and R source | **Decided 27 Oct.** Uploaded documents live in AAS: BaSyx File attachments in the plant-level submodels `HandoverDocumentation_{suffix}`, `HandoverDocumentationPA_{suffix}`, `Maintenance_{suffix}` and `BOM_{skuId}_{suffix}`, written by vcpps-api `POST /vcpps/{vcppsId}/documents/upload` or the dashboard Upload Doc. R reads only this source, through server-side vcpps-api list and download; the MongoDB registry/cards and Qdrant points are derived indexes. Starter Documents (dashboard, keyed by industry template, stored on disk and in MongoDB) and ERP knowledge documents are not R sources. Checked against Kickoff p.24, 32, 38, 57 and 80, Workbench deck p.49, the ERP guide p.40 and 43, and `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md`. Owner: Usman (DOC-04), Sprint 2; needs Q-05 |
-| Existing orchestration entry point and seven ports | Pending IR-01 |
-| Shared R repository call boundary | Pending IR-01 |
+| Existing orchestration entry point and seven ports | **Decided by Tiemac, 31 Oct** (architecture clarification): the Seed ports bind or wrap the modules on the existing Agentic path (diagram label ws-c), never clone them; no second Director or answer path. Pending runtime verification of the call graph (V-01). Owner: Tianyi + Bohan, 3 Nov |
+| Shared R repository call boundary | **Decided by Tiemac, 31 Oct:** ws-d serves R retrieval (`/rag/search`, R-source tool) and owns none of Buckets, Booster or Enforcement. Host, database and collections pending V-02 with Marek, by 5 Nov |
 | T window and D/GRASP run references | Pending IR-01 |
-| StoryGame clarification contract and answer route | Pending IR-01 |
+| StoryGame clarification contract and answer route | **Direction from Tiemac, 31 Oct:** AnswerComposerPort binds to the StoryGame / answer path, grounded response with citations and gaps, no shortcut. The clarification contract is still to be traced in V-01 |
 | C-01 strict binding | Local repair/test evidence ready; Niki/Tianyi review, CI and deployed validation pending |
 | Hierarchy/throughput acceptance ownership | Pending IR-01 |
 | Q-12 environment and baseline capture scope | Pending Tiemac |

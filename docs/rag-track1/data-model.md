@@ -22,7 +22,9 @@ This file defines the identifiers, MongoDB collections, Qdrant collection, parsi
 
 `RAG_NS` is one fixed UUID constant: `uuid5(NAMESPACE_URL, "https://tiemac.com/taaib/rag-track1")`. It is defined once in shared code, never re-generated. Because every ID is derived from content, re-ingesting the same file always produces the same IDs. That is what makes ingestion idempotent.
 
-## 2. MongoDB: database `plant_knowledge`
+## 2. MongoDB: database `plant_knowledge` (working name)
+
+**Not approved (Tiemac, 31 Oct).** MongoDB knowledge cards as the system of record are settled, but the host, logical database and collection names below are working names for the local stack until V-02 records the verified ones. Do not infer the RAG database from `vcpps` either. Replay extends the existing Buckets / evidence records, so §2.4 may change.
 
 `plant_knowledge` is already the default `MONGO_DB_NAME` in `services/ws-d-knowledge-rag/config.py`. Using a separate database keeps Track 1 data out of the platform's `vcpps` application database. This needs Tiemac's approval (Q-02).
 
