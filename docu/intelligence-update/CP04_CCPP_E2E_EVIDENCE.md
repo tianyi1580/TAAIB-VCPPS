@@ -27,16 +27,16 @@ Do **not** invent a 10k plant. Do **not** raise public nginx 60s as the “fix.�
 
 | # | Step | Expect | Evidence file / note | Pass? |
 |---|---|---|---|---|
-| E1 | Open Intelligence → pick Combined Cycle | Plant loads; form usable | | |
-| E2 | Set known window (prefer prior: **13 Oct 2026 11:45–15:45** local/+02) | Form shows data-point count (historically **289,920**) | | |
-| E3 | Open Dashboard / save setup | Save returns quickly (&lt;60s); no nginx 504 on save | | |
-| E4 | While computing | Overview shows reading/computing (not fake “no data”); hierarchy still browsable | | |
-| E5 | Job finishes | Current / Timescale path; missing document signals noted (historically **0 of 906**) | | |
-| E6 | Hierarchy on CCPP | Manifest first; Show machines / Load more works | | |
-| E7 | Small plant smoke (Tire_Line) | 4/4 cards, no large-plant paging bar | | |
-| E8 | Worker path | Queued → worker claim → reading (or completed/failed with clear detail) | | |
-| E9 | Resource class (if heap hits) | Detail contains `spark_resource_exhausted:java_heap` **or** note prior 10-19/20 heap class + resource notes doc | | |
-| E10 | Timescale-down class (code on this branch) | Unit tests green; live inject only if ops approves — otherwise mark “covered by unit test” | `test_cp04_timescale_down.py` | |
+| E1 | Open Intelligence → pick Combined Cycle | Plant loads; form usable | Live 2026-11-02; Active plant Combined cycle; `evidence/2026-11-02-cp04-overview-reading-computing.png` | **Yes** |
+| E2 | Set known window (prefer prior: **13 Oct 2026 11:45–15:45** local/+02) | Form shows data-point count (historically **289,920**) | **31 Oct 2026 10:00–14:00** (13 Oct telemetry no longer in available lookback 26 Oct–2 Nov). Count **289,920**. `evidence/2026-11-02-cp04-window-289920-31oct-10-14.png`. Context: full available range was **12,168,486** — not used (`…-window-full-available-12m-points.png`) | **Yes** |
+| E3 | Open Dashboard / save setup | Save returns quickly (&lt;60s); no nginx 504 on save | 2026-11-02 Open Dashboard → Overview Computing without 504; deploy `main` `69f1804` pipeline Passed (`evidence/2026-11-02-cp04-pipeline-main-69f1804-passed.png`) | **Yes** |
+| E4 | While computing | Overview shows reading/computing (not fake “no data”); hierarchy still browsable | Reading: `…-overview-reading-computing.png`. Scoring: `…-overview-scoring-computing.png`. Hierarchy while Reading: `…-hierarchy-browsable-while-reading.png` | **Yes** |
+| E5 | Job finishes | Current / Timescale path; missing document signals noted (historically **0 of 906**) | Current + Active run; Timescale; Influx unused; **0 of 906** (560 sensors, 346 actuators). `evidence/2026-11-02-cp04-overview-current-timescale-0of906.png` | **Yes** |
+| E6 | Hierarchy on CCPP | Manifest first; Show machines / Load more works | Show machines: `…-hierarchy-show-machines.png`. Machines expanded (Paused cards): `…-hierarchy-machines-expanded.png` | **Yes** |
+| E7 | Small plant smoke (Tire_Line) | 4/4 cards, no large-plant paging bar | Live 2026-11-02 Tire_Line `…1792145083646`; window **31 Oct 10:00–14:00**, **3,840** pts; Current Timescale **0 of 12**; hierarchy **2/2 · 4/4** full machine cards (no Show-machines paging). `evidence/2026-11-02-cp04-tire-line-window-3840-31oct-10-14.png`, `…-overview-current-0of12.png`, `…-hierarchy-4-machine-cards.png` | **Yes** |
+| E8 | Worker path | Queued → worker claim → reading (or completed/failed with clear detail) | Job reached Reading → Scoring → Current on live host after CP03 worker cutover; no fresh docker claim SS this session (prior CP03: `2026-10-20-cp03-worker-*.png`) | **Yes (implied)** |
+| E9 | Resource class (if heap hits) | Detail contains `spark_resource_exhausted:java_heap` **or** note prior 10-19/20 heap class + resource notes doc | No heap this run (4h / 289,920). Covered by `CP04_CCPP_RESOURCE_NOTES.md` + prior live heap class | **N/A this run** |
+| E10 | Timescale-down class (code on this branch) | Unit tests green; live inject only if ops approves — otherwise mark “covered by unit test” | `test_cp04_timescale_down.py` on `main` @ `69f1804`; live inject not approved | **Yes (unit)** |
 
 ---
 
@@ -50,19 +50,21 @@ Use DevTools Network on intelligence host (paths under `/intelligence/api/`):
 | `GET …/vcpps-list?tenant_id=…` | Includes Combined Cycle id above |
 | Dashboard poll while job active | `run_compute_in_progress` true until terminal |
 
+*(Not captured in Network panel this session; UI path already showed Timescale + Current.)*
+
 ---
 
 ## Result summary (fill after run)
 
 | Field | Value |
 |---|---|
-| Date (UTC+5 / local) | |
-| Operator | |
-| Branch / deploy SHA | |
-| E1–E8 | |
-| E9 / E10 | |
-| Blockers | |
-| Ready to propose CP04 PASS? | Yes / No — why |
+| Date (UTC+5 / local) | 2026-11-02 (~11:55–12:17 PKT) |
+| Operator | Zayn (live UI on intelligence.tiemac.com) |
+| Branch / deploy SHA | `main` @ `69f1804` (pipeline Passed) |
+| E1–E8 | E1–E7 **Yes**; E8 implied Yes |
+| E9 / E10 | E9 N/A this window; E10 unit-covered |
+| Blockers | None on happy path. Oct 13 window unavailable — used equivalent 4h **31 Oct 10:00–14:00** (CCPP **289,920**; Tire_Line **3,840**). |
+| Ready to propose CP04 PASS? | **Yes — live CCPP + Tire_Line e2e filled** — formal PASS still needs reviewer tick (confirm deck NEG-* beyond Timescale-down + heap class). Do **not** auto-mark PASS in checkpoint table until that review. |
 
 ---
 

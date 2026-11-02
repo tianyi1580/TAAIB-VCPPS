@@ -19,7 +19,7 @@ Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | **In progress** (branch `feature/intelligence-cp04`). Slices: Timescale-down-after-save; CCPP resource notes + heap tag; **e2e evidence checklist**. Still open: fill live e2e matrix, other NEG-* if deck lists more, formal PASS. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | **Live e2e filled** 2026-11-02 on `main` @ `69f1804` (CCPP E1–E6 + Tire_Line E7). Still open: other NEG-* if deck lists more, **formal PASS** after review. |
 | CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
@@ -830,4 +830,28 @@ Not a CP04 PASS. Next: remaining NEG-* from deck + live CCPP e2e evidence pack.
 - Live screenshots / pass marks **not** filled yet — operator run required on https://intelligence.tiemac.com.
 
 Not a CP04 PASS until the matrix is filled and reviewed.
+
+## 2026-11-02 — CP04 live CCPP e2e (matrix filled)
+
+Deploy: `main` @ `69f1804` pipeline Passed (`evidence/2026-11-02-cp04-pipeline-main-69f1804-passed.png`).
+
+Operator run on https://intelligence.tiemac.com, plant `…1791367718720`:
+
+- Available lookback was **26 Oct–2 Nov 2026** (13 Oct window gone). Full available = **12,168,486** points — not used (heap risk).
+- Selected **31 Oct 2026 10:00–14:00** → **289,920** data points (Timescale). Evidence: `evidence/2026-11-02-cp04-window-289920-31oct-10-14.png`.
+- Open Dashboard → Reading / Computing → Scoring → **Current**; hierarchy browsable with Show machines while reading.
+- Finish: Timescale; Influx unused; **0 of 906** document signals missing. Evidence: `evidence/2026-11-02-cp04-overview-current-timescale-0of906.png`.
+- Pack: `CP04_CCPP_E2E_EVIDENCE.md` E1–E6 Yes; E7 Tire_Line optional open; E8 implied; E9 N/A this window; E10 unit-covered.
+
+**Not a formal CP04 PASS yet** — propose after reviewer tick (optional E7 / deck NEG-*).
+
+## 2026-11-02 — CP04 E7 Tire_Line smoke (done)
+
+Plant `VCPPS-…1792145083646` (Tire_Line), same window **31 Oct 10:00–14:00**:
+
+- Form: **3,840** points (Timescale). `evidence/2026-11-02-cp04-tire-line-window-3840-31oct-10-14.png`
+- Overview **Current**: Timescale; **0 of 12** document signals missing; throughput **480** skuProduction. `…-tire-line-overview-current-0of12.png`
+- Hierarchy: **2/2** areas · **4/4** machines as full cards (Compound Mixer / Tire Builder / Curing Press / Inspection Station); no large-plant Show-machines paging. `…-tire-line-hierarchy-4-machine-cards.png`
+
+E7 **Yes**. Live matrix E1–E7 complete. Formal CP04 PASS still reviewer.
 

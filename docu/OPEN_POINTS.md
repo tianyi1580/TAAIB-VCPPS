@@ -111,9 +111,9 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 **Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
 
-**Done so far (branch `feature/intelligence-cp04`):** Timescale-down-after-save preflight; CCPP resource notes + Spark heap fail class; e2e checklist `CP04_CCPP_E2E_EVIDENCE.md` — see worklog 2026-10-30/31.  
+**Done so far:** Timescale-down-after-save preflight; CCPP resource notes + Spark heap fail class; e2e checklist + **live CCPP matrix filled 2026-11-02** on `main` @ `69f1804` (window 31 Oct 10:00–14:00, 289,920; Current / Timescale / 0 of 906) — see `CP04_CCPP_E2E_EVIDENCE.md` + `evidence/2026-11-02-cp04-*`.  
 
-**Still open for CP04:** fill live e2e matrix (E1–E10), other NEG-* (confirm against deck slide 33), formal CP04 PASS. Do not invent a 10k plant.
+**Still open for CP04:** other NEG-* (confirm against deck slide 33); **formal CP04 PASS** after review. Live Tire_Line E7 done 2026-11-02. Do not invent a 10k plant.
 
 ---
 
