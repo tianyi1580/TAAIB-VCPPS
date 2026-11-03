@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import Body, FastAPI, Query, HTTPException, Header
+from fastapi import Request as HttpRequest
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from typing import Any, List, Optional, Tuple
@@ -2355,7 +2356,7 @@ def get_rag_session_summary():
 # ─── Agentic Endpoints (7-module framework) ──────────────────────────────────
 
 @app.post("/api/agentic/explain", response_model=AgenticExplainResponse)
-async def post_agentic_explain(body: AgenticExplainRequest):
+async def post_agentic_explain(body: AgenticExplainRequest, request: HttpRequest):
     """
     Process an 'Explain' request through the 7-module agentic framework.
     
@@ -2372,6 +2373,13 @@ async def post_agentic_explain(body: AgenticExplainRequest):
     Output must cite: affected assets, telemetry windows, descriptive model results, and AAS constraints.
     """
     _legacy_ai_route_guard("/api/agentic/explain")
+    if body.telemetry_run_id is not None:
+        result = await agentic_service.handle_saved_telemetry_explain_request(
+            question=body.question, identity_headers=dict(request.headers),
+            context={"tenant_id": body.tenant_id, "vcpps_id": body.plant_id, "run_id": body.telemetry_run_id,
+                     "time_window": {"start": body.time_range_start_utc, "end": body.time_range_end_utc}},
+        )
+        return JSONResponse(result)
     try:
         result = await agentic_service.handle_explain_request(
             user_question=body.question,

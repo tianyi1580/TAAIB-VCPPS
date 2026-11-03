@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 
 from app.agentic_service import AgenticService
@@ -18,6 +18,7 @@ from app.agentic_service import AgenticService
 
 class ExplainRequest(BaseModel):
     question: str
+    telemetry_run_id: Optional[str] = None
     tenant_id: Optional[str] = None
     plant_id: Optional[str] = None
     machine_ids: Optional[List[str]] = None
@@ -133,9 +134,16 @@ def ready() -> Dict[str, Any]:
 @app.post("/agentic/explain")
 async def explain(
     body: ExplainRequest,
+    request: Request,
     x_taaib_tenant_id: Optional[str] = Header(default=None),
     x_taaib_user_id: Optional[str] = Header(default=None),
 ) -> Dict[str, Any]:
+    if body.telemetry_run_id is not None:
+        return await service.handle_saved_telemetry_explain_request(
+            question=body.question, identity_headers=dict(request.headers),
+            context={"tenant_id": body.tenant_id, "vcpps_id": body.plant_id, "run_id": body.telemetry_run_id,
+                     "time_window": {"start": body.time_range_start_utc, "end": body.time_range_end_utc}},
+        )
     _enforce_tenant_match(body.tenant_id, x_taaib_tenant_id)
     _enforce_trusted_user_header(x_taaib_user_id)
     return await service.handle_explain_request(

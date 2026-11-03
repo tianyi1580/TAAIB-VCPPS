@@ -1,12 +1,11 @@
 """Actual host factory → backend helper with synthetic identity/run/database output.
 
-The ws-d planning HTTP hop is replaced by its actual Director class in-process.
-These tests do not claim live data or completed seven-module answer integration.
+Development ports are installed explicitly in this source-only test fixture.
+The production factory must leave them unbound; existing Agentic execution is
+covered by the saved-telemetry tests on ws-c, not this fixture pipeline.
 """
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
-import importlib.util
-import io
 import json
 from pathlib import Path
 import sys
@@ -20,11 +19,14 @@ from backend.app.telemetry_evidence import telemetry_evidence_router
 from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.domain.models import ContextSpine
 from taaib_workbench.integration.mount import mount_workbench
+from taaib_workbench.development.stubs import (
+    DevelopmentDirector, DevelopmentBuckets, DevelopmentBooster,
+    DevelopmentEnforcement, DevelopmentAnswerComposer,
+)
 
 SERVICE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SERVICE))
 import workbench_bindings
-import workbench_bindings.director as director_binding
 
 NOW = datetime.now(timezone.utc) - timedelta(seconds=5)
 START = NOW - timedelta(hours=1)
@@ -79,19 +81,14 @@ async def mounted(monkeypatch):
     def listing():
         return state["listing"]
 
-    spec = importlib.util.spec_from_file_location("telemetry_test_director", SERVICE.parent / "ws-d-knowledge-rag/director.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    planner = module.Director()
-
-    def plan_http(request, **kwargs):
-        data = json.loads(request.data)
-        assert isinstance(data["user_context"]["time_window"]["start"], str)
-        return io.BytesIO(json.dumps(planner.plan_sources(data["query"], data["user_context"])).encode())
-
-    monkeypatch.setattr(director_binding, "urlopen", plan_http)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://ws-a:8000") as upstream:
         services = workbench_bindings.build_platform_workbench_services(host_client=upstream)
+        assert services.director is services.buckets is services.booster is services.enforcement is services.answer_composer is None
+        services.director = DevelopmentDirector(services.registry)
+        services.buckets = DevelopmentBuckets()
+        services.booster = DevelopmentBooster()
+        services.enforcement = DevelopmentEnforcement()
+        services.answer_composer = DevelopmentAnswerComposer()
         # AAS content is outside this source integration test. No live HTTP or
         # invented AAS evidence: the missing source remains an explicit gap.
         services.adapters.pop(SourceCode.AAS)
@@ -226,7 +223,14 @@ async def test_network_failure_is_a_gap_not_evidence(mounted, monkeypatch):
     assert "synthetic-secret" not in json.dumps(data)
 
 
-async def test_fallback_director_still_specifies_telemetry_capability(mounted):
-    from taaib_workbench.domain.models import QueryRequest
-    plan = mounted[1].director._local_plan(QueryRequest(question="What is happening now?", context=CONTEXT), [])
-    assert next(d for d in plan.decisions if d.source == SourceCode.TELEMETRY).capability == "get_current_state"
+@pytest.mark.parametrize("operation", ["plan", "execute"])
+async def test_unbound_platform_execution_never_calls_source_or_generates_development_answer(mounted, operation):
+    api, services, _, reader, _ = mounted
+    services.director = services.buckets = services.booster = services.enforcement = services.answer_composer = None
+    services.health_service = Mock(side_effect=AssertionError("Unbound execution must fail before source probes"))
+    response = await api.post("/rag/workbench/query/" + operation, json={
+        "question": "What is happening right now?", "context": CONTEXT,
+    })
+    assert response.status_code == 501
+    assert "Director is not bound" in response.text
+    reader.assert_not_called()

@@ -501,6 +501,8 @@ class HelpersRegistry:
     """Registry and factory for all helpers."""
     
     def __init__(self):
+        from .saved_telemetry import SavedTelemetryHelper
+
         self.helpers: Dict[str, Helper] = {
             # AAS tools
             "get_plant_hierarchy": GetPlantHierarchy(),
@@ -511,6 +513,7 @@ class HelpersRegistry:
             
             # Telemetry tools
             "get_telemetry_window": GetTelemetryWindow(),
+            "get_saved_telemetry_window": SavedTelemetryHelper(),
             "summarize_telemetry": SummarizeTelemetry(),
             
             # Model tools

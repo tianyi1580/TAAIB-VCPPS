@@ -13,14 +13,6 @@ from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
 from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
-from taaib_workbench.development.stubs import (
-    DevelopmentAnswerComposer,
-    DevelopmentBooster,
-    DevelopmentBuckets,
-    DevelopmentEnforcement,
-)
-
-from .director import WsDDirectorAdapter
 from .utils import normalize_source_code
 
 logger = logging.getLogger(__name__)
@@ -69,12 +61,8 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     # host_client is caller-owned and permits isolated transport tests of this factory.
     security = bind_ws_a_security(services, client=host_client)
     services.adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
-    services.director = WsDDirectorAdapter()
-
-    # Development stubs until the workbench runs through the existing seven-module path.
-    services.buckets = DevelopmentBuckets()
-    services.booster = DevelopmentBooster()
-    services.enforcement = DevelopmentEnforcement()
-    services.answer_composer = DevelopmentAnswerComposer()
+    # Query execution stays explicitly unbound until the existing Agentic
+    # authorities are bridged. Source diagnostics do not require a second
+    # Director or development answer/enforcement implementations.
 
     return services

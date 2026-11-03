@@ -38,9 +38,15 @@ The mounted platform adapter supports `get_current_state` and `query_time_window
 
 ## Architecture and integration boundary
 
-Director continues choosing sources by intent. The telemetry adapter/helper reads observations; normalization preserves scope, timestamps and gaps. Existing Buckets, Booster, Enforcement and interaction/answer interfaces receive standard evidence envelopes and correlation IDs. Replay returns stored evidence without a fresh telemetry read and rechecks current tenant/vCPPS access.
+The assistant's existing `POST /agentic/explain` accepts an optional `telemetry_run_id` together with tenant, plant and exact saved UTC bounds. In this mode the existing Agentic Helpers registry invokes `get_saved_telemetry_window` against ws-a, forwarding only request-scoped authenticated identity. Browser summaries, machine selections, roles and model/asset payloads are excluded. The source endpoint authorizes scope before an Agentic job or model call is created. Requests without the new field retain their legacy behavior.
 
-This source binding does not replace the broader workbench execution/answer integration. The platform factory still contains development Buckets/Booster/Enforcement/answer ports. The separate legacy assistant's telemetry-summary transport and empty `GetTelemetryWindow` tool are unchanged. Mounted source/evidence tests establish this helper's behavior, not completion of that separate assistant path or client deployment acceptance.
+Verified observations enter the existing AgenticService flow: Buckets retains the packet and saved-run/source handles, Booster preserves actual aggregates and unknown spread/trend/units, Enforcement checks source citations and observation-only output, and StoryGame formats accepted answers. The correlation ID is the existing Bucket job ID. Empty, stale or truncated evidence stops before model invocation; model outages and Enforcement failures release no answer. Observations and gaps remain visible in the assistant even when no answer is released. This is telemetry-only evidence: asset/model context and causal diagnoses are unsupported in this mode.
+
+No new database, collection, container or public port is introduced. Buckets remains its existing in-memory implementation: correlation is not durable replay. Approved persistence placement and deployed service bindings require operational verification.
+
+Citation checks establish valid source references and reject declared causal diagnoses; they do not prove every free-text model claim. Representative regression review and human assessment remain necessary before client acceptance.
+
+The mounted Workbench retains the telemetry source adapter and source diagnostics. Its production factory no longer installs a competing ws-d Director or development execution/answer ports. Until bridges to the existing Agentic authorities are supplied, `/query/plan` and `/query/execute` return an explicit integration-not-ready response (HTTP 501) before source probes. Test fixtures may install development ports for isolated source/replay tests; these are not production composition. Existing ws-d retrieval, document RAG and requests without a saved-run field are preserved. Full five-source orchestration and end-to-end deployment acceptance remain separate integration work.
 
 ## Local verification
 
@@ -49,9 +55,10 @@ From the repository root, with the backend and workbench test dependencies insta
 ```sh
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:services/five-source-workbench/src \
   python -m pytest backend/tests/test_telemetry_evidence.py \
+  backend/tests/test_saved_telemetry_agentic.py \
   services/ws-b-knowledge-rag/tests/test_telemetry_binding.py \
   services/ws-b-knowledge-rag/tests/test_platform_mount.py \
   services/five-source-workbench/tests
 ```
 
-Tests use synthetic identities/runs/readings and no client credentials. They cover authorization before reads, saved scope/window binding, zero/no-data/stale/truncated states, failure gaps, read-only SQL construction, actual mounted host composition, source planning, credential exclusion and replay isolation. Live host authentication, actual Timescale schema/data and final answer-path acceptance still require environment-specific verification.
+Tests use synthetic identities/runs/readings and no client credentials. They cover authorization before reads/jobs/model calls, concurrent identity isolation, saved scope/window binding, zero/no-data/stale/truncated states, failure gaps, read-only SQL construction, actual service routes, Booster provenance, Enforcement refusals, existing answer formatting, credential exclusion and replay isolation. Run `npm run test:workbench` and `npm run build` in the frontend for request/state tests and compilation. Live host authentication, actual Timescale schema/data and final answer-path acceptance still require environment-specific verification.

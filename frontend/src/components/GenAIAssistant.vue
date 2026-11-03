@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useModelingContext } from '../composables/useModelingContext'
 import { useGenAi } from '../composables/useGenAi'
+import SavedTelemetryEvidence from './SavedTelemetryEvidence.vue'
 import { useDashboardData } from '../composables/useDashboardData'
 import { formatLocalTimeRange, humanizeIdentifier } from '../utils/displayLabels'
 defineProps<{
@@ -12,7 +13,7 @@ const emit = defineEmits<{ navigateToOptimization: []; navigateToRootCause: []; 
 
 const { context } = useModelingContext()
 const { data: dashboardData } = useDashboardData(context)
-const { explainResult, recommendResult, explainViaAgentic, recommendViaAgentic, draftLogicViaAgentic, createReviewRequest, decideReviewRequest, applyReviewRequest, isLoading, activeAction, error, clearGenAiState } = useGenAi()
+const { explainResult, recommendResult, explainViaAgentic, recommendViaAgentic, draftLogicViaAgentic, createReviewRequest, decideReviewRequest, applyReviewRequest, isLoading, activeAction, error, clearGenAiState, savedTelemetryEvidence, savedTelemetryGaps, savedTelemetryCorrelation } = useGenAi()
 const lastQuestion = ref<string>('')
 const showTechnicalContext = ref(false)
 const humanReviewRequested = ref(false)
@@ -304,6 +305,16 @@ function resolveLineId(): string {
   return selectedLine.value
 }
 
+function validateSavedTelemetrySelection(): boolean {
+  if (includeTelemetry.value && context.value?.runId &&
+      (selectedTimeWindow.value !== 'context' || selectedProcessArea.value !== 'all' || selectedLine.value !== 'context_stream')) {
+    clearGenAiState()
+    questionValidationError.value = 'Telemetry uses the saved workflow scope and window. Return to the saved selection, or save a workflow for the narrower scope.'
+    return false
+  }
+  return true
+}
+
 function resolveTimeWindow() {
   const now = new Date()
   const contextStart = context.value?.timeRangeStartUtc
@@ -434,12 +445,14 @@ function onCollectEvidence() {
 
 async function runHitlAnalysis() {
   if (isLoading.value) return
+  if (!validateSavedTelemetrySelection()) return
   const question = buildHitlQuestion()
   questionValidationError.value = ''
   modeLocked.value = true
   lastQuestion.value = question
   const timeWindow = resolveTimeWindow()
   await explainViaAgentic(question, {
+    telemetryRunId: includeTelemetry.value ? context.value?.runId : undefined,
     tenantId: context.value?.tenantId,
     plantId: context.value?.vcppsId,
     machineIds: resolveMachineIds(),
@@ -549,6 +562,7 @@ function onSubmit(e: Event) {
     return
   }
   if (question) {
+    if (!validateSavedTelemetrySelection()) return
     questionValidationError.value = ''
     if (isHitlMode.value) {
       if (hitlStage.value !== 'ready') {
@@ -564,6 +578,7 @@ function onSubmit(e: Event) {
     lastQuestion.value = question
     const timeWindow = resolveTimeWindow()
     explainViaAgentic(question, {
+      telemetryRunId: includeTelemetry.value ? context.value?.runId : undefined,
       tenantId: context.value?.tenantId,
       plantId: context.value?.vcppsId,
       machineIds: resolveMachineIds(),
@@ -839,6 +854,9 @@ watch(
             <div class="text-sm text-gray-900 dark:text-slate-100 whitespace-pre-wrap">{{ lastQuestion }}</div>
           </div>
         </div>
+
+        <SavedTelemetryEvidence v-if="savedTelemetryEvidence" :evidence="savedTelemetryEvidence"
+          :gaps="savedTelemetryGaps" :correlation-id="savedTelemetryCorrelation" />
 
         <div v-if="error" class="flex justify-start">
           <div class="max-w-[82%] rounded-2xl rounded-bl-md border border-red-200/80 dark:border-red-500/35 bg-red-50 dark:bg-red-950/20 px-4 py-3">

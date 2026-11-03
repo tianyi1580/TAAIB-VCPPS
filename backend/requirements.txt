@@ -7,6 +7,7 @@ influxdb3-python
 psycopg2-binary
 scikit-learn==1.7.2
 requests
+httpx>=0.27,<1
 pyarrow
 fastparquet
 pyspark
