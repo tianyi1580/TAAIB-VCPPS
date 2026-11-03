@@ -118,8 +118,13 @@ class SourceInvocationManager:
                 correlation_id=correlation_id,
             )
 
-        if trace.status == "success":
-            policy_decision.state = SourceLifecycleState.RETURNED
+        if trace.status in {"success", "partial"}:
+            policy_decision.state = SourceLifecycleState.PARTIAL if trace.status == "partial" else SourceLifecycleState.RETURNED
+            if trace.status == "partial":
+                gaps.append(GapRecord(
+                    code="SOURCE_PARTIAL_EVIDENCE", source=decision.source, required=decision.required,
+                    message=trace.safe_message or "Selected source returned partial evidence.", severity="warning",
+                ))
             for item in evidence:
                 item.selected = True
                 item.invoked = True

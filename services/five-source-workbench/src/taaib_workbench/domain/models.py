@@ -32,6 +32,7 @@ class ContextSpine(BaseModel):
     site_id: Optional[str] = None
     plant_id: Optional[str] = None
     vcpps_id: str = Field(min_length=1)
+    run_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
     aas_shell_id: Optional[str] = None
     aas_path: Optional[str] = None
     module_id: Optional[str] = None

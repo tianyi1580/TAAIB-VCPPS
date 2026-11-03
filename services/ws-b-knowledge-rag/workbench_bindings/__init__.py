@@ -12,6 +12,7 @@ from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
+from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
 from taaib_workbench.development.stubs import (
     DevelopmentAnswerComposer,
     DevelopmentBooster,
@@ -66,7 +67,8 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     # Bind host platform ports
     # The platform boundary always requires a verified session and live membership.
     # host_client is caller-owned and permits isolated transport tests of this factory.
-    bind_ws_a_security(services, client=host_client)
+    security = bind_ws_a_security(services, client=host_client)
+    services.adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
     services.director = WsDDirectorAdapter()
 
     # Development stubs until the workbench runs through the existing seven-module path.

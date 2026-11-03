@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from typing import Any, List, Optional, Tuple
 
 from .session_proxy import build_session_payload
+from .telemetry_evidence import telemetry_evidence_router
 
 from .data_loader import load_vcpps_sample
 from .modeling_context_store import ModelingContextStore
@@ -740,6 +741,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(telemetry_evidence_router(
+    store=context_store, session_provider=build_session_payload, listing_provider=build_vcpps_list,
+))
 
 
 # ─── Health ───────────────────────────────────────────────────────────────────

@@ -38,7 +38,7 @@ class WsDDirectorAdapter:
         url = f"{self.ws_d_url}/rag/plan"
         body = json.dumps({
             "query": request.question,
-            "user_context": request.context.model_dump(),
+            "user_context": request.context.model_dump(mode="json"),
         }).encode("utf-8")
 
         req = Request(
@@ -115,7 +115,8 @@ class WsDDirectorAdapter:
                 rationale=f"Deterministic plan fallback for {src.value}",
                 policy_result=PolicyResultState.NOT_EVALUATED,
                 freshness_requirement=FreshnessClass.UNKNOWN,
-                capability="search" if src == SourceCode.RAG_DOCUMENTS else "describe_context" if src == SourceCode.AAS else None,
+                capability=("search" if src == SourceCode.RAG_DOCUMENTS else "describe_context"
+                            if src == SourceCode.AAS else "get_current_state" if src == SourceCode.TELEMETRY else None),
                 parameters={"question": request.question} if use else {},
                 required=use and src == SourceCode.AAS,
                 state=SourceLifecycleState.READY if use else SourceLifecycleState.SKIPPED,

@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, PrivateAttr
 
 from taaib_workbench.domain.models import ActorContext, ContextSpine
 from taaib_workbench.services.container import WorkbenchServices
@@ -32,6 +32,8 @@ class SessionActor(ActorContext):
 
     model_config = ConfigDict(frozen=True)
     tenant_id: str = Field(min_length=1, exclude=True)
+    # Request lifetime only. Never part of model_dump, schema, repr or audit data.
+    _identity_headers: dict[str, str] = PrivateAttr(default_factory=dict)
 
 
 def _identifier(value: Any) -> str | None:
@@ -107,10 +109,37 @@ class WsASecurity:
                 or _identifier(session.get("userUsername")) or _identifier(session.get("email")))
         if session.get("tenantSource") not in self.TENANT_SOURCES or not tenant or not user:
             raise HostAccessError(403, "CONTEXT_UNAUTHORIZED")
-        return SessionActor(
+        actor = SessionActor(
             user_id=user, display_name=_identifier(session.get("userName")),
             tenant_id=tenant, roles=[],
         )
+        actor._identity_headers.update(forwarded)
+        return actor
+
+    async def telemetry_evidence(self, actor: ActorContext, context: ContextSpine) -> dict[str, Any]:
+        """Read-semantic POST with original ingress identity, never planner headers."""
+        if not isinstance(actor, SessionActor) or not actor._identity_headers:
+            raise HostAccessError(401, "IDENTITY_UNAUTHORIZED")
+        await self.assert_context_access(actor, context, "telemetry.read")
+        kwargs = dict(
+            headers=actor._identity_headers,
+            json={"context": context.model_dump(mode="json", exclude_none=True)},
+            timeout=15.0, follow_redirects=False,
+        )
+        try:
+            if self.client is None:
+                async with httpx.AsyncClient(trust_env=False) as client:
+                    response = await client.post(self.base_url + "/api/telemetry-evidence", **kwargs)
+            else:
+                response = await self.client.post(self.base_url + "/api/telemetry-evidence", **kwargs)
+            if response.status_code != 200:
+                raise HostAccessError(response.status_code, f"TELEMETRY_HTTP_{response.status_code}")
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("Invalid telemetry response")
+            return data
+        except (httpx.HTTPError, ValueError) as exc:
+            raise HostAccessError(503, "TELEMETRY_READ_UNAVAILABLE") from exc
 
     async def assert_context_access(
         self, actor: ActorContext, context: ContextSpine, operation: str,
