@@ -48,15 +48,18 @@ class Cp04TimescaleDownTests(unittest.TestCase):
         def timescale_down(run_id, force_refresh=False):
             return None, "timescale_unavailable_after_save:Timescale connect failed: connection refused"
 
-        with mock.patch.object(run_jobs, "_compute_and_persist", timescale_down):
-            started = run_jobs.start_run_compute("run-cp04-ts", force_refresh=True)
-            self.assertEqual(started["status"], "queued")
-            finished = None
-            for _ in range(50):
-                finished = run_jobs.peek_run_compute("run-cp04-ts")
-                if finished and finished["status"] == "failed":
-                    break
-                time.sleep(0.02)
+        # Force in-process executor so this NEG case still runs when other tests
+        # leave RUN_COMPUTE_EXECUTOR=worker in the environment.
+        with mock.patch.dict("os.environ", {"RUN_COMPUTE_EXECUTOR": "thread"}, clear=False):
+            with mock.patch.object(run_jobs, "_compute_and_persist", timescale_down):
+                started = run_jobs.start_run_compute("run-cp04-ts", force_refresh=True)
+                self.assertEqual(started["status"], "queued")
+                finished = None
+                for _ in range(50):
+                    finished = run_jobs.peek_run_compute("run-cp04-ts")
+                    if finished and finished["status"] == "failed":
+                        break
+                    time.sleep(0.02)
 
         self.assertIsNotNone(finished)
         self.assertEqual(finished["status"], "failed")

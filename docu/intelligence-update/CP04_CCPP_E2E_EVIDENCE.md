@@ -76,4 +76,4 @@ After this pack is filled and slices 1–2 are on a reviewed branch:
 2. Update `OPEN_POINTS.md` I2 → ready for PASS review.  
 3. Only then mark **CP04 PASS** in the checkpoint table (same style as CP03).
 
-Still separate: I1 models, CP05, other NEG-* if deck lists more than Timescale-down + NEG-04.
+Still separate: I1 models; Intelligence **CP05** release pack (`CP05_RELEASE_EVIDENCE.md` — started 2026-11-02); other NEG-* if deck lists more than Timescale-down + NEG-04.

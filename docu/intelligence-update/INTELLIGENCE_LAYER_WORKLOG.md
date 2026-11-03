@@ -20,7 +20,7 @@ Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
 | CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | **Live e2e filled** 2026-11-02 on `main` @ `69f1804` (CCPP E1–E6 + Tire_Line E7). Still open: other NEG-* if deck lists more, **formal PASS** after review. |
-| CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
+| CP05 Release validation | Security, regression, packaging, observability, rollback | **Pack filled** 2026-11-02 — RG/OBS/NEG closed via reuse + `test_cp05_release_gaps.py` + paper RG-07. Local pytest **61 passed**. Formal PASS not marked (Marek tick). |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
 
@@ -854,4 +854,27 @@ Plant `VCPPS-…1792145083646` (Tire_Line), same window **31 Oct 10:00–14:00**
 - Hierarchy: **2/2** areas · **4/4** machines as full cards (Compound Mixer / Tire Builder / Curing Press / Inspection Station); no large-plant Show-machines paging. `…-tire-line-hierarchy-4-machine-cards.png`
 
 E7 **Yes**. Live matrix E1–E7 complete. Formal CP04 PASS still reviewer.
+
+## 2026-11-02 — CP05 kickoff (release validation pack)
+
+Intelligence Layer **CP05** (not Azure Backup CP05). Slide 34/36: security, regression, packaging, observability, rollback, GO/NO-GO.
+
+Artifacts:
+
+- `docu/intelligence-update/CP05_RELEASE_EVIDENCE.md` — RG-01…07, OBS-01, NEG-01…06 (reuse vs gap)
+- `docu/intelligence-update/CP05_ROLLBACK_RUNBOOK.md` — RG-07 hashes (`69f1804` / `98d84c9` / prior `86b1ecf`), smoke + executor emergency switch
+
+Reuse: CP04 live CCPP + Tire_Line (`evidence/2026-11-02-cp04-*`) covers RG-01…05 happy path.  
+Local regression: jobs + worker + CP04/hierarchy/checkpoint/batches + **`test_cp05_release_gaps.py`** — **61 passed**. Hardened Timescale-down test to force `RUN_COMPUTE_EXECUTOR=thread`.  
+Live agent check: `/intelligence/` → Keycloak (auth gate).  
+
+## 2026-11-02 — CP05 gap slice (OBS / NEG / RG-07)
+
+- **OBS-01:** `run_id` enqueue → Claimed log → execute → peek (`Cp05Obs01RunIdChainTests`); prior CP03 claim SS reused.  
+- **NEG-02:** missing document signal ids + non-fabricated unavailable copy (`Cp05Neg02MappingMissTests`).  
+- **NEG-03:** tenant cache key isolation + scoped session delete (`Cp05Neg03TenantIsolationTests`).  
+- **NEG-06:** durable peek after in-memory clear; restart keeps setup (`Cp05Neg06DurableAfterLeaveTests`).  
+- **RG-07:** paper dry-run ticked in `CP05_ROLLBACK_RUNBOOK.md` (SHAs + CP04 smoke reuse); staging rollback deferred.
+
+Pack ready for Marek GO/NO-GO. **Not a formal CP05 PASS.**
 

@@ -115,6 +115,18 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 **Still open for CP04:** other NEG-* (confirm against deck slide 33); **formal CP04 PASS** after review. Live Tire_Line E7 done 2026-11-02. Do not invent a 10k plant.
 
+### I3. CP05 Release validation (Intelligence Layer)
+
+**Status:** in progress (started 2026-11-02)  
+**Priority:** after CP04 evidence review (may proceed in parallel on pack/gaps)  
+**Not** Azure Backup CP05.
+
+**Done so far:** `CP05_RELEASE_EVIDENCE.md` filled (RG-01…07, OBS-01, NEG-01…06); `CP05_ROLLBACK_RUNBOOK.md` paper dry-run ticked; `backend/tests/test_cp05_release_gaps.py`; combined pytest **61 passed**; Keycloak auth-gate noted.
+
+**Reuse:** RG-01…05 from CP01–CP04 / 2026-11-02 live e2e.  
+
+**Still open for CP05:** **formal CP05 PASS** after Marek GO (optional live Network/`run_id` SS or staging rollback only if he requires). Do not invent a 10k plant. I1 models stay separate.
+
 ---
 
 ## Hygiene (optional)
