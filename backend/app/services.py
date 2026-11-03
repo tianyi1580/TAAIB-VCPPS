@@ -1050,6 +1050,16 @@ def _humanize_unavailable_reason(reason: Optional[str]) -> str:
         return "The Spark materialization pipeline is not available in this environment."
     if "pyspark_missing" in normalized:
         return "Spark dependencies are missing in this environment, so the scoped data pipeline could not run."
+    if normalized.startswith("timescale_unavailable_after_save"):
+        return (
+            "Configuration was saved, but TimescaleDB was unreachable when compute started. "
+            "The saved setup is still here — retry when Timescale is available."
+        )
+    if normalized.startswith("spark_resource_exhausted"):
+        return (
+            "Spark ran out of memory (Java heap) while materializing this window. "
+            "Try a shorter time window or fewer machines; the saved setup is still here."
+        )
     if normalized.startswith("spark_materialization_failed"):
         return (
             "The scoped Spark materialization step failed for this run. "

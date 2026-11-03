@@ -19,8 +19,8 @@ Checkpoints are PASS/FAIL. **CP00–CP03 are PASS** (2026-10-20). Gate A is PASS
 | CP01 Timescale correctness | Live path, tenant, mapping, attribution, per-module parity | **PASS** 2026-10-20 with Gate A. Live scores waived → stay on **`OPEN_POINTS.md` I1**. Timescale parity kept (289,920; `P10M1S4`; 0 of 906 gaps). |
 | CP02 Scalable hierarchy | Manifest, pages, lazy load, small-plant UX kept | **PASS** 2026-10-20. Largest live plant is CCPP (~285 machines, 906 unique signals). Small plant: Tire_Line_100312 (4/4). 100/10k page caps proven in `test_hierarchy_pages.py`. No live 10k plant will be built; that hole is waived, not hidden. |
 | CP03 Bounded compute | Save separated from run, scoped Timescale, durable job | **PASS** 2026-10-20. Save/job durable + concurrency + mid-job resume already live. External worker cutover live: `RUN_COMPUTE_EXECUTOR=worker`, `intelligence-ws-a-run-compute-worker` claims and runs outside uvicorn. Evidence: `evidence/2026-10-20-cp03-worker-started.png`, `evidence/2026-10-20-cp03-worker-claimed-run.png`. Spark Java heap OOM on a large window is a separate risk, not a CP03 fail. |
-| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | Not started. Live 4 = Tire_Line. Live large = CCPP (already >100 machines). Live 10k waived (no larger plant). Remaining: faults / resources / CCPP e2e as CP04, not as a new plant. NEG-04 closed 2026-10-20. |
-| CP05 Release validation | Security, regression, packaging, observability, rollback | Not started. |
+| CP04 Scale + resilience | 4 / 100 / 10k, CCPP end-to-end, faults, resources | **Live e2e filled** 2026-11-02 on `main` @ `69f1804` (CCPP E1–E6 + Tire_Line E7). Still open: other NEG-* if deck lists more, **formal PASS** after review. |
+| CP05 Release validation | Security, regression, packaging, observability, rollback | **Pack filled** 2026-11-02 — RG/OBS/NEG closed via reuse + `test_cp05_release_gaps.py` + paper RG-07. Local pytest **61 passed**. Formal PASS not marked (Marek tick). |
 
 Shipped outside a closed checkpoint: real SKU ids from the vCPPS document (`ab65855`); forecast kept on a later 504 (`f03dd46`). Slide 28 computing state is on `main` in `7c97d20`: while a run is computing, the overview says so and keeps process-area cards from the vCPPS document. That is not a checkpoint PASS.
 
@@ -789,4 +789,101 @@ Live after `30cdda0` (and CI worker service list). CCPP plant `…1791367718720`
 - Same run later finished `failed` with Spark **Java heap space** OOM (materialize). Separate from CP03 orchestration; same heap class as 2026-10-19.
 
 **CP03 PASS.** Still open for the program: CP04 remainder, CP05, and `OPEN_POINTS.md` I1 models.
+
+## 2026-10-30 — CP04 kickoff + Timescale-down-after-save (first slice)
+
+Zayn resumes Intelligence after Azure Backup host/UI on `main`. Marek cleared continuing Intelligence.
+
+**CP04 checklist (do not invent a 10k plant):**
+
+| Item | Status |
+|---|---|
+| Live 4-machine path (Tire_Line) | already evidenced under CP02 / A-G04 |
+| Live large plant (CCPP >100 machines) | already evidenced under CP02 / CP03 |
+| Live 10k plant | **waived** — use CCPP |
+| NEG-04 (revision / immutable plant) | **closed** 2026-10-20 |
+| Timescale down after save (config kept, job fails clean) | **done** 2026-10-30 — code + unit tests |
+| Resource notes on CCPP (runtime / heap / worker) | **done** 2026-10-30 — `CP04_CCPP_RESOURCE_NOTES.md` + heap fail tag |
+| Other NEG-* from slide 33 (deck) | open — confirm exact list against pptx when available |
+| CCPP end-to-end smoke as CP04 evidence | **checklist ready** — `CP04_CCPP_E2E_EVIDENCE.md` (live fill pending) |
+| Formal CP04 PASS | open |
+
+**Slice 1 (Timescale unavailable after save):**
+
+- `telemetry_adapter.timescale_readiness()` — cheap connect preflight.
+- `compute_and_persist_run_dashboard` returns `timescale_unavailable_after_save:…` before Spark when Timescale is configured but unreachable. Saved modeling-context setup stays; job status becomes `failed` with that detail (same durable path as other compute failures).
+- Unit tests: `backend/tests/test_cp04_timescale_down.py`.
+
+## 2026-10-30 — CP04 slice 2: CCPP resource notes + Spark heap class
+
+- Doc: `docu/intelligence-update/CP04_CCPP_RESOURCE_NOTES.md` — scale facts, nginx/worker budgets, known Spark **Java heap space** class from 2026-10-19/20 live runs (not a heap fix).
+- Code: `_spark_fail_status` tags heap/OOM as `spark_resource_exhausted:java_heap:…` instead of generic `spark_materialization_failed`.
+- Operator copy in `services._humanize_unavailable_reason` for heap + Timescale-after-save.
+- Unit tests: `backend/tests/test_cp04_spark_resources.py`.
+
+Not a CP04 PASS. Next: remaining NEG-* from deck + live CCPP e2e evidence pack.
+
+## 2026-10-31 — CP04 slice 3: CCPP e2e evidence pack (checklist)
+
+- Branch: `feature/intelligence-cp04` (cut from `main` @ `86b1ecf`; holds slices 1–2 + this doc).
+- Checklist: `docu/intelligence-update/CP04_CCPP_E2E_EVIDENCE.md` — E1–E10 matrix for Combined Cycle (`…1791367718720`), optional Tire_Line contrast, worker/Timescale/heap rows.
+- Live screenshots / pass marks **not** filled yet — operator run required on https://intelligence.tiemac.com.
+
+Not a CP04 PASS until the matrix is filled and reviewed.
+
+## 2026-11-02 — CP04 live CCPP e2e (matrix filled)
+
+Deploy: `main` @ `69f1804` pipeline Passed (`evidence/2026-11-02-cp04-pipeline-main-69f1804-passed.png`).
+
+Operator run on https://intelligence.tiemac.com, plant `…1791367718720`:
+
+- Available lookback was **26 Oct–2 Nov 2026** (13 Oct window gone). Full available = **12,168,486** points — not used (heap risk).
+- Selected **31 Oct 2026 10:00–14:00** → **289,920** data points (Timescale). Evidence: `evidence/2026-11-02-cp04-window-289920-31oct-10-14.png`.
+- Open Dashboard → Reading / Computing → Scoring → **Current**; hierarchy browsable with Show machines while reading.
+- Finish: Timescale; Influx unused; **0 of 906** document signals missing. Evidence: `evidence/2026-11-02-cp04-overview-current-timescale-0of906.png`.
+- Pack: `CP04_CCPP_E2E_EVIDENCE.md` E1–E6 Yes; E7 Tire_Line optional open; E8 implied; E9 N/A this window; E10 unit-covered.
+
+**Not a formal CP04 PASS yet** — propose after reviewer tick (optional E7 / deck NEG-*).
+
+## 2026-11-02 — CP04 E7 Tire_Line smoke (done)
+
+Plant `VCPPS-…1792145083646` (Tire_Line), same window **31 Oct 10:00–14:00**:
+
+- Form: **3,840** points (Timescale). `evidence/2026-11-02-cp04-tire-line-window-3840-31oct-10-14.png`
+- Overview **Current**: Timescale; **0 of 12** document signals missing; throughput **480** skuProduction. `…-tire-line-overview-current-0of12.png`
+- Hierarchy: **2/2** areas · **4/4** machines as full cards (Compound Mixer / Tire Builder / Curing Press / Inspection Station); no large-plant Show-machines paging. `…-tire-line-hierarchy-4-machine-cards.png`
+
+E7 **Yes**. Live matrix E1–E7 complete. Formal CP04 PASS still reviewer.
+
+## 2026-11-02 — CP05 kickoff (release validation pack)
+
+Intelligence Layer **CP05** (not Azure Backup CP05). Slide 34/36: security, regression, packaging, observability, rollback, GO/NO-GO.
+
+Artifacts:
+
+- `docu/intelligence-update/CP05_RELEASE_EVIDENCE.md` — RG-01…07, OBS-01, NEG-01…06 (reuse vs gap)
+- `docu/intelligence-update/CP05_ROLLBACK_RUNBOOK.md` — RG-07 hashes (`69f1804` / `98d84c9` / prior `86b1ecf`), smoke + executor emergency switch
+
+Reuse: CP04 live CCPP + Tire_Line (`evidence/2026-11-02-cp04-*`) covers RG-01…05 happy path.  
+Local regression: jobs + worker + CP04/hierarchy/checkpoint/batches + **`test_cp05_release_gaps.py`** — **61 passed**. Hardened Timescale-down test to force `RUN_COMPUTE_EXECUTOR=thread`.  
+Live agent check: `/intelligence/` → Keycloak (auth gate).  
+
+## 2026-11-02 — CP05 gap slice (OBS / NEG / RG-07)
+
+- **OBS-01:** `run_id` enqueue → Claimed log → execute → peek (`Cp05Obs01RunIdChainTests`); prior CP03 claim SS reused.  
+- **NEG-02:** missing document signal ids + non-fabricated unavailable copy (`Cp05Neg02MappingMissTests`).  
+- **NEG-03:** tenant cache key isolation + scoped session delete (`Cp05Neg03TenantIsolationTests`).  
+- **NEG-06:** durable peek after in-memory clear; restart keeps setup (`Cp05Neg06DurableAfterLeaveTests`).  
+- **RG-07:** paper dry-run ticked in `CP05_ROLLBACK_RUNBOOK.md` (SHAs + CP04 smoke reuse); staging rollback deferred.
+
+Pack ready for Marek GO/NO-GO. **Not a formal CP05 PASS.**
+
+## 2026-11-03 — CP05 live smoke after deploy
+
+Live on intelligence.tiemac.com after `main` @ `f66e246`:
+
+- **Tire_Line:** 27 Oct 11:18–12:17, **936** pts → Current / Timescale / **0 of 12**; hierarchy **4/4**. Evidence: `evidence/2026-11-03-cp05-tire-line-*`.
+- **CCPP:** 31 Oct 10:00–14:00, **289,920** pts → Reading → Scoring → Current / Timescale / **0 of 906**; Show machines. Evidence: `evidence/2026-11-03-cp05-ccpp-*`.
+
+Live smoke **Yes**. Formal CP05 PASS still Marek.
 

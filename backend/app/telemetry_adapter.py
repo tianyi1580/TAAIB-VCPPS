@@ -54,6 +54,24 @@ def is_timescale_configured() -> bool:
     return bool(str(os.getenv("TIMESCALE_HOST") or "").strip() and os.getenv("TIMESCALE_PASSWORD"))
 
 
+def timescale_readiness() -> Tuple[bool, str]:
+    """CP04 preflight: can Intelligence open Timescale before a heavy compute?
+
+    Returns (ok, detail). When Timescale env is not configured, ok=True with
+    detail ``timescale_not_configured`` so legacy Influx paths stay unchanged.
+    """
+    if not is_timescale_configured():
+        return True, "timescale_not_configured"
+    conn, err = _get_timescale_connection()
+    if conn is None:
+        return False, err or "timescale_unavailable"
+    try:
+        conn.close()
+    except Exception:
+        pass
+    return True, "timescale_ready"
+
+
 def is_influx_configured() -> bool:
     return bool(
         os.getenv("INFLUX_HOST")

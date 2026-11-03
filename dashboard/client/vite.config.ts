@@ -1,13 +1,22 @@
-   // vite.config.js
-   import { defineConfig } from 'vite';
-   import vue from '@vitejs/plugin-vue';
-   import path from 'path';
+// vite.config.js
+import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+import path from 'path';
 
-   export default defineConfig({
-     plugins: [vue()],
-     resolve: {
-       alias: {
-         '@': path.resolve(__dirname, './src'),
-       },
-     },
-   });
+export default defineConfig({
+  plugins: [vue()],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
+  server: {
+    proxy: {
+      // Local `npm run dev`: same-origin Azure Backup API → dashboard server gateway.
+      '/api/admin/backup': {
+        target: process.env.VITE_DASHBOARD_SERVER || 'http://127.0.0.1:3000',
+        changeOrigin: true,
+      },
+    },
+  },
+});

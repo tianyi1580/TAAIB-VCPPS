@@ -571,3 +571,684 @@ module.exports = {
     //    */
     //},
 }
+
+/* ==========================================================================
+ * TAAIB CP05 / CP06 / CP07 host hooks  (ADDED - everything above is unchanged)
+ * --------------------------------------------------------------------------
+ * Adds, without changing any existing setting:
+ *   - RED.settings.taaibAddendum*         (CP05 "Addendum 2 Advanced Import")
+ *   - RED.settings.taaibGroup2*           (CP06 Evidence Collector + Engine UI Gateway)
+ *   - RED.settings.taaibCanonicalPromotionHooks (CP07 callbacks, not used by any node)
+ *   - uibuilder.hooks.{clientDetails,msgReceived,msgSending} (verified session + unicast replies)
+ *   - functionGlobalContext.taaibUnicast  (only for the optional "TAAIB unicast guard" node)
+ * Rules: generic for every simulation, every error = "no" (fail closed),
+ * Group 2 execution/operational packs are never enabled from here,
+ * taaibGroup2UiControl / taaibGroup2Replay are deliberately NOT provided.
+ * Startup never depends on Mongo: the driver is loaded lazily on first use.
+ * Env: see HOOKS_README.md (TAAIB_MONGO_URI, TAAIB_IDENTITY_MODE, ...).
+ * ========================================================================== */
+function createTaaibHostHooks(opts) {
+    'use strict';
+    opts = opts || {};
+    const crypto = require('crypto');
+    const zlib = require('zlib');
+    const path = require('path');
+    const fs = require('fs');
+    const env = opts.env || process.env;
+    const log = opts.logger || console;
+    const now = typeof opts.now === 'function' ? opts.now : Date.now;
+
+    const FILTER = /^[a-zA-Z0-9_.:|-]{1,128}$/;
+    const REQUEST_ID = /^[A-Za-z0-9._:-]{1,96}$/;
+    const PERM = {
+        importRead: 'smart-manufacturing:import:read',
+        importCommit: 'smart-manufacturing:import:commit',
+        importDelete: 'smart-manufacturing:import:delete',
+        engineRead: 'smart-manufacturing:engine:read'
+    };
+    const COL = {
+        drafts: env.TAAIB_DRAFTS_COLLECTION || 'taaib_addendum2_drafts',
+        audit: env.TAAIB_AUDIT_COLLECTION || 'taaib_audit_log',
+        mappings: env.TAAIB_MAPPINGS_COLLECTION || 'taaib_rule_mappings',
+        approvals: env.TAAIB_APPROVALS_COLLECTION || 'taaib_group2_approvals'
+    };
+    const GROUP2_FIELDS = ['group2ExecutionPack', 'group2OperationalPack', 'group2ConfigHash', 'group2ScaffoldRevision', 'group2PromotionEvidence'];
+    const RUNTIME_FIELDS = new Set(['currentValue', 'lastUpdated', 'directionState', 'lastValue', 'updatedAt']);
+    const MAX_SESSIONS = 5000, MAX_ROUTES = 20000, ROUTE_TTL_MS = 10 * 60 * 1000, SCOPE_CACHE_MS = 60 * 1000;
+    const ADDENDUM_MODULE = 'node-red-contrib-taaib-addendum2-import/code/integrations/group2/addendum';
+    const list = (s, d) => String(s || d).split(',').map((x) => x.trim()).filter(Boolean);
+    const issuer = (env.KEYCLOAK_ISSUER_URL || 'https://keycloak.tiemac.com/realms/TAAIBRealm').replace(/\/+$/, '');
+    const cfg = {
+        disabled: env.TAAIB_HOOKS_ENABLED === 'false',
+        mongoUri: env.TAAIB_MONGO_URI || '',
+        dbName: env.TAAIB_MONGO_DB || 'vcpps',
+        vcppsCollection: env.TAAIB_VCPPS_COLLECTION || 'vcpps',
+        depsDirs: list(env.TAAIB_DEPS_DIR, '/data/taaib-deps'),
+        identityMode: env.TAAIB_IDENTITY_MODE === 'vcpps-url' ? 'vcpps-url' : 'keycloak',
+        allowDelete: env.TAAIB_IMPORT_ALLOW_DELETE === 'true',
+        issuer,
+        jwksUrl: env.TAAIB_JWKS_URL || issuer + '/protocol/openid-connect/certs',
+        audience: env.TAAIB_JWT_AUDIENCE || '',
+        azp: env.TAAIB_JWT_AZP || '',
+        roleClient: env.TAAIB_ROLE_CLIENT || '',
+        uibUrls: new Set(list(env.TAAIB_UIB_URLS, 'plc-logic')),
+        sessionMaxAgeMs: Number(env.TAAIB_SESSION_MAX_AGE_MS) > 0 ? Number(env.TAAIB_SESSION_MAX_AGE_MS) : 12 * 3600 * 1000,
+        roles: {
+            commit: env.TAAIB_ROLE_IMPORT_COMMIT || 'taaib-sm-import-commit',
+            del: env.TAAIB_ROLE_IMPORT_DELETE || 'taaib-sm-import-delete',
+            superAdmin: env.TAAIB_SUPER_ROLE || 'platform_super_admin'
+        },
+        superAnyVcpps: env.TAAIB_SUPERADMIN_ANY_VCPPS === 'true'
+    };
+
+    function fail(code, message) { return Object.assign(new Error(message || code), { code }); }
+    const clean = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    function stable(v) {
+        if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+        if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+        return JSON.stringify(v === undefined ? null : v);
+    }
+    const sha256 = (v) => crypto.createHash('sha256').update(typeof v === 'string' ? v : stable(v)).digest('hex');
+    const gz = (v) => zlib.gzipSync(Buffer.from(JSON.stringify(v)));
+    function ungz(b) {
+        if (!b) return null;
+        // Accepts Buffer, Uint8Array views (bson 5/6 Binary.buffer) and legacy Binary objects.
+        const view = (u) => Buffer.from(u.buffer, u.byteOffset, u.byteLength);
+        let buf;
+        if (Buffer.isBuffer(b)) buf = b;
+        else if (b instanceof Uint8Array) buf = view(b);
+        else if (b && b._bsontype === 'Binary' && typeof b.value === 'function') buf = Buffer.from(b.value(true));
+        else if (b && b.buffer instanceof Uint8Array) buf = view(b.buffer);
+        else if (b && Buffer.isBuffer(b.buffer)) buf = b.buffer;
+        else throw fail('DRAFT_CORRUPT', 'Stored draft has an unknown binary format');
+        return JSON.parse(zlib.gunzipSync(buf).toString('utf8'));
+    }
+    function guard() { if (cfg.disabled) throw fail('HOOKS_DISABLED', 'TAAIB host hooks are switched off (TAAIB_HOOKS_ENABLED=false)'); }
+
+    /* ---- dependencies: loaded lazily, never at startup ---- */
+    const searchDirs = () => [...cfg.depsDirs, '/data', '/usr/src/node-red', __dirname];
+    function resolveDep(name, extraFirst) {
+        for (const d of [...(extraFirst || []), ...searchDirs()]) { try { return require.resolve(name, { paths: [d] }); } catch (e) { /* next */ } }
+        return null;
+    }
+    function requireDep(name, extraFirst) {
+        const p = resolveDep(name, extraFirst);
+        if (!p) throw fail('DEPENDENCY_MISSING', name + ' is not installed');
+        return require(p);
+    }
+    function loadMongo() {
+        // Prefer the driver that ships with node-red-contrib-mongodb4 (mongodb 6.x); node-red-mongodb brings 2.x.
+        const pref = [];
+        for (const base of ['/usr/src/node-red/node_modules', '/data/node_modules']) pref.push(path.join(base, 'node-red-contrib-mongodb4'));
+        const p = resolveDep('mongodb', pref);
+        if (!p) throw fail('DEPENDENCY_MISSING', 'mongodb driver not found');
+        let major = 0;
+        try {
+            let dir = path.dirname(p);
+            for (let i = 0; i < 4 && !fs.existsSync(path.join(dir, 'package.json')); i++) dir = path.dirname(dir);
+            major = Number(String(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version || '0').split('.')[0]);
+        } catch (e) { major = 0; }
+        if (!(major >= 4)) throw fail('DEPENDENCY_MISSING', 'mongodb driver >= 4 required (found ' + (major || 'unknown') + ')');
+        return require(p);
+    }
+    async function loadJose() {
+        const p = resolveDep('jose');
+        if (!p) throw fail('DEPENDENCY_MISSING', 'jose is not installed');
+        try { return require(p); } catch (e) {
+            if (e && (e.code === 'ERR_REQUIRE_ESM' || e.code === 'ERR_REQUIRE_ASYNC_MODULE')) return import(require('url').pathToFileURL(p).href);
+            throw e;
+        }
+    }
+
+    /* ---- mongo ---- */
+    let dbPromise = null;
+    function db() {
+        if (opts.db) return Promise.resolve(opts.db);
+        if (!cfg.mongoUri) return Promise.reject(fail('MONGO_NOT_CONFIGURED', 'TAAIB_MONGO_URI is not set'));
+        if (!dbPromise) {
+            dbPromise = (async () => {
+                const { MongoClient } = loadMongo();
+                const client = new MongoClient(cfg.mongoUri, { maxPoolSize: 5, serverSelectionTimeoutMS: 5000, appName: 'taaib-host-hooks' });
+                await client.connect();
+                const d = client.db(cfg.dbName);
+                d.collection(COL.audit).createIndex({ tenantId: 1, vcppsId: 1, at: -1 }).catch(() => {});
+                d.collection(COL.mappings).createIndex({ tenantId: 1, vcppsId: 1, ruleId: 1 }).catch(() => {});
+                d.collection(COL.approvals).createIndex({ tenantId: 1, vcppsId: 1, createdAt: -1 }).catch(() => {});
+                return d;
+            })();
+            dbPromise.catch(() => { dbPromise = null; });
+        }
+        return dbPromise;
+    }
+    const col = async (name) => (await db()).collection(name);
+
+    /* ---- boss libraries from the installed CP05 module ---- */
+    let intake = null, atomic = null;
+    const intakeLib = () => intake || (intake = requireDep(ADDENDUM_MODULE + '/canonical-intake.js'));
+    const atomicLib = () => atomic || (atomic = requireDep(ADDENDUM_MODULE + '/cp05-gateway/atomic-host-adapter.js'));
+
+    /* ---- as-built scaffold, projected generically from any vcpps document ---- */
+    function buildScaffold(data) {
+        const pa = data && data.processAreas;
+        const plcs = Array.isArray(data && data.plcs) ? data.plcs : [];
+        const cats = { machines: new Map(), sensors: new Map(), actuators: new Map(), processAreas: new Map(), plcs: new Map(), skus: new Map() };
+        const conflicts = { machines: [], sensors: [], actuators: [], processAreas: [], plcs: [], skus: [] };
+        const add = (cat, item) => {
+            const id = clean(item.id);
+            const prev = cats[cat].get(id);
+            if (!prev) { cats[cat].set(id, Object.assign({}, item, { id })); return; }
+            if (stable(prev) !== stable(Object.assign({}, item, { id }))) conflicts[cat].push(Object.assign({}, item, { id }));
+        };
+        const groups = Array.isArray(pa) ? [['', pa]] : isObj(pa) ? Object.entries(pa) : [];
+        for (const [sku, areas] of groups) {
+            if (sku) add('skus', { id: sku });
+            for (const area of Array.isArray(areas) ? areas : []) {
+                if (!isObj(area)) continue;
+                const areaId = clean(area.id);
+                add('processAreas', { id: areaId });
+                const machines = Array.isArray(area.machineries) ? area.machineries : Array.isArray(area.machines) ? area.machines : [];
+                // IDs are qualified the same way as the Addendum 2 workbook (Machine_ID "P1.M1",
+                // Full_Sensor_Tag "P1.M1.S1", Full_Actuator_Tag "P1.M1.A1"). Raw vCPPS ids (M1, S1)
+                // repeat across areas, so they cannot identify an asset on their own.
+                // plcId is NOT attached: vCPPS PLC ids ("PLC1") and workbook PLC_IDs ("PLC01") use
+                // different conventions and CP02 would flag every row as an owner mismatch.
+                for (const m of machines) {
+                    if (!isObj(m)) continue;
+                    const rawM = clean(m.id);
+                    const machineId = rawM.startsWith(areaId + '.') ? rawM : areaId + '.' + rawM;
+                    add('machines', { id: machineId, processAreaId: areaId });
+                    const q = (x) => { const r = clean(x.id); return r.startsWith(machineId + '.') ? r : machineId + '.' + r; };
+                    for (const s of Array.isArray(m.sensors) ? m.sensors : []) if (isObj(s)) add('sensors', { id: q(s), machineId, processAreaId: areaId });
+                    for (const a of Array.isArray(m.actuators) ? m.actuators : []) if (isObj(a)) add('actuators', { id: q(a), machineId, processAreaId: areaId });
+                }
+            }
+        }
+        for (const p of plcs) if (isObj(p) && clean(p.id)) add('plcs', { id: clean(p.id) });
+        const out = {};
+        // Duplicates with different content are kept, so CP02 reports them (never silently merged).
+        for (const k of Object.keys(cats)) out[k] = [...cats[k].values(), ...conflicts[k]].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        out.scaffoldRevision = 'scaffold-' + sha256(out).slice(0, 40);
+        return out;
+    }
+    function stripRuntime(v) {
+        if (Array.isArray(v)) return v.map(stripRuntime);
+        if (!isObj(v)) return v;
+        const o = {};
+        for (const k of Object.keys(v)) if (!RUNTIME_FIELDS.has(k)) o[k] = stripRuntime(v[k]);
+        return o;
+    }
+
+    /* ---- Keycloak token (used whenever a token reaches the socket) ---- */
+    let jwks = null;
+    async function verifyToken(token) {
+        const jose = await loadJose();
+        if (!jwks) jwks = opts.jwks || jose.createRemoteJWKSet(new URL(cfg.jwksUrl), { cooldownDuration: 30000, timeoutDuration: 5000 });
+        const o = { issuer: cfg.issuer, clockTolerance: 30, algorithms: ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'] };
+        if (cfg.audience) o.audience = cfg.audience;
+        const { payload } = await jose.jwtVerify(token, jwks, o);
+        if (cfg.azp && payload.azp !== cfg.azp) throw fail('AUTH_INVALID', 'azp mismatch');
+        const sub = clean(payload.sub);
+        if (!FILTER.test(sub)) throw fail('AUTH_INVALID', 'token subject missing');
+        const roles = new Set(Array.isArray(payload.realm_access && payload.realm_access.roles) ? payload.realm_access.roles : []);
+        const ra = cfg.roleClient && payload.resource_access && payload.resource_access[cfg.roleClient];
+        if (ra && Array.isArray(ra.roles)) for (const r of ra.roles) roles.add(r);
+        return { sub, username: clean(payload.preferred_username) || sub, roles, exp: Number(payload.exp) * 1000 || 0 };
+    }
+    function tokenFrom(headers) {
+        const x = headers['x-forwarded-access-token'];
+        if (typeof x === 'string' && x.trim()) return x.trim();
+        const a = headers.authorization;
+        if (typeof a === 'string' && /^Bearer\s+\S/i.test(a)) return a.replace(/^Bearer\s+/i, '').trim();
+        return '';
+    }
+
+    /* ---- one server-side session per socket.io connection ---- */
+    const bySocket = new WeakMap();
+    const byTicket = new Map();
+    function createSession(socket) {
+        const headers = (socket.request && socket.request.headers) || (socket.handshake && socket.handshake.headers) || {};
+        const auth = (socket.handshake && socket.handshake.auth) || {};
+        const urlParams = isObj(auth.urlParams) ? auth.urlParams : {};
+        const token = tokenFrom(headers);
+        const identity = token
+            ? verifyToken(token).then((id) => Object.assign({ ok: true }, id), (e) => ({ ok: false, code: e && e.code === 'ERR_JWT_EXPIRED' ? 'TOKEN_EXPIRED' : e && e.code === 'DEPENDENCY_MISSING' ? 'DEPENDENCY_MISSING' : 'AUTH_INVALID' }))
+            : Promise.resolve({ ok: false, code: 'AUTH_REQUIRED' });
+        const s = {
+            ticket: crypto.randomBytes(32).toString('hex'),
+            socketId: clean(socket.id),
+            clientId: clean(auth.clientId),
+            vcppsId: clean(urlParams.vcppsId || urlParams.vcppsid),
+            urlUserId: clean(urlParams.userId || urlParams.userid),
+            createdAt: now(),
+            identity
+        };
+        bySocket.set(socket, s);
+        byTicket.set(s.ticket, s);
+        while (byTicket.size > MAX_SESSIONS) byTicket.delete(byTicket.keys().next().value);
+        if (typeof socket.once === 'function') socket.once('disconnect', () => byTicket.delete(s.ticket));
+        return s;
+    }
+    function sessionOf(msg) {
+        // msg._client is always (re)written by uibuilder on the server, so the browser cannot forge the ticket.
+        const t = msg && isObj(msg._client) && isObj(msg._client.taaib) ? msg._client.taaib.ticket : null;
+        const s = typeof t === 'string' ? byTicket.get(t) : null;
+        if (!s) return null;
+        if (now() - s.createdAt > cfg.sessionMaxAgeMs) { byTicket.delete(s.ticket); return null; }
+        if (msg._socketId !== undefined && msg._socketId !== s.socketId) return null;
+        return s;
+    }
+
+    /* ---- vcpps scope (read-only lookup) ---- */
+    const scopeCache = new Map();
+    function tenantOf(p) {
+        const t = clean(p.tenantId);
+        if (FILTER.test(t)) return t;
+        const c = clean(p.companyId);
+        if (FILTER.test(c) && c.toUpperCase() !== 'N/A') return c;
+        const u = clean(p.userId);
+        return FILTER.test('owner:' + u) && u ? 'owner:' + u : '';
+    }
+    async function scopeDoc(vcppsId, fresh) {
+        if (!FILTER.test(vcppsId)) throw fail('SCOPE_REQUIRED', 'vcppsId missing or invalid');
+        const hit = scopeCache.get(vcppsId);
+        if (!fresh && hit && now() - hit.at < SCOPE_CACHE_MS) return hit.value;
+        const docs = await (await col(cfg.vcppsCollection))
+            .find({ 'payload.vcppsId': vcppsId }, { projection: { _id: 1, 'payload.userId': 1, 'payload.tenantId': 1, 'payload.companyId': 1, 'payload.vcppsId': 1 } })
+            .limit(2).toArray();
+        if (!docs.length) throw fail('SCOPE_NOT_FOUND', 'vCPPS not found');
+        if (docs.length > 1) throw fail('SCOPE_AMBIGUOUS', 'More than one document has this vcppsId; refusing');
+        const p = docs[0].payload || {};
+        const value = { _id: docs[0]._id, vcppsId, ownerId: clean(p.userId), tenantId: tenantOf(p) };
+        if (!FILTER.test(value.tenantId)) throw fail('SCOPE_TENANT_MISSING', 'vCPPS has no usable tenant/company/owner');
+        scopeCache.set(vcppsId, { at: now(), value });
+        while (scopeCache.size > 1024) scopeCache.delete(scopeCache.keys().next().value);
+        return value;
+    }
+    async function fullDoc(actor) {
+        const scope = await scopeDoc(actor.vcppsId, true);
+        if (scope.tenantId !== actor.tenantId) throw fail('SCOPE_MISMATCH', 'tenant changed');
+        const doc = await (await col(cfg.vcppsCollection)).findOne({ _id: scope._id, 'payload.vcppsId': actor.vcppsId }, { projection: { 'payload.data': 1 } });
+        if (!doc) throw fail('SCOPE_NOT_FOUND', 'vCPPS not found');
+        return { scope, data: isObj(doc.payload && doc.payload.data) ? doc.payload.data : {} };
+    }
+
+    /* ---- actor from a uibuilder message ---- */
+    async function actorFromMsg(msg) {
+        guard();
+        const s = sessionOf(msg);
+        if (!s) throw fail('AUTH_REQUIRED', 'No verified session');
+        if (!FILTER.test(s.clientId)) throw fail('AUTH_REQUIRED', 'uibuilder clientId missing');
+        const id = await s.identity;
+        const permissions = [PERM.importRead, PERM.engineRead];
+        let userId, username;
+        if (id.ok) {
+            if (id.exp && id.exp + 30000 < now()) throw fail('TOKEN_EXPIRED', 'Login expired - reload the page');
+            const scope = await scopeDoc(s.vcppsId);
+            const isSuper = id.roles.has(cfg.roles.superAdmin);
+            if (!(scope.ownerId && scope.ownerId === id.sub) && !(isSuper && cfg.superAnyVcpps)) throw fail('FORBIDDEN', 'You do not own this vCPPS');
+            if (isSuper || id.roles.has(cfg.roles.commit)) permissions.push(PERM.importCommit);
+            if (cfg.allowDelete && (isSuper || id.roles.has(cfg.roles.del))) permissions.push(PERM.importDelete);
+            userId = id.sub; username = id.username;
+            return { tenantId: scope.tenantId, vcppsId: scope.vcppsId, userId, username, clientId: s.clientId, permissions };
+        }
+        if (id.code !== 'AUTH_REQUIRED' || cfg.identityMode !== 'vcpps-url') {
+            throw fail(id.code, id.code === 'AUTH_REQUIRED' ? 'Please log in (no access token on this connection)' : 'Login not valid');
+        }
+        // vcpps-url mode: same trust as the existing get-vcpps / submit-logic flows
+        // (owner userId + vcppsId from the page URL), checked against the stored vCPPS owner.
+        if (!FILTER.test(s.urlUserId) || s.urlUserId.toUpperCase() === 'N/A') throw fail('AUTH_REQUIRED', 'userId missing in page URL');
+        const scope = await scopeDoc(s.vcppsId);
+        if (!scope.ownerId || scope.ownerId !== s.urlUserId) throw fail('FORBIDDEN', 'This vCPPS does not belong to the userId in the URL');
+        permissions.push(PERM.importCommit);
+        if (cfg.allowDelete) permissions.push(PERM.importDelete);
+        return { tenantId: scope.tenantId, vcppsId: scope.vcppsId, userId: s.urlUserId, username: s.urlUserId, clientId: s.clientId, permissions };
+    }
+    function trustedTarget(msg) {
+        const s = sessionOf(msg);
+        return s && FILTER.test(s.clientId) ? s.clientId : null;
+    }
+    const has = (actor, p) => !!actor && Array.isArray(actor.permissions) && actor.permissions.includes(p);
+
+    /* ---- append-only audit log ---- */
+    async function audit(kind, actor, details, status) {
+        const _id = kind.toLowerCase() + '-' + crypto.randomUUID();
+        await (await col(COL.audit)).insertOne({
+            _id, kind, status: status || 'recorded', at: new Date(now()),
+            tenantId: actor && actor.tenantId, vcppsId: actor && actor.vcppsId, userId: actor && actor.userId,
+            details: details === undefined ? null : JSON.parse(JSON.stringify(details))
+        });
+        return _id;
+    }
+    const markAudit = async (id, set) => {
+        if (!id) return;
+        try { await (await col(COL.audit)).updateOne({ _id: id }, { $set: set }); } catch (e) { if (log.warn) log.warn('[taaib] audit update failed: ' + e.message); }
+    };
+
+    /* ---- CP05 drafts live in their own collection (the vcpps document is never written by CP05) ---- */
+    const draftKey = (a) => a.tenantId + '\u0000' + a.vcppsId;
+    function emptyDraft() {
+        return intakeLib().stageRows({ worksheets: { README: [] }, source: 'taaib-host-empty', format: 'json' });
+    }
+    async function loadDraft(actor) {
+        const row = await (await col(COL.drafts)).findOne({ _id: draftKey(actor) });
+        if (!row) return { revision: 'd0', draft: emptyDraft(), audit: [] };
+        const draft = ungz(row.draftGz);
+        if (!isObj(draft) || draft.draftHash !== row.draftHash) throw fail('DRAFT_CORRUPT', 'Stored draft failed integrity check');
+        return { revision: row.revision, draft, audit: ungz(row.auditGz) || [] };
+    }
+    async function asBuiltFor(actor) {
+        const { scope, data } = await fullDoc(actor);
+        return { scope, data, scaffold: buildScaffold(data) };
+    }
+
+    const settings = {};
+    settings.taaibAddendumResolveActor = (transport) => actorFromMsg(transport);
+    settings.taaibAddendumTrustedUiTarget = (msg) => trustedTarget(msg);
+    settings.taaibAddendumResolveAsBuilt = async (actor) => {
+        guard();
+        const { scaffold } = await asBuiltFor(actor);
+        const cats = Object.assign({}, scaffold); delete cats.scaffoldRevision;
+        return Object.assign({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, revision: scaffold.scaffoldRevision }, cats);
+    };
+    settings.taaibAddendumReadCurrentDraft = async (actor) => {
+        guard();
+        const { revision, draft } = await loadDraft(actor);
+        return Object.assign({}, draft, { revision });
+    };
+    settings.taaibAddendumApprovedRuleMappings = async (actor) => {
+        guard();
+        const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true } }).limit(20000).toArray();
+        const out = {};
+        for (const r of rows) {
+            const id = clean(r.ruleId);
+            if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') continue;
+            out[id] = { approved: true, approvedBy: clean(r.approvedBy), sourceHash: clean(r.sourceHash), ast: r.ast };
+        }
+        return out;
+    };
+    settings.taaibAddendumVerifyReviewAcknowledgement = async (actor, info) => {
+        guard();
+        if (!has(actor, PERM.importCommit)) return false;
+        if (!info || typeof info.fingerprint !== 'string' || !info.fingerprint) return false;
+        await audit('ADDENDUM2_REVIEW_ACK', actor, { fingerprint: info.fingerprint, selectedSheets: info.selectedSheets, mergeMode: info.mergeMode, requestId: info.requestId });
+        return true;
+    };
+    settings.taaibAddendumVerifyDestructiveApproval = async (actor, info) => {
+        guard();
+        if (!cfg.allowDelete || !has(actor, PERM.importDelete)) return false;
+        if (!info || !Array.isArray(info.proposedDeletions) || !info.proposedDeletions.length) return false;
+        await audit('ADDENDUM2_DELETE_APPROVAL', actor, { fingerprint: info.fingerprint, baseHash: info.baseHash, scaffoldRevision: info.scaffoldRevision, deletions: info.proposedDeletions.length, requestId: info.requestId });
+        return true;
+    };
+
+    let commitAdapter = null;
+    settings.taaibAddendumCommitAtomic = async (payload) => {
+        guard();
+        if (!commitAdapter) {
+            const { createAtomicCommitAdapter } = atomicLib();
+            commitAdapter = createAtomicCommitAdapter({
+                async getCurrentDocument(actor) {
+                    const { scaffold } = await asBuiltFor(actor);
+                    const d = await loadDraft(actor);
+                    return { tenantId: actor.tenantId, vcppsId: actor.vcppsId, revision: d.revision, scaffoldRevision: scaffold.scaffoldRevision,
+                        data: { smartManufacturingAddendum2: d.draft, smartManufacturingAddendum2Audit: d.audit } };
+                },
+                async buildAuditId(actor, a) {
+                    return audit('ADDENDUM2_COMMIT', actor, { correlationId: a && a.correlationId, sourceHash: a && a.sourceHash }, 'pending');
+                },
+                async compareAndSwapDocument({ actor, expectedRevision, expectedScaffoldRevision, expectedBaseHash, updatedDocument, audit: auditEntry }) {
+                    const auditId = auditEntry && auditEntry.auditId;
+                    try {
+                        const { scaffold } = await asBuiltFor(actor);
+                        if (scaffold.scaffoldRevision !== expectedScaffoldRevision) throw fail('SCAFFOLD_CHANGED', 'Plant structure changed - run preview again');
+                        const draft = updatedDocument && updatedDocument.data && updatedDocument.data.smartManufacturingAddendum2;
+                        if (!isObj(draft) || draft.status !== 'staged-only' || !/^[a-f0-9]{64}$/.test(draft.draftHash || '')) throw fail('DRAFT_INVALID', 'Draft invalid');
+                        const m = /^d(\d+)$/.exec(String(expectedRevision));
+                        if (!m) throw fail('CONCURRENT_CHANGE', 'Unknown draft revision');
+                        const newRevision = 'd' + (Number(m[1]) + 1);
+                        const cleanDraft = Object.assign({}, draft); delete cleanDraft.revision;
+                        const hist = (updatedDocument.data.smartManufacturingAddendum2Audit || []).slice(-20)
+                            .map((e) => (isObj(e) && Array.isArray(e.changes) && e.changes.length > 2000 ? Object.assign({}, e, { changes: e.changes.slice(0, 2000), changesTruncated: true }) : e));
+                        const set = { tenantId: actor.tenantId, vcppsId: actor.vcppsId, revision: newRevision, draftHash: draft.draftHash,
+                            draftGz: gz(cleanDraft), auditGz: gz(hist), updatedAt: new Date(now()), updatedBy: actor.userId, lastAuditId: auditId };
+                        const c = await col(COL.drafts);
+                        if (expectedRevision === 'd0') {
+                            try { await c.insertOne(Object.assign({ _id: draftKey(actor) }, set)); } catch (e) {
+                                if (e && e.code === 11000) throw fail('CONCURRENT_CHANGE', 'Someone else saved first - run preview again');
+                                throw e;
+                            }
+                        } else {
+                            const r = await c.updateOne({ _id: draftKey(actor), revision: expectedRevision, draftHash: expectedBaseHash }, { $set: set });
+                            if (r.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'Someone else saved first - run preview again');
+                        }
+                        await markAudit(auditId, { status: 'committed', newRevision, draftHash: draft.draftHash });
+                        return { applied: true, newRevision, auditPersisted: true };
+                    } catch (e) {
+                        await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' });
+                        throw e;
+                    }
+                }
+            });
+        }
+        return commitAdapter(payload);
+    };
+
+    /* ---- CP06 ---- */
+    const epochs = new Map();
+    settings.taaibGroup2VerifySnapshot = async (msg) => {
+        guard();
+        if (!msg || msg._taaibReadOnlyTap !== true || !isObj(msg.payload)) throw fail('SNAPSHOT_UNTRUSTED', 'Not from the read-only tap');
+        if (msg._socketId !== undefined || msg._client !== undefined) throw fail('SNAPSHOT_UNTRUSTED', 'Browser messages are not snapshots');
+        const vcppsId = clean((msg.ctx && msg.ctx.vcppsId) || msg.payload.vcppsId);
+        const scope = await scopeDoc(vcppsId);
+        const claimed = clean(msg.payload.tenantId);
+        if (claimed && claimed !== scope.tenantId) throw fail('SNAPSHOT_TENANT_MISMATCH', 'tenant mismatch');
+        const p = msg.payload;
+        const num = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+        let scan = num(p.group2State && p.group2State.scan);
+        if (scan === null) scan = num(p.group2OperationalState && p.group2OperationalState.scan);
+        if (scan === null) scan = 0;
+        const e = epochs.get(vcppsId) || { n: 0, last: -Infinity };
+        if (scan < e.last) e.n += 1; // simulation restarted -> new run epoch
+        e.last = scan;
+        epochs.delete(vcppsId); epochs.set(vcppsId, e);
+        while (epochs.size > 1024) epochs.delete(epochs.keys().next().value);
+        return { tenantId: scope.tenantId, vcppsId, runEpoch: BOOT + ':' + vcppsId + '#' + e.n };
+    };
+    const BOOT = crypto.randomBytes(6).toString('hex');
+    settings.taaibGroup2ResolveActor = (msg) => actorFromMsg(msg);
+    settings.taaibGroup2TrustedUiTarget = (msg, actor) => {
+        const t = trustedTarget(msg);
+        return t && actor && t === actor.clientId ? t : null;
+    };
+    settings.taaibGroup2ValidateCurrent = async (actor) => {
+        guard();
+        const { data, scaffold } = await asBuiltFor(actor);
+        const ex = isObj(data.group2ExecutionPack) ? data.group2ExecutionPack : null;
+        const op = isObj(data.group2OperationalPack) ? data.group2OperationalPack : null;
+        const configHash = clean(data.group2ConfigHash) || null;
+        const errors = [];
+        if (!ex) errors.push('NO_EXECUTION_PACK');
+        if (ex && ex.configHash !== configHash) errors.push('CONFIG_HASH_MISMATCH');
+        if (configHash && clean(data.group2ScaffoldRevision) !== scaffold.scaffoldRevision) errors.push('SCAFFOLD_CHANGED_SINCE_PROMOTION');
+        const bindings = [];
+        for (const kind of ['sensors', 'actuators']) {
+            const src = ex && isObj(ex.bindings) && Array.isArray(ex.bindings[kind]) ? ex.bindings[kind] : [];
+            for (const b of src.slice(0, Math.max(0, 200 - bindings.length))) if (isObj(b)) bindings.push({ kind, id: clean(b.id), processAreaId: clean(b.pa || b.processAreaId), machine: clean(b.machine), key: clean(b.key) });
+        }
+        return {
+            tenantId: actor.tenantId, vcppsId: actor.vcppsId, configHash,
+            validation: { ok: errors.length === 0, errors, executionEnabled: !!(ex && ex.enabled === true), operationalEnabled: !!(op && op.enabled === true), scaffoldRevision: scaffold.scaffoldRevision },
+            bindings: { total: bindings.length, items: bindings }
+        };
+    };
+    settings.taaibGroup2Audit = async (entry) => { guard(); await audit('GROUP2_UI', entry && entry.actor, { operation: entry && entry.operation, result: entry && entry.result }); return true; };
+    // taaibGroup2UiControl / taaibGroup2Replay: intentionally NOT provided -> controls and replay stay disabled.
+
+    /* ---- CP07 canonical-promotion host callbacks (no node uses them; Group 2 stays disabled) ---- */
+    function group2Stamp(data) {
+        const ex = data.group2ExecutionPack, op = data.group2OperationalPack;
+        return sha256({ h: data.group2ConfigHash || null, s: data.group2ScaffoldRevision || null, e: !!(ex && ex.enabled === true), o: !!(op && op.enabled === true), n: Array.isArray(data.group2PromotionEvidence) ? data.group2PromotionEvidence.length : 0 }).slice(0, 16);
+    }
+    async function readDocument(actor) {
+        guard();
+        const { data, scaffold } = await asBuiltFor(actor);
+        const d = await loadDraft(actor);
+        const draft = Object.assign({}, d.draft); delete draft.revision;
+        const out = { processAreas: stripRuntime(data.processAreas || {}), plcs: stripRuntime(data.plcs || null), smartManufacturingAddendum2: draft };
+        for (const k of GROUP2_FIELDS) if (data[k] !== undefined) out[k] = data[k];
+        return { tenantId: actor.tenantId, vcppsId: actor.vcppsId, revision: d.revision + ':' + group2Stamp(data), scaffoldRevision: scaffold.scaffoldRevision, data: out };
+    }
+    async function resolveApprovedInputs(actor, q) {
+        guard();
+        q = q || {};
+        const row = await (await col(COL.approvals)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, status: 'approved', draftHash: q.draftHash, documentRevision: q.documentRevision })
+            .sort({ createdAt: -1 }).limit(1).next();
+        if (!row) throw fail('NO_APPROVED_INPUTS', 'No engineer approval stored for this exact draft/revision');
+        const inputs = ungz(row.inputsGz);
+        const doc = await readDocument(actor);
+        return { engineConfig: inputs.engineConfig, bindings: inputs.bindings, machineModels: inputs.machineModels, seed: inputs.seed || {},
+            review: inputs.review, hostConfig: Object.assign({}, isObj(inputs.hostConfigExtra) ? inputs.hostConfigExtra : {}, { processAreas: doc.data.processAreas }) };
+    }
+    async function promotionAudit(evidence) {
+        guard();
+        return audit('GROUP2_PROMOTION', { tenantId: evidence && evidence.tenantId, vcppsId: evidence && evidence.vcppsId, userId: evidence && evidence.userId }, evidence, 'pending');
+    }
+    async function compareAndSwap({ actor, expectedRevision, expectedScaffoldRevision, expectedDraftHash, updatedDocument, auditId }) {
+        guard();
+        try {
+            const cur = await readDocument(actor);
+            if (cur.revision !== expectedRevision) throw fail('CONCURRENT_CHANGE', 'Document changed');
+            if (cur.scaffoldRevision !== expectedScaffoldRevision) throw fail('SCAFFOLD_CHANGED', 'Plant structure changed');
+            if (cur.data.smartManufacturingAddendum2.draftHash !== expectedDraftHash) throw fail('CONCURRENT_CHANGE', 'Draft changed');
+            const u = updatedDocument && updatedDocument.data;
+            if (!isObj(u) || !isObj(u.group2ExecutionPack) || !isObj(u.group2OperationalPack)) throw fail('PROMOTION_INVALID', 'Packs missing');
+            if (u.group2ExecutionPack.enabled !== false || u.group2OperationalPack.enabled !== false) throw fail('PROMOTION_INVALID', 'Promotion must stay disabled');
+            const { scope, data } = await fullDoc(actor);
+            if (group2Stamp(data) !== String(expectedRevision).split(':')[1]) throw fail('CONCURRENT_CHANGE', 'Group 2 fields changed');
+            const filter = { _id: scope._id, 'payload.vcppsId': actor.vcppsId, 'payload.data.group2ConfigHash': data.group2ConfigHash === undefined ? { $exists: false } : data.group2ConfigHash };
+            const set = {};
+            for (const k of GROUP2_FIELDS) if (u[k] !== undefined) set['payload.data.' + k] = u[k];
+            // Never write enabled:true from here.
+            if (set['payload.data.group2ExecutionPack']) set['payload.data.group2ExecutionPack'] = Object.assign({}, set['payload.data.group2ExecutionPack'], { enabled: false });
+            if (set['payload.data.group2OperationalPack']) set['payload.data.group2OperationalPack'] = Object.assign({}, set['payload.data.group2OperationalPack'], { enabled: false });
+            const r = await (await col(cfg.vcppsCollection)).updateOne(filter, { $set: set });
+            if (r.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'Document changed during promotion');
+            const after = await readDocument(actor);
+            await markAudit(auditId, { status: 'committed', newRevision: after.revision });
+            return { applied: true, auditPersisted: true, newRevision: after.revision };
+        } catch (e) {
+            await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' });
+            throw e;
+        }
+    }
+    settings.taaibCanonicalPromotionHooks = { resolveActor: (t) => actorFromMsg(t), readDocument, resolveApprovedInputs, audit: promotionAudit, compareAndSwap };
+
+    /* ---- uibuilder hooks: verified session + unicast replies ---- */
+    const routes = new Map();
+    const routeKey = (clientId, kind, id) => clientId + '\u0000' + kind + '\u0000' + id;
+    function requestKey(msg) {
+        if (msg.topic === 'taaib-addendum2-request') { const id = isObj(msg.payload) ? msg.payload.requestId : null; return typeof id === 'string' && REQUEST_ID.test(id) ? ['a2', id] : null; }
+        if (msg.topic === 'taaib.engine.ui.request') { const id = msg.correlationId; return typeof id === 'string' && FILTER.test(id) ? ['eng', id] : null; }
+        return null;
+    }
+    function replyKey(msg) {
+        if (msg.topic === 'taaib-addendum2-response') return ['a2', isObj(msg.payload) ? msg.payload.requestId : null];
+        if (msg.topic === 'taaib.engine.reply') return ['eng', msg.correlationId];
+        return null;
+    }
+    /** Returns the socket.id of the tab that sent the matching request (once), or null. */
+    function taaibUnicast(msg) {
+        if (!isObj(msg)) return null;
+        const k = replyKey(msg);
+        if (!k) return null;
+        const cid = isObj(msg._uib) ? msg._uib.clientId : null;
+        if (typeof cid !== 'string' || typeof k[1] !== 'string' || !cid || !k[1]) return null;
+        const key = routeKey(cid, k[0], k[1]);
+        const r = routes.get(key);
+        routes.delete(key);
+        return r && r.exp > now() ? r.socketId : null;
+    }
+    let uibSockets = null;
+    function uibSocketsSingleton() {
+        if (opts.uibSockets) return opts.uibSockets;
+        if (uibSockets) return uibSockets;
+        // Use the exact instance uibuilder itself loaded (no second copy).
+        for (const k of Object.keys(require.cache)) {
+            if (/node-red-contrib-uibuilder[\\/]nodes[\\/]libs[\\/]socket\.c?js$/.test(k)) { uibSockets = require.cache[k].exports; break; }
+        }
+        return uibSockets;
+    }
+    function neutralize(msg) {
+        for (const k of Object.keys(msg)) delete msg[k];
+        // Harmless for every client: index.js ignores engine replies without a pending correlationId.
+        msg.topic = 'taaib.engine.reply';
+        msg.payload = null;
+    }
+    const uibuilderHooks = {
+        clientDetails({ client, socket, node } = {}) {
+            try {
+                if (!client || !socket || !node || !cfg.uibUrls.has(node.url)) return;
+                const s = bySocket.get(socket) || createSession(socket);
+                client._client = Object.assign({}, isObj(client._client) ? client._client : {}, { taaib: { ticket: s.ticket } });
+            } catch (e) { if (log.warn) log.warn('[taaib] clientDetails hook: ' + e.message); }
+        },
+        msgReceived({ msg, node } = {}) {
+            try {
+                if (!msg || !node || !cfg.uibUrls.has(node.url)) return true;
+                const k = requestKey(msg);
+                if (!k) return true;
+                const s = sessionOf(msg);
+                if (!s || !FILTER.test(s.clientId)) return true;
+                const key = routeKey(s.clientId, k[0], k[1]);
+                const prev = routes.get(key);
+                if (prev && prev.exp > now() && prev.socketId !== s.socketId) return true; // first one wins
+                routes.set(key, { socketId: s.socketId, exp: now() + ROUTE_TTL_MS });
+                while (routes.size > MAX_ROUTES) routes.delete(routes.keys().next().value);
+            } catch (e) { if (log.warn) log.warn('[taaib] msgReceived hook: ' + e.message); }
+            return true;
+        },
+        // uibuilder reads msg._socketId BEFORE this hook runs, so a CP05/CP06 reply
+        // without _socketId would be broadcast. We deliver it to the one requesting
+        // socket ourselves and empty the original, so the broadcast carries nothing.
+        msgSending({ msg, node } = {}) {
+            try {
+                if (!isObj(msg) || !node || !cfg.uibUrls.has(node.url)) return true;
+                if (!replyKey(msg)) return true;
+                if (msg._socketId !== undefined && msg._socketId !== null && msg._socketId !== '') return true; // already unicast (guard node)
+                const target = taaibUnicast(msg);
+                const copy = target ? JSON.parse(JSON.stringify(msg)) : null;
+                neutralize(msg);
+                if (!copy) return true;
+                delete copy._uib;
+                const sockets = uibSocketsSingleton();
+                const ns = sockets && typeof sockets.getNs === 'function' ? sockets.getNs(node.url) : null;
+                if (!ns) { if (log.warn) log.warn('[taaib] uibuilder namespace not found - reply dropped'); return true; }
+                ns.to(target).emit('uiBuilder', copy);
+            } catch (e) {
+                try { neutralize(msg); } catch (x) { /* ignore */ }
+                if (log.warn) log.warn('[taaib] msgSending hook: ' + e.message);
+            }
+            return true;
+        }
+    };
+
+    return { settings, uibuilderHooks, taaibUnicast, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes } };
+}
+
+try {
+    const taaibHooks = createTaaibHostHooks();
+    for (const k of Object.keys(taaibHooks.settings)) {
+        if (module.exports[k] === undefined) module.exports[k] = taaibHooks.settings[k];
+    }
+    module.exports.uibuilder = module.exports.uibuilder || {};
+    if (!module.exports.uibuilder.hooks) module.exports.uibuilder.hooks = taaibHooks.uibuilderHooks;
+    module.exports.functionGlobalContext = module.exports.functionGlobalContext || {};
+    if (module.exports.functionGlobalContext.taaibUnicast === undefined) module.exports.functionGlobalContext.taaibUnicast = taaibHooks.taaibUnicast;
+    console.log('[taaib] host hooks registered (identity mode: ' + taaibHooks.internals.cfg.identityMode +
+        ', mongo: ' + (taaibHooks.internals.cfg.mongoUri ? 'configured' : 'NOT configured - requests will be refused') + ')');
+} catch (e) {
+    console.error('[taaib] host hooks NOT registered: ' + (e && e.message));
+}
+// ==== end TAAIB host hooks ====

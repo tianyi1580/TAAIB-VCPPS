@@ -110,6 +110,12 @@ const starterDocumentPublicRoutes = require('./subscription/routes/starterDocume
 app.use('/api/public', starterDocumentPublicRoutes);
 app.use('/public', starterDocumentPublicRoutes);
 
+// Azure Backup Admin gateway (CP05). Prefer nginx keep-prefix → /api/admin/backup/v1.
+// Dual mount also covers generic /api strip → /admin/backup/v1.
+const azureBackupProxyRoutes = require('./azure-backup/backupProxyRoutes');
+app.use('/api/admin/backup/v1', azureBackupProxyRoutes);
+app.use('/admin/backup/v1', azureBackupProxyRoutes);
+
 // External ERP APIs (Bearer or X-API-Key). Dual mount for nginx /api strip.
 const externalV1Router = require('./external/v1/externalV1Routes');
 app.use('/api/external/v1', externalV1Router);

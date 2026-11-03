@@ -106,12 +106,26 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 ### I2. CP04 remainder (after NEG-04)
 
-**Status:** open  
+**Status:** in progress (started 2026-10-30)  
 **Priority:** next after CP03 PASS (2026-10-20)  
 
 **Closed already:** NEG-04 (unit test + immutable plant — see CLOSED_POINTS / worklog 2026-10-20).  
 
-**Still open for CP04 later:** other NEG-* (e.g. Timescale down after save), resource notes on CCPP, formal CP04 PASS. Do not invent a 10k plant.
+**Done so far:** Timescale-down-after-save preflight; CCPP resource notes + Spark heap fail class; e2e checklist + **live CCPP matrix filled 2026-11-02** on `main` @ `69f1804` (window 31 Oct 10:00–14:00, 289,920; Current / Timescale / 0 of 906) — see `CP04_CCPP_E2E_EVIDENCE.md` + `evidence/2026-11-02-cp04-*`.  
+
+**Still open for CP04:** other NEG-* (confirm against deck slide 33); **formal CP04 PASS** after review. Live Tire_Line E7 done 2026-11-02. Do not invent a 10k plant.
+
+### I3. CP05 Release validation (Intelligence Layer)
+
+**Status:** in progress (started 2026-11-02)  
+**Priority:** after CP04 evidence review (may proceed in parallel on pack/gaps)  
+**Not** Azure Backup CP05.
+
+**Done so far:** `CP05_RELEASE_EVIDENCE.md` filled (RG-01…07, OBS-01, NEG-01…06); `CP05_ROLLBACK_RUNBOOK.md` paper dry-run ticked; `backend/tests/test_cp05_release_gaps.py`; combined pytest **61 passed**; Keycloak auth-gate noted.
+
+**Reuse:** RG-01…05 from CP01–CP04 / 2026-11-02 live e2e.  
+
+**Still open for CP05:** **formal CP05 PASS** after Marek GO (optional live Network/`run_id` SS or staging rollback only if he requires). Do not invent a 10k plant. I1 models stay separate.
 
 ---
 
@@ -119,3 +133,4 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.
 - Grain / large starters: prefer SKU1-only FILLED packs if Mongo BSON ~16 MB limit bites.
+

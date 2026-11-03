@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
+import AzureBackupAdminTab from '../../features/azure-backup/AzureBackupAdminTab.vue';
 import ContentManagementAdminTab from './ContentManagementAdminTab.vue';
 import BasyxOrphansAdminTab from './BasyxOrphansAdminTab.vue';
 import GatewayJobsAdminTab from './GatewayJobsAdminTab.vue';
@@ -31,6 +32,7 @@ const allTabs: { id: Tab; label: string }[] = [
   { id: 'tenants', label: 'Tenants' },
   { id: 'legacy_users', label: 'Legacy Users' },
   { id: 'industry_starters', label: 'Industry Starters' },
+  { id: 'azure_backup', label: 'Azure Backup' },
   { id: 'basyx_orphans', label: 'BaSyx Orphans' },
   { id: 'gateway_jobs', label: 'Gateway Jobs' },
   { id: 'content_management', label: 'Content Management' },
@@ -1911,6 +1913,11 @@ async function handleTabChange(tab: Tab) {
         :can-write="Boolean(perms?.canManageTenants)"
         @flash="(e) => showFlash(e.message, e.type || 'ok')"
       />
+    </section>
+
+    <!-- Azure Backup Services (CP05 host embed — API owned by Marek) -->
+    <section v-show="activeTab === 'azure_backup'">
+      <AzureBackupAdminTab />
     </section>
 
     <!-- BaSyx orphan AAS Tab -->

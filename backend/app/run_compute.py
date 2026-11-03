@@ -1229,6 +1229,12 @@ def _resolve_bucket_seconds(horizon: str, goal_ids: list[str]) -> int:
 _ANSI_ESCAPE_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
 
 
+def _spark_fail_status(cleaned: str) -> str:
+    from .spark_fail import spark_fail_status
+
+    return spark_fail_status(cleaned)
+
+
 def _clean_spark_error(blob: str) -> str:
     text = _ANSI_ESCAPE_RE.sub("", str(blob or ""))
     lines = [line.strip() for line in text.splitlines() if line.strip()]
@@ -1504,7 +1510,7 @@ def _run_spark_materialization_if_enabled(
                 },
             )
         cleaned = _clean_spark_error(err_blob)
-        return False, f"spark_materialization_failed:{cleaned}", {}
+        return False, _spark_fail_status(cleaned), {}
     try:
         output_payload = json.loads((proc.stdout or "{}").strip() or "{}")
         if not isinstance(output_payload, dict):
@@ -2166,6 +2172,13 @@ def compute_and_persist_run_dashboard(
     allow_pandas_fallback = str(os.getenv("RUN_COMPUTE_ALLOW_PANDAS_FALLBACK", "0")).strip().lower() in {"1", "true", "yes", "on"}
     machine_ids = _machine_ids_for_run(ctx)
     _note_run_stage(run_id, "reading")
+    # CP04: save already returned; if Timescale is down now, fail the job cleanly
+    # before Spark so the operator keeps the saved setup and a clear detail.
+    from .telemetry_adapter import timescale_readiness
+
+    ts_ok, ts_detail = timescale_readiness()
+    if not ts_ok:
+        return None, f"timescale_unavailable_after_save:{ts_detail}"
     early_kpis = document_throughput_cards(
         _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
     )
