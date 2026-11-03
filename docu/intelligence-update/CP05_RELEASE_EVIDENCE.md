@@ -90,11 +90,35 @@ New file: `backend/tests/test_cp05_release_gaps.py` (OBS-01, NEG-02, NEG-03, NEG
 
 ---
 
-## F. Optional operator polish (not blocking unit closure)
+## F. Live smoke after deploy (2026-11-03)
 
-1. Network panel SS linking browser `run_id` to worker Claimed line (OBS-01 live garnish).  
-2. Staging rollback + smoke SS if Marek refuses paper RG-07.  
-3. Live two-tenant adversarial / wrong-unit inject if Marek requires beyond unit.
+Post-pipeline live on https://intelligence.tiemac.com (`main` @ `f66e246` lineage).
+
+### Tire_Line
+
+| Step | Evidence |
+|---|---|
+| Window 27 Oct 11:18–12:17 · **936** pts | `evidence/2026-11-03-cp05-tire-line-window-936-27oct-1118-1217.png` |
+| Current · Timescale · **0 of 12** · throughput 118 | `…-tire-line-overview-current-0of12.png` |
+| Hierarchy **2/2 · 4/4** full cards | `…-tire-line-hierarchy-4-machine-cards.png` |
+
+Scoring stage too fast to capture on small plant — expected; Current + hierarchy is enough.
+
+### CCPP
+
+| Step | Evidence |
+|---|---|
+| Window 31 Oct 10:00–14:00 · **289,920** pts | `evidence/2026-11-03-cp05-ccpp-window-289920-31oct-10-14.png` |
+| Reading / Computing | `…-ccpp-overview-reading-computing.png` |
+| Scoring / Computing | `…-ccpp-overview-scoring-computing.png` |
+| Current · Timescale · **0 of 906** · throughput 234.67 | `…-ccpp-overview-current-timescale-0of906.png` |
+| Hierarchy Show machines | `…-ccpp-hierarchy-show-machines.png` |
+
+### Still optional (not required for smoke)
+
+1. Network panel `run_id` ↔ worker Claimed line  
+2. Staging rollback SS  
+3. Live two-tenant / wrong-unit inject  
 
 Unauthenticated `/intelligence/` → Keycloak remains the auth-gate smoke.
 
@@ -104,17 +128,18 @@ Unauthenticated `/intelligence/` → Keycloak remains the auth-gate smoke.
 
 | Field | Value |
 |---|---|
-| Date (UTC+5) | 2026-11-02 |
+| Date (UTC+5) | 2026-11-02 pack + **2026-11-03 live smoke** |
 | Operator | Zayn |
-| Branch / SHAs | `main` @ `69f1804` (+ evidence `98d84c9`); CP05 docs + `test_cp05_release_gaps.py` this change |
-| RG-01 … RG-05 | **Reuse — Yes** |
+| Branch / SHAs | `main` @ `f66e246` (CP05 pack) after `98d84c9` / `69f1804` |
+| RG-01 … RG-05 | **Reuse + live reconfirm 2026-11-03** |
 | RG-06 | **Yes (unit + Keycloak gate)** |
 | RG-07 | **Yes (paper dry-run)** — staging rollback deferred |
 | OBS-01 | **Yes (unit + prior worker claim)** |
-| NEG-01 … NEG-06 | **Yes** (unit and/or prior live; optional live polish in §F) |
+| NEG-01 … NEG-06 | **Yes** (unit and/or prior live) |
+| Live smoke 2026-11-03 | Tire_Line + CCPP **Yes** — see §F |
 | Local pytest | **61 passed** |
-| Blockers for GO | Marek review only (optional §F if he insists) |
-| Ready to propose CP05 PASS? | **Yes for pack completeness — formal PASS still Marek tick.** Do **not** invent formal CP05 PASS in the checkpoint table. |
+| Blockers for GO | Marek review only |
+| Ready to propose CP05 PASS? | **Yes for pack + live smoke — formal PASS still Marek tick.** Do **not** invent formal CP05 PASS in the checkpoint table. |
 
 ---
 

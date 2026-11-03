@@ -878,3 +878,12 @@ Live agent check: `/intelligence/` → Keycloak (auth gate).
 
 Pack ready for Marek GO/NO-GO. **Not a formal CP05 PASS.**
 
+## 2026-11-03 — CP05 live smoke after deploy
+
+Live on intelligence.tiemac.com after `main` @ `f66e246`:
+
+- **Tire_Line:** 27 Oct 11:18–12:17, **936** pts → Current / Timescale / **0 of 12**; hierarchy **4/4**. Evidence: `evidence/2026-11-03-cp05-tire-line-*`.
+- **CCPP:** 31 Oct 10:00–14:00, **289,920** pts → Reading → Scoring → Current / Timescale / **0 of 906**; Show machines. Evidence: `evidence/2026-11-03-cp05-ccpp-*`.
+
+Live smoke **Yes**. Formal CP05 PASS still Marek.
+
