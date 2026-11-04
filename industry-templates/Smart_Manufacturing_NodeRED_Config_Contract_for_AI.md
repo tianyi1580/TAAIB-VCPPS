@@ -76,6 +76,18 @@ Names must match the catalog **exactly** (case and spacing). Unknown names = inv
 
 ---
 
+## User identity and access (security, critical)
+
+Applies to PLC Logic (`/plc-logic`) and every flow behind it (P0 identity, `nodered/cp07-p0-identity/README.md`).
+
+- **Who the user is comes only from the Keycloak access token.** nginx asks `oauth2-nodered` (`auth_request`) and forwards the token to Node-RED; `nodered/settings.js` verifies it once when the socket connects (JWKS, issuer, `azp`).
+- **Never trust `userId`, `companyId`, `tenantId` or `vcppsId` from the page URL or from `msg.payload`.** They are hints at most. The owner/company/tenant always come from the stored vCPPS document. A pack, a generated payload or a UI message that carries another `userId` changes nothing.
+- **The "TAAIB auth gate" function node (`7a1d0c07a0e60001`) must sit between "PLC Logic UI" and "PLC Logic Router".** A new flow that reads or writes vCPPS data from a uibuilder page must go through the same gate (or call `global.get('taaibAuth').authorize(msg, op, vcppsId)` itself). Do not wire a uibuilder node straight to a Mongo node.
+- Rights: `platform_super_admin` may do everything. Everyone else must be the vCPPS owner. With an Active tenant role the slide-14 matrix applies (change: `tenant_admin`, `simulation_admin`, `simulation_user`; view only: `dashboard_viewer`, `read_only_user`; any other role cannot open simulations). An owner without a tenant role keeps today's rights (logged). A suspended/cancelled/expired tenant or a suspended/deactivated/locked membership is refused.
+- The rights can differ per simulation (owner, tenant role, tenant status). AI output must not try to grant, copy or change them; the patch only touches `data.*`.
+
+---
+
 ## UI tabs → payload fields
 
 | Tab | What to generate |

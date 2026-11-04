@@ -129,6 +129,56 @@ Tracked in detail: `docu/intelligence-update/INTELLIGENCE_LAYER_WORKLOG.md`.
 
 ---
 
+## Security / identity (Node-RED PLC Logic, P0)
+
+P0 (done in code, see `nodered/cp07-p0-identity/README.md`): nginx `auth_request` on `/plc-logic` and `/uibuilder`, token forwarded, verified in `nodered/settings.js`; identity only from the token; "TAAIB auth gate" in front of PLC Logic Router; default `TAAIB_IDENTITY_MODE=keycloak-prefer`.
+
+### S1. Strict mode (`TAAIB_IDENTITY_MODE=keycloak`)
+
+**Status:** open  
+**Priority:** high (after P0 has run clean for a while)
+
+`keycloak-prefer` still accepts today's URL `userId` when there is **no** usable token (no token, token expired and not refreshed, session older than `TAAIB_SESSION_MAX_AGE_MS`, JWKS unreachable). Every such case writes `[taaib] identity: fallback=vcpps-url ...` in `docker logs nodered`. When those lines stop, switch to `keycloak` (no URL trust at all). A wrong token (signature/issuer/`azp`) is already refused today.
+
+### S2. Tenant roles outside the slide-14 matrix
+
+**Status:** open (decision)  
+**Priority:** medium
+
+An owner with an **Active** membership whose role is not in the matrix (e.g. a billing-only role) is refused. Check the role distribution of the vCPPS owners before deploy (read-only command in the P0 README). Owners without any membership keep today's rights (logged `perm=legacy_owner`).
+
+### S3. oauth2 cookie and refresh
+
+**Status:** open (watch)  
+**Priority:** medium
+
+- `OAUTH2_PROXY_COOKIE_REFRESH=4m` must be shorter than the Keycloak access-token lifetime, otherwise the forwarded token expires (prefer falls back to URL, strict refuses).
+- nginx forwards only the **first** `Set-Cookie` from `/oauth2/auth`. If the session cookie gets split (`_oauth2_proxy_nodered_0/_1`, large tokens), a refresh may not reach the browser; next refresh retries. Fix later: session store (Redis) or smaller token.
+- If the oauth2 cookie cannot be set (blocked cookies), `/plc-logic` loops through Keycloak.
+
+### S4. `platform_super_admin` on every vCPPS
+
+**Status:** open (decision)  
+**Priority:** low
+
+Default `TAAIB_SUPERADMIN_ANY_VCPPS=true`. Set `false` to limit super admins to their own vCPPS.
+
+### S5. Other Node-RED pages and the editor
+
+**Status:** open  
+**Priority:** medium
+
+Only uibuilder `plc-logic` is covered (`TAAIB_UIB_URLS`). Other uibuilder pages and Dashboard 2 pages still trust the page; the Node-RED editor has its own Keycloak admin auth (`admin-auth-keycloak.js`). Add them to the gate when they read/write vCPPS data.
+
+### S6. Delete and audit
+
+**Status:** open  
+**Priority:** low
+
+Delete stays off (`TAAIB_IMPORT_ALLOW_DELETE`). Refusals are only in `docker logs nodered` (one line per socket and reason), not in `taaib_audit_log`.
+
+---
+
 ## Hygiene (optional)
 
 - Remove dead Influx UI emphasis once Timescale is default everywhere; keep dual-write until confirmed stable.

@@ -581,6 +581,7 @@ module.exports = {
  *   - RED.settings.taaibCanonicalPromotionHooks (CP07 callbacks, not used by any node)
  *   - uibuilder.hooks.{clientDetails,msgReceived,msgSending} (verified session + unicast replies)
  *   - functionGlobalContext.taaibUnicast  (only for the optional "TAAIB unicast guard" node)
+ *   - functionGlobalContext.taaibAuth     (PLC Logic auth gate: taaibAuth.authorize(msg, op, vcppsId))
  * Rules: generic for every simulation, every error = "no" (fail closed),
  * Group 2 execution/operational packs are never enabled from here,
  * taaibGroup2UiControl / taaibGroup2Replay are deliberately NOT provided.
@@ -624,21 +625,22 @@ function createTaaibHostHooks(opts) {
         dbName: env.TAAIB_MONGO_DB || 'vcpps',
         vcppsCollection: env.TAAIB_VCPPS_COLLECTION || 'vcpps',
         depsDirs: list(env.TAAIB_DEPS_DIR, '/data/taaib-deps'),
-        identityMode: env.TAAIB_IDENTITY_MODE === 'vcpps-url' ? 'vcpps-url' : 'keycloak',
+        // keycloak-prefer (default): token wins, no token -> old vcpps-url trust + log. keycloak: token required.
+        identityMode: ['vcpps-url', 'keycloak'].includes(env.TAAIB_IDENTITY_MODE) ? env.TAAIB_IDENTITY_MODE : env.TAAIB_IDENTITY_MODE && env.TAAIB_IDENTITY_MODE !== 'keycloak-prefer' ? 'keycloak' : 'keycloak-prefer',
         allowDelete: env.TAAIB_IMPORT_ALLOW_DELETE === 'true',
         issuer,
         jwksUrl: env.TAAIB_JWKS_URL || issuer + '/protocol/openid-connect/certs',
         audience: env.TAAIB_JWT_AUDIENCE || '',
-        azp: env.TAAIB_JWT_AZP || '',
+        azp: list(env.TAAIB_JWT_AZP, ''),
         roleClient: env.TAAIB_ROLE_CLIENT || '',
         uibUrls: new Set(list(env.TAAIB_UIB_URLS, 'plc-logic')),
-        sessionMaxAgeMs: Number(env.TAAIB_SESSION_MAX_AGE_MS) > 0 ? Number(env.TAAIB_SESSION_MAX_AGE_MS) : 12 * 3600 * 1000,
+        sessionMaxAgeMs: Number(env.TAAIB_SESSION_MAX_AGE_MS) > 0 ? Number(env.TAAIB_SESSION_MAX_AGE_MS) : 3600 * 1000,
+        membersCollection: env.TAAIB_TENANT_USERS_COLLECTION || 'subscription_tenant_users',
+        tenantsCollection: env.TAAIB_TENANTS_COLLECTION || 'subscription_tenants',
         roles: {
-            commit: env.TAAIB_ROLE_IMPORT_COMMIT || 'taaib-sm-import-commit',
-            del: env.TAAIB_ROLE_IMPORT_DELETE || 'taaib-sm-import-delete',
             superAdmin: env.TAAIB_SUPER_ROLE || 'platform_super_admin'
         },
-        superAnyVcpps: env.TAAIB_SUPERADMIN_ANY_VCPPS === 'true'
+        superAnyVcpps: env.TAAIB_SUPERADMIN_ANY_VCPPS !== 'false'
     };
 
     function fail(code, message) { return Object.assign(new Error(message || code), { code }); }
@@ -779,7 +781,7 @@ function createTaaibHostHooks(opts) {
         return o;
     }
 
-    /* ---- Keycloak token (used whenever a token reaches the socket) ---- */
+    /* ---- Keycloak token (verified once, when the socket connects) ---- */
     let jwks = null;
     async function verifyToken(token) {
         const jose = await loadJose();
@@ -787,13 +789,23 @@ function createTaaibHostHooks(opts) {
         const o = { issuer: cfg.issuer, clockTolerance: 30, algorithms: ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'] };
         if (cfg.audience) o.audience = cfg.audience;
         const { payload } = await jose.jwtVerify(token, jwks, o);
-        if (cfg.azp && payload.azp !== cfg.azp) throw fail('AUTH_INVALID', 'azp mismatch');
+        if (cfg.azp.length && !cfg.azp.includes(payload.azp)) throw fail('AUTH_INVALID', 'azp mismatch');
         const sub = clean(payload.sub);
         if (!FILTER.test(sub)) throw fail('AUTH_INVALID', 'token subject missing');
         const roles = new Set(Array.isArray(payload.realm_access && payload.realm_access.roles) ? payload.realm_access.roles : []);
         const ra = cfg.roleClient && payload.resource_access && payload.resource_access[cfg.roleClient];
         if (ra && Array.isArray(ra.roles)) for (const r of ra.roles) roles.add(r);
-        return { sub, username: clean(payload.preferred_username) || sub, roles, exp: Number(payload.exp) * 1000 || 0 };
+        const email = typeof payload.email === 'string' && payload.email.length <= 320 ? payload.email.trim() : '';
+        return { sub, email, username: clean(payload.preferred_username) || sub, roles, exp: Number(payload.exp) * 1000 || 0 };
+    }
+    // AUTH_INVALID: a token arrived but is wrong (always refused). TOKEN_EXPIRED: refused in keycloak mode.
+    // AUTH_UNAVAILABLE: we could not check it (jose missing, JWKS unreachable) - keycloak-prefer falls back.
+    function tokenErrorCode(e) {
+        const c = e && typeof e.code === 'string' ? e.code : '';
+        if (c === 'ERR_JWT_EXPIRED') return 'TOKEN_EXPIRED';
+        if (c === 'DEPENDENCY_MISSING' || c === 'ERR_JWKS_TIMEOUT' || c === 'ERR_JWKS_INVALID' || c === 'ERR_JOSE_GENERIC') return 'AUTH_UNAVAILABLE';
+        if (c === 'AUTH_INVALID' || /^ERR_J(WT|WS|WK|OSE)/.test(c)) return 'AUTH_INVALID';
+        return 'AUTH_UNAVAILABLE';
     }
     function tokenFrom(headers) {
         const x = headers['x-forwarded-access-token'];
@@ -810,9 +822,9 @@ function createTaaibHostHooks(opts) {
         const headers = (socket.request && socket.request.headers) || (socket.handshake && socket.handshake.headers) || {};
         const auth = (socket.handshake && socket.handshake.auth) || {};
         const urlParams = isObj(auth.urlParams) ? auth.urlParams : {};
-        const token = tokenFrom(headers);
+        const token = cfg.identityMode === 'vcpps-url' ? '' : tokenFrom(headers);
         const identity = token
-            ? verifyToken(token).then((id) => Object.assign({ ok: true }, id), (e) => ({ ok: false, code: e && e.code === 'ERR_JWT_EXPIRED' ? 'TOKEN_EXPIRED' : e && e.code === 'DEPENDENCY_MISSING' ? 'DEPENDENCY_MISSING' : 'AUTH_INVALID' }))
+            ? verifyToken(token).then((id) => Object.assign({ ok: true }, id), (e) => ({ ok: false, code: tokenErrorCode(e), why: clean(e && e.code) || 'error' }))
             : Promise.resolve({ ok: false, code: 'AUTH_REQUIRED' });
         const s = {
             ticket: crypto.randomBytes(32).toString('hex'),
@@ -834,9 +846,33 @@ function createTaaibHostHooks(opts) {
         const t = msg && isObj(msg._client) && isObj(msg._client.taaib) ? msg._client.taaib.ticket : null;
         const s = typeof t === 'string' ? byTicket.get(t) : null;
         if (!s) return null;
-        if (now() - s.createdAt > cfg.sessionMaxAgeMs) { byTicket.delete(s.ticket); return null; }
         if (msg._socketId !== undefined && msg._socketId !== s.socketId) return null;
         return s;
+    }
+    function idLog(s, text) {
+        if (!s.logged) s.logged = new Set();
+        if (s.logged.has(text) || s.logged.size > 50) return;
+        s.logged.add(text);
+        if (log.warn) log.warn('[taaib] identity: ' + text + ' (socket ' + s.socketId + ', vcpps ' + (s.vcppsId || '-') + ')');
+    }
+    // The token decides; the page URL is only used when keycloak-prefer has no usable token.
+    async function identityOf(s) {
+        if (cfg.identityMode === 'vcpps-url') return { kind: 'url' };
+        const id = await s.identity;
+        const aged = now() - s.createdAt > cfg.sessionMaxAgeMs;
+        if (id.ok && !aged) return { kind: 'token', id };
+        const code = id.ok ? 'SESSION_EXPIRED' : id.code;
+        // keycloak-prefer refuses only a token that is wrong (signature/issuer/azp). An expired token
+        // (oauth2-proxy could not refresh) or no token keeps today's vcpps-url trust, with a log line.
+        if (code === 'AUTH_INVALID' || cfg.identityMode === 'keycloak') {
+            idLog(s, 'refused ' + code + (id.why ? ' (' + id.why + ')' : '') + ' mode=' + cfg.identityMode);
+            if (code === 'AUTH_REQUIRED') throw fail(code, 'Please log in (no access token on this connection)');
+            if (code === 'AUTH_UNAVAILABLE') throw fail(code, 'Login could not be checked - try again later');
+            if (code === 'AUTH_INVALID') throw fail(code, 'Login not valid');
+            throw fail('TOKEN_EXPIRED', 'Login expired - reload the page');
+        }
+        idLog(s, 'fallback=vcpps-url reason=' + code + (id.why ? ' (' + id.why + ')' : ''));
+        return { kind: 'url', reason: code };
     }
 
     /* ---- vcpps scope (read-only lookup) ---- */
@@ -849,6 +885,7 @@ function createTaaibHostHooks(opts) {
         const u = clean(p.userId);
         return FILTER.test('owner:' + u) && u ? 'owner:' + u : '';
     }
+    const idStr = (v) => (v && typeof v === 'object' && typeof v.toHexString === 'function' ? v.toHexString() : clean(v));
     async function scopeDoc(vcppsId, fresh) {
         if (!FILTER.test(vcppsId)) throw fail('SCOPE_REQUIRED', 'vcppsId missing or invalid');
         const hit = scopeCache.get(vcppsId);
@@ -859,7 +896,7 @@ function createTaaibHostHooks(opts) {
         if (!docs.length) throw fail('SCOPE_NOT_FOUND', 'vCPPS not found');
         if (docs.length > 1) throw fail('SCOPE_AMBIGUOUS', 'More than one document has this vcppsId; refusing');
         const p = docs[0].payload || {};
-        const value = { _id: docs[0]._id, vcppsId, ownerId: clean(p.userId), tenantId: tenantOf(p) };
+        const value = { _id: docs[0]._id, vcppsId, ownerId: clean(p.userId), tenantId: tenantOf(p), rawTenantId: idStr(p.tenantId), companyId: idStr(p.companyId) };
         if (!FILTER.test(value.tenantId)) throw fail('SCOPE_TENANT_MISSING', 'vCPPS has no usable tenant/company/owner');
         scopeCache.set(vcppsId, { at: now(), value });
         while (scopeCache.size > 1024) scopeCache.delete(scopeCache.keys().next().value);
@@ -873,36 +910,130 @@ function createTaaibHostHooks(opts) {
         return { scope, data: isObj(doc.payload && doc.payload.data) ? doc.payload.data : {} };
     }
 
+    /* ---- subscription tenant role (read-only, same Mongo as the dashboard) ---- */
+    // Slide 14 matrix, same as dashboard/server/subscription/services/tenantPermissions.js.
+    const ROLE_WRITE = new Set(['tenant_admin', 'simulation_admin', 'simulation_user']);
+    const ROLE_DELETE = new Set(['tenant_admin', 'simulation_admin']);
+    const ROLE_VIEW = new Set([...ROLE_WRITE, 'dashboard_viewer', 'read_only_user']);
+    const TENANT_BLOCKED = new Set(['Suspended', 'Cancelled', 'Expired', 'Rejected']);
+    const MEMBER_BLOCKED = new Set(['Suspended', 'Deactivated', 'Locked']);
+    const roleCache = new Map();
+    let objectIdCtor;
+    function idVariants(v) {
+        const out = [v];
+        if (!/^[0-9a-fA-F]{24}$/.test(v)) return out;
+        if (objectIdCtor === undefined) {
+            objectIdCtor = opts.ObjectId || null;
+            if (!objectIdCtor && !opts.db) { try { objectIdCtor = loadMongo().ObjectId || null; } catch (e) { objectIdCtor = null; } }
+        }
+        if (objectIdCtor) { try { out.push(new objectIdCtor(v)); } catch (e) { /* string only */ } }
+        return out;
+    }
+    // Returns { role } (role may be null = no role info). Throws FORBIDDEN only for a
+    // suspended/cancelled tenant or a suspended/locked membership. Any lookup error = no role info.
+    async function tenantRole(scope, id, s) {
+        const key = id.sub + '|' + scope.vcppsId;
+        const hit = roleCache.get(key);
+        if (hit && now() - hit.at < SCOPE_CACHE_MS) { if (hit.err) throw hit.err; return hit.value; }
+        let value = { role: null }, err = null;
+        try {
+            const or = [{ keycloakUserId: id.sub }];
+            if (id.email) or.push({ userEmail: { $in: [...new Set([id.email, id.email.toLowerCase()])] } });
+            const users = await (await col(cfg.membersCollection))
+                .find({ $or: or }, { projection: { tenantId: 1, companyId: 1, role: 1, status: 1 } }).limit(50).toArray();
+            const tq = [];
+            if (scope.rawTenantId) tq.push({ _id: { $in: idVariants(scope.rawTenantId) } });
+            if (scope.companyId && scope.companyId.toUpperCase() !== 'N/A') tq.push({ companyId: { $in: idVariants(scope.companyId) } });
+            const tenants = tq.length ? await (await col(cfg.tenantsCollection))
+                .find({ $or: tq }, { projection: { _id: 1, companyId: 1, lifecycleStatus: 1 } }).limit(5).toArray() : [];
+            const tenant = tenants.find((t) => scope.rawTenantId && idStr(t._id) === scope.rawTenantId) || tenants[0] || null;
+            const rel = users.filter((m) => (tenant && idStr(m.tenantId) === idStr(tenant._id)) ||
+                (scope.rawTenantId && idStr(m.tenantId) === scope.rawTenantId) ||
+                (scope.companyId && idStr(m.companyId) === scope.companyId));
+            if (!tenant) idLog(s, 'no_subscription_record company=' + (scope.companyId || '-'));
+            if (tenant && TENANT_BLOCKED.has(tenant.lifecycleStatus)) {
+                err = fail('FORBIDDEN', 'Subscription is ' + tenant.lifecycleStatus + ' - access refused');
+            } else {
+                const active = rel.find((m) => m.status === 'Active');
+                const blocked = rel.find((m) => MEMBER_BLOCKED.has(m.status));
+                if (active) value = { role: clean(active.role) || null };
+                else if (blocked) err = fail('FORBIDDEN', 'Your membership is ' + blocked.status + ' - access refused');
+            }
+        } catch (e) {
+            idLog(s, 'role lookup failed (' + ((e && e.code) || 'error') + ') - treated as no role info');
+            return value; // not cached: try again next time
+        }
+        roleCache.set(key, { at: now(), value, err });
+        while (roleCache.size > 4096) roleCache.delete(roleCache.keys().next().value);
+        if (err) { idLog(s, 'refused ' + err.message); throw err; }
+        return value;
+    }
+
+    /* ---- one decision for every caller (CP05/CP06 hooks and the PLC Logic auth gate) ---- */
+    async function decide(s, vcppsId) {
+        const ident = await identityOf(s);
+        const scope = await scopeDoc(vcppsId);
+        if (ident.kind === 'token') {
+            const id = ident.id;
+            const isSuper = id.roles.has(cfg.roles.superAdmin);
+            const owner = !!scope.ownerId && scope.ownerId === id.sub;
+            if (isSuper && (cfg.superAnyVcpps || owner)) {
+                return { scope, userId: id.sub, username: id.username, source: 'token', perm: 'super_admin', can: { read: true, commit: true, del: cfg.allowDelete } };
+            }
+            if (!owner) throw fail('FORBIDDEN', 'You do not own this vCPPS');
+            const { role } = await tenantRole(scope, id, s);
+            if (role) {
+                if (!ROLE_VIEW.has(role)) { idLog(s, 'refused role=' + role); throw fail('FORBIDDEN', 'Your role (' + role + ') cannot open simulations'); }
+                return { scope, userId: id.sub, username: id.username, source: 'token', perm: 'role:' + role, can: { read: true, commit: ROLE_WRITE.has(role), del: cfg.allowDelete && ROLE_DELETE.has(role) } };
+            }
+            idLog(s, 'perm=legacy_owner (no tenant role) user=' + id.sub);
+            return { scope, userId: id.sub, username: id.username, source: 'token', perm: 'legacy_owner', can: { read: true, commit: true, del: cfg.allowDelete } };
+        }
+        // vcpps-url: same trust as the existing get-vcpps / submit-logic flows
+        // (owner userId + vcppsId from the page URL), checked against the stored vCPPS owner.
+        if (!FILTER.test(s.urlUserId) || s.urlUserId.toUpperCase() === 'N/A') throw fail('AUTH_REQUIRED', 'userId missing in page URL');
+        if (!scope.ownerId || scope.ownerId !== s.urlUserId) throw fail('FORBIDDEN', 'This vCPPS does not belong to the userId in the URL');
+        return { scope, userId: s.urlUserId, username: s.urlUserId, source: 'vcpps-url', perm: 'legacy_owner', can: { read: true, commit: true, del: cfg.allowDelete } };
+    }
+
     /* ---- actor from a uibuilder message ---- */
     async function actorFromMsg(msg) {
         guard();
         const s = sessionOf(msg);
         if (!s) throw fail('AUTH_REQUIRED', 'No verified session');
         if (!FILTER.test(s.clientId)) throw fail('AUTH_REQUIRED', 'uibuilder clientId missing');
-        const id = await s.identity;
+        const d = await decide(s, s.vcppsId);
+        if (!d.can.read) throw fail('FORBIDDEN', 'No read access');
         const permissions = [PERM.importRead, PERM.engineRead];
-        let userId, username;
-        if (id.ok) {
-            if (id.exp && id.exp + 30000 < now()) throw fail('TOKEN_EXPIRED', 'Login expired - reload the page');
-            const scope = await scopeDoc(s.vcppsId);
-            const isSuper = id.roles.has(cfg.roles.superAdmin);
-            if (!(scope.ownerId && scope.ownerId === id.sub) && !(isSuper && cfg.superAnyVcpps)) throw fail('FORBIDDEN', 'You do not own this vCPPS');
-            if (isSuper || id.roles.has(cfg.roles.commit)) permissions.push(PERM.importCommit);
-            if (cfg.allowDelete && (isSuper || id.roles.has(cfg.roles.del))) permissions.push(PERM.importDelete);
-            userId = id.sub; username = id.username;
-            return { tenantId: scope.tenantId, vcppsId: scope.vcppsId, userId, username, clientId: s.clientId, permissions };
+        if (d.can.commit) permissions.push(PERM.importCommit);
+        if (d.can.del) permissions.push(PERM.importDelete);
+        return { tenantId: d.scope.tenantId, vcppsId: d.scope.vcppsId, userId: d.userId, username: d.username, clientId: s.clientId, permissions };
+    }
+    // For the "TAAIB auth gate" function node in front of PLC Logic Router.
+    // op: 'read' | 'commit'. Never throws. { ok:true, bypass } means "behave as before".
+    async function authorize(msg, op, vcppsId) {
+        try {
+            if (cfg.disabled) return { ok: true, bypass: 'HOOKS_DISABLED' };
+            const s = sessionOf(msg);
+            if (!s) {
+                if (cfg.identityMode === 'keycloak') return { ok: false, code: 'AUTH_REQUIRED', message: 'No verified session - reload the page' };
+                return { ok: true, bypass: 'NO_SESSION' };
+            }
+            const want = clean(vcppsId) || s.vcppsId;
+            if (!FILTER.test(want) && cfg.identityMode !== 'keycloak') return { ok: true, bypass: 'NO_VCPPS' };
+            const d = await decide(s, want);
+            const allowed = op === 'commit' ? d.can.commit : op === 'delete' ? d.can.del : d.can.read;
+            if (!allowed) {
+                idLog(s, 'refused op=' + op + ' perm=' + d.perm);
+                return { ok: false, code: 'FORBIDDEN', message: 'Your role cannot ' + (op === 'commit' ? 'change' : op) + ' this simulation' };
+            }
+            return {
+                ok: true, op, vcppsId: d.scope.vcppsId, ownerId: d.scope.ownerId, companyId: d.scope.companyId, tenantId: d.scope.rawTenantId,
+                userId: d.userId, source: d.source, perm: d.perm
+            };
+        } catch (e) {
+            return { ok: false, code: (e && e.code) || 'ERROR', message: (e && e.code && e.message) || 'Access check failed' };
         }
-        if (id.code !== 'AUTH_REQUIRED' || cfg.identityMode !== 'vcpps-url') {
-            throw fail(id.code, id.code === 'AUTH_REQUIRED' ? 'Please log in (no access token on this connection)' : 'Login not valid');
-        }
-        // vcpps-url mode: same trust as the existing get-vcpps / submit-logic flows
-        // (owner userId + vcppsId from the page URL), checked against the stored vCPPS owner.
-        if (!FILTER.test(s.urlUserId) || s.urlUserId.toUpperCase() === 'N/A') throw fail('AUTH_REQUIRED', 'userId missing in page URL');
-        const scope = await scopeDoc(s.vcppsId);
-        if (!scope.ownerId || scope.ownerId !== s.urlUserId) throw fail('FORBIDDEN', 'This vCPPS does not belong to the userId in the URL');
-        permissions.push(PERM.importCommit);
-        if (cfg.allowDelete) permissions.push(PERM.importDelete);
-        return { tenantId: scope.tenantId, vcppsId: scope.vcppsId, userId: s.urlUserId, username: s.urlUserId, clientId: s.clientId, permissions };
     }
     function trustedTarget(msg) {
         const s = sessionOf(msg);
@@ -1234,7 +1365,8 @@ function createTaaibHostHooks(opts) {
         }
     };
 
-    return { settings, uibuilderHooks, taaibUnicast, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes } };
+    const taaibAuth = Object.freeze({ authorize });
+    return { settings, uibuilderHooks, taaibUnicast, taaibAuth, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes, actorFromMsg, createSession } };
 }
 
 try {
@@ -1246,6 +1378,7 @@ try {
     if (!module.exports.uibuilder.hooks) module.exports.uibuilder.hooks = taaibHooks.uibuilderHooks;
     module.exports.functionGlobalContext = module.exports.functionGlobalContext || {};
     if (module.exports.functionGlobalContext.taaibUnicast === undefined) module.exports.functionGlobalContext.taaibUnicast = taaibHooks.taaibUnicast;
+    if (module.exports.functionGlobalContext.taaibAuth === undefined) module.exports.functionGlobalContext.taaibAuth = taaibHooks.taaibAuth;
     console.log('[taaib] host hooks registered (identity mode: ' + taaibHooks.internals.cfg.identityMode +
         ', mongo: ' + (taaibHooks.internals.cfg.mongoUri ? 'configured' : 'NOT configured - requests will be refused') + ')');
 } catch (e) {
