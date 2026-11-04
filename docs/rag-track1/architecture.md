@@ -18,15 +18,15 @@ flowchart LR
   GW --> B["ws-b: Workbench boundary and legacy RAG route"]
   GW --> C["ws-c: existing Agentic path"]
   B --> ID["ws-a: host identity and vCPPS authorization"]
-  B -->|"Seed ports: narrow wrappers"| O["Existing seven-module path on ws-c: pending runtime verification"]
+  B -->|"Seed ports: narrow wrappers"| O["Existing seven-module path on ws-c (confirmed 3 Nov)"]
   C --> O
   B --> CTX["AAS and scoped Workflow outputs: A / T / D"]
   B --> R["ws-d: document retrieval, R source: DOC-03"]
   B --> ERP["ERP API: E-01 / E-02"]
   O --> LLM["Existing StoryGame and private LLM answer path"]
   R --> Q["Qdrant: index only"]
-  R --> M["MongoDB: knowledge cards, database pending V-02"]
-  O --> AUD["Existing Buckets / evidence records: persistence pending V-02"]
+  R --> M["MongoDB on the Database VM, outside vcpps: knowledge cards, database our choice (Q-16)"]
+  O --> AUD["Existing Buckets / evidence records: in memory today, persistence our choice (Q-16)"]
   ING["Internal rag-ingest CLI"] --> V["vcpps-api and BaSyx documents"]
   ING --> EMB["Local embeddings"]
   R --> EMB
@@ -76,7 +76,7 @@ This is the B-02/B-03 behavioural sequence. It does not prescribe internal endpo
 | BoosterPort | Existing Booster on the Agentic path | Bounded, permitted evidence-to-prompt packet. Only normalized, permitted evidence enters it. |
 | AnswerComposerPort | Existing StoryGame / answer path, B-03 | Grounded response with citations and gaps; no shortcut answer path. Q-06 LLM configuration; clarification and extractive fallback required. |
 | AdminAuthorizerPort | Unbound for MVP policy mutation | Mutation disabled; governance UI/approval is S1 and needs proper authorization. |
-| Audit store | Seed audit store and replay route, persisted by extending the existing Buckets / evidence records, EV-01 | Existing `BucketStore` has only an in-memory implementation, so persistence is a documented gap. Namespace, indexes and retention pending V-02 and Q-11. Stored-context replay authorization. |
+| Audit store | Seed audit store and replay route, persisted by extending the existing Buckets / evidence records, EV-01 | Existing `BucketStore` has only an in-memory implementation, so persistence is a documented gap. Namespace, indexes and retention are ours to choose and report (Q-16); we propose a 90-day TTL. Stored-context replay authorization. |
 
 ### Source bindings
 
@@ -241,8 +241,8 @@ These are target deployment settings, not assertions about effective defaults. T
 | `TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY` | ws-b | `true` | `false` only in local fixture mode |
 | `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER` | ws-b | `true` | `false` only in local fixture mode |
 | `TAAIB_WORKBENCH_VERIFY_TLS` | ws-b | `true` | |
-| `TAAIB_WORKBENCH_AUDIT_STORE` | ws-b | `memory` until V-02; then the approved store | Do not enable `mongo` on a shared environment before V-02 |
-| `TAAIB_WORKBENCH_MONGO_URI` / `_DATABASE` / `_COLLECTION` | ws-b | env / from V-02 / from V-02 | Local default names are working names, not approved |
+| `TAAIB_WORKBENCH_AUDIT_STORE` | ws-b | `memory` until Q-16; then our recorded store | Do not enable `mongo` on a shared environment before Tiemac has seen the choice |
+| `TAAIB_WORKBENCH_MONGO_URI` / `_DATABASE` / `_COLLECTION` | ws-b | env / our choice (Q-16) / our choice (Q-16) | Database VM MongoDB, outside `vcpps` |
 | `TAAIB_WORKBENCH_RELEASE_VERSION` | ws-b | git tag, e.g. `track1-mvp-0.3.0` | Shown in `/status` and the UI footer |
 | `TAAIB_SOURCE_AAS_BASE_URL` | ws-b | `http://ws-a:8000` | |
 | `TAAIB_SOURCE_RAG_BASE_URL` | ws-b | `http://ws-d-rag:9000` | |
@@ -250,11 +250,11 @@ These are target deployment settings, not assertions about effective defaults. T
 | `TAAIB_SOURCE_STATIC_HEADERS_JSON` | ws-b | `{}` | **Never** put keys here |
 | `WS_A_BASE_URL` | ws-b | `http://ws-a:8000` | Identity and tenancy calls |
 | `LLM_API_URL`, `LLM_API_TOKEN`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS` | existing answer boundary (V-01) | secret / – / – / `60` | Q-06 |
-| `MONGO_URI`, `MONGO_DB_NAME` | ws-d, rag-ingest | secret / from V-02 | Code default `plant_knowledge` is a working name for local use only |
-| `QDRANT_URL`, `QDRANT_COLLECTION` | ws-d, rag-ingest | from V-02 / from V-02 | Local defaults `http://qdrant:6333`, `rag_chunks__bge_small_en_v1_5__384` |
-| `EMBEDDINGS_URL` | ws-d, rag-ingest | from V-02 | Local default `http://embeddings:8080` |
+| `MONGO_URI`, `MONGO_DB_NAME` | ws-d, rag-ingest | secret / our choice (Q-16) | Code default `plant_knowledge` until the team decides |
+| `QDRANT_URL`, `QDRANT_COLLECTION` | ws-d, rag-ingest | after Q-16 | Not running in any deploy (3 Nov); local defaults `http://qdrant:6333`, `rag_chunks__bge_small_en_v1_5__384` |
+| `EMBEDDINGS_URL` | ws-d, rag-ingest | after Q-16 | Not running in any deploy (3 Nov); local default `http://embeddings:8080` |
 | `RAG_TOP_K`, `RAG_MIN_SCORE` | ws-d | `5`, `0.35` | Tuned in task DOC-06; final values go in the decision log |
-| `RAG_REPOSITORY` | ws-d | `mock` until V-02, then `qdrant` | Selector from DOC-03. Mock results are never live evidence. |
+| `RAG_REPOSITORY` | ws-d | `mock` until Qdrant is deployed (Q-16, DEP-01), then `qdrant` | Selector from DOC-03. Mock results are never live evidence. |
 | `VCPPS_API_BASE_URL`, `VCPPS_API_KEY` | rag-ingest | – / secret | Q-05 |
 | `INGEST_MAX_FILE_MB`, `INGEST_MAX_PAGES` | rag-ingest | `50`, `500` | |
 | `EMBEDDING_MODEL`, `EMBEDDING_DIM`, `EMBED_BATCH` | embeddings | `BAAI/bge-small-en-v1.5`, `384`, `32` | A model change requires a new collection and a full re-index |

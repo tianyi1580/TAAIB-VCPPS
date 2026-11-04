@@ -2,7 +2,7 @@
 
 31 October 2026. Checked on `georgia-tech/production` `647b213`; the checks in §3 were also run on `main` `86b1ecf` and `feature/intelligence-cp04`.
 
-**What this is.** A read of the code and deployment configuration, plus one local run of ws-c with the network blocked ([trace_ws_c.py](trace_ws_c.py)). No live system was contacted. **Nothing here proves what is running in production.** The running containers, databases and environment values need Marek (V-02, §7). V-01 is shared with Tianyi, who has not reviewed this yet.
+**What this is.** A read of the code and deployment configuration, plus one local run of ws-c with the network blocked ([trace_ws_c.py](trace_ws_c.py)). No live system was contacted. **Nothing here proves what is running in production.** The running containers, databases and environment values needed Marek (V-02, §7); his answers of 3 November are in §7a. V-01 is shared with Tianyi, who has not reviewed this yet.
 
 ## 1. Main result
 
@@ -13,7 +13,9 @@ Tiemac's direction (31 Oct) binds the Seed ports to the existing Director, Bucke
 - **ws-c has no document or ERP evidence, no citations and no persistent store.**
 - ws-d has a fully wired seven-module set that fits the Seed ports much better, but Tiemac says ws-d is not an alternative owner.
 
-So B-02 cannot be only "wrap the existing modules". It has to extend modules on ws-c that are not used today. This needs Marek's confirmation before anyone binds anything (§7, questions 1-2), and B-02's 24 h is probably too low.
+So B-02 cannot be only "wrap the existing modules". It has to extend modules on ws-c that are not used today. B-02's 24 h is probably too low.
+
+**3 November: confirmed by Tiemac (§7a).** ws-c `AgenticService` is the seven-module path; we may extend its modules without creating new ones or changing `/agentic/*`, and ws-b may call ws-c on new internal routes, provided nothing regresses. Qdrant, embeddings and knowledge cards are not running anywhere.
 
 ## 2. Request paths
 
@@ -83,6 +85,22 @@ Evidence for ws-c: an AST scan of `backend/app/agentic_service.py` finds no attr
 6. Replay: the existing store is in memory. May we add a persistent `BucketStore`, in which namespace, with what retention (we propose 90 days)?
 7. Legacy `/rag/query` has no UI caller in this code. Does anything else use it? We keep it unchanged unless told otherwise.
 8. Not in the 31 Oct reply: the test environment before merge (Q-12) and the ERP `X-API-Key` (Q-07).
+
+## 7a. Answers, 3 November
+
+Written replies on Teams from Tiemac and from Marek, with two files from Marek (`Client Files/DEPLOYED_HOST_TOPOLOGY.md`, `Client Files/BASELINE_MAP_FEEDBACK.md`, checked against the CI deploy lists on `main` and `docker ps` on the three hosts). Marek said he does not know the Intelligence Layer's design intent; Tiemac answered questions 1-3.
+
+| # | Answer | Consequence |
+|---|---|---|
+| 1 | Yes: the seven-module path is ws-c `AgenticService`. ws-d has a separate seven-module-style stack behind ws-b `/rag`; do not merge the two designs | B-02 and B-03 bind on ws-c |
+| 2 | Yes: extend the modules on ws-c, without creating new ones or changing `/agentic/*` behaviour. The internal wiring is ours to choose | B-02 unblocked; ORC-01 rules move into `AgenticDirector` |
+| 3 | Yes: ws-b may call ws-c through internal routes the gateway does not expose, as needed, provided there is no regression upstream or downstream | B-03 route stands; regression evidence goes with the review package |
+| 4 | All Intelligence services run on the WebServer VM; Qdrant, embeddings, rag-ingest and any knowledge-card service run nowhere. ws-d's Mongo path is mock | They are documented gaps (baseline map §5) |
+| 5 | One Mongo server for plant data, on the Database VM (a second `mongo` container on WebServer is not the authority). Keep Seed data outside `vcpps`. Database, collections and replay retention are ours to choose; tell Tiemac what we bind | Team picks the names and the 90-day TTL, records them, and reports back before writing |
+| 6 | Bucket store is in memory; retention is not defined anywhere | Persistent `BucketStore` in our database (EV-01) |
+| 7, 8 | Not answered | `/rag/query` stays unchanged; test environment and ERP key remain open, not with Marek |
+
+The topology is confirmed for `main`, not for `georgia-tech/production` or our branches.
 
 ## 8. Corrections made
 

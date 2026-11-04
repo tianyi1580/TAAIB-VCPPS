@@ -24,7 +24,7 @@ This file defines the identifiers, MongoDB collections, Qdrant collection, parsi
 
 ## 2. MongoDB: database `plant_knowledge` (working name)
 
-**Not approved (Tiemac, 31 Oct).** MongoDB knowledge cards as the system of record are settled, but the host, logical database and collection names below are working names for the local stack until V-02 records the verified ones. Do not infer the RAG database from `vcpps` either. Replay extends the existing Buckets / evidence records, so §2.4 may change.
+**Server confirmed, names ours to choose (Tiemac, 31 Oct and 3 Nov).** MongoDB knowledge cards as the system of record are settled, on the Database VM MongoDB and outside `vcpps`. The logical database and collection names below are working names until the team records its choice and reports it to Tiemac (Q-16). Replay extends the existing Buckets / evidence records, so §2.4 may change.
 
 `plant_knowledge` is already the default `MONGO_DB_NAME` in `services/ws-d-knowledge-rag/config.py`. Using a separate database keeps Track 1 data out of the platform's `vcpps` application database. This needs Tiemac's approval (Q-02).
 

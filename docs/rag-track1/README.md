@@ -19,6 +19,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
 | [Sprint 1 review records](sprint1/closeout-status.md) | Implementation evidence, review history, local validation and remaining closure work |
 | [sprint2/baseline-trace.md](sprint2/baseline-trace.md) | V-01 code-stage trace and inventory: what actually runs, port gaps, questions for Marek |
+| [sprint2/diagram/](sprint2/diagram/TAAIB_Intelligence_Data_Flow_2026-11-03.png) | Data-flow diagram of the Intelligence Layer and the five sources, revised after Tiemac's 3 Nov confirmation (`.drawio`, PNG, PDF) |
 | [client-access.md](client-access.md) | Client API endpoints and credentials received on 27 Oct (vcpps-api, LLM, Spark master) |
 
 ## 1. Goal
@@ -27,7 +28,7 @@ Complete the Five-Source Workbench inside the existing Intelligence Layer. The t
 
 The five sources are A (AAS), T (Telemetry), D (Descriptive AI + GRASP), R (RAG Documents) and E (ERP business context). All five are in the MVP. T and D reuse the outputs of Steps 2-7. R adds OpenDataLoader parsing and real scoped retrieval. E uses the ERP RAG API, contract 1.1 / ERP 8.5.2, within the selected vCPPS's server-side deployment binding.
 
-The workbench must run through the existing seven-module path: Director, Buckets, Booster, Helpers, Helpers_Utils, Enforcement and StoryGame. The Seed code set is used end to end (client requirement, 27 Oct): its execution service runs every workbench query, with its ports bound to these existing modules through narrow wrappers, and only its development stubs are replaced. Tiemac's clarification of 31 Oct places those modules on the existing Agentic path (diagram label ws-c, pending runtime verification); ws-d serves R retrieval. The existing Director stays the source-selection authority.
+The workbench must run through the existing seven-module path: Director, Buckets, Booster, Helpers, Helpers_Utils, Enforcement and StoryGame. The Seed code set is used end to end (client requirement, 27 Oct): its execution service runs every workbench query, with its ports bound to these existing modules through narrow wrappers, and only its development stubs are replaced. Tiemac's clarification of 31 Oct places those modules on the existing Agentic path (ws-c `AgenticService`, confirmed 3 Nov); ws-d serves R retrieval. The existing Director stays the source-selection authority.
 
 ## 2. Baseline and implementation status
 
@@ -88,12 +89,12 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 | D-01 | Feature branches and reviewed MRs into `georgia-tech/production`; Tiemac merges to `main` and controls live deployment. | delivery-plan §1 |
 | D-02 | Preserve existing routes and request/response contracts; use W-05 golden responses before/after changes. Legacy `/rag/query` gains authorization before serving real documents. | W-05, L-01 |
 | D-03 | Workbench boundary stays in ws-b at `/rag/workbench/*`, behind the existing gateway. Reuse the current app shell and authenticated session. | B-01, U-01b |
-| D-04 | Workbench execution uses the existing seven-module path. **Decided by Tiemac, 31 Oct:** the Seed ports bind or wrap the modules on the existing Agentic path (diagram label ws-c), never clone them; ws-d serves R retrieval and owns none of Buckets, Booster or Enforcement. The ws-c label is pending runtime verification in V-01. | Clarification p.2-4, V-01, B-02 |
+| D-04 | Workbench execution uses the existing seven-module path. **Decided by Tiemac, 31 Oct:** the Seed ports bind or wrap the modules on the existing Agentic path (diagram label ws-c), never clone them; ws-d serves R retrieval and owns none of Buckets, Booster or Enforcement. **Confirmed 3 Nov:** the path is ws-c `AgenticService`; its modules are extended, none created, `/agentic/*` unchanged; ws-b may call ws-c on internal routes the gateway does not expose, provided nothing regresses. | Clarification p.2-4, V-01, V-02, B-02 |
 | D-05 | Existing Director remains source-selection authority; no second Director on the workbench path. The ORC-01 rules and reason codes move onto it; the workbench's current ws-d adapter is transitional. | Clarification p.4, ORC-01, B-02 |
 | D-06 | Uploaded documents live in AAS: BaSyx File attachments in the plant-level submodels (HandoverDocumentation, HandoverDocumentationPA, Maintenance, BOM per SKU), written by vcpps-api or the dashboard Upload Doc. R reads document bytes and metadata only from there, through server-side vcpps-api; MongoDB and Qdrant hold the derived registry, cards and vectors. Starter Documents and ERP knowledge documents are not R sources. No new document-upload UI in MVP. | IR-01 (27 Oct), DOC-04, Q-05 |
 | D-07 | OpenDataLoader local CPU parsing preserves reading order, pages and bounding boxes. Failed parsing yields no searchable partial document. | data-model §4 |
 | D-08 | Local `BAAI/bge-small-en-v1.5`, 384 dimensions; pinned model baked into image. Changing model requires a new collection and re-index. | DOC-02, Q-10 |
-| D-09 | MongoDB knowledge cards are the system of record; Qdrant holds vectors, `card_id` and hard scope filters only; local embeddings are compute. **The database is not decided:** `plant_knowledge` is the code's default name and a working name only. Host, logical database and collections come from V-02. | Clarification p.5-6, Q-02, V-02, data-model §2-3 |
+| D-09 | MongoDB knowledge cards are the system of record; Qdrant holds vectors, `card_id` and hard scope filters only; local embeddings are compute. **Server confirmed 3 Nov:** the Database VM MongoDB, outside `vcpps`. The logical database, collections and replay retention are ours to choose and report to Tiemac before writing (Q-16); `plant_knowledge` is the code default until we decide. Qdrant and embeddings run nowhere today, so they are documented gaps. | Clarification p.5-6, Q-02, V-02, data-model §2-3 |
 | D-10 | Structure-aware chunks target 350 tokens, hard max 480, at most 2 consecutive pages; tune with labelled questions and re-index. | data-model §4, DOC-06 |
 | D-11 | Scope/lifecycle/approval filters inside Qdrant before scoring, followed by MongoDB scope re-check. | DOC-03 |
 | D-12 | Registry approval is proposed for tenant admins; ERP knowledge-governance AI-eligibility must also be checked under E-02. Final approval authority awaits Q-03. | data-model §6 |
@@ -110,11 +111,11 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 4. Production Qdrant/embeddings/ingestion have no published ports. DEP-01 modifies root `docker-compose.yml`, the deployment artifact used by CI, not only the optional intelligence compose.
 5. Missing, blocked, unavailable, stale or unbound sources create visible gaps. Never manufacture zeros or replace live errors with demo evidence.
 6. Existing flows remain regression-clean against W-05. Verify first, bind second, prove no regression: the V-01 and V-02 results are recorded before the live path changes.
-7. No provisioning or writes on a shared environment until the baseline map is agreed with Marek. Deployed code and container configuration override names in a draft drawing.
+7. No provisioning or writes on a shared environment until Tiemac has reviewed the documented gaps and our database choice (Q-16); the topology was confirmed on 3 Nov. Deployed code and container configuration override names in a draft drawing.
 
 ## 6. Client questions
 
-The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key (received 27 Oct); Q-06 LLM endpoint (received 27 Oct) and token rotation; Q-07 ERP runtime key and deploymentCode; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session (held 27 Oct); Q-15 written topology confirmation from Marek. Tiemac answered our binding and storage questions on 31 Oct; Q-07 and Q-12 are still open.
+The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key (received 27 Oct); Q-06 LLM endpoint (received 27 Oct) and token rotation; Q-07 ERP runtime key and deploymentCode; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session (held 27 Oct); Q-15 written topology confirmation (received 3 Nov); Q-16 review of the gaps and our database choice. Tiemac answered our binding and storage questions on 31 Oct and 3 Nov; Q-07, Q-12 and Q-16 are still open.
 
 Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md` (19 Oct). Machine/module attachment remains S5. No open question is treated as answered by this documentation update.
 
@@ -122,10 +123,10 @@ Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOA
 
 | Risk | Effect | Response |
 |---|---|---|
-| Runtime trace differs from the ws-c label, or ws-c has no per-port interface | B-02 design changes; T-01 and D-01 wait | V-01 by 3 Nov, review with Marek by 5 Nov, record the wrapper boundary before binding. |
+| Runtime trace differs from the ws-c label, or ws-c has no per-port interface | B-02 design changes; T-01 and D-01 wait | Closed 3 Nov: Tiemac confirmed the path and the internal-route boundary. |
 | Q-05/Q-06/Q-07 missing | Live document, LLM or ERP acceptance blocked | Develop against fixtures/simulators, label them, retain the live acceptance gap. |
 | Q-12 no test environment | Cannot prove deployed integration | Decide DEMO-01 by 10 Nov; use local stack with labelled recorded Steps 2-7 outputs and agreed LLM, hand over branch for review/merge. |
-| Topology unverified, or no existing Qdrant, embeddings or persistent evidence store | Deployment blocked; a documented gap needs Tiemac's review, and DOC-01 work may need rework | Validate locally; hold shared writes; bring the gap to V-02. |
+| Topology unverified, or no existing Qdrant, embeddings or persistent evidence store | Deployment blocked; a documented gap needs Tiemac's review, and DOC-01 work may need rework | Confirmed 3 Nov: none exist. Validate locally; hold shared writes; send the gaps for review (Q-16). |
 | Small-model retrieval misses | Incorrect document/page | DOC-06 labelled evaluation, tune score/top_k/chunks, re-index if changed. |
 | Capacity | About 215 h remain against about 170 h available (31 Oct estimate) | Decide what to trim by 5 Nov; protect verification, binding and proof work. |
 
