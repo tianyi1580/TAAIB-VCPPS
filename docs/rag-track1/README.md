@@ -18,6 +18,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [delivery-plan.md](delivery-plan.md) | Tasks, owners, dependencies, tests, delivery and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
 | [Sprint 1 review records](sprint1/closeout-status.md) | Implementation evidence, review history, local validation and remaining closure work |
+| [sprint2/baseline-trace.md](sprint2/baseline-trace.md) | V-01 code-stage trace and inventory: what actually runs, port gaps, questions for Marek |
 | [client-access.md](client-access.md) | Client API endpoints and credentials received on 27 Oct (vcpps-api, LLM, Spark master) |
 
 ## 1. Goal
@@ -113,7 +114,7 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 
 ## 6. Client questions
 
-The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key (received 27 Oct); Q-06 LLM endpoint (received 27 Oct) and token rotation; Q-07 ERP runtime key and deploymentCode; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session (held 27 Oct); Q-15 topology session with Marek. Tiemac answered our binding and storage questions on 31 Oct; Q-07 and Q-12 are still open.
+The current request list and deadlines are maintained in [client-plan.md §4](client-plan.md#4-what-we-need-from-tiemac): Q-01 containers; Q-02 database; Q-03 approval authority; Q-04 approved manuals; Q-05 document API key (received 27 Oct); Q-06 LLM endpoint (received 27 Oct) and token rotation; Q-07 ERP runtime key and deploymentCode; Q-08 stretch/deviations; Q-10 model download; Q-11 retention; Q-12 environment; Q-13 laptop processing; Q-14 integration session (held 27 Oct); Q-15 written topology confirmation from Marek. Tiemac answered our binding and storage questions on 31 Oct; Q-07 and Q-12 are still open.
 
 Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md` (19 Oct). Machine/module attachment remains S5. No open question is treated as answered by this documentation update.
 
@@ -123,7 +124,7 @@ Q-09 is historical: plant-level slots are documented in `docu/AAS_DOCUMENT_UPLOA
 |---|---|---|
 | Runtime trace differs from the ws-c label, or ws-c has no per-port interface | B-02 design changes; T-01 and D-01 wait | V-01 by 3 Nov, review with Marek by 5 Nov, record the wrapper boundary before binding. |
 | Q-05/Q-06/Q-07 missing | Live document, LLM or ERP acceptance blocked | Develop against fixtures/simulators, label them, retain the live acceptance gap. |
-| Q-12 no test environment | Cannot prove deployed integration | Decide DEMO-01 by 4 Nov; use local stack with labelled recorded Steps 2-7 outputs and agreed LLM, hand over branch for review/merge. |
+| Q-12 no test environment | Cannot prove deployed integration | Decide DEMO-01 by 10 Nov; use local stack with labelled recorded Steps 2-7 outputs and agreed LLM, hand over branch for review/merge. |
 | Topology unverified, or no existing Qdrant, embeddings or persistent evidence store | Deployment blocked; a documented gap needs Tiemac's review, and DOC-01 work may need rework | Validate locally; hold shared writes; bring the gap to V-02. |
 | Small-model retrieval misses | Incorrect document/page | DOC-06 labelled evaluation, tune score/top_k/chunks, re-index if changed. |
 | Capacity | About 215 h remain against about 170 h available (31 Oct estimate) | Decide what to trim by 5 Nov; protect verification, binding and proof work. |

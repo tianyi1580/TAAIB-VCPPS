@@ -41,7 +41,7 @@ Record the selected existing orchestration path, exact module/function bindings,
 
 ## DEMO-01 preparation
 
-Decide by 4 November. Preferred evidence is the agreed Q-12 environment with a real saved Workflow run and scoped live sources. If no environment is available, use the local RAG stack plus an approved recorded run of Steps 2-7, label telemetry/models as recorded, and use the agreed Q-06 LLM endpoint. The local stack alone has neither telemetry services nor the GPU model. Keep synthetic, recorded and live evidence visibly distinct. A separate ingestion-demo web page is not required.
+Deferred on 31 October; decide by 10 November. Preferred evidence is the agreed Q-12 environment with a real saved Workflow run and scoped live sources. If no environment is available, use the local RAG stack plus an approved recorded run of Steps 2-7, label telemetry/models as recorded, and use the agreed Q-06 LLM endpoint. The local stack alone has neither telemetry services nor the GPU model. Keep synthetic, recorded and live evidence visibly distinct. A separate ingestion-demo web page is not required.
 
 Q-05/Q-06/Q-07 values belong in approved server-side secret configuration, never this briefing or source fixtures. Local processing of real client documents still requires Q-13. This document requests decisions; it does not authorize new access paths, external messages or deployment.
 
