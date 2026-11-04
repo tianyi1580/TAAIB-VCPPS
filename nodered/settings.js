@@ -785,40 +785,85 @@ function createTaaibHostHooks(opts) {
     // Keys are fetched with Node's own https module (not jose's remote fetch, which timed out
     // inside the Node-RED process while the same request worked from a shell). Last good keys are
     // kept; a failed fetch is retried on the next socket (no stuck state, no Node-RED restart needed).
-    const JWKS_MAX_AGE_MS = 10 * 60 * 1000, JWKS_RETRY_MS = 15 * 1000, JWKS_TIMEOUT_MS = Number(env.TAAIB_JWKS_TIMEOUT_MS) > 0 ? Number(env.TAAIB_JWKS_TIMEOUT_MS) : 8000;
+    const JWKS_MAX_AGE_MS = 10 * 60 * 1000, JWKS_RETRY_MS = 15 * 1000, JWKS_TIMEOUT_MS = Number(env.TAAIB_JWKS_TIMEOUT_MS) > 0 ? Number(env.TAAIB_JWKS_TIMEOUT_MS) : 3000, JWKS_ATTEMPTS = 4;
     const jw = { set: null, at: 0, tryAt: 0, pending: null };
+    // Own agent: never shares sockets/agent settings with other Node-RED nodes; IPv4 first.
+    let jwksAgent = null;
     function getJson(url, ms) {
         return new Promise((resolve, reject) => {
             const u = new URL(url);
             const lib = u.protocol === 'http:' ? require('http') : require('https');
-            const req = lib.get(u, { headers: { accept: 'application/json' } }, (res) => {
-                if (res.statusCode !== 200) { res.resume(); return reject(fail('JWKS_HTTP_' + res.statusCode, 'JWKS HTTP ' + res.statusCode)); }
-                let body = '', size = 0;
+            if (!jwksAgent) jwksAgent = new lib.Agent({ keepAlive: false, maxSockets: 4 });
+            const t0 = Date.now(), steps = [];
+            const mark = (n) => steps.push(n + '@' + (Date.now() - t0));
+            let done = false;
+            const finish = (err, val) => {
+                if (done) return; done = true; clearTimeout(timer);
+                if (err) { err.message = (err.message || err.code || 'error') + ' [' + steps.join(' ') + ']'; reject(err); } else resolve(val);
+            };
+            const req = lib.request({
+                protocol: u.protocol, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search,
+                method: 'GET', family: 4, agent: jwksAgent, headers: { accept: 'application/json', 'user-agent': 'taaib-nodered-jwks' }
+            }, (res) => {
+                mark('response' + res.statusCode);
+                if (res.statusCode !== 200) { res.resume(); return finish(fail('JWKS_HTTP_' + res.statusCode, 'JWKS HTTP ' + res.statusCode)); }
+                let body = '';
                 res.setEncoding('utf8');
-                res.on('data', (c) => { size += c.length; if (size > 512 * 1024) { req.destroy(fail('JWKS_TOO_LARGE')); return; } body += c; });
-                res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(fail('JWKS_BAD_JSON', 'JWKS is not JSON')); } });
-                res.on('error', reject);
+                res.on('data', (c) => { body += c; if (body.length > 512 * 1024) { req.destroy(); finish(fail('JWKS_TOO_LARGE', 'JWKS too large')); } });
+                res.on('end', () => { mark('end'); try { finish(null, JSON.parse(body)); } catch (e) { finish(fail('ERR_JWKS_INVALID', 'JWKS is not JSON')); } });
+                res.on('error', (e) => finish(e));
             });
-            req.setTimeout(ms, () => req.destroy(fail('ERR_JWKS_TIMEOUT', 'JWKS timeout after ' + ms + ' ms')));
-            req.on('error', reject);
+            req.on('socket', (sock) => {
+                mark('socket');
+                sock.once('lookup', (e, addr) => mark('lookup' + (e ? '!' + e.code : ':' + addr)));
+                sock.once('connect', () => mark('connect'));
+                sock.once('secureConnect', () => mark('tls'));
+            });
+            req.on('error', (e) => finish(e));
+            const timer = setTimeout(() => { mark('timeout'); req.destroy(); finish(fail('ERR_JWKS_TIMEOUT', 'JWKS timeout after ' + ms + ' ms')); }, ms);
+            req.end();
         });
     }
-    function loadKeys(jose, force) {
-        const now = Date.now();
-        if (jw.set && !force && now - jw.at < JWKS_MAX_AGE_MS) return Promise.resolve(jw.set);
-        if (jw.set && now - jw.tryAt < JWKS_RETRY_MS) return Promise.resolve(jw.set);
+    // keycloak.tiemac.com sometimes accepts the TCP connection and never answers (seen with plain curl too):
+    // short attempts + retry, keys prefetched at start and refreshed in the background.
+    async function getJsonRetry(url) {
+        let last;
+        for (let i = 1; i <= JWKS_ATTEMPTS; i++) {
+            try { return await getJson(url, JWKS_TIMEOUT_MS); } catch (e) {
+                last = e;
+                if (/^JWKS_HTTP_4/.test(String(e && e.code))) break;
+            }
+        }
+        if (last) last.message = (last.message || '') + ' (after ' + JWKS_ATTEMPTS + ' attempts)';
+        throw last;
+    }
+    function refreshKeys(jose) {
         if (!jw.pending) {
-            jw.tryAt = now;
-            jw.pending = getJson(cfg.jwksUrl, JWKS_TIMEOUT_MS).then((data) => {
+            jw.tryAt = Date.now();
+            jw.pending = getJsonRetry(cfg.jwksUrl).then((data) => {
                 if (!data || !Array.isArray(data.keys)) throw fail('ERR_JWKS_INVALID', 'JWKS has no keys');
                 jw.set = jose.createLocalJWKSet(data); jw.at = Date.now();
                 return jw.set;
             }).catch((e) => {
-                if (jw.set) { console.warn('[taaib] identity: JWKS refresh failed (' + (e.code || e.message) + '), using last good keys'); return jw.set; }
+                console.warn('[taaib] identity: JWKS fetch failed ' + cfg.jwksUrl + ' code=' + (e && e.code) + ' ' + (e && e.message) + (jw.set ? ' - using last good keys' : ''));
+                if (jw.set) return jw.set;
                 throw e;
             }).finally(() => { jw.pending = null; });
         }
         return jw.pending;
+    }
+    function loadKeys(jose, force) {
+        const now = Date.now();
+        if (!jw.set) return refreshKeys(jose);
+        if (force) return now - jw.tryAt < JWKS_RETRY_MS ? Promise.resolve(jw.set) : refreshKeys(jose);
+        // stale keys are still served while a refresh runs in the background
+        if (now - jw.at >= JWKS_MAX_AGE_MS && now - jw.tryAt >= JWKS_RETRY_MS) refreshKeys(jose).catch(() => {});
+        return Promise.resolve(jw.set);
+    }
+    if (!opts.jwks && cfg.identityMode !== 'vcpps-url' && env.TAAIB_JWKS_PREFETCH !== 'false') {
+        const warm = () => loadJose().then((jose) => refreshKeys(jose)).catch(() => {});
+        setTimeout(warm, 1000).unref?.();
+        setInterval(warm, JWKS_MAX_AGE_MS / 2).unref?.();
     }
     function remoteKeys(jose) {
         return async (header, tok) => {
