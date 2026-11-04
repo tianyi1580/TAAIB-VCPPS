@@ -177,6 +177,27 @@ Only uibuilder `plc-logic` is covered (`TAAIB_UIB_URLS`). Other uibuilder pages 
 
 Delete stays off (`TAAIB_IMPORT_ALLOW_DELETE`). Refusals are only in `docker logs nodered` (one line per socket and reason), not in `taaib_audit_log`.
 
+### S7. Network path Node-RED server -> Keycloak (JWKS)
+
+**Status:** open (infra)  
+**Priority:** medium
+
+`keycloak.tiemac.com` sometimes accepts the TCP connection from the Node-RED server and then never answers (seen with curl too; from the webserver it is fine). Mitigated in `settings.js` (retries, prefetch every 5 min, background refresh, last good keys), so the log shows `JWKS fetch failed ... using last good keys` and identity keeps working. Root cause in the network path between the servers is still open.
+
+### S8. Legacy save-draft overwrites `payload.createdAt`
+
+**Status:** open (legacy bug)  
+**Priority:** low
+
+The legacy save-draft flow sets `payload.createdAt` to the current time on every draft save, so the vCPPS creation date is lost (e.g. grafana_test showed today). Fix: set `createdAt` only on first save, use `updatedAt` for later saves.
+
+### S9. `[admin-auth-keycloak]` decodes the JWT without verifying it
+
+**Status:** open (security, editor auth)  
+**Priority:** high
+
+When `jose` is not found, the Node-RED editor auth (`admin-auth-keycloak.js`) logs `jose not found - will decode JWT payload without verify` and trusts the token payload without checking the signature. It also floods `docker logs nodered`. Likely cause: on Node 20 `jose` is ESM-only and must be loaded with `import()`, not `require()`. Owner of that code to review.
+
 ---
 
 ## Hygiene (optional)
