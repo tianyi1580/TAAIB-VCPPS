@@ -782,10 +782,58 @@ function createTaaibHostHooks(opts) {
     }
 
     /* ---- Keycloak token (verified once, when the socket connects) ---- */
+    // Keys are fetched with Node's own https module (not jose's remote fetch, which timed out
+    // inside the Node-RED process while the same request worked from a shell). Last good keys are
+    // kept; a failed fetch is retried on the next socket (no stuck state, no Node-RED restart needed).
+    const JWKS_MAX_AGE_MS = 10 * 60 * 1000, JWKS_RETRY_MS = 15 * 1000, JWKS_TIMEOUT_MS = Number(env.TAAIB_JWKS_TIMEOUT_MS) > 0 ? Number(env.TAAIB_JWKS_TIMEOUT_MS) : 8000;
+    const jw = { set: null, at: 0, tryAt: 0, pending: null };
+    function getJson(url, ms) {
+        return new Promise((resolve, reject) => {
+            const u = new URL(url);
+            const lib = u.protocol === 'http:' ? require('http') : require('https');
+            const req = lib.get(u, { headers: { accept: 'application/json' } }, (res) => {
+                if (res.statusCode !== 200) { res.resume(); return reject(fail('JWKS_HTTP_' + res.statusCode, 'JWKS HTTP ' + res.statusCode)); }
+                let body = '', size = 0;
+                res.setEncoding('utf8');
+                res.on('data', (c) => { size += c.length; if (size > 512 * 1024) { req.destroy(fail('JWKS_TOO_LARGE')); return; } body += c; });
+                res.on('end', () => { try { resolve(JSON.parse(body)); } catch (e) { reject(fail('JWKS_BAD_JSON', 'JWKS is not JSON')); } });
+                res.on('error', reject);
+            });
+            req.setTimeout(ms, () => req.destroy(fail('ERR_JWKS_TIMEOUT', 'JWKS timeout after ' + ms + ' ms')));
+            req.on('error', reject);
+        });
+    }
+    function loadKeys(jose, force) {
+        const now = Date.now();
+        if (jw.set && !force && now - jw.at < JWKS_MAX_AGE_MS) return Promise.resolve(jw.set);
+        if (jw.set && now - jw.tryAt < JWKS_RETRY_MS) return Promise.resolve(jw.set);
+        if (!jw.pending) {
+            jw.tryAt = now;
+            jw.pending = getJson(cfg.jwksUrl, JWKS_TIMEOUT_MS).then((data) => {
+                if (!data || !Array.isArray(data.keys)) throw fail('ERR_JWKS_INVALID', 'JWKS has no keys');
+                jw.set = jose.createLocalJWKSet(data); jw.at = Date.now();
+                return jw.set;
+            }).catch((e) => {
+                if (jw.set) { console.warn('[taaib] identity: JWKS refresh failed (' + (e.code || e.message) + '), using last good keys'); return jw.set; }
+                throw e;
+            }).finally(() => { jw.pending = null; });
+        }
+        return jw.pending;
+    }
+    function remoteKeys(jose) {
+        return async (header, tok) => {
+            const set = await loadKeys(jose, false);
+            try { return await set(header, tok); } catch (e) {
+                // unknown kid = Keycloak rotated keys: refetch once (rate-limited by JWKS_RETRY_MS)
+                if (e && e.code === 'ERR_JWKS_NO_MATCHING_KEY') { const fresh = await loadKeys(jose, true); if (fresh !== set) return fresh(header, tok); }
+                throw e;
+            }
+        };
+    }
     let jwks = null;
     async function verifyToken(token) {
         const jose = await loadJose();
-        if (!jwks) jwks = opts.jwks || jose.createRemoteJWKSet(new URL(cfg.jwksUrl), { cooldownDuration: 30000, timeoutDuration: 5000 });
+        if (!jwks) jwks = opts.jwks || remoteKeys(jose);
         const o = { issuer: cfg.issuer, clockTolerance: 30, algorithms: ['RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512'] };
         if (cfg.audience) o.audience = cfg.audience;
         const { payload } = await jose.jwtVerify(token, jwks, o);
