@@ -4,7 +4,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js && node subscription/tests/subscriptionFlowTests.js && node subscription/scripts/validate-platform-content.mjs && node subscription/tests/partialGapsFlowTests.js && node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js && node subscription/tests/externalV1Tests.js",
+    "test": "node subscription/tests/subscriptionTests.js && node subscription/tests/integrationSmokeTests.js && node subscription/tests/subscriptionFlowTests.js && node subscription/scripts/validate-platform-content.mjs && node subscription/tests/partialGapsFlowTests.js && node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js && node subscription/tests/externalV1Tests.js && node subscription/tests/adminSimulationCopyTests.js",
     "test:smtp": "node subscription/tests/smtpBrevoPhaseTests.js && node subscription/tests/smtpBrevoRequirementCases.js"
   },
   "dependencies": {
@@ -19,5 +19,8 @@
     "pg": "^8.13.1",
     "stripe": "^22.2.2",
     "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.2.0"
   }
 }

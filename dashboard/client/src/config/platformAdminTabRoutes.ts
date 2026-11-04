@@ -11,6 +11,7 @@ export type PlatformAdminTab =
   | 'payment'
   | 'legacy_users'
   | 'industry_starters'
+  | 'scaffolding_copy'
   | 'azure_backup'
   | 'basyx_orphans'
   | 'gateway_jobs'
@@ -27,6 +28,7 @@ const TAB_TO_SLUG: Record<PlatformAdminTab, string> = {
   tenants: 'tenants',
   legacy_users: 'legacy-users',
   industry_starters: 'industry-starters',
+  scaffolding_copy: 'scaffolding-copy',
   azure_backup: 'azure-backup',
   basyx_orphans: 'basyx-orphans',
   gateway_jobs: 'gateway-jobs',

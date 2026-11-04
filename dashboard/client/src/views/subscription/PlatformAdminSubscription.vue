@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { adminApi, configApi, type PlatformAdminPermissions } from '../../api/subscriptionApi';
 import type { SubscriptionTenant, SubscriptionPlan, AccessMapping, PlanMapping, TenantFeatureProvisioning, ConsultationHoursSummary } from '../../types/subscription';
 import IndustryStartersAdminTab from './IndustryStartersAdminTab.vue';
+import ScaffoldingCopyAdminTab from './ScaffoldingCopyAdminTab.vue';
 import AzureBackupAdminTab from '../../features/azure-backup/AzureBackupAdminTab.vue';
 import ContentManagementAdminTab from './ContentManagementAdminTab.vue';
 import BasyxOrphansAdminTab from './BasyxOrphansAdminTab.vue';
@@ -32,6 +33,7 @@ const allTabs: { id: Tab; label: string }[] = [
   { id: 'tenants', label: 'Tenants' },
   { id: 'legacy_users', label: 'Legacy Users' },
   { id: 'industry_starters', label: 'Industry Starters' },
+  { id: 'scaffolding_copy', label: 'Copy Scaffolding' },
   { id: 'azure_backup', label: 'Azure Backup' },
   { id: 'basyx_orphans', label: 'BaSyx Orphans' },
   { id: 'gateway_jobs', label: 'Gateway Jobs' },
@@ -45,13 +47,15 @@ const allTabs: { id: Tab; label: string }[] = [
   { id: 'audit', label: 'Audit Log' },
 ];
 
-const adminProfile = ref<{ roleLabel?: string; primaryRole?: string; permissions?: PlatformAdminPermissions } | null>(null);
+const adminProfile = ref<{ roleLabel?: string; primaryRole?: string; roles?: string[]; permissions?: PlatformAdminPermissions } | null>(null);
 const perms = computed(() => adminProfile.value?.permissions ?? null);
+const isSuperAdmin = computed(() => (adminProfile.value?.roles || []).includes('platform_super_admin'));
 const tabs = computed(() => {
   let list = allTabs;
   if (!perms.value?.canInvitePlatformStaff) list = list.filter((t) => t.id !== 'platform_staff');
   if (!perms.value?.canManageTenants) list = list.filter((t) => t.id !== 'legacy_users');
   if (!perms.value?.canManageContent) list = list.filter((t) => t.id !== 'content_management');
+  if (!isSuperAdmin.value) list = list.filter((t) => t.id !== 'scaffolding_copy');
   return list;
 });
 
@@ -961,6 +965,7 @@ async function loadTabData(tab: Tab) {
     await loadLegacyKeycloakUsers();
   }
   if (tab === 'industry_starters') await industryStartersTab.value?.load();
+  if (tab === 'scaffolding_copy') return;
   if (tab === 'basyx_orphans') await basyxOrphansTab.value?.load();
   if (tab === 'gateway_jobs') await gatewayJobsTab.value?.load();
   if (tab === 'content_management') await contentManagementTab.value?.load();
@@ -1907,6 +1912,10 @@ async function handleTabChange(tab: Tab) {
     </section>
 
     <!-- Industry Starters Tab -->
+    <section v-show="activeTab === 'scaffolding_copy'">
+      <ScaffoldingCopyAdminTab />
+    </section>
+
     <section v-show="activeTab === 'industry_starters'">
       <IndustryStartersAdminTab
         ref="industryStartersTab"

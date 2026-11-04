@@ -498,9 +498,13 @@ module.exports = {
   sanitizeString,
   toUrlSafeB64Always,
   buildSimulationIdUrls,
+  buildIdReplacements,
   buildCreateSimulationContent,
   buildCustomerVcppsPayload,
   createSimulationFromGolden,
   resumeStarterRuntime,
   ensureCustomerVcpps,
+  projectAndWait,
+  persistSimulationHistory,
+  startNodeRed,
 };

@@ -53,6 +53,7 @@ test('all service modules load', () => {
     'lifecycleCronService', 'runtimeIoService', 'tenantDocumentService', 'captchaService',
     'featureProvisioningService', 'industryTemplateService', 'industryExplorerService',
     'industryStarterCopyService', 'industryStarterCreateService', 'industryStarterSmService',
+    'adminSimulationCopyService',
   ];
   for (const s of services) {
     require(`../services/${s}`);

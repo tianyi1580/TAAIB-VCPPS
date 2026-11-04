@@ -28,9 +28,9 @@
     </div>
     <div class="cards p-8 rounded-lg w-[100%] max-h-[82vh] overflow-y-scroll create-simulation-scrollbar" style="height:auto!important;">
       <div class="flex justify-between items-center pb-8 flex-wrap gap-3">
-        <h2 class="text-2xl font-bold text-white">New Simulation</h2>
+        <h2 class="text-2xl font-bold text-white">{{ adminCopySession ? 'Edit scaffolding copy' : 'New Simulation' }}</h2>
         <label
-          v-if="showTirePlantPrefill"
+          v-if="showTirePlantPrefill && !adminCopySession"
           class="flex items-center gap-2 text-sm text-gray-400 cursor-pointer select-none"
         >
           <input
@@ -41,6 +41,11 @@
           />
           <span>Prefill tire production line</span>
         </label>
+      </div>
+      <div v-if="adminCopySession" class="mb-6 rounded-lg border border-[#ECBE41]/50 bg-[#1a1812] px-4 py-3 text-sm text-gray-200">
+        Saving writes this copy to the target user ({{ adminCopySession.targetUserName || adminCopySession.targetUserId }}),
+        not to your own account. The name stays <span class="text-[#ECBE41]">{{ adminCopySession.copyName }}</span> so the AAS ids stay unique.
+        <span v-if="adminCopySaving"> Saving…</span>
       </div>
       <div
         v-if="gatewaySubmitting || gatewayJobPanel"
@@ -137,6 +142,7 @@
                   id="processName"
                   v-model="formData.processName"
                   required
+                  :readonly="!!adminCopySession"
                   placeholder="Enter a name"
                   class="input-field pl-10 py-3  rounded-md focus:ring focus:ring-orange w-full"
                   :class="{ 'border-red-500': v$.processName.$error }"
@@ -1630,7 +1636,7 @@ import MachinaryConfig from "@/components/simulation/MachinaryConfig.vue";
 import axios from "axios";
 import { buildPreprocessingPortalUrl } from "@/utils/preprocessingPortal";
 import { buildGatewayTestDefaults, isGatewayTestSimulationName } from "@/fixtures/gatewayTestDefaults";
-import { tenantApi } from "@/api/subscriptionApi";
+import { tenantApi, adminApi } from "@/api/subscriptionApi";
 import { SESSION_ENDING_EVENT } from "@/auth/sessionKeepAlive";
 import { isIndustryExplorerPlan } from "@/config/subscriptionFeature";
 import UpgradeRequiredModal from "@/views/subscription/UpgradeRequiredModal.vue";
@@ -1643,6 +1649,36 @@ const router = useRouter();
 const smid = route.query.smid as string;
 const industryTemplate = (route.query.industryTemplate as string) || '';
 const draftId = ref((route.query.draftId as string) || "");
+const ADMIN_COPY_STORAGE_KEY = 'tiemac.adminCopyEdit';
+interface AdminCopySession {
+  sourceSimulationId: string;
+  targetTenantId: string;
+  targetUserId: string;
+  targetCompanyId: string;
+  targetUserName?: string;
+  copyName: string;
+  simulationDescription?: string;
+  simulationData?: any[];
+  plcs?: any[];
+  multiplier?: string | number | null;
+  productionTime?: string | number | null;
+  target?: string | number | null;
+  productionTarget?: string | number | null;
+}
+function readAdminCopySession(): AdminCopySession | null {
+  if ((route.query.adminCopy as string) !== '1') return null;
+  try {
+    const raw = sessionStorage.getItem(ADMIN_COPY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AdminCopySession;
+    if (!parsed?.sourceSimulationId || !parsed?.targetCompanyId || !parsed?.targetUserId || !parsed?.copyName) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+const adminCopySession = ref<AdminCopySession | null>(readAdminCopySession());
+const adminCopySaving = ref(false);
 const isDraftSaving = ref(false);
 const draftSchemaVersion = 1;
 const showTirePlantPrefill = ref(false);
@@ -1650,7 +1686,8 @@ const useGatewayTestDefaults = ref(false);
 // Loading overlay shown while an existing simulation (smid) or draft is fetched on mount.
 const initialLoading = ref(false);
 const initialLoadingLabel = computed(() => (
-  smid ? ' (existing simulation)'
+  adminCopySession.value ? ' (scaffolding copy)'
+    : smid ? ' (existing simulation)'
     : draftId.value ? ' (draft)'
       : industryTemplate ? ' (industry starter)'
         : ''
@@ -1733,7 +1770,7 @@ function persistGatewayTestDefaultsToggle() {
     return;
   }
   localStorage.setItem('createSim.useGatewayTestDefaults', useGatewayTestDefaults.value ? '1' : '0');
-  if (useGatewayTestDefaults.value && !draftId.value && !smid && !industryTemplate) {
+  if (useGatewayTestDefaults.value && !draftId.value && !smid && !industryTemplate && !adminCopySession.value) {
     applyGatewayTestDefaults();
   }
 }
@@ -2197,11 +2234,28 @@ const loadDraftById = async () => {
 
 onMounted(async () => {
   // Show the overlay only when we actually have to fetch an existing record.
-  if (draftId.value || smid || industryTemplate) initialLoading.value = true;
+  if (draftId.value || smid || industryTemplate || adminCopySession.value) initialLoading.value = true;
   hydratingPlant.value = true;
   try {
     await loadTirePlantPrefillAccess();
-    if (draftId.value) {
+    if (adminCopySession.value) {
+      applyIndustryStarterRecord({
+        simulationName: adminCopySession.value.copyName,
+        simulationDescription: adminCopySession.value.simulationDescription,
+        multiplier: adminCopySession.value.multiplier,
+        productionTime: adminCopySession.value.productionTime,
+        target: adminCopySession.value.target,
+        productionTarget: adminCopySession.value.productionTarget,
+        simulationData: adminCopySession.value.simulationData,
+        plcs: adminCopySession.value.plcs,
+      });
+      formData.value.simulationDescription = adminCopySession.value.simulationDescription || '';
+      formData.value.processName = adminCopySession.value.copyName;
+      $toast.info(`Editing copy ${adminCopySession.value.copyName} for the target user. Save writes it to their account.`, {
+        duration: 6000,
+        dismissible: true,
+      });
+    } else if (draftId.value) {
       await loadDraftById();
       return;
     }
@@ -2236,7 +2290,7 @@ onMounted(async () => {
     }
 
     // Always pre-load existing sim names for duplicate guard (silent, no UI change)
-    if (!draftId.value && !smid && !industryTemplate && useGatewayTestDefaults.value) {
+    if (!draftId.value && !smid && !industryTemplate && !adminCopySession.value && useGatewayTestDefaults.value) {
       applyGatewayTestDefaults();
     }
 
@@ -2293,7 +2347,7 @@ onMounted(() => {
 
   autoSaveTimer = setInterval(() => { void autoSaveDraft(); }, AUTO_SAVE_INTERVAL_MS);
 
-  if (!draftId.value && !smid) offerBackupRestore();
+  if (!draftId.value && !smid && !adminCopySession.value) offerBackupRestore();
 });
 
 onBeforeUnmount(() => {
@@ -3274,6 +3328,12 @@ const buildDraftPayload = (userID: string, companyID: string): SaveDraftRequest 
  * Never navigates away on failure — the entries stay on screen so nothing is lost.
  */
 const submitDraft = async (options: { silent: boolean }): Promise<boolean> => {
+  if (adminCopySession.value) {
+    if (!options.silent) {
+      $toast.info('Drafts stay off while you edit a scaffolding copy.', { duration: 4000, dismissible: true });
+    }
+    return false;
+  }
   const userID = keycloak?.tokenParsed?.sub;
   const companyID = localStorage.getItem("companyID");
 
@@ -3369,6 +3429,7 @@ const saveDraft = () => submitDraft({ silent: false });
  * keeps the draft current and keeps the session alive.
  */
 const autoSaveDraft = async () => {
+  if (adminCopySession.value) return;
   if (!draftStateIsTrustworthy.value) return;
   if (isDraftSaving.value || isAutoSaving.value || !hasUnsavedEdits.value) return;
   const worthSaving = !!draftId.value
@@ -4170,14 +4231,14 @@ const handleSubmit = async (event) => {
 
   // On final submit step — check for duplicate name and edit warning
   if (currentStep.value === getSteps().length - 1 && !_bypassGuards.value) {
-    if (!loadedFromExisting.value && isNameDuplicate()) {
+    if (!adminCopySession.value && !loadedFromExisting.value && isNameDuplicate()) {
       $toast.error(`A simulation named "${formData.value.processName}" already exists. Please use a different name.`, {
         duration: 6000,
         dismissible: true,
       });
       return;
     }
-    if (loadedFromExisting.value && isDirty.value) {
+    if (!adminCopySession.value && loadedFromExisting.value && isDirty.value) {
       if (await blockIfTrialCreateUpgrade()) return;
       showEditConfirmDialog.value = true;
       pendingChangeCallback = () => submitSimulation();
@@ -4224,9 +4285,11 @@ const handleSubmit = async (event) => {
 
   /* ======= Constants: stable IDs across your ecosystem ======= */
 
-  const _companyId = localStorage.getItem("companyID") || 'unknown'
-  const _simName = sanitizeString(formData.value.processName) || 'default'
-  const _userId = keycloak?.tokenParsed?.sub || 'unknown'
+  const adminCopy = adminCopySession.value;
+  if (adminCopy) formData.value.processName = adminCopy.copyName;
+  const _companyId = adminCopy?.targetCompanyId || localStorage.getItem("companyID") || 'unknown'
+  const _simName = sanitizeString(adminCopy?.copyName || formData.value.processName) || 'default'
+  const _userId = adminCopy?.targetUserId || keycloak?.tokenParsed?.sub || 'unknown'
 
   const IDS = {
     SM: {
@@ -4278,10 +4341,13 @@ const handleSubmit = async (event) => {
   let userID = "";
   let fullName = "";
 
-  if (keycloak?.tokenParsed?.sub) {
+  if (adminCopy?.targetUserId) {
+    userID = adminCopy.targetUserId;
+    fullName = adminCopy.targetUserName || '';
+  } else if (keycloak?.tokenParsed?.sub) {
     userID = keycloak.tokenParsed.sub;
   }
-  if (keycloak?.tokenParsed?.name) {
+  if (!adminCopy && keycloak?.tokenParsed?.name) {
     fullName = keycloak.tokenParsed?.name;
   }
 
@@ -5447,7 +5513,7 @@ const handleSubmit = async (event) => {
   try {
     if (await blockIfTrialCreateUpgrade()) return;
 
-    const userId = keycloak.tokenParsed?.sub;
+    const userId = adminCopy?.targetUserId || keycloak.tokenParsed?.sub;
     const content = {
       draftId: draftId.value || undefined,
       userID: userId,
@@ -5475,6 +5541,31 @@ const handleSubmit = async (event) => {
       simulationData: plainSkuTypes,
       plcs: plcs.value,
     };
+    if (adminCopy) {
+      adminCopySaving.value = true;
+      try {
+        await adminApi.copyScaffoldings({
+          sourceSimulationIds: [adminCopy.sourceSimulationId],
+          targetTenantId: adminCopy.targetTenantId,
+          targetUserId: adminCopy.targetUserId,
+          edited: {
+            sourceSimulationId: adminCopy.sourceSimulationId,
+            expectedCopyName: adminCopy.copyName,
+            content,
+          },
+        });
+        sessionStorage.removeItem(ADMIN_COPY_STORAGE_KEY);
+        adminCopySession.value = null;
+        $toast.success(`Saved scaffolding copy ${content.simulationName} for the target user.`, {
+          duration: 7000,
+          dismissible: true,
+        });
+        router.push('/subscription/admin/scaffolding-copy');
+      } finally {
+        adminCopySaving.value = false;
+      }
+      return;
+    }
     await submitViaAasGateway(content, { ids: IDS, plainSkuTypes });
   } catch (err: any) {
     console.error('[CreateSimulation] gateway flow failed:', err);
@@ -5551,6 +5642,7 @@ function openUpgradeModal(message?: string) {
 }
 
 async function blockIfTrialCreateUpgrade() {
+  if (adminCopySession.value) return false;
   const companyID = localStorage.getItem('companyID');
   if (!companyID) return false;
   try {

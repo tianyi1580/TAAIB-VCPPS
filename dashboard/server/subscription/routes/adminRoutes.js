@@ -798,6 +798,60 @@ function requireSuperAdmin(req, res, next) {
   return next();
 }
 
+const adminSimulationCopyService = require('../services/adminSimulationCopyService');
+
+function copyActor(req) {
+  return {
+    email: req.auth?.email || '',
+    userId: req.auth?.userId || '',
+    role: resolvePrimaryPlatformRole(req.auth?.roles) || 'platform_super_admin',
+  };
+}
+
+router.get('/scaffoldings', requireSuperAdmin, async (req, res) => {
+  try {
+    const result = await adminSimulationCopyService.searchScaffoldings({
+      companyId: req.query.companyId,
+      userId: req.query.userId,
+      q: req.query.q,
+      page: req.query.page,
+      limit: req.query.limit,
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/scaffoldings/copy/preview', requireSuperAdmin, async (req, res) => {
+  try {
+    const result = await adminSimulationCopyService.previewScaffoldingCopy({
+      sourceSimulationIds: req.body?.sourceSimulationIds,
+      targetTenantId: req.body?.targetTenantId,
+      targetUserId: req.body?.targetUserId,
+      actor: copyActor(req),
+    });
+    res.json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message });
+  }
+});
+
+router.post('/scaffoldings/copy', requireSuperAdmin, async (req, res) => {
+  try {
+    const result = await adminSimulationCopyService.copyScaffoldings({
+      sourceSimulationIds: req.body?.sourceSimulationIds,
+      targetTenantId: req.body?.targetTenantId,
+      targetUserId: req.body?.targetUserId,
+      edited: req.body?.edited,
+      actor: copyActor(req),
+    });
+    res.status(201).json({ status: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ status: false, message: err.message, details: err.details });
+  }
+});
+
 /** Publish / unpublish a starter use case for the anonymous catalog (Phase E). Super Admin only. */
 router.patch('/starter-use-cases/:templateId/publication', requireSuperAdmin, async (req, res) => {
   try {
