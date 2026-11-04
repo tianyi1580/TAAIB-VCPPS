@@ -346,6 +346,8 @@ class Director:
 
         # Build SourcePlan dictionary
         all_sources = ["AAS", "TELEMETRY", "DESCRIPTIVE_AI", "RAG_DOCUMENTS", "ERP"]
+        # A selected source is required unless the intent marks it optional.
+        optional_sources = set(intent_classes.get(matched_intent, {}).get("optional_sources", []))
         decisions = []
         for src in all_sources:
             is_selected = (src in selected_sources) or (src == "AAS")
@@ -365,7 +367,7 @@ class Director:
                 "freshness_requirement": "unknown",
                 "capability": src_info.get("capability") if is_selected else None,
                 "parameters": {"question": question} if is_selected else {},
-                "required": is_selected and (src == "AAS"),
+                "required": is_selected and src not in optional_sources,
                 "contributed": False,
                 "state": "ready" if is_selected else "skipped",
             })

@@ -13,12 +13,12 @@ from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
 from taaib_workbench.development.stubs import (
-    DevelopmentAnswerComposer,
     DevelopmentBooster,
     DevelopmentBuckets,
     DevelopmentEnforcement,
 )
 
+from .answer_composer import WsCAnswerComposer
 from .director import WsDDirectorAdapter
 from .utils import normalize_source_code
 
@@ -73,6 +73,6 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     services.buckets = DevelopmentBuckets()
     services.booster = DevelopmentBooster()
     services.enforcement = DevelopmentEnforcement()
-    services.answer_composer = DevelopmentAnswerComposer()
+    services.answer_composer = WsCAnswerComposer()
 
     return services

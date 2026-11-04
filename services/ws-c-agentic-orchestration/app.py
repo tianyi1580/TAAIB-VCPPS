@@ -16,6 +16,34 @@ from pydantic import BaseModel
 from app.agentic_service import AgenticService
 
 
+class WorkbenchEvidence(BaseModel):
+    evidence_id: str
+    source: str
+    source_ref: Optional[str] = None
+    summary: str
+    citations: List[Dict[str, Any]] = []
+    document_title: Optional[str] = None
+    confidence: Optional[float] = None
+    freshness_class: Optional[str] = None
+    reality_class: Optional[str] = None
+
+
+class WorkbenchGap(BaseModel):
+    code: str
+    message: str = ""
+    source: Optional[str] = None
+    required: bool = False
+    severity: Optional[str] = None
+
+
+class WorkbenchComposeRequest(BaseModel):
+    question: str
+    tenant_id: str
+    vcpps_id: str
+    evidence: List[WorkbenchEvidence] = []
+    gaps: List[WorkbenchGap] = []
+
+
 class ExplainRequest(BaseModel):
     question: str
     tenant_id: Optional[str] = None
@@ -128,6 +156,23 @@ def ready() -> Dict[str, Any]:
         "service": "ws-c",
         "trust_gateway_identity_headers": TRUST_GATEWAY_IDENTITY_HEADERS,
     }
+
+
+@app.post("/internal/workbench/compose")
+def compose_workbench_answer(
+    body: WorkbenchComposeRequest,
+    x_taaib_tenant_id: Optional[str] = Header(default=None),
+    x_taaib_user_id: Optional[str] = Header(default=None),
+) -> Dict[str, Any]:
+    _enforce_tenant_match(body.tenant_id, x_taaib_tenant_id)
+    _enforce_trusted_user_header(x_taaib_user_id)
+    return service.compose_workbench_answer(
+        question=body.question,
+        tenant_id=_resolved_tenant(body.tenant_id, x_taaib_tenant_id),
+        vcpps_id=body.vcpps_id,
+        evidence=[item.model_dump(exclude_none=True) for item in body.evidence],
+        gaps=[item.model_dump(exclude_none=True) for item in body.gaps],
+    )
 
 
 @app.post("/agentic/explain")

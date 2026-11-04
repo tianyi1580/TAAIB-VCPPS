@@ -215,6 +215,20 @@ class ApiTests(unittest.TestCase):
         self.client.close()
         self.app_module.orchestrator = self.previous
 
+    def test_selected_sources_are_required_unless_the_intent_marks_them_optional(self):
+        director = self.app_module.orchestrator.director
+        decisions = {d["source"]: d for d in director.plan_sources("What does the manual say?", {})["decisions"]}
+        self.assertTrue(decisions["RAG_DOCUMENTS"]["selected"])
+        self.assertTrue(decisions["RAG_DOCUMENTS"]["required"])
+        self.assertFalse(decisions["ERP"]["required"])
+
+    def test_search_accepts_the_workbench_adapter_envelope(self):
+        response = self.client.post("/rag/search", json={
+            "context": SCOPE, "capability": "search", "parameters": {"question": "procedure"},
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["results"])
+
     def test_search_and_cards_contract(self):
         response = self.client.post("/rag/search", json={"query": "procedure", "context": SCOPE})
         self.assertEqual(response.status_code, 200, response.text)

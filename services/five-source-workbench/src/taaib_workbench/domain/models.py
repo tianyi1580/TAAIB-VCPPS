@@ -182,6 +182,8 @@ class AnswerRecord(BaseModel):
     cited_evidence_ids: List[str] = Field(default_factory=list)
     uncertainty: Optional[str] = None
     safe_next_step: Optional[str] = None
+    outcome: Optional[str] = None
+    prompt_version: Optional[str] = None
 
 
 class QueryExecutionResponse(BaseModel):
@@ -200,6 +202,7 @@ class QueryExecutionResponse(BaseModel):
 
 class ReplayRecord(QueryExecutionResponse):
     created_at: datetime = Field(default_factory=utc_now)
+    question: Optional[str] = None
     release_version: Optional[str] = None
     model_route: Optional[str] = None
     service_version: Optional[str] = None
