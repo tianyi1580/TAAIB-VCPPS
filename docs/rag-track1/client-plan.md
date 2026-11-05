@@ -158,6 +158,7 @@ We follow the Track 1 acceptance criteria of Kickoff p.80 and the definition of 
 | Q-12 | Live deploys run only from `main`. Is there a test environment for `georgia-tech/production`? If not, we validate on our local stack, hand the branch over for review and merge into `main`, and need to know when the demo build is merged. | 10 Nov |
 | Q-01 | Qdrant and an embeddings service: none run today (3 Nov), so they are documented gaps under Q-16, proposed as internal containers with no published ports. | With Q-16 |
 | Q-02 | MongoDB for knowledge cards and replay records: the Database VM server, outside `vcpps` (3 Nov). The database and collections are ours to choose; we report them under Q-16. | With Q-16 |
+| Q-17 | Should the AAS source (A) read the AAS structure from BaSyx (shells and submodels), or are ws-a's vCPPS document and plant hierarchy enough? Today the workbench reads A only through ws-a and never calls BaSyx. | Sprint 2 |
 | Q-10 | May the embeddings image download its model from Hugging Face at build time, pinned to one revision? | 11 Nov |
 | Q-04 | Approved text manuals for 3 demo vCPPS (testing already uses our synthetic corpus) | Sprint 3 |
 | Q-13 | May real client documents be processed on team laptops for local testing? (Kickoff p.130 #06) | Before documents are shared |

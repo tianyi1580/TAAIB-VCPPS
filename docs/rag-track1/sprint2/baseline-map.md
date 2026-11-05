@@ -45,7 +45,7 @@ ws-d serves R retrieval (`/rag/search`, `/rag/cards`). Its own seven-module stac
 
 ## 3. Sources
 
-Not covered by the 3 November replies; unchanged.
+Not covered by the 3 November replies. A reads through ws-a only: `describe_context` returns the vCPPS name, status and SKUs from the vCPPS document, and `resolve_asset` returns process areas and machines derived from telemetry identifiers. Neither reads BaSyx; whether A should is asked as Q-17.
 
 | Source | Seed adapter binding | Reads from | Status | Confirmed |
 |---|---|---|---|---|
