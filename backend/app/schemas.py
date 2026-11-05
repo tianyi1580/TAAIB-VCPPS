@@ -666,6 +666,7 @@ class RAGSessionSummaryResponse(BaseModel):
 class AgenticExplainRequest(BaseModel):
     """Request for 'Explain' output from the agentic framework."""
     question: str
+    telemetry_run_id: Optional[str] = None
     tenant_id: Optional[str] = None
     plant_id: Optional[str] = None
     machine_ids: List[str] = Field(default_factory=list)

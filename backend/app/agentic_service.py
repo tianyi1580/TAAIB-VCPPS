@@ -317,6 +317,8 @@ class AgenticService:
             "allowed_actuations": allowed_actuations or {},
             "policy_limits": policy_limits or {},
         }
+        if "saved_telemetry_ids" in job.scope.constraints:
+            job_context["permitted_evidence_ids"] = job.scope.constraints["saved_telemetry_ids"]
 
         schema = OutputContractRegistry.get_schema(output_type)
         all_pass, results = self.enforcement.validate_output(
@@ -1618,6 +1620,34 @@ class AgenticService:
 
         return normalized
     
+    async def handle_saved_telemetry_explain_request(
+        self, *, question: str, context: Dict[str, Any], identity_headers: Dict[str, str],
+    ) -> Dict[str, Any]:
+        """Compatibility entry to existing Helpers → Buckets/Booster → Enforcement/answer.
+
+        Only server-verified telemetry is evidence in this mode. Browser-provided
+        summaries, model outputs, machine selections and roles are not imported.
+        """
+        from fastapi import HTTPException
+        if not question.strip():
+            raise HTTPException(422, detail="QUESTION_REQUIRED")
+        helper = self.helpers.get_helper("get_saved_telemetry_window")
+        if helper is None:
+            raise HTTPException(503, detail="TELEMETRY_HELPER_NOT_BOUND")
+        packet = await helper.call(context=context, identity_headers=identity_headers)
+        result = await self.handle_explain_request(
+            user_question=question, tenant_id=packet.context.tenant_id,
+            plant_id=packet.context.vcpps_id,
+            machine_ids=sorted({item.machine_id for item in packet.items if item.machine_id}),
+            time_window_start=packet.context.time_window.start.isoformat(),
+            time_window_end=packet.context.time_window.end.isoformat(), telemetry_packet=packet,
+        )
+        # Correlation points to the existing Bucket job, not a second replay store.
+        result["correlation_id"] = result.get("job_id")
+        result["source_evidence"] = packet.model_dump(mode="json")
+        result["source_gaps"] = packet.gaps() + ["AAS_EVIDENCE_NOT_BOUND", "MODEL_EVIDENCE_NOT_BOUND"]
+        return result
+
     async def handle_explain_request(
         self,
         user_question: str,
@@ -1637,6 +1667,7 @@ class AgenticService:
         workflow_stage: Optional[str] = None,
         scope_context: Optional[Dict[str, Any]] = None,
         evidence_plan: Optional[Dict[str, Any]] = None,
+        telemetry_packet: Any = None,
     ) -> Dict[str, Any]:
         """
         Process an 'Explain' request through the agentic framework.
@@ -1687,7 +1718,7 @@ class AgenticService:
         normalized_start = parsed_start.isoformat()
         normalized_end = parsed_end.isoformat()
 
-        conversational_output = self._build_conversation_output(
+        conversational_output = None if telemetry_packet is not None else self._build_conversation_output(
             question=user_question,
             machine_ids=machine_ids,
             time_window_start=normalized_start,
@@ -1734,6 +1765,7 @@ class AgenticService:
         job = self.bucket_store.create_job(scope)
         job.add_audit_entry("intake", "success", {"request_type": request_type.value})
         job.update_stage(WorkflowStage.SCOPE.value, {"request_type": request_type.value})
+
         
         # Stage 2: Resolve Scope (check for missing fields)
         missing_fields = []
@@ -1760,13 +1792,35 @@ class AgenticService:
             "grasp_rl": True,
             "maintenance_history": False
         }
+        if telemetry_packet is not None:
+            evidence_plan = {key: key == "telemetry" for key in evidence_plan}
         job.add_audit_entry("evidence_plan", "success", evidence_plan)
         job.update_stage(WorkflowStage.RETRIEVE.value)
+
+        if telemetry_packet is not None:
+            job.scope.constraints["saved_telemetry_ids"] = [item.id for item in telemetry_packet.items]
+            job.scope.constraints["run_id"] = telemetry_packet.context.run_id
+            job.add_evidence("telemetry", {"saved_window": telemetry_packet.model_dump(mode="json")})
+            job.add_audit_entry("telemetry_source", "returned" if telemetry_packet.items else "no_data", {
+                "source": "timescale:sensor_telemetry", "run_id": telemetry_packet.context.run_id,
+                "record_ids": [item.id for item in telemetry_packet.items], "gaps": telemetry_packet.gaps(),
+            })
+            self.bucket_store.update_job(job)
+            blocking_gaps = [gap for gap in telemetry_packet.gaps() if gap != "TELEMETRY_UNIT_UNKNOWN"]
+            if blocking_gaps:
+                return self._structured_refusal(
+                    job=job, stage=WorkflowStage.RETRIEVE.value,
+                    message="Saved-window telemetry is unavailable, stale or coverage-limited; no current-state answer was released.",
+                    missing_items=blocking_gaps,
+                )
         
         # Stage 4: Retrieve Evidence (via Helpers + Booster)
         # Compress telemetry
         telemetry_summaries = []
-        if telemetry_data:
+        if telemetry_packet is not None:
+            telemetry_summaries = TelemetryCompressor.from_saved_window(telemetry_packet)
+            telemetry_data = {"saved_window": telemetry_packet.model_dump(mode="json")}
+        elif telemetry_data:
             compressor = TelemetryCompressor()
             telemetry_summaries = compressor.compress_telemetry(telemetry_data)
         
@@ -1808,7 +1862,7 @@ class AgenticService:
         constraint_builder = ConstraintBuilder()
         constraints = constraint_builder.build_constraints(
             asset_constraints=asset_constraints,
-            policy_constraints={"quality": {"min": 95}, "throughput": {"min": 80}},
+            policy_constraints={} if telemetry_packet is not None else {"quality": {"min": 95}, "throughput": {"min": 80}},
             safety_interlocks=["no_unbounded_commands"]
         )
         job.add_audit_entry("retrieve", "success", {
@@ -1831,7 +1885,7 @@ class AgenticService:
         )
         
         # Stage 5: Reason (LLM inference) with deterministic fallback
-        fallback_output = self._build_explain_fallback(
+        fallback_output = None if telemetry_packet is not None else self._build_explain_fallback(
             question=user_question,
             machine_ids=where_labels,
             time_window_start=normalized_start,
@@ -1856,11 +1910,12 @@ class AgenticService:
                     sku=sku,
                     modeling_goals=modeling_goals or [],
                 )
-                print(f"LLM explain candidate type={type(llm_candidate).__name__}, keys={list(llm_candidate.keys()) if isinstance(llm_candidate, dict) else 'N/A'}")
-                if isinstance(llm_candidate, dict):
+                if telemetry_packet is None:
+                    print(f"LLM explain candidate type={type(llm_candidate).__name__}, keys={list(llm_candidate.keys()) if isinstance(llm_candidate, dict) else 'N/A'}")
+                if telemetry_packet is None and isinstance(llm_candidate, dict):
                     wh = llm_candidate.get("what_happened", "")
                     print(f"LLM what_happened (first 200): {str(wh)[:200]}")
-                llm_output = self._sanitize_explain_output(
+                llm_output = dict(llm_candidate) if telemetry_packet is not None else self._sanitize_explain_output(
                     candidate=llm_candidate,
                     question=user_question,
                     machine_ids=where_labels,
@@ -1870,9 +1925,21 @@ class AgenticService:
                     model_outputs=model_outputs,
                     grasp_insights=grasp_insights,
                 )
-                print(f"Sanitized what_happened (first 200): {str(llm_output.get('what_happened', ''))[:200]}")
+                if telemetry_packet is not None:
+                    llm_output["when"] = {"start": normalized_start, "end": normalized_end}
+                    llm_output["where"] = machine_ids
+                else:
+                    print(f"Sanitized what_happened (first 200): {str(llm_output.get('what_happened', ''))[:200]}")
                 job.add_audit_entry("reason", "success", {"mode": "llm_normalized"})
             except Exception as llm_error:
+                if telemetry_packet is not None:
+                    job.add_audit_entry("reason", "unavailable", {"error_type": type(llm_error).__name__})
+                    self.bucket_store.update_job(job)
+                    return self._structured_refusal(
+                        job=job, stage=WorkflowStage.REASON.value,
+                        message="The existing answer model is unavailable; saved telemetry remains available as evidence.",
+                        missing_items=["ANSWER_MODEL_UNAVAILABLE"],
+                    )
                 print(f"LLM explain FAILED, using fallback: {type(llm_error).__name__}: {str(llm_error)[:300]}")
                 llm_output = self._build_explain_fallback_with_question_context(
                     question=user_question,
@@ -1899,6 +1966,8 @@ class AgenticService:
         job.validation_results = enforcement_report
         if not all_pass:
             job.add_audit_entry("enforcement", "failed", enforcement_report)
+            if telemetry_packet is not None:
+                self.bucket_store.update_job(job)
             return self._structured_refusal(
                 job=job,
                 stage=WorkflowStage.ENFORCE.value,
@@ -1907,12 +1976,23 @@ class AgenticService:
                 report=enforcement_report,
             )
 
-        llm_output = self._format_operator_explain_output(
-            raw_output=llm_output,
-            question=user_question,
-            telemetry_data=telemetry_data,
-            model_outputs=model_outputs,
-        )
+        if telemetry_packet is not None:
+            llm_output["storygame_response"] = await self.storygame.format_final_response({
+                "explanation": {**llm_output, "what": llm_output.get("where", []),
+                                "evidence_summary": {"description": "; ".join(telemetry_packet.evidence_lines())}},
+                "evidence_summary": llm_output.get("evidence_summary", {}),
+                "confidence": llm_output.get("confidence", 0),
+            }, RequestType.EXPLAIN.value)
+            llm_output["technical_details"] = {
+                "run_id": telemetry_packet.context.run_id,
+                "source": "timescale:sensor_telemetry", "evidence_ids": llm_output.get("cited_evidence_ids", []),
+                "gaps": telemetry_packet.gaps(),
+            }
+        else:
+            llm_output = self._format_operator_explain_output(
+                raw_output=llm_output, question=user_question,
+                telemetry_data=telemetry_data, model_outputs=model_outputs,
+            )
         job.add_audit_entry("enforcement", "pass", enforcement_report)
         job.update_stage(WorkflowStage.OUTPUT.value)
         
@@ -2600,7 +2680,25 @@ Respond with ONLY valid JSON (no markdown, no extra text):
   "next_checks": ["follow-up action"]
 }}"""
 
+        saved_ids = [getattr(item, "source_record_id", "") for item in getattr(evidence, "telemetry_summaries", [])]
+        saved_ids = [item for item in saved_ids if item]
+        if saved_ids:
+            prompt += (
+                "\nThis request has verified observation aggregates only. Describe these observations and their saved window; "
+                "units, standard deviation, trend, health and cause are unknown. Return likely_causes as an empty list. "
+                "Include cited_evidence_ids as a non-empty list selected only from: " + json.dumps(saved_ids)
+            )
+
         response_text = self._call_llm(prompt)
+        if saved_ids:
+            # Reject incomplete model output without repair or raw-response logging.
+            import re
+            text = re.sub(r'^```(?:json)?\s*\n?', '', response_text.strip())
+            text = re.sub(r'\n?```\s*$', '', text)
+            result = json.loads(text)
+            if not isinstance(result, dict):
+                raise ValueError("Saved telemetry requires an output object")
+            return result
         return self._parse_json_from_response(response_text)
 
     

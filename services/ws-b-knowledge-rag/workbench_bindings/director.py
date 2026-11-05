@@ -116,7 +116,8 @@ class WsDDirectorAdapter:
                 rationale=f"Deterministic plan fallback for {src.value}",
                 policy_result=PolicyResultState.NOT_EVALUATED,
                 freshness_requirement=FreshnessClass.UNKNOWN,
-                capability="search" if src == SourceCode.RAG_DOCUMENTS else "describe_context" if src == SourceCode.AAS else None,
+                capability=("search" if src == SourceCode.RAG_DOCUMENTS else "describe_context"
+                            if src == SourceCode.AAS else "get_current_state" if src == SourceCode.TELEMETRY else None),
                 parameters={"question": request.question} if use else {},
                 required=use and src == SourceCode.AAS,
                 state=SourceLifecycleState.READY if use else SourceLifecycleState.SKIPPED,

@@ -9,6 +9,7 @@ export function hostContext(session: PlatformSession | null, workflow: ModelingC
   const context: ContextSpine = {
     tenant_id: tenant,
     vcpps_id: workflow?.vcppsId?.trim() ?? '',
+    run_id: workflow?.runId?.trim() || undefined,
     time_window: { start: workflow?.timeRangeStartUtc, end: workflow?.timeRangeEndUtc },
   }
   // Display-only identity. The server resolves actor/roles from the authenticated request.

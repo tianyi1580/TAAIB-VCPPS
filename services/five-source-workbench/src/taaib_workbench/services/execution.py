@@ -61,10 +61,11 @@ class WorkbenchExecutionService:
         return self.director
 
     async def plan(self, request: QueryRequest) -> QueryPlanResponse:
+        director = self._require_director()
         correlation_id = new_correlation_id()
         request_id = request.request_id or new_request_id()
         availability = await self.health.check_all(request.context, request.actor)
-        plan = await self._require_director().plan(request, availability)
+        plan = await director.plan(request, availability)
         return QueryPlanResponse(
             correlation_id=correlation_id,
             request_id=request_id,
@@ -74,10 +75,11 @@ class WorkbenchExecutionService:
         )
 
     async def execute(self, request: QueryRequest) -> QueryExecutionResponse:
+        director = self._require_director()
         correlation_id = new_correlation_id()
         request_id = request.request_id or new_request_id()
         availability = await self.health.check_all(request.context, request.actor)
-        plan = await self._require_director().plan(request, availability)
+        plan = await director.plan(request, availability)
 
         plan, evidence, traces, policy_events, gaps = await self.invocation.execute(
             plan, context=request.context, actor=request.actor, correlation_id=correlation_id

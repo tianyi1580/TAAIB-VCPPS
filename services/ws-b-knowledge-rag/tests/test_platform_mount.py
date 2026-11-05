@@ -98,7 +98,7 @@ async def test_actual_mount_replaces_browser_actor_before_planning(mounted):
     api, services, _, _ = mounted
     services.health_service = Mock(return_value=Mock(check_all=AsyncMock(return_value=[])))
     services.invocation_manager = Mock()
-    services.director.plan = AsyncMock(return_value=SourcePlan(intent_class='context_only', required_evidence=[], decisions=[]))
+    services.director = Mock(plan=AsyncMock(return_value=SourcePlan(intent_class='context_only', required_evidence=[], decisions=[])))
     response = await api.post('/rag/workbench/query/plan', json=request(),
                               headers={'X-Forwarded-Email': 'operator@example.invalid'})
     assert response.status_code == 200

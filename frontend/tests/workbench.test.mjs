@@ -8,7 +8,7 @@ import { usePlatformSession } from '../src/composables/usePlatformSession.ts'
 
 const session = { authenticated: true, tenantId: 'tenant-a', tenantSource: 'vcpps_api_subscription_tenant', userId: 'operator-a' }
 const workflow = { tenantId: 'tenant-a', vcppsId: 'line-a', runId: 'run-a', streamId: 'stream-a', horizon: 'shift', skuMode: 'all', sku: '', selectedDescriptiveModels: ['forecasting'], modelingGoals: ['forecasting'], timeRangeStartUtc: '2026-10-24T10:00:00Z', timeRangeEndUtc: '2026-10-24T12:00:00Z' }
-const scope = { tenant_id: 'tenant-a', vcpps_id: 'line-a', time_window: { start: workflow.timeRangeStartUtc, end: workflow.timeRangeEndUtc } }
+const scope = { tenant_id: 'tenant-a', vcpps_id: 'line-a', run_id: 'run-a', time_window: { start: workflow.timeRangeStartUtc, end: workflow.timeRangeEndUtc } }
 const response = (context = scope) => ({ correlation_id: 'corr-a', request_id: 'request-a', context, availability: [], evidence: [], gaps: [], policy_decisions: [], plan: { decisions: [] }, answer: { text: 'Recorded answer' } })
 function fakeApi(overrides = {}) {
   return new Proxy(overrides, { get: (target, name) => target[name] ?? (() => { throw new Error(`Unexpected API call: ${String(name)}`) }) })
@@ -153,7 +153,7 @@ test('a new workflow run or model selection invalidates evidence even for the sa
   assert.ok(wb.result.value)
   wb.setContext(next.context, next.workflowKey)
   assert.equal(wb.result.value, null)
-  assert.deepEqual(wb.context, scope)
+  assert.deepEqual(wb.context, { ...scope, run_id: 'run-b' })
 })
 
 test('a scope that becomes ready reloads source readiness; a blocked scope makes no call', async () => {

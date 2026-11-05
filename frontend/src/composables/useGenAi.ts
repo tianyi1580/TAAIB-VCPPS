@@ -27,6 +27,12 @@ export interface RAGTelemetryEvidence {
   tags: Record<string, string>
 }
 
+export interface SavedTelemetryEvidence {
+  context: { run_id: string; time_window: { start: string; end: string } }
+  items: Array<{ id: string; signal_id: string; machine_id: string | null; signal_type: string;
+    points: number; min: number; max: number; mean: number; observed_at: string }>
+}
+
 export interface RAGMongoEvidence {
   source: string
   doc_id: string
@@ -246,6 +252,9 @@ function normalizeAgenticOptions(raw: unknown): string[] {
 
 export function useGenAi() {
   const explainResult = ref<GenAiExplainResult | null>(null)
+  const savedTelemetryEvidence = ref<SavedTelemetryEvidence | null>(null)
+  const savedTelemetryGaps = ref<string[]>([])
+  const savedTelemetryCorrelation = ref<string | null>(null)
   const recommendResult = ref<GenAiRecommendResult | null>(null)
   const isLoading = ref(false)
   const activeAction = ref<'explain' | 'recommend' | 'draft_logic' | 'review_request' | 'review_decision' | 'review_apply' | null>(null)
@@ -254,6 +263,9 @@ export function useGenAi() {
   let activeController: AbortController | null = null
 
   function beginRequest(action: 'explain' | 'recommend' | 'draft_logic' | 'review_request' | 'review_decision' | 'review_apply'): { seq: number; signal: AbortSignal } {
+    savedTelemetryEvidence.value = null
+    savedTelemetryGaps.value = []
+    savedTelemetryCorrelation.value = null
     requestSeq += 1
     if (activeController) {
       activeController.abort()
@@ -269,6 +281,9 @@ export function useGenAi() {
   }
 
   function clearGenAiState() {
+    savedTelemetryEvidence.value = null
+    savedTelemetryGaps.value = []
+    savedTelemetryCorrelation.value = null
     requestSeq += 1
     if (activeController) {
       activeController.abort()
@@ -405,6 +420,7 @@ export function useGenAi() {
    * Per PDF Demo A: "Why did throughput drop in Mixing over the last 2 hours?"
    */
   async function explainViaAgentic(question: string, context?: {
+    telemetryRunId?: string
     tenantId?: string
     plantId?: string
     machineIds?: string[]
@@ -433,17 +449,18 @@ export function useGenAi() {
         signal,
         body: JSON.stringify({
           question,
+          telemetry_run_id: context?.telemetryRunId ?? null,
           tenant_id: context?.tenantId ?? null,
           plant_id: context?.plantId ?? null,
-          machine_ids: context?.machineIds ?? [],
+          machine_ids: context?.telemetryRunId ? [] : context?.machineIds ?? [],
           time_range_start_utc: context?.timeRangeStartUtc ?? null,
           time_range_end_utc: context?.timeRangeEndUtc ?? null,
           sku: context?.sku ?? null,
           modeling_goals: context?.modelingGoals ?? null,
-          telemetry_data: context?.telemetryData ?? null,
-          model_outputs: context?.modelOutputs ?? null,
-          aas_context: context?.aasContext ?? null,
-          grasp_rl_artifacts: context?.graspRlArtifacts ?? null,
+          telemetry_data: context?.telemetryRunId ? null : context?.telemetryData ?? null,
+          model_outputs: context?.telemetryRunId ? null : context?.modelOutputs ?? null,
+          aas_context: context?.telemetryRunId ? null : context?.aasContext ?? null,
+          grasp_rl_artifacts: context?.telemetryRunId ? null : context?.graspRlArtifacts ?? null,
           human_in_loop_enabled: context?.humanInLoopEnabled ?? false,
           interaction_mode: context?.interactionMode ?? 'quick',
           workflow_stage: context?.workflowStage ?? null,
@@ -452,10 +469,20 @@ export function useGenAi() {
         }),
       })
       if (!res.ok) {
-        throw new Error(`Agentic Explain API ${res.status}: ${res.statusText}`)
+        let detail = res.statusText
+        try {
+          const payload = await res.json()
+          if (typeof payload?.detail === 'string') detail = payload.detail
+        } catch { /* Keep status text for non-JSON gateway failures. */ }
+        throw new Error(`Agentic Explain API ${res.status}: ${detail}`)
       }
       const data = await res.json()
       if (!isLatest(seq)) return
+      if (data.source_evidence) {
+        savedTelemetryEvidence.value = data.source_evidence
+        savedTelemetryGaps.value = data.source_gaps ?? []
+        savedTelemetryCorrelation.value = data.correlation_id ?? null
+      }
       if (!data?.success || !data?.output) {
         throw new Error(data?.error || 'Agentic Explain returned no output.')
       }
@@ -476,7 +503,9 @@ export function useGenAi() {
         explanation,
         likelyCauses: causes,
         confidenceScore,
-        evidenceUsed: [
+        evidenceUsed: data.source_evidence ? data.source_evidence.items.map((item: { id: string; signal_id: string; observed_at: string }) => (
+          { type: 'telemetry', id: item.id, label: `${item.signal_id} · ${item.observed_at}` }
+        )) : [
           { type: 'plant-data', id: 'operator-summary', label: 'Plant data and model signals summarized for operators' },
         ],
         operatorSummary,
@@ -848,6 +877,7 @@ export function useGenAi() {
   }
 
   return { 
+    savedTelemetryEvidence, savedTelemetryGaps, savedTelemetryCorrelation,
     explainResult, 
     recommendResult, 
     isLoading, 

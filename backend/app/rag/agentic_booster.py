@@ -32,6 +32,21 @@ class TelemetrySummary:
     missingness_percent: float = 0.0
 
 
+@dataclass(kw_only=True)
+class ObservedTelemetrySummary(TelemetrySummary):
+    """Window aggregates retain their provenance; unknown spread/trend stay unknown."""
+    std_dev: Optional[float] = None
+    trend: str = "unknown"
+    missingness_percent: Optional[float] = None
+    sample_count: int = 0
+    source_ref: str = "timescale:sensor_telemetry"
+    source_record_id: str = ""
+    run_id: str = ""
+    observed_at: str = ""
+    time_window: Optional[Dict[str, str]] = None
+    unit: Optional[str] = None
+
+
 @dataclass
 class AASSlice:
     """A relevant slice of the AAS for context."""
@@ -59,6 +74,16 @@ class PromptPackage:
 
 class TelemetryCompressor:
     """Compresses raw telemetry data into statistical summaries."""
+
+    @staticmethod
+    def from_saved_window(packet) -> List[ObservedTelemetrySummary]:
+        return [ObservedTelemetrySummary(
+            sensor_id=f"{item.process_area_id}::{item.machine_id}::{item.signal_type}::{item.signal_id}",
+            mean_value=item.mean, min_value=item.min, max_value=item.max,
+            sample_count=item.points, source_record_id=item.id, run_id=packet.context.run_id,
+            observed_at=item.observed_at.isoformat(),
+            time_window=packet.context.time_window.model_dump(mode="json"),
+        ) for item in packet.items]
     
     @staticmethod
     def compress_telemetry(

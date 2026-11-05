@@ -18,6 +18,7 @@ from typing import Dict, Any, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
 import json
+import math
 
 
 class ComplianceLevel(Enum):
@@ -453,6 +454,23 @@ class AgenticEnforcement:
             request_type=request_type
         )
         results.append(evidence_result)
+
+        if "permitted_evidence_ids" in job_context:
+            citations = output.get("cited_evidence_ids")
+            allowed = set(job_context["permitted_evidence_ids"])
+            valid = (isinstance(citations, list) and bool(citations)
+                     and all(isinstance(item, str) and item in allowed for item in citations))
+            # Aggregate observations alone do not support a causal diagnosis.
+            no_diagnosis = output.get("likely_causes") == []
+            confidence = output.get("confidence")
+            confidence_valid = (isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                                and math.isfinite(confidence) and 0 <= confidence <= 1)
+            results.append(ComplianceResult(
+                level=ComplianceLevel.PASS if valid and no_diagnosis and confidence_valid else ComplianceLevel.FAIL,
+                check_name="saved_telemetry_grounding",
+                message="Saved telemetry citations validated" if valid and no_diagnosis and confidence_valid else "Saved telemetry requires valid source citations and observation-only output",
+                details={"missing_evidence": [] if valid and no_diagnosis and confidence_valid else ["grounded_telemetry_citations"]},
+            ))
         
         # 3. Schema compliance check
         schema_result = self.schema_validator.validate_schema(output, schema)

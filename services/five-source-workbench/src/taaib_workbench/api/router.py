@@ -49,6 +49,8 @@ def _source_code(value: str) -> SourceCode:
 
 
 def _execution(services: WorkbenchServices) -> WorkbenchExecutionService:
+    if services.director is None:
+        raise IntegrationNotReady("Existing Agentic Director is not bound; Workbench execution is unavailable.")
     return WorkbenchExecutionService(
         settings=services.settings,
         health=services.health_service(),
