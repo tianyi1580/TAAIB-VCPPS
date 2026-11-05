@@ -29,6 +29,10 @@ class CapabilityBinding:
     path: str = ""
     operation: str = ""
     query_fields: List[str] = field(default_factory=list)
+    # Query parameter or header name -> ContextSpine field. The context is already
+    # authorized for the caller when an adapter runs, so these values are trusted.
+    context_query: Dict[str, str] = field(default_factory=dict)
+    context_headers: Dict[str, str] = field(default_factory=dict)
     timeout_seconds: float = 15.0
 
 
@@ -183,6 +187,14 @@ class ConfiguredSourceAdapter(SourceAdapter):
         for key in binding.query_fields:
             if key in body_params:
                 query[key] = body_params.pop(key)
+        scope = self._context_payload(context)
+        for key, context_field in binding.context_query.items():
+            if scope.get(context_field) not in (None, ""):
+                query.setdefault(key, scope[context_field])
+        headers = dict(self.static_headers)
+        for name, context_field in binding.context_headers.items():
+            if scope.get(context_field) not in (None, ""):
+                headers[name] = str(scope[context_field])
 
         body = {
             "context": self._context_payload(context),
@@ -195,7 +207,7 @@ class ConfiguredSourceAdapter(SourceAdapter):
             operation=binding.operation or capability,
             path=binding.path,
             base_url=self.base_url,
-            headers=self.static_headers,
+            headers=headers,
             query=query,
             body=body,
             timeout_seconds=binding.timeout_seconds,

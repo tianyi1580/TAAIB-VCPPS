@@ -8,11 +8,25 @@
       "describe_context": {
         "method": "GET",
         "path": "/api/vcpps-context",
-        "query_fields": ["vcppsId"]
+        "query_fields": ["vcppsId"],
+        "context_query": {
+          "vcppsId": "vcpps_id",
+          "tenantId": "tenant_id"
+        },
+        "context_headers": {
+          "X-TAAIB-Tenant-ID": "tenant_id"
+        }
       },
       "resolve_asset": {
         "method": "GET",
-        "path": "/api/plant-hierarchy/v2"
+        "path": "/api/plant-hierarchy/v2",
+        "context_query": {
+          "tenant": "tenant_id",
+          "vcpps": "vcpps_id"
+        },
+        "context_headers": {
+          "X-TAAIB-Tenant-ID": "tenant_id"
+        }
       },
       "health": {
         "method": "GET",

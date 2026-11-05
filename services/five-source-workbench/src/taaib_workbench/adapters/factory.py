@@ -61,6 +61,8 @@ def _binding_from_dict(capability: str, value: Dict[str, Any], default_timeout: 
         path=str(value.get("path", "")),
         operation=str(value.get("operation", capability)),
         query_fields=[str(x) for x in value.get("query_fields", value.get("queryFields", []))],
+        context_query={str(k): str(v) for k, v in value.get("context_query", {}).items()},
+        context_headers={str(k): str(v) for k, v in value.get("context_headers", {}).items()},
         timeout_seconds=float(value.get("timeout_seconds", value.get("timeoutSeconds", default_timeout))),
     )
 
