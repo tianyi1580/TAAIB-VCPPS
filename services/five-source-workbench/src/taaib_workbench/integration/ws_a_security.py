@@ -118,7 +118,12 @@ class WsASecurity:
         if (not isinstance(actor, SessionActor) or not actor.user_id
                 or context.tenant_id != actor.tenant_id or not context.vcpps_id.strip()):
             raise HostAccessError(403, "CONTEXT_UNAUTHORIZED")
-        listing = await self._get("/api/vcpps-list", params={"tenantId": actor.tenant_id})
+        # ws-a in gateway mode reads the tenant only from this header; the value is the
+        # tenant ws-a itself resolved from the session above, never one from the browser.
+        listing = await self._get(
+            "/api/vcpps-list", params={"tenantId": actor.tenant_id},
+            headers={"X-TAAIB-Tenant-ID": actor.tenant_id},
+        )
         items = listing.get("items")
         if listing.get("source") != "live" or not isinstance(items, list):
             raise HostAccessError(503, "CONTEXT_CHECK_UNAVAILABLE")
