@@ -84,6 +84,7 @@ async def test_own_vcpps_allowed_and_actor_replaced(harness, tenant, line):
     assert actor.roles == []
     assert "tenant_id" not in actor.model_dump()
     assert dict(calls[1].url.params) == {"tenantId": tenant}
+    assert calls[1].headers["X-TAAIB-Tenant-ID"] == tenant
 
 
 @pytest.mark.parametrize("tenant,line", [
