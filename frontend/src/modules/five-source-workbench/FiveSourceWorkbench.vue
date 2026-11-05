@@ -164,6 +164,7 @@ onMounted(async () => {
     <ContextHeader
       :context="wb.context"
       :disabled="wb.loading.value || !wb.contextReady.value"
+      :plant-label="config.plantLabel"
       @refresh="wb.refreshHealth"
     />
 

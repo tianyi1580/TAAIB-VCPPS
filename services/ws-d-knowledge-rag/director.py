@@ -352,6 +352,12 @@ class Director:
         for src in all_sources:
             is_selected = (src in selected_sources) or (src == "AAS")
             src_info = reason_codes.get(src, {})
+            capability = src_info.get("capability")
+            # A question cue may ask for a more specific capability of the same source.
+            for alternative, cues in src_info.get("capability_cues", {}).items():
+                if any(cue.lower() in q_lower for cue in cues):
+                    capability = alternative
+                    break
             if signoff_all:
                 reason = "SIGNOFF_ALL_SOURCES" if is_selected else src_info.get("skipped", "SKIPPED")
             else:
@@ -365,7 +371,7 @@ class Director:
                 "rationale": f"Deterministic rule selection for {src} under intent {matched_intent}",
                 "policy_result": "not_evaluated",
                 "freshness_requirement": "unknown",
-                "capability": src_info.get("capability") if is_selected else None,
+                "capability": capability if is_selected else None,
                 "parameters": {"question": question} if is_selected else {},
                 "required": is_selected and src not in optional_sources,
                 "contributed": False,

@@ -58,7 +58,10 @@
     "AAS": {
       "selected": "CONTEXT_SPINE_REQUIRED",
       "skipped": "CONTEXT_SPINE_REQUIRED",
-      "capability": "describe_context"
+      "capability": "describe_context",
+      "capability_cues": {
+        "resolve_asset": ["equipment", "machine", "motor", "drive", "module", "process area", "asset", "hierarchy"]
+      }
     },
     "TELEMETRY": {
       "selected": "LIVE_STATE_REQUIRED",

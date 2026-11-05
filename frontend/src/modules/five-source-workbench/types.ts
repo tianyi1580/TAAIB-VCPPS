@@ -222,6 +222,8 @@ export interface WorkbenchUiConfig {
   contextOptions?: ContextOptionSet
   reality?: WorkbenchRealitySummary
   defaultQuestion?: string
+  /** Display name of the selected vCPPS from the host; display only, never part of the context spine. */
+  plantLabel?: string
   allowAdminPolicyMutation?: boolean
   showEvidenceExportMode?: boolean
 }

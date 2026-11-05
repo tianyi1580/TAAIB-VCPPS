@@ -48,10 +48,11 @@ const { data: dashboardData, loading: isLoading, error: dashboardError, refresh 
 const workbenchHost = computed(() => hostContext(platformSession.value, context.value))
 const workbenchContext = computed(() => workbenchHost.value.context)
 const workbenchActor = computed(() => workbenchHost.value.actor)
-const workbenchConfig = {
+const workbenchConfig = computed(() => ({
   defaultQuestion: 'Why is the selected motor showing abnormal current, and are customer commitments at risk?',
+  plantLabel: headerPlantOptionName.value || undefined,
   allowAdminPolicyMutation: false,
-}
+}))
 
 const DESCRIPTIVE_MODELS = ['anomaly_detection', 'predictive_maintenance', 'forecasting'] as const
 const AGENTIC_GOALS = [

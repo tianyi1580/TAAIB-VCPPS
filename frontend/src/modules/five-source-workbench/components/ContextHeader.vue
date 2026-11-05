@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContextSpine } from '../types'
-defineProps<{ context: ContextSpine; disabled?: boolean }>()
+defineProps<{ context: ContextSpine; disabled?: boolean; plantLabel?: string }>()
 const emit = defineEmits<{ (e: 'refresh'): void }>()
 </script>
 
@@ -8,7 +8,7 @@ const emit = defineEmits<{ (e: 'refresh'): void }>()
   <div class="context-header" aria-label="Selected vCPPS context inherited from Guided Workflow">
     <label class="field field--required"><span>Tenant</span><input :value="context.tenant_id || 'Not available'" readonly /></label>
     <label class="field"><span>Site</span><input :value="context.site_id || 'Not available'" readonly /></label>
-    <label class="field"><span>Plant</span><input :value="context.plant_id || 'Not available'" readonly /></label>
+    <label class="field"><span>Plant</span><input :value="context.plant_id || plantLabel || 'Not available'" readonly /></label>
     <label class="field field--required"><span>vCPPS</span><input :value="context.vcpps_id || 'Not available'" readonly /></label>
     <label class="field field--wide"><span>AAS Path</span><input :value="context.aas_path || context.aas_shell_id || 'Not available'" readonly /></label>
     <label class="field"><span>Workflow Time Window</span><output class="time-window"><span>{{ context.time_window?.start || 'Not available' }}</span><span v-if="context.time_window?.end">to {{ context.time_window.end }}</span></output></label>

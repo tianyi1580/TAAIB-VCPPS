@@ -222,6 +222,12 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(decisions["RAG_DOCUMENTS"]["required"])
         self.assertFalse(decisions["ERP"]["required"])
 
+    def test_equipment_questions_ask_the_aas_source_for_the_asset_hierarchy(self):
+        director = self.app_module.orchestrator.director
+        plan = lambda q: {d["source"]: d for d in director.plan_sources(q, {})["decisions"]}
+        self.assertEqual(plan("What lockout steps apply before resetting the selected motor drive?")["AAS"]["capability"], "resolve_asset")
+        self.assertEqual(plan("What is the startup procedure?")["AAS"]["capability"], "describe_context")
+
     def test_search_accepts_the_workbench_adapter_envelope(self):
         response = self.client.post("/rag/search", json={
             "context": SCOPE, "capability": "search", "parameters": {"question": "procedure"},
