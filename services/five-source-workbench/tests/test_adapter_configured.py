@@ -64,3 +64,46 @@ async def test_configured_adapter_fails_safely_when_capability_unbound():
     assert evidence == []
     assert trace.status == "unavailable"
     assert trace.error_code == "CAPABILITY_NOT_BOUND"
+
+
+async def test_binding_maps_the_selected_context_into_query_and_headers():
+    transport = FakeTransport(TransportResponse(ok=True, status_code=200, data={"id": "asset-1"}))
+    adapter = ConfiguredSourceAdapter(
+        source=SourceCode.AAS,
+        display_name="AAS",
+        capabilities=["describe_context"],
+        transport=transport,
+        normalizer=AASNormalizer(),
+        base_url="http://aas.local",
+        static_headers={"Accept": "application/json"},
+        bindings={"describe_context": CapabilityBinding(
+            "describe_context", method="GET", path="/context", query_fields=["vcppsId"],
+            context_query={"vcppsId": "vcpps_id", "tenantId": "tenant_id"},
+            context_headers={"X-TAAIB-Tenant-ID": "tenant_id"},
+        )},
+    )
+    await adapter.invoke(
+        capability="describe_context", context=ContextSpine(tenant_id="t1", vcpps_id="v1"),
+        actor=ActorContext(), parameters={"question": "q"}, correlation_id="c1",
+    )
+    sent = transport.requests[0]
+    assert sent.query == {"vcppsId": "v1", "tenantId": "t1"}
+    assert sent.headers == {"Accept": "application/json", "X-TAAIB-Tenant-ID": "t1"}
+    assert adapter.static_headers == {"Accept": "application/json"}
+
+
+async def test_planner_parameters_take_precedence_over_context_query():
+    transport = FakeTransport(TransportResponse(ok=True, status_code=200, data={"id": "asset-1"}))
+    adapter = ConfiguredSourceAdapter(
+        source=SourceCode.AAS, display_name="AAS", capabilities=["describe_context"],
+        transport=transport, normalizer=AASNormalizer(), base_url="http://aas.local",
+        bindings={"describe_context": CapabilityBinding(
+            "describe_context", method="GET", path="/context", query_fields=["vcppsId"],
+            context_query={"vcppsId": "vcpps_id"},
+        )},
+    )
+    await adapter.invoke(
+        capability="describe_context", context=ContextSpine(tenant_id="t1", vcpps_id="v1"),
+        actor=ActorContext(), parameters={"vcppsId": "v1"}, correlation_id="c1",
+    )
+    assert transport.requests[0].query == {"vcppsId": "v1"}
