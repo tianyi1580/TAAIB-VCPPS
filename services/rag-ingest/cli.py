@@ -81,7 +81,7 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigError("the live vcpps-api source is not implemented yet; pass --source <fixture folder>")
 
     sources = load_fixture(args.source, args.tenant, args.vcpps)
-    store = MemoryStore() if args.offline else _mongo(settings, create_indexes=not args.dry_run)
+    store = MemoryStore() if args.offline else _mongo(settings)
     embedder = EmbeddingsClient(settings.embeddings_url, settings.embedding_dim)
     indexer = QdrantIndexer(settings.qdrant_url, settings.qdrant_collection, settings.embedding_dim)
     if not args.dry_run:
@@ -109,7 +109,7 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _status(args: argparse.Namespace, settings: Settings) -> int:
-    store = _mongo(settings, create_indexes=False)
+    store = _mongo(settings)
     rows = []
     for document in store.documents_for_vcpps(args.vcpps, args.tenant):
         row = dict(document, doc_id=document["_id"])
@@ -119,12 +119,11 @@ def _status(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _mongo(settings: Settings, create_indexes: bool) -> MongoStore:
+def _mongo(settings: Settings) -> MongoStore:
     try:
         store = MongoStore(settings.mongo_uri, settings.mongo_db_name)
         store.ping()
-        if create_indexes:
-            store.ensure_indexes()
+        # Index/validator provisioning belongs to the reviewed bootstrap account.
     except ImportError as exc:
         raise ConfigError(f"pymongo is not installed: {exc}") from exc
     except Exception as exc:  # pymongo raises PyMongoError subclasses

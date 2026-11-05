@@ -238,5 +238,7 @@ try:
     mount_workbench(app, workbench_services, prefix="/rag/workbench")
     logging.getLogger(__name__).info("Five-Source Adapter Workbench successfully mounted at /rag/workbench")
 except Exception as _wb_exc:
+    if os.getenv("TAAIB_WORKBENCH_ENVIRONMENT", "development").lower() == "production":
+        raise RuntimeError("Required production workbench failed to initialize") from _wb_exc
     import logging
     logging.getLogger(__name__).warning("Five-Source Adapter Workbench mount skipped: %s", _wb_exc)

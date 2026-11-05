@@ -16,6 +16,7 @@ export interface ContextSpine {
   tenant_id: string
   site_id?: string
   plant_id?: string
+  run_id?: string
   vcpps_id: string
   aas_shell_id?: string
   aas_path?: string

@@ -1,41 +1,46 @@
-"""The ws-d Director adapter sends the workflow time window as JSON."""
-import asyncio
-import json
-from unittest.mock import patch
-
+"""The ws-c binding serializes workflow scope and never substitutes a local plan."""
+import sys
+from pathlib import Path
+import httpx
+import pytest
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from workbench_bindings.ws_c import WsCClient, WsCDirector
 from taaib_workbench.domain.models import ActorContext, ContextSpine, QueryRequest
-from workbench_bindings.director import WsDDirectorAdapter
+from taaib_workbench.services.execution import IntegrationUnavailable
 
+async def test_plan_request_encodes_workflow_and_uses_private_route():
+    request=QueryRequest(question='manual',actor=ActorContext(user_id='user'),context=ContextSpine(
+        tenant_id='tenant-a',vcpps_id='line-01',run_id='run-1',time_window={'start':'2026-11-01T00:00:00Z'}))
+    def host(req):
+        import json
+        body=json.loads(req.content)
+        assert req.url.path=='/internal/workbench/plan'
+        assert req.headers['X-TAAIB-User-ID']=='user'
+        assert body['request']['context']['time_window']['start'].startswith('2026-11-01')
+        return httpx.Response(200,json={'intent_class':'manual_lookup','decisions':[],'plan_version':'ws-c-v1'})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(host)) as client:
+        assert (await WsCDirector(WsCClient(client)).plan(request,[])).plan_version=='ws-c-v1'
 
-class _Response:
-    def __init__(self, payload):
-        self._body = json.dumps(payload).encode()
+async def test_module_failure_has_no_local_planner():
+    def down(req): raise httpx.ConnectError('synthetic failure')
+    async with httpx.AsyncClient(transport=httpx.MockTransport(down)) as client:
+        with pytest.raises(IntegrationUnavailable):
+            await WsCDirector(WsCClient(client)).plan(QueryRequest(question='manual',actor=ActorContext(user_id='user'),
+                context=ContextSpine(tenant_id='tenant-a',vcpps_id='line-01')),[])
 
-    def read(self):
-        return self._body
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-def test_plan_request_encodes_the_workflow_time_window():
-    context = ContextSpine(tenant_id="tenant-a", vcpps_id="line-01", time_window={
-        "start": "2026-11-01T00:00:00Z", "end": "2026-11-02T00:00:00Z",
-    })
-    request = QueryRequest(question="What does the manual say?", context=context, actor=ActorContext(user_id="operator-a"))
-    sent = {}
-
-    def fake_urlopen(req, timeout):
-        sent["body"] = json.loads(req.data)
-        return _Response({"intent_class": "manual_lookup", "decisions": [], "plan_version": "ws-d-v1"})
-
-    with patch("workbench_bindings.director.urlopen", fake_urlopen):
-        plan = asyncio.run(WsDDirectorAdapter("http://ws-d").plan(request, []))
-
-    assert plan.plan_version == "ws-d-v1"
-    window = sent["body"]["user_context"]["time_window"]
-    assert window["start"].startswith("2026-11-01T00:00:00")
-    assert window["end"].startswith("2026-11-02T00:00:00")
+async def test_private_hop_forwards_identity_only_in_request_headers():
+    import json
+    from taaib_workbench.integration.ws_a_security import current_host_headers
+    credential='Bearer ' + 'synthetic-ephemeral-identity'
+    token=current_host_headers.set({'authorization':credential})
+    def host(req):
+        assert req.headers['authorization']==credential
+        assert credential not in req.content.decode()
+        assert 'authorization' not in json.loads(req.content)
+        return httpx.Response(200,json={'intent_class':'manual_lookup','decisions':[]})
+    try:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(host)) as client:
+            await WsCDirector(WsCClient(client)).plan(QueryRequest(question='manual',actor=ActorContext(user_id='user'),
+                context=ContextSpine(tenant_id='tenant-a',vcpps_id='line-01')),[])
+    finally:
+        current_host_headers.reset(token)

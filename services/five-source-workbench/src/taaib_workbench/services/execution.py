@@ -25,6 +25,10 @@ class IntegrationNotReady(RuntimeError):
     pass
 
 
+class IntegrationUnavailable(IntegrationNotReady):
+    """A configured module dependency is unavailable; retry without a fallback path."""
+
+
 class WorkbenchExecutionService:
     """Coordinates observable execution around the existing seven-module agentic layer."""
 
@@ -115,10 +119,13 @@ class WorkbenchExecutionService:
 
         answer = None
         if self.answer_composer is not None and self.enforcement is not None:
-            text = await self.answer_composer.compose(request, packet, evidence, gaps)
-            cited = [e.evidence_id for e in evidence if not e.rejected_reason]
-            answer = AnswerRecord(text=text, cited_evidence_ids=cited)
-            used_ids = set(cited)
+            composed = await self.answer_composer.compose(request, packet, evidence, gaps)
+            if isinstance(composed, AnswerRecord):
+                answer = composed
+            else:
+                cited = [e.evidence_id for e in evidence if not e.rejected_reason]
+                answer = AnswerRecord(text=composed, cited_evidence_ids=cited)
+            used_ids = set(answer.cited_evidence_ids)
             for e in evidence:
                 e.contributed = e.evidence_id in used_ids
             for decision in plan.decisions:
@@ -147,6 +154,7 @@ class WorkbenchExecutionService:
         )
         replay = ReplayRecord(
             **response.model_dump(),
+            question=request.question,
             release_version=self.settings.release_version,
             model_route=self.settings.model_route,
             service_version=self.settings.release_version,

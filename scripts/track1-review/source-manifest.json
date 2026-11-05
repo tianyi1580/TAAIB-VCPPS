@@ -1,0 +1,269 @@
+{
+  "baseline_commit": "2e996d73d7892b053206519ecd8561b34805459e",
+  "branch": "ws-c-workbench-bindings",
+  "state": "uncommitted, unmerged",
+  "files": {
+    "code": {
+      ".gitignore": {
+        "sha256": "e979e55020e3366caaea27a2a4f3a11e12d84e6eec01c6e0bda1bcff49f0e00e"
+      },
+      ".gitlab-ci.yml": {
+        "sha256": "60125458b49816dbfaa3cb27226c598a48f8969883055ac07a85e0db011290d6"
+      },
+      "backend/app/agentic_service.py": {
+        "sha256": "1e2760ef15ca221353cd112c0afa1e33d9dbd4c234a7bb284c3d6d403f0b87ef"
+      },
+      "backend/app/main.py": {
+        "sha256": "0ddec07dac6da2442d68c4b099d8697aad38d369fcd0732d618fb85038605ad2"
+      },
+      "backend/app/rag/agentic_booster.py": {
+        "sha256": "34d440afecdbb8b11220546413d90d6afe3ce3eca2228b8d52b450d8ca0ea03b"
+      },
+      "backend/app/rag/agentic_buckets.py": {
+        "sha256": "e04c6b84cbdd6fb29cf355d27c5c65b0bb7db241c8fef1087598430f58788704"
+      },
+      "backend/app/rag/agentic_director.py": {
+        "sha256": "b10af847e9aa29a6ec85b87d0aa14f0d6ebb225a341de9c771def70ce86f24c6"
+      },
+      "backend/app/rag/agentic_enforcement.py": {
+        "sha256": "575d9fec987081aea402773e8e5dbe84b7089eef8c3baa026fbf4953b9127162"
+      },
+      "backend/app/rag/agentic_helpers.py": {
+        "sha256": "167c905fa722abbe51f563ea8d1d813f3bcad5dd8075dd16795051e14974e665"
+      },
+      "backend/app/rag/agentic_helpers_utils.py": {
+        "sha256": "2e9b936196427141a7582b785b50eab65ac3b2b194462e6aa52a11d96dbe1682"
+      },
+      "backend/app/rag/agentic_storygame.py": {
+        "sha256": "4aeedff17bf0ca80dc5e4755c346de4e933ed3ab38b980b624f9b91746b82d55"
+      },
+      "backend/app/rag/workbench_director_rules.json": {
+        "sha256": "7b9fd4ed3ca3a95b735f7180431b0fbb01cc6f7eee1ab1dd5dea490819f9fec2"
+      },
+      "backend/app/workbench_run_access.py": {
+        "sha256": "d6cdc06df4fc263e96034019d4be239600b78143af04cffed4f96f233f36a8f2"
+      },
+      "backend/tests/test_grounded_answer.py": {
+        "sha256": "82cfa7276da415c95e77bf7d7f9971aa98a85333851e3e2d756eded493c5bfef"
+      },
+      "backend/tests/test_workbench_run_access.py": {
+        "sha256": "18579759aa34c60099f247e4deb8d942f4688bbef3e36f5c684a12169de6832a"
+      },
+      "docu/baseline-audit.md": {
+        "sha256": "d8157bf0a9eca35ea64bfffc3f62f66b0c05c81fbfabd610bdde2858e6e0b0d9"
+      },
+      "frontend/src/modules/five-source-workbench/integration/hostContext.ts": {
+        "sha256": "4350cf4def3a8413eb0855c321fb8d59619148bd20e753b18c7ba40e94a71cbe"
+      },
+      "frontend/src/modules/five-source-workbench/services/api.ts": {
+        "sha256": "3d86bc6cce8c52af6d4a2636fa9256882779c395cad9231f53925398ef56d734"
+      },
+      "frontend/src/modules/five-source-workbench/types.ts": {
+        "sha256": "97b8bfcaad1c6eb81c009b986c7188ad436ee782a46039c65a96ef70dbdca452"
+      },
+      "frontend/tests/register-typescript.mjs": {
+        "sha256": "ac96b60c943b14a6e12f3fa2814aed1668e19001ea82c1e538f11b1f7adb480b"
+      },
+      "frontend/tests/typescript-loader.mjs": {
+        "sha256": "d312438e7d42f413410faf1c5cef6646c8300adc2b8700d1ebcc0d293fa546c2"
+      },
+      "frontend/tests/workbench.test.mjs": {
+        "sha256": "70fdd56b83e7e169f82f7e1e9e73afaf2afc8a5b4030a99316f6b7421197600f"
+      },
+      "scripts/security_scan.py": {
+        "sha256": "bd274ddf9ad41082aad6e81596b207e8fb02fb3db940421e05b4eaa9a2e78c05"
+      },
+      "scripts/track1-review/README.md": {
+        "sha256": "f351120c68f476685af4811657dfd9754c9dd89a6944966d2841311987b9c6bb"
+      },
+      "scripts/track1-review/bootstrap-knowledge.js": {
+        "sha256": "70bae7eb3a6f2af7418facc8b03ca6536db4181ba15f1ca83d2c5a7bfd45f18d"
+      },
+      "scripts/track1-review/compose.proposed.yml": {
+        "sha256": "6063f8e891664aaa115a1b4719a927b611c08cdbe60f88f498054e6f6563cca9"
+      },
+      "scripts/track1-review/evidence/check-summary.json": {
+        "sha256": "f69bfa4169c340d93727e1cc58d128bde8e46f39e45d171ac1b209bae579a1d7"
+      },
+      "scripts/track1-review/evidence/dependency-findings.json": {
+        "sha256": "ebb0e0436ec56479fe6de7ccdc8316e6a0b2676967ce269e6a8d56f939efaa43"
+      },
+      "scripts/track1-review/evidence/director-summary.json": {
+        "sha256": "baa363a856cad579d2889a620f8ad874487a08e87346d7454325d6ffbe976a19"
+      },
+      "scripts/track1-review/evidence/http-summary.json": {
+        "sha256": "d758c37936f3584160872cbd16b37bc34ef5b267c9a2ddccc6d0443c9db988b4"
+      },
+      "scripts/track1-review/evidence/replay-example.json": {
+        "sha256": "94407dc1d31f57f5d81ec1c269da74dc7db1ffd2cd4859ca2433780367d91d1a"
+      },
+      "scripts/track1-review/evidence/secret-findings.json": {
+        "sha256": "b1b8bf082601170671f32e7d4ac5856805af7c735ce35de156773dd738810e86"
+      },
+      "scripts/track1-review/implementation-memo.md": {
+        "sha256": "123338d0fba459330379e386fd508fbcb66fd14fbe5925519e4e68c9a9d6e79a"
+      },
+      "scripts/track1-review/inventory_licenses.py": {
+        "sha256": "3c6970d55ed3135d7fe19e3c214e4cdcffebbf2da4760a397db5307c2eda93bd"
+      },
+      "scripts/track1-review/license-inventory.csv": {
+        "sha256": "1a86fb75bc8adf31c8c7106bdd84e26aa7a21aa060a614f16471853b685c1150"
+      },
+      "scripts/track1-review/release-blockers.md": {
+        "sha256": "733414c87aab93e54cef4c2248e6705d93f35ff980f9844c513280a6451f8ba6"
+      },
+      "scripts/track1-review/run_director_matrix.py": {
+        "sha256": "34c2da6764a52715201bd37dead52a3a41c500cdde5dfc9be23392b068d38eb5"
+      },
+      "scripts/track1-review/tests/test_secret_scan.py": {
+        "sha256": "bb3494303bc5ea4f74b6d7b31dfc117f2b15155972177598a6e43a5349d2a33d"
+      },
+      "scripts/track1-review/verification.md": {
+        "sha256": "599a1c98b9ba79a6d2bb9dec4c5a94b910764d144125b8b9c88e45003ebb036c"
+      },
+      "scripts/workbench-answer-check/run.py": {
+        "sha256": "5018f8e3ade2b6a8f9e676fc90dbe54baf807369668dc352409a4e4f8e3d32ea"
+      },
+      "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": {
+        "sha256": "8c67eaa0a62c169e422a8667f08d468669620c6502fec26eba00b9c4b0fb021c"
+      },
+      "services/five-source-workbench/docs/baseline-audit.md": {
+        "sha256": "c85ba416eabd6146c68ffacef25590c63e5c95b4d9e6f8452ab54002b54a039b"
+      },
+      "services/five-source-workbench/src/taaib_workbench/adapters/configured.py": {
+        "sha256": "2774c6a7790c307ed68a083b3a98b5f04e3797dd51209515707941544c98b45c"
+      },
+      "services/five-source-workbench/src/taaib_workbench/api/router.py": {
+        "sha256": "0ef0c77fc763d3f6d9d10ca994815e95db216880a2efbc649c6ba011cefddf38"
+      },
+      "services/five-source-workbench/src/taaib_workbench/domain/models.py": {
+        "sha256": "0964188f6c56e9cec9a77647c40a8af4b3268b651974c63ca582a247bc4d02c3"
+      },
+      "services/five-source-workbench/src/taaib_workbench/integration/platform_sources.py": {
+        "sha256": "9f6088de50af3381713677caf820c73f00e52e0d597587b0c3bec4c585f6f3b8"
+      },
+      "services/five-source-workbench/src/taaib_workbench/integration/saved_run_descriptive.py": {
+        "sha256": "815ea0252c2d6d96a2ef8b5f8352ec5bfc1596c05876c8d99df04e5d576c6f59"
+      },
+      "services/five-source-workbench/src/taaib_workbench/integration/ws_a_security.py": {
+        "sha256": "77b3ce46be9294c831dbe9c8cbeef9c6260a67dc4e5a565cd9b9575e4945ac1d"
+      },
+      "services/five-source-workbench/src/taaib_workbench/normalization/sources.py": {
+        "sha256": "f30c95625f11c84e4063980dcc185a5169ef85c874ce9b9e4f9471515a336209"
+      },
+      "services/five-source-workbench/src/taaib_workbench/orchestration/ports.py": {
+        "sha256": "f17f889f8c5ecfe4efd11acfd5f3f8a8d96b5939b9274fe5de40eca54202ec23"
+      },
+      "services/five-source-workbench/src/taaib_workbench/services/execution.py": {
+        "sha256": "1f1dbd0cda0bcd07cb1059e604c50e38b5a0a887e3f2e0fa00b659bc45bc58f1"
+      },
+      "services/five-source-workbench/src/taaib_workbench/storage/mongo.py": {
+        "sha256": "dd6ae41a26ea2fcfcdb5d6a57316b64021d353e504ac23169e9185a3abc4dbcc"
+      },
+      "services/five-source-workbench/tests/test_aas_normalizer.py": {
+        "sha256": "bab15bfafbda89bae24aa966c1e882c868f278c0f781bb53421796674b6cfd2f"
+      },
+      "services/five-source-workbench/tests/test_adapter_configured.py": {
+        "sha256": "d113690569cf20d13d562b77cd5b54e5952ee343a222f21743c4c7ab85189c6e"
+      },
+      "services/five-source-workbench/tests/test_answer_record.py": {
+        "sha256": "aaa1ba991fc9b2139694a3f00b0152e7765b516db07b602c76688f8ef1e46a74"
+      },
+      "services/five-source-workbench/tests/test_host_context_authorizer.py": {
+        "sha256": "3efaca21d706e2d00a00501e98f355f72079e99ffc6aa6985aa7c5513b982ba6"
+      },
+      "services/five-source-workbench/tests/test_mongo_replay_retention.py": {
+        "sha256": "5efe136385d3259c67c1ccef9b1b9b5c3fdd273014f32ae189f5c89d064f4cf4"
+      },
+      "services/rag-ingest/README.md": {
+        "sha256": "b1da26e4328f3b0af5270f4d03f0da3ed646c53ff23e40e712806bc31b98e851"
+      },
+      "services/rag-ingest/cli.py": {
+        "sha256": "3b82ed6b93687fdbab3d6da1a4a92a2ce90dd735f8efba22bba13a46a3505164"
+      },
+      "services/rag-ingest/registry.py": {
+        "sha256": "dc5cbb6720da99ee51a18ff8d038e692878bf9475dc775e88aa52b222789b47f"
+      },
+      "services/rag-ingest/tests/test_cli.py": {
+        "sha256": "4483d12da11a97fb76657961c5f925653effd078e6dd00bb355d6b334de1e236"
+      },
+      "services/ws-b-knowledge-rag/Dockerfile": {
+        "sha256": "4331cfc33477b820ba2a13186b21d1438fe36a31a354e26d08fa9e944d6aaaa3"
+      },
+      "services/ws-b-knowledge-rag/app.py": {
+        "sha256": "75a943b74f76ab3d92936be8d4c8bf9f0a4e13ac6e991fb5e61a5bebea77f877"
+      },
+      "services/ws-b-knowledge-rag/tests/test_director_adapter.py": {
+        "sha256": "6d3fc9cdb02efcfb50faea2311afa1c265c0d50e512800711411238b57ada034"
+      },
+      "services/ws-b-knowledge-rag/tests/test_platform_mount.py": {
+        "sha256": "f96e282efe98caa166825a38d6d99b18210c785c8eca37c9756351eb68441c71"
+      },
+      "services/ws-b-knowledge-rag/tests/test_saved_run_descriptive.py": {
+        "sha256": "4bee654f9cf24bfd5214a610e5a8ae0e03052a6d85c98a4076873d125e380485"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/__init__.py": {
+        "sha256": "f22e703401102a1d4581988cf36dd5e18b94b9987cc3d11398eb1cfa1348c188"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/answer_composer.py": {
+        "sha256": "4c7ba54e594610cff93b537974098592b5e7ca2e5a6e9dd0411926b8ed59de44"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/context.py": {
+        "deleted": true
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/descriptive.py": {
+        "sha256": "5ac9c7dfec5e4c9f37d1495e970f8919c0502757d521fd9a1ae1cfe4df832930"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/director.py": {
+        "deleted": true
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/ws_c.py": {
+        "sha256": "bece3f7fd3dc7e0868c46e6a5038f468c77484aefdcd12d664f950b942148221"
+      },
+      "services/ws-c-agentic-orchestration/Dockerfile": {
+        "sha256": "cd0f981fadad1ba8584bfebc0a76543e525079f1cd66add89565d4b3c32a86e3"
+      },
+      "services/ws-c-agentic-orchestration/app.py": {
+        "sha256": "866c71ff3593d662706c34f9fbd5913832a8726b2c520d61cfb91b73c6cfa9e9"
+      },
+      "services/ws-c-agentic-orchestration/tests/test_bound_execution.py": {
+        "sha256": "b7598981892c437a26793317fdcb93ce87649a2e60d5755cca025ef155f34bae"
+      },
+      "services/ws-c-agentic-orchestration/tests/test_workbench_ports.py": {
+        "sha256": "56bbda18e30f5e9d8cecb189b8c490ce029a3515b2533c519043e06f2c282cad"
+      },
+      "services/ws-d-knowledge-rag/repository.py": {
+        "sha256": "8390085884517a45176873833bf2f889d5e515e7ac0b278c0d8a154b1f3e6d90"
+      },
+      "services/ws-d-knowledge-rag/requirements.txt": {
+        "sha256": "181f58241111f05d16653d804be03bd7451113d3fe2b69467af41ac8637e1d89"
+      },
+      "services/ws-d-knowledge-rag/retrieval_api.py": {
+        "sha256": "1c1d44e67512603e09b65e4b29c0c15088b6c897dd50e52fb9d51a2ee440666b"
+      }
+    },
+    "planning": {
+      "docs/rag-track1/README.md": {
+        "sha256": "089d7c3acc1e6456d2ab56634e5964d16c49222c06f207a27d6eb5c4d8f641e1"
+      },
+      "docs/rag-track1/client-plan.md": {
+        "sha256": "102d7c49420103a0396f786c6df33a40306e29066449ed11abf9dbea4a9c6532"
+      },
+      "docs/rag-track1/delivery-plan.md": {
+        "sha256": "6abc85006cc80fcafa58f769ef8e0280fd05caa5b90e4370fd1f8af096d7ead9"
+      },
+      "docs/rag-track1/sprint2/baseline-map.md": {
+        "sha256": "f383518da993d28872039e5a59b7c2c8441e52614c78720d10e68ee52e588057"
+      },
+      "docs/rag-track1/sprint2/baseline-trace.md": {
+        "sha256": "529ddad59a7ce58118e3bd35c2597ef48ee8480d0de398e66154c81a276f4bb8"
+      },
+      "docs/rag-track1/sprint2/nov05-review-package.md": {
+        "sha256": "b3e185311cef886541dad47fd2050727952f1c54d90712c608b25e2e914a13c7"
+      },
+      "docs/rag-track1/sprint2/nov05-tiemac-draft.md": {
+        "sha256": "7805e3d0470534a81a668907b7a304cedb4f6640a211f118aa44ecd7cc5db65b"
+      }
+    }
+  }
+}

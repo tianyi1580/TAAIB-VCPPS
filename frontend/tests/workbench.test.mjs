@@ -17,7 +17,7 @@ function fakeApi(overrides = {}) {
 test('host context uses the session tenant and workflow window without guessed AAS/module/actor values', () => {
   const value = hostContext(session, workflow)
   assert.equal(value.blockedReason, null)
-  assert.deepEqual(value.context, scope)
+  assert.deepEqual(value.context, { ...scope, run_id: workflow.runId })
   assert.deepEqual(value.actor, { user_id: 'operator-a', display_name: undefined, roles: [] })
 })
 
@@ -153,7 +153,7 @@ test('a new workflow run or model selection invalidates evidence even for the sa
   assert.ok(wb.result.value)
   wb.setContext(next.context, next.workflowKey)
   assert.equal(wb.result.value, null)
-  assert.deepEqual(wb.context, scope)
+  assert.deepEqual(wb.context, { ...scope, run_id: 'run-b' })
 })
 
 test('a scope that becomes ready reloads source readiness; a blocked scope makes no call', async () => {

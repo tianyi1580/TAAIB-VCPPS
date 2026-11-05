@@ -531,6 +531,31 @@ class HelpersRegistry:
             "package_template_for_workflow": PackageTemplateForWorkflow(),
         }
     
+    def workbench_sources(self):
+        """Lazy source clients only: existing Helpers owns the single dispatch point."""
+        if not hasattr(self, "_workbench_sources"):
+            import os
+            from pathlib import Path
+            from taaib_workbench.integration.platform_sources import build_platform_sources
+            path = Path(os.getenv("WORKBENCH_SOURCE_BINDINGS_FILE", str(Path(__file__).resolve().parents[3] /
+                        "services/ws-b-knowledge-rag/workbench_bindings/bindings.json")))
+            self._workbench_sources = build_platform_sources(path)
+        return self._workbench_sources
+
+    async def invoke_workbench_source(self, source, request, capability, parameters, correlation_id):
+        adapter = self.workbench_sources()[source]
+        evidence, trace = await adapter.invoke(capability=capability, context=request.context,
+            actor=request.actor, parameters=parameters, correlation_id=correlation_id)
+        self.normalize_workbench_evidence(request.context, evidence, self._workbench_utils)
+        return evidence, trace
+
+    @staticmethod
+    def normalize_workbench_evidence(context, evidence, utils):
+        """Consume Seed-normalized evidence once; retain host scope as the boundary."""
+        if not utils.validate_workbench_evidence(context, evidence):
+            raise ValueError("EVIDENCE_SCOPE_MISMATCH")
+        return evidence
+
     def get_helper(self, helper_name: str) -> Optional[Helper]:
         """Get a helper by name."""
         return self.helpers.get(helper_name)

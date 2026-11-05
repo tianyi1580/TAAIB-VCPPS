@@ -32,6 +32,7 @@ class ContextSpine(BaseModel):
     site_id: Optional[str] = None
     plant_id: Optional[str] = None
     vcpps_id: str = Field(min_length=1)
+    run_id: Optional[str] = Field(default=None, min_length=1)
     aas_shell_id: Optional[str] = None
     aas_path: Optional[str] = None
     module_id: Optional[str] = None
@@ -182,6 +183,8 @@ class AnswerRecord(BaseModel):
     cited_evidence_ids: List[str] = Field(default_factory=list)
     uncertainty: Optional[str] = None
     safe_next_step: Optional[str] = None
+    outcome: Optional[str] = None
+    prompt_version: Optional[str] = None
 
 
 class QueryExecutionResponse(BaseModel):
@@ -200,6 +203,7 @@ class QueryExecutionResponse(BaseModel):
 
 class ReplayRecord(QueryExecutionResponse):
     created_at: datetime = Field(default_factory=utc_now)
+    question: Optional[str] = None
     release_version: Optional[str] = None
     model_route: Optional[str] = None
     service_version: Optional[str] = None

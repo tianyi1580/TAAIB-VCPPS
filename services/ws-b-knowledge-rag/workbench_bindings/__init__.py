@@ -12,14 +12,9 @@ from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
-from taaib_workbench.development.stubs import (
-    DevelopmentAnswerComposer,
-    DevelopmentBooster,
-    DevelopmentBuckets,
-    DevelopmentEnforcement,
-)
+from .ws_c import WsCClient, WsCDirector, WsCBuckets, WsCBooster, WsCEnforcement, WsCSourceAdapter
+from .answer_composer import WsCAnswerComposer
 
-from .director import WsDDirectorAdapter
 from .utils import normalize_source_code
 
 logger = logging.getLogger(__name__)
@@ -53,6 +48,8 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     from dataclasses import replace
 
     settings = AppSettings.from_env()
+    if not settings.verify_tls:
+        raise ValueError("Platform workbench requires verified TLS")
     updates = {}
     if source_bindings:
         updates["source_capability_bindings"] = source_bindings
@@ -67,12 +64,12 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     # The platform boundary always requires a verified session and live membership.
     # host_client is caller-owned and permits isolated transport tests of this factory.
     bind_ws_a_security(services, client=host_client)
-    services.director = WsDDirectorAdapter()
-
-    # Development stubs until the workbench runs through the existing seven-module path.
-    services.buckets = DevelopmentBuckets()
-    services.booster = DevelopmentBooster()
-    services.enforcement = DevelopmentEnforcement()
-    services.answer_composer = DevelopmentAnswerComposer()
+    ws_c = WsCClient()
+    services.director = WsCDirector(ws_c)
+    services.buckets = WsCBuckets(ws_c)
+    services.booster = WsCBooster(ws_c)
+    services.enforcement = WsCEnforcement(ws_c)
+    services.answer_composer = WsCAnswerComposer()
+    services.adapters = {source: WsCSourceAdapter(ws_c, source) for source in SourceCode}
 
     return services

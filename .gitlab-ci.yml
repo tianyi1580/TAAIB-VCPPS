@@ -1,84 +1,99 @@
-stages:
-  - test
-  - deploy
+stages: [test, deploy]
 
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
   MONGO_ADMIN_USER: "taaib-mongo-admin"
-
-# ==========================================
-# Automated Test & Security Stage (W-03)
-# Runs on all branches, merge requests & pushes
-# ==========================================
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHON_DOTENV_DISABLED: "1"
+  RUN_COMPUTE_EXECUTOR: "thread"
 
 security:secret-scan:
   stage: test
-  image: python:3.11-slim
+  image: python:3.12-slim
   script:
-    - python3 scripts/security_scan.py
+    - python scripts/security_scan.py
 
-security:dependency-scan:
+# Each matrix job resolves its own runtime and tooling; findings fail the gate.
+security:python-dependencies:
   stage: test
-  image: python:3.11-slim
-  allow_failure: true
-  before_script:
-    - apt-get update && apt-get install -y --no-install-recommends nodejs npm
-    - pip install --no-cache-dir pip-audit
+  image: python:3.12-slim
+  parallel:
+    matrix:
+      - SERVICE: [backend, ws-b-knowledge-rag, ws-c-agentic-orchestration, ws-d-knowledge-rag, rag-ingest, embeddings, five-source-workbench]
   script:
+    - python -m pip install --upgrade pip pip-audit
     - mkdir -p reports
-    - pip-audit -r backend/requirements.txt --format json -o reports/pip-audit-backend.json || true
-    - cd frontend && npm audit --json > ../reports/npm-audit.json 2>&1 || true
+    - |
+      if [ "$SERVICE" = "backend" ]; then
+        python -m pip install -r backend/requirements.txt pytest pytest-asyncio httpx
+      elif [ "$SERVICE" = "five-source-workbench" ]; then
+        python -m pip install -e 'services/five-source-workbench[test,mongo]'
+      elif [ "$SERVICE" = "ws-c-agentic-orchestration" ]; then
+        python -m pip install -r backend/requirements.txt -r "services/$SERVICE/requirements.txt" 'services/five-source-workbench[mongo]'
+      elif [ "$SERVICE" = "ws-b-knowledge-rag" ]; then
+        python -m pip install -r "services/$SERVICE/requirements.txt" 'services/five-source-workbench[mongo]'
+      elif [ "$SERVICE" = "embeddings" ]; then
+        python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+        python -m pip install -r services/embeddings/requirements.txt
+      else
+        python -m pip install -r "services/$SERVICE/requirements.txt" pytest pytest-asyncio
+      fi
+    - python -m pip_audit --format json --output "reports/pip-audit-$SERVICE.json"
   artifacts:
     when: always
-    paths:
-      - reports/
+    paths: [reports/]
 
-test:backend-and-rag:
+.test-python:
   stage: test
-  image: python:3.11-slim
+  image: python:3.12-slim
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
-    - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic
-    - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
-    - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
-    - pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements.txt -r services/ws-d-knowledge-rag/requirements-test.txt || true
+    - python -m pip install --upgrade pip
+    - python -m pip install pytest pytest-asyncio
     - mkdir -p reports
-  script:
-    - echo "Running backend unit and contract tests..."
-    - PYTHONPATH=. pytest backend/tests --junitxml=reports/backend-junit.xml
-    - echo "Running RAG ingestion unit tests..."
-    - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
-    - echo "Running RAG embeddings unit tests..."
-    - PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
-    - echo "Running ws-d knowledge rag unit and retrieval tests..."
-    - pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
   artifacts:
     when: always
+    paths: [reports/]
     reports:
       junit: reports/*.xml
 
-test:seed-workbench-matrix:
-  stage: test
-  image: python:3.11-slim
-  before_script:
-    - apt-get update && apt-get install -y --no-install-recommends git curl
-    - pip install --no-cache-dir fastapi uvicorn pydantic httpx pytest pytest-asyncio
-    - pip install -e services/five-source-workbench || true
+test:backend:
+  extends: .test-python
   script:
+    - python -m pip install -r backend/requirements.txt httpx -e services/five-source-workbench
+    - PYTHONPATH=. python -m pytest backend/tests --junitxml=reports/backend.xml
+    - python scripts/track1-regression/run.py
+
+test:ws-d:
+  extends: .test-python
+  script:
+    - python -m pip install -r services/ws-d-knowledge-rag/requirements-test.txt
+    - python -m pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --rootdir=. --confcutdir=services/ws-d-knowledge-rag/tests --junitxml=reports/ws-d.xml
+
+test:rag-ingest:
+  extends: .test-python
+  script:
+    - apt-get update && apt-get install -y --no-install-recommends default-jre-headless
+    - python -m pip install -r services/rag-ingest/requirements.txt
+    - PYTHONPATH=services/rag-ingest python -m pytest services/rag-ingest/tests --junitxml=reports/ingest.xml
+
+test:embeddings:
+  extends: .test-python
+  script:
+    - python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+    - python -m pip install -r services/embeddings/requirements.txt
+    - PYTHONPATH=services/embeddings python -m pytest services/embeddings/tests --junitxml=reports/embeddings.xml
+
+test:seed-workbench-matrix:
+  extends: .test-python
+  script:
+    - python -m pip install -e 'services/five-source-workbench[test,mongo]' requests python-dotenv
+    - python -m pytest services/five-source-workbench/tests services/ws-b-knowledge-rag/tests services/ws-c-agentic-orchestration/tests scripts/track1-review/tests --import-mode=importlib --junitxml=reports/workbench.xml
+    - python scripts/track1-review/run_director_matrix.py --out-dir reports/director
     - cd services/five-source-workbench
-    - echo "Running Five-Source Workbench Seed unit and security tests..."
-    - PYTHONPATH=src pytest --junitxml=regression-output/seed-tests.junit.xml
-    - echo "Running 100-row deterministic question matrix runner (fixture mode)..."
-    - PYTHONPATH=src python scripts/run_question_matrix.py --mode fixture --out-dir regression-output
-    - echo "Running 7 failure permutations runner..."
-    - PYTHONPATH=src python scripts/run_failure_permutations.py --out-dir regression-output
-  artifacts:
-    when: always
-    paths:
-      - services/five-source-workbench/regression-output/
-    reports:
-      junit: services/five-source-workbench/regression-output/*.junit.xml
+    - python scripts/run_question_matrix.py --mode fixture --out-dir ../../reports/matrix
+    - python scripts/run_failure_permutations.py --out-dir ../../reports/failures
+    - python scripts/security_audit.py
 
 test:frontend:
   stage: test
@@ -89,13 +104,20 @@ test:frontend:
     - npm run test:workbench
     - npm run build
   artifacts:
-    paths:
-      - frontend/dist/
+    paths: [frontend/dist/]
     expire_in: 1 week
 
-# ==========================================
-# Deployment Jobs (Main Branch Only)
-# ==========================================
+security:frontend-dependencies:
+  stage: test
+  image: node:20-slim
+  script:
+    - mkdir -p reports
+    - cd frontend
+    - npm ci
+    - npm audit --json > ../reports/npm-audit.json
+  artifacts:
+    when: always
+    paths: [reports/]
 
 deploy-database:
   stage: deploy
@@ -110,9 +132,9 @@ deploy-database:
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
     - 'MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}"'
-    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval '\''db.version().split(".").slice(0,2).join(".")'\'' 2>/dev/null | tail -1)'
+    - "MONGO_VER=$(docker exec mongo mongosh --quiet --username \"$MONGO_ADMIN_USER\" --password \"$MONGO_PASS\" --authenticationDatabase admin --eval 'db.version().split(\".\").slice(0,2).join(\".\")' 2>/dev/null | tail -1)"
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
-    - 'docker exec mongo mongosh --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
+    - "docker exec mongo mongosh --username \"$MONGO_ADMIN_USER\" --password \"$MONGO_PASS\" --authenticationDatabase admin --eval \"db.adminCommand({setFeatureCompatibilityVersion: \\\"$MONGO_VER\\\", confirm: true})\""
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     # T1-temp (docu/OPEN_POINTS.md): do NOT re-lock 6543 while Intelligence local

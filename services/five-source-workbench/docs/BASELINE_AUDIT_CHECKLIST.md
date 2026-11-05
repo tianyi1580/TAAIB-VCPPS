@@ -1,57 +1,25 @@
-# Team 6347 baseline audit checklist
+# Baseline audit checklist
 
-Completed as part of Sprint 1 Task W-01 baseline stack verification.
+Source/confirmed topology mapping is recorded in [the canonical audit](../../../docu/baseline-audit.md). Checked means identified in source, not deployed acceptance.
 
-## Python / orchestration
-- [x] Locate current app entry point and deployment startup command.
-  - ws-a backend: `backend/app/main.py:1` (`uvicorn backend.app.main:app --host 0.0.0.0 --port 8000`)
-  - ws-b RAG boundary: `services/ws-b-knowledge-rag/app.py:1` (`uvicorn app:app --host 0.0.0.0 --port 8001`)
-  - ws-d RAG runtime: `services/ws-d-knowledge-rag/app.py:1` (`uvicorn app:app --host 0.0.0.0 --port 9000`)
-- [x] Locate Director source/tool-selection code.
-  - `services/ws-d-knowledge-rag/director.py` (`AgenticDirector.plan_sources(question, context)` backed by `director_rules.json` and legacy `analyze_request()`)
-- [x] Locate Buckets/session evidence storage.
-  - `services/ws-d-knowledge-rag/buckets.py` (`Buckets`, `InMemoryBucketStore` keyed by correlation/session ID)
-- [x] Locate Booster evidence-packet builder.
-  - `services/ws-d-knowledge-rag/booster.py` (`Booster.package_evidence()`, `compile_evidence_prompt()`)
-- [x] Locate Helpers and Helpers_Utils.
-  - `services/ws-d-knowledge-rag/helpers.py` (`HelpersRegistry`) and `helpers_utils.py` (`AgenticHelpersUtils`)
-- [x] Locate Enforcement/gatekeeper logic.
-  - `services/ws-d-knowledge-rag/enforcement.py` (`AgenticEnforcement.validate_content()`, `validate_citations()`)
-- [x] Locate StoryGame/UI interaction contracts.
-  - `services/ws-d-knowledge-rag/storygame.py` (`AgenticStoryGame`, `ClarificationStrategy`) and `backend/app/rag/output_contracts.py`
+- [x] Entrypoints and deployed-versus-planned topology distinguished.
+- [x] Director: ws-c `AgenticDirector.plan_sources`; existing legacy workflow unchanged.
+- [x] Buckets: ws-c service-owned store; legacy memory and planned persistent workbench records distinguished.
+- [x] Booster: ws-c `PromptPackageBuilder`, bounded workbench packet.
+- [x] Helpers: `HelpersRegistry`; existing Helpers dispatches Seed source adapters once and validates normalization/scope.
+- [x] Helpers_Utils: `AgenticHelpersUtils`; scope validation.
+- [x] Enforcement: `AgenticEnforcement`, pre-answer gate and separate post-answer citation check.
+- [x] StoryGame: existing `AgenticStoryGame`/private LLM answer path, B-03 compatible compose route.
+- [x] Mongo registry/card/job/replay/bucket schemas and bootstrap indexes documented.
+- [x] Qdrant actual collection/model/dimension and mandatory governance filters documented.
+- [x] A/T/D/R/E interfaces and gaps identified.
+- [x] Vue context ownership, read-only workflow binding and selected run identified.
+- [x] Actual `WsASecurity` factory binding and stored-scope replay tests identified.
+- [x] License inventory artifact and unresolved license review status identified.
+- [ ] Tiemac Q-16 review and approved Database VM credentials.
+- [ ] Real service provisioning and scoped client-document ingestion.
+- [ ] Hosted CI, unresolved security/dependency findings and credential rotation evidence.
+- [ ] V-03 real-binding review, deployed ingress/isolation and regression captures.
+- [ ] Authoritative AAS hierarchy and throughput acceptance ownership confirmed.
 
-## RAG Documents
-- [x] MongoDB database/collection names.
-  - Database: `plant_knowledge`
-  - Collections: `rag_documents` (metadata & status lifecycle), `knowledge_cards` (text chunks, tokens, bbox, approval), `rag_replay_records` (TTL indexed correlation replay)
-- [x] Required governance fields: tenant, vCPPS/AAS scope, approval, version, retirement, source refs.
-  - Verified in `services/rag-ingest/models.py`, `pipeline.py`, and data-model §2.1 & §2.2
-- [x] Qdrant collection name/vector size/filter payload.
-  - Collection: `plant_knowledge_cards`
-  - Dimension: 384 (cosine distance)
-  - Indexed payload filters: `tenant_id`, `vcpps_id`, `doc_id`, `approval_status`, `active`
-- [x] Local embedding model/route/vector dimension.
-  - Model: `BAAI/bge-small-en-v1.5`
-  - Service: `services/embeddings/app.py` (`/embed`, `/tokenize`, `/health`, vector dim: 384)
-- [x] Search/card-fetch/packet helper signatures.
-  - `services/ws-d-knowledge-rag/app.py` (`POST /rag/search`, `POST /rag/cards`, `POST /rag/packet`, `POST /rag/evidence-check`)
-
-## Other sources
-- [x] AAS API/client and ID mapping.
-  - ws-a `GET /api/vcpps-context?vcppsId=...`, `GET /api/plant-hierarchy/v2`, `services/ws-b-knowledge-rag/workbench_bindings/context.py`
-- [x] Telemetry API/client, measurement naming and time-window handling.
-  - ws-a `GET /api/telemetry-window`, `GET /api/zone-status`, InfluxDB/TimescaleDB queries
-- [x] Descriptive AI + GRASP callable/API result contracts.
-  - ws-a `GET /api/insight`, `/api/forecast`, `/api/behavior-profiles`, `/api/optimization/comparison`
-- [x] ERP Source 5 handshake, resource catalog, policies and freshness model.
-  - Specification in `docs/rag-track1/architecture.md §3` & `delivery-plan.md §3` (stretch S3 via `DynamicHeaderTransport`)
-
-## Vue
-- [x] Existing routing/layout convention.
-  - Vue 3 + Vite + vue-router (`frontend/src/router/index.ts`, `frontend/src/App.vue`, `TopNav.vue`)
-- [x] Existing tenant/plant/vCPPS selector state.
-  - `frontend/src/composables/useModelingContext.ts`, `frontend/src/views/ContextSelector.vue`
-- [x] Existing API client/auth interceptor.
-  - `frontend/src/services/api.ts` (bearer token handling, tenancy forwarding, session validation)
-- [x] Existing theme/tokens/components to reuse.
-  - `frontend/src/styles/index.css`, UI tokens, `frontend/src/modules/five-source-workbench/`
+Qdrant/embeddings/rag-ingest were absent from confirmed deployment. Do not check these items off from source code or local fixture reports.

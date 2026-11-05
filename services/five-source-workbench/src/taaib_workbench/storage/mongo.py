@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from taaib_workbench.domain.models import ReplayRecord
@@ -22,14 +23,22 @@ class MongoAuditStore(AuditStore):
             from pymongo import MongoClient  # type: ignore
         except ImportError as exc:
             raise RuntimeError("Install the 'mongo' optional dependency to use MongoAuditStore") from exc
-        self._client = MongoClient(uri)
+        if database.casefold() == "vcpps":
+            raise ValueError("Workbench replay must remain outside vcpps")
+        self._client = MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=5000)
         self._collection = self._client[database][collection]
 
     def _save_sync(self, record: ReplayRecord) -> None:
         payload = record.model_dump(mode="json", exclude_none=True)
-        self._collection.replace_one(
-            {"correlation_id": record.correlation_id},
-            payload,
+        # JSON handles nested enums; only BSON Date can drive Mongo's TTL monitor.
+        payload.pop("created_at", None)
+        scope = {"correlation_id": record.correlation_id,
+                 "context.tenant_id": record.context.tenant_id,
+                 "context.vcpps_id": record.context.vcpps_id,
+                 "context.run_id": record.context.run_id}
+        self._collection.update_one(
+            scope,
+            {"$set": payload, "$setOnInsert": {"created_at": record.created_at}},
             upsert=True,
         )
 
@@ -37,7 +46,10 @@ class MongoAuditStore(AuditStore):
         await asyncio.to_thread(self._save_sync, record)
 
     def _get_sync(self, correlation_id: str) -> Optional[ReplayRecord]:
-        doc: Any = self._collection.find_one({"correlation_id": correlation_id}, {"_id": 0})
+        doc: Any = self._collection.find_one({
+            "correlation_id": correlation_id,
+            "created_at": {"$gt": datetime.now(timezone.utc) - timedelta(days=90)},
+        }, {"_id": 0})
         return ReplayRecord.model_validate(doc) if doc else None
 
     async def get(self, correlation_id: str) -> ReplayRecord | None:

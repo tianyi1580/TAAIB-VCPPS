@@ -11,6 +11,11 @@ COPY services/ws-c-agentic-orchestration/requirements.txt /tmp/wsc-requirements.
 RUN pip install --no-cache-dir -r /tmp/backend-requirements.txt && \
     pip install --no-cache-dir -r /tmp/wsc-requirements.txt
 
+COPY services/five-source-workbench /app/workbench
+RUN pip install --no-cache-dir "/app/workbench[mongo]"
+
+COPY services/ws-b-knowledge-rag/workbench_bindings/bindings.json /app/workbench_bindings.json
+ENV WORKBENCH_SOURCE_BINDINGS_FILE=/app/workbench_bindings.json
 COPY backend /app/backend
 COPY services/ws-c-agentic-orchestration/app.py /app/ws-c/ws_c_app.py
 

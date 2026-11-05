@@ -5,6 +5,12 @@ network. Forwarded identity headers must be set by the authenticated ingress.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
+
+current_host_actor = ContextVar("workbench_host_actor", default=None)
+current_host_context = ContextVar("workbench_host_context", default=None)
+current_host_headers = ContextVar("workbench_host_headers", default=None)
+
 import math
 import os
 from dataclasses import replace
@@ -99,6 +105,7 @@ class WsASecurity:
         }
         if not forwarded:
             raise HostAccessError(401, "IDENTITY_UNAUTHORIZED")
+        current_host_headers.set(None)
         session = await self._get("/api/session", headers=forwarded)
         if session.get("authenticated") is not True:
             raise HostAccessError(401, "IDENTITY_UNAUTHORIZED")
@@ -107,6 +114,7 @@ class WsASecurity:
                 or _identifier(session.get("userUsername")) or _identifier(session.get("email")))
         if session.get("tenantSource") not in self.TENANT_SOURCES or not tenant or not user:
             raise HostAccessError(403, "CONTEXT_UNAUTHORIZED")
+        current_host_headers.set(dict(forwarded))
         return SessionActor(
             user_id=user, display_name=_identifier(session.get("userName")),
             tenant_id=tenant, roles=[],
@@ -135,6 +143,8 @@ class WsASecurity:
         if not any(item["id"] == context.vcpps_id and item["tenant_id"] == actor.tenant_id
                    for item in items):
             raise HostAccessError(403, "CONTEXT_UNAUTHORIZED")
+        current_host_actor.set(actor)
+        current_host_context.set(context)
 
 
 def bind_ws_a_security(

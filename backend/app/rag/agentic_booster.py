@@ -315,6 +315,39 @@ class PromptPackageBuilder:
     """Assembles all components into a complete prompt package."""
     
     @staticmethod
+    def build_workbench_packet(request, evidence, token_counter=None):
+        """Budget the exact JSON released to StoryGame, including citation metadata."""
+        import json
+        import os
+        budget = int(os.getenv("WORKBENCH_EVIDENCE_TOKEN_BUDGET", "4096"))
+        if budget <= 0:
+            raise ValueError("WORKBENCH_EVIDENCE_TOKEN_BUDGET must be positive")
+        # UTF-8 byte count is a conservative bound, explicitly not a token estimate.
+        count = token_counter or (lambda value: len(value.encode("utf-8")))
+        packet = {"evidence": [], "citation_map": {}, "omitted_evidence_ids": [],
+                  "budget": budget, "budget_unit": "tokens" if token_counter else "utf8_bytes"}
+        for item in evidence:
+            if item.rejected_reason:
+                continue
+            row = item.model_dump(mode="json", exclude_none=True)
+            # Raw references and large raw payloads are not necessary in the prompt.
+            row.pop("raw_reference", None)
+            row["structured_data"] = {key: value for key, value in row.get("structured_data", {}).items()
+                if key in {"doc_title", "doc_id", "realityClass", "reality_class", "searched_scope"}}
+            candidate = [*packet["evidence"], row]
+            try:
+                size = count(json.dumps(candidate, ensure_ascii=False))
+            except Exception:
+                # A failed tokenizer never releases an unbounded or inconsistently measured packet.
+                return PromptPackageBuilder.build_workbench_packet(request, evidence, token_counter=None)
+            if size > budget:
+                packet["omitted_evidence_ids"].append(item.evidence_id)
+                continue
+            packet["evidence"] = candidate
+            packet["citation_map"][str(len(candidate))] = item.evidence_id
+        return packet
+
+    @staticmethod
     def build_package(
         aas_slices: List[AASSlice],
         telemetry_summaries: List[TelemetrySummary],

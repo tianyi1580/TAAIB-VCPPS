@@ -5,6 +5,7 @@ Coordinates Buckets, Director, Booster, Enforcement, Helpers, Utils, and StoryGa
 to process user requests and produce governed GenAI outputs.
 """
 
+from dataclasses import asdict
 from typing import Dict, Any, Optional, List, Tuple
 from datetime import datetime
 import json
@@ -23,7 +24,12 @@ from .rag.agentic_booster import (
 )
 from .rag.agentic_enforcement import AgenticEnforcement, ComplianceLevel
 from .rag.agentic_helpers import HelpersRegistry
-from .rag.agentic_storygame import AgenticStoryGame, ClarificationStrategy
+from .rag.agentic_storygame import (
+    AgenticStoryGame,
+    ClarificationStrategy,
+    GROUNDED_ANSWER_PROMPT_VERSION,
+    GROUNDED_ANSWER_SYSTEM_MESSAGE,
+)
 from .rag.output_contracts import (
     ExplainOutput,
     RecommendOutput,
@@ -68,6 +74,7 @@ class AgenticService:
         
         # Module 6: Utils (utilities)
         self.utils = AgenticHelpersUtils()
+        self.helpers._workbench_utils = self.utils
         
         # Module 7: StoryGame (conversation UX)
         self.storygame = AgenticStoryGame(
@@ -2364,7 +2371,26 @@ class AgenticService:
         "plant-floor tone. When you lack evidence for a claim, say so and suggest what data to check."
     )
 
-    def _call_llm(self, prompt: str) -> str:
+    def compose_workbench_answer(
+        self,
+        question: str,
+        tenant_id: str,
+        vcpps_id: str,
+        evidence: List[Dict[str, Any]],
+        gaps: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Compose a cited answer for the Five-Source Workbench through StoryGame and Enforcement."""
+        answer = self.storygame.compose_grounded_answer(
+            question=question,
+            scope={"tenant_id": tenant_id, "vcpps_id": vcpps_id},
+            evidence=evidence,
+            gaps=gaps,
+            generate=lambda prompt: self._call_llm(prompt, system_message=GROUNDED_ANSWER_SYSTEM_MESSAGE),
+            validate_citations=self.enforcement.validate_citations,
+        )
+        return {**asdict(answer), "prompt_version": GROUNDED_ANSWER_PROMPT_VERSION}
+
+    def _call_llm(self, prompt: str, system_message: Optional[str] = None) -> str:
         """Call the LLM API and return the text response."""
         headers = {
             "Authorization": f"Bearer {LLM_API_TOKEN}",
@@ -2372,13 +2398,14 @@ class AgenticService:
         }
         data = {
             "messages": [
-                {"role": "system", "content": self._SYSTEM_MESSAGE},
+                {"role": "system", "content": system_message or self._SYSTEM_MESSAGE},
                 {"role": "user", "content": prompt},
             ]
         }
         try:
             # Increased timeout to 120s for slow LLM responses
-            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=False, timeout=120)
+            verify_tls = os.getenv("LLM_VERIFY_TLS", "true").lower() in {"1", "true", "yes", "on"}
+            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=verify_tls, timeout=120)
             response.raise_for_status()
             result = response.json()
             # Try multiple response formats

@@ -122,3 +122,15 @@ async def test_actual_replay_uses_stored_context_and_checks_current_membership(m
     state['session']['tenantId'] = 'tenant-a'
     state['listing']['items'] = []
     assert (await api.get(path, headers=headers)).status_code == 403
+
+
+async def test_same_tenant_replay_requires_membership_in_stored_vcpps(mounted):
+    api, services, state, _ = mounted
+    from taaib_workbench.domain.models import ContextSpine
+    await services.audit_store.save(ReplayRecord(correlation_id='stored-line-01',request_id='request',
+        context=ContextSpine(tenant_id='tenant-a',vcpps_id='line-01'),availability=[],
+        plan=SourcePlan(intent_class='context_only',decisions=[])))
+    state['listing']['items']=[{'id':'line-02','tenant_id':'tenant-a'}]
+    response=await api.get('/rag/workbench/evidence/stored-line-01',
+        params={'tenant_id':'tenant-a','vcpps_id':'line-02'},headers={'X-Forwarded-Email':'operator@example.invalid'})
+    assert response.status_code==403

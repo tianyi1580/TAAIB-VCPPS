@@ -14,10 +14,12 @@ from urllib.request import Request, urlopen
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import Body, FastAPI, Query, HTTPException, Header
+from fastapi import Request as HttpRequest
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from typing import Any, List, Optional, Tuple
 
+from .workbench_run_access import authorize_run_read, resolve_run_identity
 from .session_proxy import build_session_payload
 
 from .data_loader import load_vcpps_sample
@@ -746,7 +748,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "release_version": os.getenv("TAAIB_RELEASE_VERSION", "unreleased")}
 
 
 @app.get("/ready")
@@ -1021,6 +1023,7 @@ def _dashboard_while_compute_runs(
 
 @app.get("/api/dashboard", response_model=DashboardResponse)
 def get_dashboard(
+    http_request: HttpRequest,
     tenantId: Optional[str] = Query(default=None),
     vcppsId: Optional[str] = Query(default=None),
     streamId: Optional[str] = Query(default=None),
@@ -1036,8 +1039,28 @@ def get_dashboard(
     workflowFocusedMachineScopeKey: Optional[str] = Query(default=None),
     selectedDescriptiveModels: Optional[str] = Query(default=None),
     refresh: bool = Query(default=False),
+    evidenceOnly: bool = Query(default=False),
+    x_taaib_tenant_id: Optional[str] = Header(default=None),
+    x_taaib_user_id: Optional[str] = Header(default=None),
 ):
     """Combined endpoint — returns kpis, zoneStatus, insight, and forecast. Uses modeling context (streamId, etc.) to vary data when provided."""
+    run_scope = None
+    if runId:
+        tenant, user = resolve_run_identity(build_session_payload, http_request.headers)
+        run_scope = authorize_run_read(context_store, build_vcpps_list, runId, tenant,
+                                       user, tenantId, vcppsId)
+    if evidenceOnly:
+        if not runId or refresh:
+            raise HTTPException(422, "Saved evidence requires runId and refresh=false")
+        from .run_output_store import RunOutputStore
+        saved, status = RunOutputStore().get(runId)
+        if not saved:
+            raise HTTPException(404 if status == "missing" else 503, "Saved dashboard unavailable")
+        if saved.get("tenant") != run_scope["tenant"] or saved.get("vcpps") != run_scope["vcpps"]:
+            raise HTTPException(403, "Saved dashboard scope unauthorized")
+        payload = dict(saved["payload"])
+        payload["meta"] = {**payload.get("meta", {}), "evidence_saved_at": saved.get("created_at"), "run_id": runId}
+        return DashboardResponse(**payload)
     frontend_selected_hint = parse_selected_models_hint_csv(selectedDescriptiveModels)
     context = _build_request_context(
         tenant_id=tenantId,
@@ -1125,12 +1148,28 @@ def get_dashboard(
 
 
 @app.get("/api/run-pipeline")
-def get_run_pipeline(runId: str = Query(...)) -> dict[str, Any]:
+def get_run_pipeline(http_request: HttpRequest, runId: str = Query(...), tenantId: Optional[str] = Query(default=None),
+                     vcppsId: Optional[str] = Query(default=None),
+                     x_taaib_tenant_id: Optional[str] = Header(default=None),
+                     x_taaib_user_id: Optional[str] = Header(default=None)) -> dict[str, Any]:
     """Returns persisted Bronze/Silver/Gold summaries for a run when available."""
+    tenant, user = resolve_run_identity(build_session_payload, http_request.headers)
+    context = authorize_run_read(context_store, build_vcpps_list, runId, tenant,
+                                 user, tenantId, vcppsId)
     doc, status = pipeline_store.get(runId)
     if not doc:
-        raise HTTPException(status_code=404, detail=f"Run pipeline materialization unavailable: {status}")
+        code = 404 if status == "missing" else 503
+        raise HTTPException(code, "Run pipeline materialization unavailable")
+    if doc.get("tenant") != context["tenant"] or doc.get("vcpps") != context["vcpps"]:
+        raise HTTPException(403, "Run pipeline scope unauthorized")
     return doc
+
+
+@app.get("/internal/workbench/runs/{run_id}/context")
+def get_workbench_run_context(run_id: str, http_request: HttpRequest, x_taaib_tenant_id: Optional[str] = Header(default=None),
+                              x_taaib_user_id: Optional[str] = Header(default=None)):
+    tenant, user = resolve_run_identity(build_session_payload, http_request.headers)
+    return authorize_run_read(context_store, build_vcpps_list, run_id, tenant, user)
 
 
 # ─── Predictive Maintenance (PdM model output) ───────────────────────────────

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Protocol, Sequence
+from typing import Any, Dict, List, Protocol, Sequence, Union
 
 from taaib_workbench.domain.models import (
     ActorContext,
+    AnswerRecord,
     ContextSpine,
     EvidenceEnvelope,
     GapRecord,
@@ -44,7 +45,7 @@ class AnswerComposerPort(Protocol):
         grounded_packet: Dict[str, Any],
         evidence: Sequence[EvidenceEnvelope],
         gaps: Sequence[GapRecord],
-    ) -> str: ...
+    ) -> Union[str, AnswerRecord]: ...
 
 
 class IdentityPort(Protocol):

@@ -22,7 +22,7 @@ from taaib_workbench.domain.models import (
     WorkbenchStatus,
 )
 from taaib_workbench.services.container import WorkbenchServices
-from taaib_workbench.services.execution import IntegrationNotReady, WorkbenchExecutionService
+from taaib_workbench.services.execution import IntegrationUnavailable, IntegrationNotReady, WorkbenchExecutionService
 from taaib_workbench.core.ids import new_correlation_id
 from taaib_workbench.integration.ws_a_security import HostAccessError
 
@@ -160,10 +160,12 @@ def build_router(services: WorkbenchServices) -> APIRouter:
         plant_id: str | None = None,
         aas_shell_id: str | None = None,
         aas_path: str | None = None,
+        run_id: str | None = None,
     ) -> list[SourceAvailability]:
         context = ContextSpine(
             tenant_id=tenant_id,
             vcpps_id=vcpps_id,
+            run_id=run_id,
             site_id=site_id,
             plant_id=plant_id,
             aas_shell_id=aas_shell_id,
@@ -180,6 +182,8 @@ def build_router(services: WorkbenchServices) -> APIRouter:
         await _authorize_context(services, actor, request.context, "query.plan")
         try:
             return await _execution(services).plan(request)
+        except IntegrationUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except IntegrationNotReady as exc:
             raise HTTPException(status_code=501, detail=str(exc)) from exc
 
@@ -190,6 +194,8 @@ def build_router(services: WorkbenchServices) -> APIRouter:
         await _authorize_context(services, actor, request.context, "query.execute")
         try:
             return await _execution(services).execute(request)
+        except IntegrationUnavailable as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except IntegrationNotReady as exc:
             raise HTTPException(status_code=501, detail=str(exc)) from exc
 
