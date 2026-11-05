@@ -17,6 +17,16 @@ def retrieval_http_error(exc):
     })
 
 
+def search_arguments(body):
+    """Accept the direct contract and the workbench adapter's {context, parameters} envelope."""
+    parameters = body.get("parameters") if isinstance(body.get("parameters"), dict) else {}
+    return {
+        "query": body.get("query") or parameters.get("query") or parameters.get("question"),
+        "filters": body.get("filters", parameters.get("filters")),
+        "top_k": body.get("top_k", parameters.get("top_k")),
+    }
+
+
 def build_router(get_repository):
     router = APIRouter()
 
@@ -31,8 +41,9 @@ def build_router(get_repository):
         try:
             # Validate scope before resolving the backend; no dependency calls without scope.
             from_scope = body.get("context")
-            scoped_filter(from_scope, body.get("filters"))
-            return repository().search(body.get("query"), from_scope, body.get("filters"), body.get("top_k"))
+            arguments = search_arguments(body)
+            scoped_filter(from_scope, arguments["filters"])
+            return repository().search(arguments["query"], from_scope, arguments["filters"], arguments["top_k"])
         except RetrievalError as exc:
             raise retrieval_http_error(exc) from exc
 

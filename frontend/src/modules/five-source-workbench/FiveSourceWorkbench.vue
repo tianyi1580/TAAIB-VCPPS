@@ -147,8 +147,8 @@ onMounted(async () => {
       <div class="system-status">
         <StatusPill :label="wb.status.value?.service_name ?? 'WORKBENCH SERVICE'" :tone="wb.status.value ? 'positive' : initialized ? 'danger' : 'info'" dot />
         <span v-if="wb.status.value">release {{ wb.status.value.release_version }}</span>
-        <span v-if="wb.status.value">{{ wb.status.value.adapters_bound.length }}/5 adapters bound</span>
-        <span v-if="wb.status.value">Director {{ wb.status.value.director_bound ? 'bound' : 'not bound' }}</span>
+        <span v-if="wb.status.value">{{ wb.status.value.execution_bound ? 'Source access checked per query' : `${wb.status.value.adapters_bound.length}/5 adapters bound` }}</span>
+        <span v-if="wb.status.value">{{ wb.status.value.execution_bound ? 'Query service configured' : wb.status.value.director_bound ? 'Director bound' : 'Execution unavailable' }}</span>
       </div>
       <button type="button" class="clear-transaction" :disabled="wb.loading.value || !wb.contextReady.value" @click="wb.clearTransaction">Clear transaction</button>
     </div>

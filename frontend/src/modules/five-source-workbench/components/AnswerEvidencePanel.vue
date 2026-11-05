@@ -12,6 +12,7 @@ const cited = computed<EvidenceEnvelope[]>(() => {
   const ids = new Set(props.result.answer.cited_evidence_ids)
   return props.result.evidence.filter(x => ids.has(x.evidence_id))
 })
+const outcomeLabels: Record<string, string> = { answered: 'Cited answer', extractive: 'Source passages · generated answer unavailable', clarification: 'Document choice needed', no_evidence: 'No answer released' }
 const requiredGaps = computed<GapRecord[]>(() => props.result?.gaps.filter(x => x.required) ?? [])
 </script>
 
@@ -22,6 +23,7 @@ const requiredGaps = computed<GapRecord[]>(() => props.result?.gaps.filter(x => 
     </template>
     <div v-if="!result" class="empty-state">Execute a question to view the grounded answer and cited evidence.</div>
     <template v-else>
+      <p v-if="answer?.outcome" class="notice notice--info">{{ outcomeLabels[answer.outcome] ?? answer.outcome }}</p>
       <div v-if="answer" class="answer-copy">{{ answer.text }}</div>
       <div v-else class="answer-copy answer-copy--partial">No final answer was released for this transaction. Inspect gaps, policy decisions and source trace.</div>
       <div v-if="answer?.uncertainty" class="notice notice--warning"><b>Uncertainty</b><span>{{ answer.uncertainty }}</span></div>

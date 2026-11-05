@@ -534,6 +534,32 @@ class HelpersRegistry:
             "package_template_for_workflow": PackageTemplateForWorkflow(),
         }
     
+    def workbench_infrastructure(self):
+        if not hasattr(self, "_workbench_infrastructure"):
+            from ..workbench_runtime import build_workbench_infrastructure
+            self._workbench_infrastructure = build_workbench_infrastructure()
+        return self._workbench_infrastructure
+
+    async def workbench_health(self, request):
+        return await self.workbench_infrastructure().health.check_all(request.context, request.actor)
+
+    async def retrieve_workbench(self, request, plan, correlation_id, utils):
+        infrastructure = self.workbench_infrastructure()
+        plan, evidence, trace, policies, gaps = await infrastructure.invocation.execute(
+            plan, context=request.context, actor=request.actor, correlation_id=correlation_id)
+        evidence, redaction = await infrastructure.policy.apply_to_evidence(evidence)
+        if not utils.validate_workbench_evidence(request.context, evidence):
+            raise ValueError("EVIDENCE_SCOPE_MISMATCH")
+        if any(item.context != request.context or item.correlation_id != correlation_id for item in evidence):
+            raise ValueError("EVIDENCE_SCOPE_MISMATCH")
+        for item in evidence:
+            for key, expected in (("tenant_id", request.context.tenant_id), ("vcpps_id", request.context.vcpps_id)):
+                if item.structured_data.get(key) not in (None, expected):
+                    raise ValueError("SOURCE_SCOPE_MISMATCH")
+        if any(item.correlation_id != correlation_id for item in trace):
+            raise ValueError("TRACE_CORRELATION_MISMATCH")
+        return plan, evidence, trace, policies + redaction, gaps
+
     def get_helper(self, helper_name: str) -> Optional[Helper]:
         """Get a helper by name."""
         return self.helpers.get(helper_name)

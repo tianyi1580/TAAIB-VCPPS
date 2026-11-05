@@ -22,6 +22,7 @@ from taaib_workbench.domain.models import (
     WorkbenchStatus,
 )
 from taaib_workbench.services.container import WorkbenchServices
+from taaib_workbench.orchestration.ports import QueryExecutionPort
 from taaib_workbench.services.execution import IntegrationNotReady, WorkbenchExecutionService
 from taaib_workbench.core.ids import new_correlation_id
 from taaib_workbench.integration.ws_a_security import HostAccessError
@@ -48,7 +49,9 @@ def _source_code(value: str) -> SourceCode:
         raise HTTPException(status_code=404, detail="Unknown source code") from exc
 
 
-def _execution(services: WorkbenchServices) -> WorkbenchExecutionService:
+def _execution(services: WorkbenchServices) -> QueryExecutionPort | WorkbenchExecutionService:
+    if services.query_execution is not None:
+        return services.query_execution
     if services.director is None:
         raise IntegrationNotReady("Existing Agentic Director is not bound; Workbench execution is unavailable.")
     return WorkbenchExecutionService(
@@ -141,6 +144,7 @@ def build_router(services: WorkbenchServices) -> APIRouter:
             release_version=services.settings.release_version,
             service_name=services.settings.service_name,
             adapters_bound=list(services.adapters.keys()),
+            execution_bound=services.query_execution is not None,
             director_bound=services.director is not None,
             buckets_bound=services.buckets is not None,
             booster_bound=services.booster is not None,
@@ -150,7 +154,7 @@ def build_router(services: WorkbenchServices) -> APIRouter:
             context_authorizer_bound=services.context_authorizer is not None,
             require_host_identity=services.settings.require_host_identity,
             require_context_authorizer=services.settings.require_context_authorizer,
-            audit_store=type(services.audit_store).__name__,
+            audit_store="ExistingAgenticBuckets(memory)" if services.query_execution is not None else type(services.audit_store).__name__,
         )
 
     @router.get("/sources/health", response_model=list[SourceAvailability])
@@ -197,6 +201,9 @@ def build_router(services: WorkbenchServices) -> APIRouter:
 
     @router.get("/evidence/{correlation_id}", response_model=ReplayRecord)
     async def replay(http_request: Request, correlation_id: str) -> ReplayRecord:
+        if services.query_execution is not None:
+            actor = await _resolve_actor(services, http_request)
+            return await services.query_execution.replay(correlation_id, actor)
         record = await services.audit_store.get(correlation_id)
         if record is None:
             raise HTTPException(status_code=404, detail="Replay record not found")
