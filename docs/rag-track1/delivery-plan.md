@@ -41,6 +41,20 @@ Source: `Client Files/TAAIB-vCPPS_Team6347_Architecture_Clarification.pdf`, in r
 - Root compose gives ws-d no environment, so it runs the mock repository. Qdrant, embeddings and rag-ingest are absent from root compose. `plant_knowledge` is an inherited code default.
 - W-01's audit and checklist had these wrong; corrected in the platform working tree, uncommitted, for Tianyi's review.
 
+## Descriptive AI and GRASP+RL (D), 4 Nov
+
+**Direction (Dr. Treasure, Teams, 4 Nov).** Checking and closing any gaps in the Descriptive AI and GRASP+RL pipelines is part of our work, so that source D works and gives the RAG accurate functions and features. D is therefore an audit and a fix, not only an adapter binding (D-01).
+
+**Findings, 4 Nov** (code, plus a local run on synthetic telemetry; the live host is not verified), against the Timescale conformance deck slide 17 (MIG-15, MIG-16), slide 20 (A-G03) and `docu/OPEN_POINTS.md` I1, where Gate A and CP01 passed with the model files waived:
+
+- **Anomaly and PdM:** `train_live_anomaly_model()` and `train_live_pdm_model()` exist in `backend/app/live_*_model.py`, but nothing calls them, and no script or deploy step produces `models/live/{anomaly,pdm}/trained_model.pkl` and `scaler.pkl`. Without them the UI says the model is unavailable and shows no score, which meets MIG-16.
+- **Forecast:** when the file is missing, scoring trains a model on the same run's data and writes the `.pkl` inside the worker container (no persistent volume; it auto-retrains). It is not a validated, delivered model, and the UI does not say so (MIG-15, A-G03).
+- **GRASP+RL:** `_build_grasp_rl_artifacts()` is rule-based ("GRASP+RL-style"); there is no GRASP optimisation or RL training. An unavailable quality yield counts as 0, so the regime becomes "degraded" and policy candidates with numeric improvements are shown. This conflicts with MIG-16 and A-G03.
+- **KPIs:** OEE, downtime and quality yield are unavailable on the vCPPS document; throughput reads 0 on the synthetic plant.
+- **Workbench:** the D adapter is not bound, so D never reaches the RAG.
+
+Work: DG-01 to DG-03 below; D-01 now depends on DG-01. Live-host check: Q-18.
+
 ## 1. Working model
 
 - **Repository and branches (D-01).**
@@ -52,7 +66,7 @@ Source: `Client Files/TAAIB-vCPPS_Team6347_Architecture_Clarification.pdf`, in r
   - Sprint 3: 11-24 Nov
   - 25 Nov-1 Dec: handoff and DD v2 (due 1 Dec)
 - **Cadence (Kickoff p.129).** Plan on Monday. Send a short evidence memo each Thursday or Friday. Bring blockers to the weekly client meeting, and review designs with Marek between meetings rather than waiting for Thursday (client request, 23 Oct).
-- **Capacity.** About 4 people × 15 h/week, with about 20 % going to course work: roughly 170 h from 31 Oct to 24 Nov. The MVP is planned at about 366 h (99 + 182 + 85). The 31 Oct direction adds about 30 h: V-01 to V-03, a larger B-02 and a larger EV-01. About 151 h are done (DOC-03 merged; W-01 counted as done, with its correction moved to V-01), so about 215 h remain, about 45 h more than the capacity. **There is no slack for stretch work, and the gap is too large to wait for the week-5 check: decide what to trim at the team check by 5 Nov.**
+- **Capacity.** About 4 people × 15 h/week, with about 20 % going to course work: roughly 170 h from 31 Oct to 24 Nov. The MVP is planned at about 366 h (99 + 182 + 85). The 31 Oct direction adds about 30 h: V-01 to V-03, a larger B-02 and a larger EV-01. About 151 h are done (DOC-03 merged; W-01 counted as done, with its correction moved to V-01), so about 215 h remain, about 45 h more than the capacity. Dr. Treasure's 4 Nov direction on D adds about 30 h (DG-01 to DG-03), so about 245 h remain, about 75 h more than the capacity. **There is no slack for stretch work: decide what to trim at the team check by 5 Nov.**
 - **AI-assisted development (Kickoff p.122).**
   - Agents propose plans and code. A person reviews, runs and explains every change before merge.
   - No credentials, tokens or customer data go into prompts.
@@ -122,7 +136,9 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 | B-02 | **Bind the Seed ports to the existing Agentic path** (Tiemac step 04; Seed end to end, 27 Oct). The Seed `WorkbenchExecutionService` runs every workbench query. DirectorPort → Director, BucketsPort → Buckets, BoosterPort → Booster, EnforcementPort → Enforcement, HelpersPort and filters → Helpers and Helpers_Utils, each through a narrow compatibility wrapper around the module on the path V-01 confirms (diagram label ws-c). Bind or wrap, never clone. Re-point DirectorPort away from `WsDDirectorAdapter` by extending the existing Director with the A/T/D/R/E plan and reason codes from ORC-01, so only one Director remains on the workbench path. Replace only the development stubs (`development/stubs.py`, the `Development*` assignments in `workbench_bindings/__init__.py`). ws-d keeps R retrieval and legacy `/rag/query`. Work on a feature branch; merge after V-03. | Tianyi + Niki | 24; likely more, re-estimate now | V-01, Q-15, W-05 | **Unblocked** 3 Nov: extend the ws-c modules, `/agentic/*` unchanged |
 | B-03 | **Answer composition through the Seed AnswerComposerPort, bound to the StoryGame / answer path** on the same Agentic path (Handoff Phase C), with no shortcut answer path: StoryGame returns a clarifying question when evidence is ambiguous; otherwise citation prompt, LLM call, post-answer citation check through the existing Enforcement, extractive fallback. The no-evidence path makes no LLM call, names the scope searched and asks for a document upload or approval (Deck v2 s.40). | Bohan | 14 | B-02, Q-06 | **Code done** on branch `bohan/b03-answer-composer` (pushed 3 Nov, not merged). Ran on the local stack and the real LLM with synthetic documents: labelled page cited 15/15 where R was selected (`sprint2/baseline-trace.md` §9). Internal route approved 3 Nov, provided nothing regresses; Enforcement and Booster are still stubs (B-02) |
 | T-01 | **T through the Seed telemetry adapter, bound to the existing path**: the Step 7 telemetry window for the selected vCPPS, as the GenAI Assistant passes `telemetry_data` today; read-only, with freshness | Niki | 8 | V-01 | Waits for V-01 |
-| D-01 | **D through the Seed Descriptive AI adapter, bound to the existing path**: `model_outputs` of the models selected in Step 2 and `grasp_rl_artifacts`, scoped by Steps 3-6 (goals, stream, horizon, SKUs), as the GenAI Assistant passes them today | Tianyi | 8 | V-01 | Waits for V-01 |
+| D-01 | **D through the Seed Descriptive AI adapter, bound to the existing path**: `model_outputs` of the models selected in Step 2 and `grasp_rl_artifacts`, scoped by Steps 3-6 (goals, stream, horizon, SKUs), as the GenAI Assistant passes them today. Each D evidence record carries its real provenance and status from DG-01 (model, rule-based, runtime-trained or unavailable) | Tianyi | 8 | V-01, DG-01 | Waits for DG-01 |
+| DG-01 | **Gap audit of the Descriptive AI and GRASP+RL pipelines** (MIG-15; Dr. Treasure, 4 Nov). Per module (anomaly, forecast, PdM, KPIs, GRASP+RL): what runs, input contract from Timescale, output fields, provenance shown in the UI, status when inputs or model files are missing, and the gap with a proposed fix. First findings are in the D section above. Ask Marek what `/app/models/live/` holds on the Intelligence host (Q-18) | Tianyi + Bohan | 8 | Q-18 | **Started** 4 Nov (local findings) |
+| DG-02 | **Non-misleading D statuses** (MIG-16, A-G03): GRASP+RL reports the regime as unavailable and proposes no policy candidates when its inputs are unavailable, instead of treating them as 0; GRASP+RL and runtime-trained forecast are labelled as such in the dashboard, the GenAI Assistant and D evidence. Fixes to existing code, so they can go to `georgia-tech/production` with tests | Tianyi | 6 | DG-01 | Scheduled |
 | DOC-03 | `QdrantMongoRepository`: ws-d `/rag/search` and `/rag/cards` with mandatory filters, MongoDB re-check and `searched_scope` (api.md §3.1). It replaces `MockMongoRepository` behind the existing `KnowledgeRepository` interface, and the Seed R adapter (`bindings.json`) calls the same routes, so the workbench, legacy `/rag/query` and the GenAI Assistant read the same documents with unchanged contracts. | Usman (Bohan backup) | 12 | DOC-01, DOC-02 | **Merged** 28 Oct (`ef8d767`); default stays `RAG_REPOSITORY=mock`. Use on a shared environment waits for V-02. `DOC03.md` still cites team documents and needs rewording |
 | DOC-04 | rag-ingest **live source**: vcpps-api list and download (plant-level slots per `docu/AAS_DOCUMENT_UPLOAD_GUIDANCE.md`), plus the `approve` and `retire` commands | Usman | 8 | Q-05, V-02 | Key received 27 Oct; a live sync waits for Tiemac's review of our database (Q-16) |
 | DOC-06 | **Retrieval tuning** on the 20-question set: `top_k`, `RAG_MIN_SCORE`, a chunk-size check; record the values in the decision log | Usman | 6 | DOC-03, C-02 | Scheduled |
@@ -133,7 +149,7 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 | B-01 | **Mount the Seed router in ws-b** and bind the ports, the A and R adapters (`bindings.json`), the normalisation helper (`utils.py`) and the Seed audit store (in memory until V-02) | Tianyi | 16 | ORC-01, C-01 | **Completed** |
 | U-01 | **Vue workbench tab** inside `App.vue`: tiles, why-sources panel, trace, answer with citations, evidence inspector, replay panel | Bohan / Tianyi | 18 | W-04 | **Completed** (context reworked by U-01b) |
 | V-03 | **Return for review before integration is merged** (Tiemac's four items): revised `.drawio` (solid deployed, dashed planned); baseline map (ports, hosts, databases, endpoints); evidence and replay example (correlation ID and provenance); regression results for Q001, Q006, Q093, Q010 and Q099 from the feature branch. Label simulated or recorded evidence as such. | Bohan (lead) + Niki | 6 | V-02, B-02, B-03, T-01, D-01, EV-01, E-01 | Target: Sprint 2 review |
-| | **Sprint 2 total** | | **≈ 182** (48 h already done early) | | |
+| | **Sprint 2 total** | | **≈ 196** (48 h already done early; DG-01 and DG-02 added 4 Nov) | | |
 
 **Exit criteria (Sprint 2 review, 10 Nov):**
 1. On the local stack or the DEMO-01 environment, Q001, Q002, Q004 and Q066 are answered through the existing seven-module path, with citations to the correct document and page for each vCPPS whose documents cover them.
@@ -146,6 +162,7 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 7. The W-05 golden responses for `/rag/query` and `/agentic/*` still match.
 8. The baseline map is agreed with Marek, and nothing was provisioned or written on a shared environment before that.
 9. The V-03 package is with Tiemac, and the gate holds: no parallel Agentic path, no replacement RAG, no cross-vCPPS leakage, no unapproved persistence.
+10. The DG-01 audit is written up, and no D output shows a fabricated or misattributed score (DG-02): unavailable inputs give an unavailable status, and rule-based or runtime-trained results are labelled.
 
 **Demo:** the revised diagram and baseline map, then Q001, Q006 and Q010 through the workbench, and one replay.
 
@@ -164,8 +181,9 @@ Each area has a primary owner and a backup (Kickoff p.128). Owners of the tasks 
 | QA-2 | **Failure permutations** for every source, including stale data and unavailable sources; for ERP also 401, 403 prohibited resource, 404 and missing data, each shown as a gap (architecture §8) | Niki | 8 | B-02, E-02 |
 | QA-3 | **Matrix** with the Seed regression harness: plan-only report for all 100 rows, plus execute mode for the Handoff §9 representative rows Q001, Q006, Q093, Q010 and Q099. First run on the feature branch for V-03 (simulated ERP evidence labelled if Q-07 is still open); final run on the deployed stack with live ERP; waiver file | Tianyi | 6 | T-01, D-01, E-01; final run DEP-01, E-02 |
 | QA-4 | **Regression and acceptance evidence**: the W-05 golden responses for `/rag/query` and `/agentic/*`; evidence for Kickoff p.80 criteria 1, 3 and 4 (release hash, hierarchy tree vs API payload, D+GRASP pipelines and throughput KPI source); the smoke checklist for login, navigation, AAS and subscription screens, dashboard, Guided Workflow and GenAI Assistant, with screenshots (Kickoff p.77) | All (Niki leads) | 8 | DEP-01 |
+| DG-03 | **Model files for anomaly, forecast and PdM** (I1, MIG-15): train offline with the existing trainers on the validated Timescale contract, backtest, version and review the results, then deploy to a persistent volume reviewed by Tiemac; or recover earlier files if Q-18 finds them. Forecast scores only from a validated file, or is labelled as a runtime baseline. The file location is a documented gap for review | Tianyi + Niki | 16 | DG-01, Q-18 | Scheduled; scope set by DG-01 |
 | H-01 | **Handoff**: the handoff package in §6, plus DD v2 inputs | All (Bohan leads) | 12 | — |
-| | **Sprint 3 MVP total** | | **≈ 85** | |
+| | **Sprint 3 MVP total** | | **≈ 101** (DG-03 added 4 Nov) | |
 
 ### Stretch, in order, only after the week-5 check
 
