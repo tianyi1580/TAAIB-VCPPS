@@ -37,7 +37,8 @@ export class WorkbenchApi implements WorkbenchApiLike {
 
   constructor(options: WorkbenchApiOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '/api/intelligence').replace(/\/$/, '')
-    this.fetchImpl = options.fetchImpl ?? fetch
+    // Bound: calling the global fetch as a method of this object throws "Illegal invocation" in browsers.
+    this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
     this.customHeaders = options.headers
     this.credentials = options.credentials
   }

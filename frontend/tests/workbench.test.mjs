@@ -103,6 +103,21 @@ test('structured service errors preserve gap code and correlation ID without dem
   await assert.rejects(api.execute('Why?', scope), /403.*CONTEXT_UNAUTHORIZED.*corr-denied/)
 })
 
+test('the default fetch is called with the global object, not the API client', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = function (url) {
+    // Browsers throw "Illegal invocation" when fetch runs with any other receiver.
+    if (this !== globalThis && this !== undefined) throw new TypeError('Illegal invocation')
+    return Promise.resolve(new Response(JSON.stringify({ status: 'ok', url }), { status: 200, headers: { 'content-type': 'application/json' } }))
+  }
+  try {
+    const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench' })
+    await assert.doesNotReject(() => api.health({ tenant_id: 'tenant-a', vcpps_id: 'line-01' }))
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('network errors propagate through the live API', async () => {
   const api = new WorkbenchApi({ fetchImpl: async () => { throw new Error('Network offline') } })
   await assert.rejects(api.health(scope), /Network offline/)
