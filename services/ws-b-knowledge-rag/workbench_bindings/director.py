@@ -38,7 +38,8 @@ class WsDDirectorAdapter:
         url = f"{self.ws_d_url}/rag/plan"
         body = json.dumps({
             "query": request.question,
-            "user_context": request.context.model_dump(),
+            # mode="json": the workflow time window holds datetimes, which json.dumps cannot encode.
+            "user_context": request.context.model_dump(mode="json"),
         }).encode("utf-8")
 
         req = Request(
