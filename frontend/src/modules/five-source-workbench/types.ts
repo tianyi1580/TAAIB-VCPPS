@@ -134,6 +134,8 @@ export interface GapRecord {
 }
 
 export interface AnswerRecord {
+  outcome?: string
+  prompt_version?: string
   text: string
   cited_evidence_ids: string[]
   uncertainty?: string
@@ -169,6 +171,7 @@ export interface SourcePolicyProfile {
 }
 
 export interface WorkbenchStatus {
+  execution_bound?: boolean
   release_version: string
   service_name: string
   adapters_bound: SourceCode[]

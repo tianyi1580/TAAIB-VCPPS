@@ -215,3 +215,8 @@ async def draft_logic(
         aas_context=body.aas_context,
         grasp_rl_artifacts=body.grasp_rl_artifacts,
     )
+
+
+# The internal query entry owns the existing Agentic lifecycle, not the Seed loop.
+from app.workbench_api import mount_agentic_workbench
+mount_agentic_workbench(app, service)

@@ -15,6 +15,7 @@ from taaib_workbench.orchestration.ports import (
     BoosterPort,
     BucketsPort,
     DirectorPort,
+    QueryExecutionPort,
     EnforcementPort,
 )
 from taaib_workbench.services.health import SourceHealthService
@@ -31,6 +32,7 @@ class WorkbenchServices:
     settings: AppSettings = field(default_factory=AppSettings)
     adapters: Dict[SourceCode, SourceAdapter] = field(default_factory=dict)
     policy_store: Optional[PolicyStore] = None
+    query_execution: Optional[QueryExecutionPort] = None
     director: Optional[DirectorPort] = None
     buckets: Optional[BucketsPort] = None
     booster: Optional[BoosterPort] = None

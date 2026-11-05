@@ -179,6 +179,8 @@ class QueryPlanResponse(BaseModel):
 
 
 class AnswerRecord(BaseModel):
+    outcome: Optional[str] = None
+    prompt_version: Optional[str] = None
     text: str
     cited_evidence_ids: List[str] = Field(default_factory=list)
     uncertainty: Optional[str] = None
@@ -200,6 +202,7 @@ class QueryExecutionResponse(BaseModel):
 
 
 class ReplayRecord(QueryExecutionResponse):
+    question: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
     release_version: Optional[str] = None
     model_route: Optional[str] = None
@@ -238,6 +241,7 @@ class PolicyUpdateRequest(BaseModel):
 
 
 class WorkbenchStatus(BaseModel):
+    execution_bound: bool = False
     release_version: str
     service_name: str
     adapters_bound: List[SourceCode] = Field(default_factory=list)

@@ -18,7 +18,7 @@ from .utils import normalize_source_code
 logger = logging.getLogger(__name__)
 
 
-def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None = None) -> WorkbenchServices:
+def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None = None, agentic_client: httpx.AsyncClient | None = None) -> WorkbenchServices:
     """Build WorkbenchServices configured for the TAAIB platform stack."""
     bindings_file = Path(__file__).resolve().parent / "bindings.json"
     source_bindings = {}
@@ -61,8 +61,9 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     # host_client is caller-owned and permits isolated transport tests of this factory.
     security = bind_ws_a_security(services, client=host_client)
     services.adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
-    # Query execution stays explicitly unbound until the existing Agentic
-    # authorities are bridged. Source diagnostics do not require a second
-    # Director or development answer/enforcement implementations.
+    from .execution import ExistingAgenticExecution
+    services.query_execution = ExistingAgenticExecution(client=agentic_client)
+    # Source diagnostics stay local; query plan/execute/replay delegate to ws-c.
+    # No competing Director or development execution ports are installed.
 
     return services

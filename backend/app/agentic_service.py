@@ -33,6 +33,8 @@ from .rag.output_contracts import (
     SensorTrigger,
     ActuatorAction,
 )
+from dataclasses import asdict
+from .rag.agentic_storygame import GROUNDED_ANSWER_PROMPT_VERSION, GROUNDED_ANSWER_SYSTEM_MESSAGE
 import os
 from .rag.agentic_helpers_utils import AgenticHelpersUtils
 
@@ -2444,7 +2446,7 @@ class AgenticService:
         "plant-floor tone. When you lack evidence for a claim, say so and suggest what data to check."
     )
 
-    def _call_llm(self, prompt: str) -> str:
+    def _call_llm(self, prompt: str, system_message: Optional[str] = None) -> str:
         """Call the LLM API and return the text response."""
         headers = {
             "Authorization": f"Bearer {LLM_API_TOKEN}",
@@ -2452,13 +2454,13 @@ class AgenticService:
         }
         data = {
             "messages": [
-                {"role": "system", "content": self._SYSTEM_MESSAGE},
+                {"role": "system", "content": system_message or self._SYSTEM_MESSAGE},
                 {"role": "user", "content": prompt},
             ]
         }
         try:
             # Increased timeout to 120s for slow LLM responses
-            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=False, timeout=120)
+            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=True, timeout=120)
             response.raise_for_status()
             result = response.json()
             # Try multiple response formats
@@ -2469,12 +2471,12 @@ class AgenticService:
                 # OpenAI format: {"choices": [{"message": {"content": "..."}}]}
                 return result["choices"][0].get("message", {}).get("content", "")
             else:
-                raise ValueError(f"Unexpected response format: {result}")
+                raise ValueError("Unexpected language-model response format")
         except requests.Timeout:
             print(f"LLM API timeout after 120s")
             raise TimeoutError("LLM API request timed out after 120 seconds")
         except Exception as e:
-            print(f"LLM API error: {e}")
+            print(f"LLM API error: {type(e).__name__}")
             raise
 
     def _parse_json_from_response(self, text: str) -> Dict[str, Any]:
@@ -2880,3 +2882,144 @@ Respond with ONLY valid JSON (no markdown, no extra text):
 
         response_text = self._call_llm(prompt)
         return self._parse_json_from_response(response_text)
+
+    def compose_workbench_answer(
+        self,
+        question: str,
+        tenant_id: str,
+        vcpps_id: str,
+        evidence: List[Dict[str, Any]],
+        gaps: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Compose a cited answer for the Five-Source Workbench through StoryGame and Enforcement."""
+        answer = self.storygame.compose_grounded_answer(
+            question=question,
+            scope={"tenant_id": tenant_id, "vcpps_id": vcpps_id},
+            evidence=evidence,
+            gaps=gaps,
+            generate=lambda prompt: self._call_llm(prompt, system_message=GROUNDED_ANSWER_SYSTEM_MESSAGE),
+            validate_citations=self.enforcement.validate_citations,
+        )
+        return {**asdict(answer), "prompt_version": GROUNDED_ANSWER_PROMPT_VERSION}
+
+    @staticmethod
+    def _require_workbench_actor(request):
+        from taaib_workbench.integration.ws_a_security import SessionActor
+        if (not isinstance(request.actor, SessionActor) or not request.actor._identity_headers
+                or request.actor.tenant_id != request.context.tenant_id):
+            raise PermissionError("Verified platform identity is required")
+
+    async def plan_workbench(self, request):
+        """Existing Director owns source choice; ws-d remains a retrieval tool."""
+        from taaib_workbench.core.ids import new_correlation_id, new_request_id
+        from taaib_workbench.domain.models import QueryPlanResponse
+        self._require_workbench_actor(request)
+        availability = await self.helpers.workbench_health(request)
+        plan = await self.director.plan_sources(request, availability)
+        return QueryPlanResponse(correlation_id=new_correlation_id(),
+            request_id=request.request_id or new_request_id(), context=request.context,
+            availability=availability, plan=plan)
+
+    async def execute_workbench(self, request):
+        """One existing Agentic lifecycle, with Helpers, Buckets and release gates.
+
+        The Seed execution controller is not called from this path. Its source
+        transports, policy utilities and response contracts remain infrastructure.
+        """
+        from taaib_workbench.domain.models import AnswerRecord, GapRecord, PolicyDecision, QueryExecutionResponse, ReplayRecord
+        from taaib_workbench.core.ids import new_request_id
+        self._require_workbench_actor(request)
+        self.bucket_store.check_workbench_capacity(int(os.getenv("WORKBENCH_MAX_ACTIVE_JOBS", "1000")))
+        context = request.context
+        now = datetime.now().replace(tzinfo=None)
+        window = context.time_window
+        job = self.bucket_store.create_job(JobScope(
+            tenant_id=context.tenant_id, user_id=request.actor.user_id, role="operator",
+            plant_id=context.vcpps_id, line_id=context.vcpps_id, process_area="", machine_ids=[],
+            time_window_start=window.start if window and window.start else now,
+            time_window_end=window.end if window and window.end else now,
+            constraints={"workbench_context": context.model_dump(mode="json"), "run_id": context.run_id}))
+        correlation_id = job.job_id
+        job.add_audit_entry("intake", "success", {"request_type": "workbench"})
+        job.update_stage(WorkflowStage.SCOPE.value)
+        try:
+            job.update_stage(WorkflowStage.EVIDENCE_PLAN.value)
+            availability = await self.helpers.workbench_health(request)
+            plan = await self.director.plan_sources(request, availability)
+            job.add_audit_entry("director", "success", {"plan": plan.model_dump(mode="json")})
+            job.update_stage(WorkflowStage.RETRIEVE.value)
+            plan, evidence, traces, policies, gaps = await self.helpers.retrieve_workbench(
+                request, plan, correlation_id, self.utils)
+            # Retain the original scoped evidence in the existing job, including
+            # rejected observations for inspection; only permitted evidence reaches Booster.
+            job.validation_results["source_evidence"] = [item.model_dump(mode="json") for item in evidence]
+            job.add_audit_entry("helpers", "success", {"evidence_ids": [item.evidence_id for item in evidence]})
+            pre_policy, pre_gaps, permitted = self.enforcement.evaluate_workbench(request, plan, evidence)
+            policies.extend(pre_policy)
+            gaps.extend(pre_gaps)
+            for item in evidence:
+                if item.evidence_id not in {e.evidence_id for e in permitted}:
+                    item.rejected_reason = item.rejected_reason or "PRE_ANSWER_WITHHELD"
+            job.update_stage(WorkflowStage.REASON.value)
+            packet = PromptPackageBuilder.build_workbench_packet(request, permitted)
+            released_ids = {item["evidence_id"] for item in packet["evidence"]}
+            released = [item for item in permitted if item.evidence_id in released_ids]
+            if packet["omitted_evidence_ids"]:
+                gaps.append(GapRecord(code="EVIDENCE_BUDGET_LIMIT", message="Evidence exceeded the bounded answer context.", required=True, severity="error"))
+            if any(g.required and g.severity in {"error", "critical"} for g in gaps):
+                answer = AnswerRecord(text="An answer was withheld because required evidence is missing or was rejected.",
+                    outcome="no_evidence", safe_next_step="Review the source gaps and selected workflow.")
+            else:
+                rows = [{"evidence_id": item.evidence_id, "source": item.source.value,
+                         "source_ref": item.source_ref, "summary": item.summary,
+                         "citations": [c.model_dump(mode="json") for c in item.citations],
+                         "document_title": item.structured_data.get("doc_title"),
+                         "confidence": item.confidence, "freshness_class": item.freshness_class.value,
+                         "reality_class": item.structured_data.get("realityClass")} for item in released]
+                result = await asyncio.to_thread(self.compose_workbench_answer,
+                    request.question, context.tenant_id, context.vcpps_id, rows,
+                    [g.model_dump(mode="json") for g in gaps])
+                answer = AnswerRecord.model_validate(result)
+                gaps.extend(GapRecord.model_validate(g) for g in result.get("gaps", []))
+            job.update_stage(WorkflowStage.ENFORCE.value)
+            passed = self.enforcement.validate_workbench_answer(answer, released_ids)
+            policies.append(PolicyDecision(policy_id="existing-agentic-post-answer",
+                result="allowed" if passed else "blocked", reason_code="POST_ANSWER_ALLOWED" if passed else "POST_ANSWER_BLOCKED",
+                message="Existing Enforcement checked released answer references."))
+            if not passed:
+                gaps.append(GapRecord(code="ANSWER_NOT_GROUNDED", required=True, severity="error",
+                    message="Answer references were rejected by Enforcement."))
+                answer = AnswerRecord(text="The answer was withheld by Enforcement.", outcome="no_evidence")
+            cited = set(answer.cited_evidence_ids)
+            for item in evidence:
+                item.contributed = item.evidence_id in cited
+            for decision in plan.decisions:
+                decision.contributed = any(e.source == decision.source and e.contributed for e in evidence)
+            infrastructure = self.helpers.workbench_infrastructure()
+            response = QueryExecutionResponse(correlation_id=correlation_id,
+                request_id=request.request_id or new_request_id(), context=context,
+                availability=availability, plan=plan, trace=traces, evidence=evidence,
+                policy_decisions=policies, gaps=gaps, answer=answer,
+                sufficiency=infrastructure.sufficiency.evaluate(plan, evidence, gaps))
+            replay = ReplayRecord(**response.model_dump(), question=request.question,
+                release_version=infrastructure.settings.release_version,
+                service_version=infrastructure.settings.release_version,
+                model_route=infrastructure.settings.model_route, ui_version=infrastructure.settings.ui_version)
+            job.validation_results["workbench_record"] = replay.model_dump(mode="json")
+            job.add_candidate_output("workbench", answer.model_dump(mode="json"))
+            job.add_audit_entry("enforcement", "pass" if passed else "blocked", {"cited_evidence_ids": answer.cited_evidence_ids})
+            job.update_stage(WorkflowStage.OUTPUT.value)
+            self.bucket_store.update_job(job)
+            return response
+        except Exception as exc:
+            job.add_audit_entry("workbench", "unavailable", {"error_type": type(exc).__name__})
+            self.bucket_store.update_job(job)
+            raise
+
+    def workbench_record(self, correlation_id):
+        """Memory-lifetime replay only; callers must reauthorize the stored scope."""
+        from taaib_workbench.domain.models import ReplayRecord
+        job = self.bucket_store.get_job(correlation_id)
+        if not job or job.is_stale() or "workbench_record" not in job.validation_results:
+            return None
+        return ReplayRecord.model_validate(job.validation_results["workbench_record"])

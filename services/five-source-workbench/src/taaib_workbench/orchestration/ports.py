@@ -9,6 +9,9 @@ from taaib_workbench.domain.models import (
     GapRecord,
     PolicyDecision,
     QueryRequest,
+    QueryPlanResponse,
+    QueryExecutionResponse,
+    ReplayRecord,
     SourceAvailability,
     SourcePlan,
 )
@@ -65,3 +68,13 @@ class ContextAuthorizerPort(Protocol):
     async def assert_context_access(
         self, actor: ActorContext, context: ContextSpine, operation: str
     ) -> None: ...
+
+
+class QueryExecutionPort(Protocol):
+    """Delegate a complete query lifecycle to the existing Agentic authority."""
+
+    async def plan(self, request: QueryRequest) -> QueryPlanResponse: ...
+
+    async def execute(self, request: QueryRequest) -> QueryExecutionResponse: ...
+
+    async def replay(self, correlation_id: str, actor: ActorContext) -> ReplayRecord: ...

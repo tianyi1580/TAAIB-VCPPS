@@ -469,3 +469,11 @@ class AgenticHelpersUtils:
         self.redacter = DataRedacter()
         self.telemetry_utils = TelemetryUtils()
         self.hash_utils = HashUtils()
+
+    @staticmethod
+    def validate_workbench_evidence(context, evidence):
+        """Reject mixed-scope envelopes before any evidence is packaged or retained."""
+        return all(item.context.tenant_id == context.tenant_id
+                   and item.context.vcpps_id == context.vcpps_id
+                   and (not item.context.run_id or item.context.run_id == context.run_id)
+                   for item in evidence)

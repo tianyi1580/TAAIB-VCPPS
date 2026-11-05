@@ -1,0 +1,319 @@
+"""Actual ws-b router → internal ws-c ingress → existing Agentic modules.
+
+Host session/membership, source transports and the LLM use isolated synthetic
+seams. Neither a Seed execution loop nor development module ports may run.
+"""
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import sys
+from unittest.mock import Mock, AsyncMock
+
+import httpx
+from fastapi import FastAPI
+import pytest
+
+from backend.app.agentic_service import AgenticService
+from backend.app.telemetry_evidence import telemetry_evidence_router
+from backend.app.workbench_api import mount_agentic_workbench
+from backend.app.workbench_runtime import build_workbench_infrastructure
+from taaib_workbench.adapters.transport import TransportResponse
+from taaib_workbench.domain.enums import SourceCode
+from taaib_workbench.integration.mount import mount_workbench
+from taaib_workbench.integration.ws_a_security import WsASecurity
+from taaib_workbench.services.execution import WorkbenchExecutionService
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'services/ws-b-knowledge-rag'))
+import workbench_bindings
+
+HEADERS = {'Authorization': 'Bearer synthetic-identity'}
+CONTEXT = {'tenant_id': 'tenant-a', 'vcpps_id': 'line-a'}
+QUESTION = 'What does the manual say about startup?'
+
+
+@pytest.fixture
+async def flow(monkeypatch):
+    state = {'tenant': 'tenant-a', 'lines': ['line-a'], 'session_ok': True,
+             'doc_status': 'active', 'approval': 'approved', 'empty': False, 'cross': False,
+             'model': 'Close the valve before startup [2].', 'source_calls': [], 'host_calls': []}
+
+    now = datetime.now(timezone.utc) - timedelta(seconds=5)
+    start = now - timedelta(hours=1)
+    state['window'] = {'start': start.isoformat(), 'end': now.isoformat()}
+    state['telemetry_packet'] = {'source': 'timescale', 'source_ref': 'sensor_telemetry',
+        'status': 'returned', 'truncated': False, 'freshness_limit_seconds': 300,
+        'scope': {'machine_ids': ['M1']}, 'items': [{'id': 'series-a', 'signal_id': 'temperature',
+        'signal_type': 'sensor', 'process_area_id': 'P1', 'machine_id': 'M1', 'points': 10,
+        'min': 0, 'max': 2, 'mean': 1, 'unit': None, 'first_observed_at': start.isoformat(), 'observed_at': now.isoformat()}]}
+    record = {'tenant': 'tenant-a', 'vcpps': 'line-a', 'run_id': 'run-a', 'sku_mode': 'all',
+        'time_window': {'start_utc': start.isoformat(), 'end_utc': now.isoformat()}}
+    store = Mock()
+    store.get_session.return_value = (record, 'memory', 'retrieved', [])
+    reader = Mock(side_effect=lambda ctx, rec: {**deepcopy(state['telemetry_packet']), 'context': ctx.model_dump(mode='json')})
+    state['telemetry_reader'] = reader
+    telemetry_app = FastAPI()
+    telemetry_app.include_router(telemetry_evidence_router(store=store,
+        session_provider=lambda **kw: {'authenticated': True, 'tenantId': state['tenant'],
+            'userId': 'operator-a', 'tenantSource': 'vcpps_api_subscription_tenant'},
+        listing_provider=lambda tenant: {'source': 'live', 'items': [{'id': l, 'tenant_id': tenant} for l in state['lines']]}, reader=reader))
+
+    async def host(request):
+        state['host_calls'].append(request)
+        if request.url.path == '/api/session':
+            if not state['session_ok'] or request.headers.get('authorization') != HEADERS['Authorization']:
+                return httpx.Response(401)
+            return httpx.Response(200, json={'authenticated': True, 'tenantId': state['tenant'],
+                'userId': 'operator-a', 'tenantSource': 'vcpps_api_subscription_tenant'})
+        if request.url.path == '/api/vcpps-list':
+            return httpx.Response(200, json={'source': 'live', 'items': [
+                {'id': line, 'tenant_id': state['tenant']} for line in state['lines']]})
+        if request.url.path == '/api/telemetry-evidence':
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=telemetry_app), base_url='http://host') as client:
+                return await client.post('/api/telemetry-evidence', content=request.content, headers=request.headers)
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(host), base_url='http://ws-a:8000') as host_client:
+        service = AgenticService()
+        infrastructure = build_workbench_infrastructure()
+        service.helpers._workbench_infrastructure = infrastructure
+
+        async def transport(request):
+            state['source_calls'].append(request)
+            if request.operation == 'describe_context':
+                payload = {'vcpps_id': 'line-a', 'available_skus': [], 'display_name': 'Selected line'}
+            else:
+                payload = {'results': [] if state['empty'] else [{'score': 0.9, 'chunk_id': 'chunk-a', 'card': {
+                    'doc_id': 'manual-a', 'doc_title': 'Startup Manual', 'text': 'Close the valve before startup.',
+                    'locations': [{'page': 3}], 'status': state['doc_status'], 'approval_status': state['approval']}}]}
+            return TransportResponse(ok=True, status_code=200, data=payload)
+
+        for code in (SourceCode.AAS, SourceCode.RAG_DOCUMENTS):
+            infrastructure.invocation.adapters[code].transport.execute = AsyncMock(side_effect=transport)
+        security = WsASecurity(client=host_client)
+        # T stays bound to the real saved-run adapter; its host transport is synthetic.
+        infrastructure.invocation.adapters[SourceCode.TELEMETRY].security = security
+        model = Mock(side_effect=lambda *args, **kwargs: state['model'])
+        monkeypatch.setattr(service, '_call_llm', model)
+        # Calling this loop would violate the production integration contract.
+        monkeypatch.setattr(WorkbenchExecutionService, 'execute', AsyncMock(side_effect=AssertionError('Seed loop ran')))
+        monkeypatch.setattr(WorkbenchExecutionService, 'plan', AsyncMock(side_effect=AssertionError('Seed loop ran')))
+        internal = FastAPI()
+        mount_agentic_workbench(internal, service, security=security)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=internal), base_url='http://ws-c:8002') as ws_c:
+            services = workbench_bindings.build_platform_workbench_services(host_client=host_client, agentic_client=ws_c)
+            api_app = FastAPI()
+            mount_workbench(api_app, prefix='/rag/workbench', services=services)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api_app), base_url='http://test') as api:
+                yield api, service, services, state, model, ws_c
+
+
+async def ask(flow, *, question=QUESTION, context=None, headers=None):
+    return await flow[0].post('/rag/workbench/query/execute', headers=HEADERS if headers is None else headers,
+        json={'question': question, 'context': context or CONTEXT,
+              'actor': {'user_id': 'browser-admin', 'roles': ['admin']}})
+
+
+async def test_real_modules_answer_retain_and_replay_without_seed_loop(flow):
+    response = await ask(flow)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'answered', json.dumps(data['gaps'])
+    assert len(data['answer']['cited_evidence_ids']) == 1
+    doc = next(e for e in data['evidence'] if e['source'] == 'R')
+    assert doc['citations'][0]['page'] == 3 and doc['contributed']
+    job = flow[1].bucket_store.get_job(data['correlation_id'])
+    assert job.scope.user_id == 'operator-a'
+    assert 'evidence_plan' in [s['stage'] for s in job.stage_history]
+    assert {p['reason_code'] for p in data['policy_decisions']} >= {'PRE_ANSWER_ALLOWED', 'POST_ANSWER_ALLOWED'}
+    assert 'synthetic-identity' not in json.dumps(data) + repr(job)
+    source_count, model_count = len(flow[3]['source_calls']), flow[4].call_count
+    replay = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()['answer'] == data['answer']
+    assert replay.json()['question'] == QUESTION
+    assert len(flow[3]['source_calls']) == source_count and flow[4].call_count == model_count
+
+
+async def test_plan_uses_existing_director_without_retrieval_or_model(flow):
+    response = await flow[0].post('/rag/workbench/query/plan', headers=HEADERS,
+        json={'question': QUESTION, 'context': CONTEXT})
+    assert response.status_code == 200, response.text
+    assert {d['source'] for d in response.json()['plan']['decisions'] if d['selected']} == {'A', 'R'}
+    assert all(call.operation == 'health' for call in flow[3]['source_calls']) and not flow[4].called
+    assert not flow[1].bucket_store.jobs
+
+
+@pytest.mark.parametrize('context,headers,code', [
+    ({'tenant_id': 'tenant-b', 'vcpps_id': 'line-a'}, HEADERS, 403),
+    ({'tenant_id': 'tenant-a', 'vcpps_id': 'other-line'}, HEADERS, 403),
+    (CONTEXT, {}, 401),
+])
+async def test_authorization_before_job_sources_and_model(flow, context, headers, code):
+    response = await ask(flow, context=context, headers=headers)
+    assert response.status_code == code, response.text
+    assert not flow[1].bucket_store.jobs and not flow[3]['source_calls'] and not flow[4].called
+
+
+async def test_ws_c_independently_authenticates_and_ignores_actor_body(flow):
+    response = await flow[5].post('/internal/workbench/query/execute', json={
+        'question': QUESTION, 'context': CONTEXT, 'actor': {'user_id': 'forged', 'roles': ['admin']}})
+    assert response.status_code == 401
+    assert not flow[1].bucket_store.jobs
+
+
+@pytest.mark.parametrize('patch', [{'empty': True}, {'doc_status': 'superseded'}, {'approval': 'pending'}])
+async def test_missing_or_ineligible_evidence_never_calls_model(flow, patch):
+    flow[3].update(patch)
+    response = await ask(flow)
+    assert response.status_code == 200, response.text
+    assert response.json()['answer']['outcome'] == 'no_evidence', response.json()
+    flow[4].assert_not_called()
+
+
+async def test_invalid_citations_use_labelled_extractive_fallback(flow):
+    flow[3]['model'] = 'Invented answer [99].'
+    response = await ask(flow)
+    assert response.status_code == 200, response.text
+    answer = response.json()['answer']
+    assert answer['outcome'] == 'extractive' and 'Invented answer' not in answer['text']
+
+
+async def test_replay_rechecks_current_membership_and_tenant(flow):
+    data = (await ask(flow)).json()
+    flow[3]['lines'] = []
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 403
+    flow[3]['lines'] = ['line-a']
+    flow[3]['tenant'] = 'tenant-b'
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 403
+
+
+async def test_no_bound_descriptive_or_erp_becomes_explicit_gap(flow):
+    response = await ask(flow, question='What is the root cause of the throughput drop?')
+    assert response.status_code == 200, response.text
+    assert response.json()['answer']['outcome'] == 'no_evidence'
+    assert any(g['source'] == 'D' for g in response.json()['gaps'])
+    flow[4].assert_not_called()
+
+
+async def test_model_outage_returns_source_passages_without_fabricated_answer(flow):
+    flow[4].side_effect = RuntimeError('synthetic-private-model-error')
+    response = await ask(flow)
+    assert response.status_code == 200
+    answer = response.json()['answer']
+    assert answer['outcome'] == 'extractive'
+    assert 'Generated answer unavailable' in answer['text']
+    assert 'synthetic-private-model-error' not in response.text
+
+
+async def test_post_answer_gate_rejects_composer_citations_outside_booster(flow, monkeypatch):
+    monkeypatch.setattr(flow[1], 'compose_workbench_answer', Mock(return_value={
+        'text': 'Forged output', 'outcome': 'answered', 'cited_evidence_ids': ['unknown-id']}))
+    response = await ask(flow)
+    assert response.status_code == 200
+    assert response.json()['answer']['outcome'] == 'no_evidence'
+    assert 'Forged output' not in response.text
+    assert any(p['reason_code'] == 'POST_ANSWER_BLOCKED' for p in response.json()['policy_decisions'])
+
+
+async def test_budget_omission_blocks_incomplete_answer_before_llm(flow, monkeypatch):
+    monkeypatch.setenv('WORKBENCH_EVIDENCE_BYTE_BUDGET', '1')
+    response = await ask(flow)
+    assert response.status_code == 200
+    assert response.json()['answer']['outcome'] == 'no_evidence'
+    assert any(g['code'] == 'EVIDENCE_BUDGET_LIMIT' for g in response.json()['gaps'])
+    flow[4].assert_not_called()
+
+
+async def test_lost_internal_identity_blocks_even_after_browser_gateway_check(flow):
+    # First actor resolution on ws-b succeeds; second independent check on ws-c fails.
+    original = flow[2].identity.actor_from_headers
+    async def expire(headers):
+        actor = await original(headers)
+        flow[3]['session_ok'] = False
+        return actor
+    flow[2].identity.actor_from_headers = expire
+    response = await ask(flow)
+    assert response.status_code == 401
+    assert not flow[1].bucket_store.jobs and not flow[4].called
+
+
+async def test_expired_job_is_not_replayed(flow):
+    data = (await ask(flow)).json()
+    flow[1].bucket_store.get_job(data['correlation_id']).last_updated_at -= timedelta(days=2)
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 404
+
+
+async def test_internal_outage_has_no_seed_fallback(flow, monkeypatch):
+    async def down(*args, **kwargs):
+        raise httpx.ReadTimeout('synthetic-internal-secret')
+    monkeypatch.setattr(flow[5], 'request', down)
+    response = await ask(flow)
+    assert response.status_code == 503 and 'synthetic-internal-secret' not in response.text
+    flow[4].assert_not_called()
+
+
+async def test_status_reports_remote_lifecycle_without_fake_module_ports(flow):
+    response = await flow[0].get('/rag/workbench/status')
+    assert response.json()['execution_bound']
+    assert flow[2].director is flow[2].buckets is flow[2].booster is flow[2].enforcement is None
+
+
+async def test_saved_telemetry_reaches_shared_workbench_flow_and_source_refs(flow):
+    flow[3]['model'] = 'Observed mean 1 with unknown units [2].'
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': flow[3]['window']}
+    response = await ask(flow, question='What is happening right now?', context=context)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'answered', json.dumps(data['gaps'])
+    source = next(item for item in data['evidence'] if item['source'] == 'T')
+    assert source['source_record_id'] == 'series-a' and source['contributed']
+    assert 'min 0' in source['summary']
+    assert flow[3]['telemetry_reader'].call_count == 1
+    assert 'synthetic-identity' not in json.dumps(data)
+
+
+@pytest.mark.parametrize('case', ['stale', 'truncated', 'empty', 'window_mismatch'])
+async def test_saved_telemetry_failure_blocks_answer_in_shared_flow(flow, case):
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': deepcopy(flow[3]['window'])}
+    packet = flow[3]['telemetry_packet']
+    if case == 'stale':
+        packet['freshness_limit_seconds'] = 1
+    elif case == 'truncated':
+        packet['truncated'] = True
+    elif case == 'empty':
+        packet.update(status='no_data', items=[])
+    else:
+        context['time_window']['start'] = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    response = await ask(flow, question='What is happening right now?', context=context)
+    assert response.status_code == 200, response.text
+    assert response.json()['answer']['outcome'] == 'no_evidence'
+    assert response.json()['sufficiency'] == 'insufficient'
+    flow[4].assert_not_called()
+    if case == 'window_mismatch':
+        flow[3]['telemetry_reader'].assert_not_called()
+
+
+async def test_bucket_capacity_fails_closed_and_expires_only_workbench_jobs(flow, monkeypatch):
+    monkeypatch.setenv('WORKBENCH_MAX_ACTIVE_JOBS', '1')
+    first = (await ask(flow)).json()
+    calls = flow[4].call_count
+    response = await ask(flow)
+    assert response.status_code == 503 and flow[4].call_count == calls
+    job = flow[1].bucket_store.get_job(first['correlation_id'])
+    job.last_updated_at -= timedelta(days=2)
+    response = await ask(flow)
+    assert response.status_code == 200
+    assert flow[1].bucket_store.get_job(first['correlation_id']) is None
+
+
+@pytest.mark.parametrize('field', ['aas_shell_id', 'aas_path', 'module_id', 'submodule_id'])
+async def test_unverified_fine_scope_mapping_blocks_without_widening(flow, field):
+    response = await ask(flow, context={**CONTEXT, field: 'narrow-selection'})
+    assert response.status_code == 422
+    assert response.json()['detail'] == 'WORKBENCH_SCOPE_MAPPING_UNAVAILABLE'
+    assert not flow[3]['source_calls'] and not flow[1].bucket_store.jobs
+    flow[4].assert_not_called()

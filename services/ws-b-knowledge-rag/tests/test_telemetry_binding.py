@@ -83,6 +83,8 @@ async def mounted(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://ws-a:8000") as upstream:
         services = workbench_bindings.build_platform_workbench_services(host_client=upstream)
+        # Explicit source-only fixture; remote Agentic execution is tested separately.
+        services.query_execution = None
         assert services.director is services.buckets is services.booster is services.enforcement is services.answer_composer is None
         services.director = DevelopmentDirector(services.registry)
         services.buckets = DevelopmentBuckets()

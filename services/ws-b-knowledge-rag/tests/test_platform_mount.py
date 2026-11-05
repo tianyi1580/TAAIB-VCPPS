@@ -40,6 +40,8 @@ async def mounted(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(host)) as upstream:
         services = workbench_bindings.build_platform_workbench_services(host_client=upstream)
+        # Explicit source-only fixture; remote Agentic execution is tested separately.
+        services.query_execution = None
         # Source calls are outside authorization tests; denied requests must not reach these hooks.
         services.health_service = Mock(side_effect=AssertionError('source health called before authorization'))
         services.invocation_manager = Mock(side_effect=AssertionError('source called before authorization'))

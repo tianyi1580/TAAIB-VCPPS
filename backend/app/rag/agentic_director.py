@@ -16,7 +16,7 @@ It implements a deterministic stage progression:
 This prevents hallucinations, unsafe outputs, and looping conversations.
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Sequence
 from enum import Enum
 from abc import ABC, abstractmethod
 from datetime import datetime
@@ -398,3 +398,53 @@ class AgenticDirector:
         if idx < len(stage_order) - 1:
             return stage_order[idx + 1]
         return WorkflowStage.PUBLISH
+
+    async def plan_sources(self, request: "QueryRequest", availability: Sequence["SourceAvailability"]) -> "SourcePlan":
+        """Additive workbench planning; legacy workflow stages retain their contracts."""
+        import json
+        import re
+        from pathlib import Path
+        from taaib_workbench.domain.enums import SourceCode, EligibilityState
+        from taaib_workbench.domain.models import SourceDecision, SourcePlan
+        rules = json.loads(Path(__file__).with_name("workbench_director_rules.json").read_text())
+        q = request.question.lower()
+        intents = rules["intent_classes"]
+        intent, selected = "context_only", {"AAS"}
+        def cue_matches(cue):
+            return re.search(r"(?<!\w)" + re.escape(cue) + r"(?!\w)", q) is not None
+        routed = False
+        for rule in rules.get("routing_rules", []):
+            if all(re.search(pattern, q) for pattern in rule["all"]) and not any(
+                    re.search(pattern, q) for pattern in rule.get("none", [])):
+                intent, selected = rule["intent"], set(rule["sources"])
+                routed = True
+                break
+        if not routed:
+            for name in ("high_stakes_signoff", "manual_lookup", "root_cause", "business_consequence", "current_state", "context_only"):
+                rule = intents[name]
+                if any(cue_matches(cue) for cue in rule["cues"]):
+                    intent = name
+                    selected.update(rule["selected_sources"])
+                    break
+            if intent == "root_cause" and any(cue_matches(c) for c in intents["manual_lookup"]["cues"]):
+                selected.add("RAG_DOCUMENTS")
+            if intent == "business_consequence" and any(cue_matches(c) for c in intents["current_state"]["cues"]):
+                selected.add("TELEMETRY")
+        ready = {item.source: item for item in availability}
+        decisions = []
+        for name, rule in rules["source_reason_codes"].items():
+            source = SourceCode[name]
+            use = name in selected
+            state = ready.get(source)
+            decisions.append(SourceDecision(
+                source=source, selected=use, required=use,
+                eligible=state.eligible if state else EligibilityState.UNKNOWN,
+                reason_code=("SIGNOFF_ALL_SOURCES" if intent == "high_stakes_signoff" else rule["selected"]) if use else rule["skipped"],
+                rationale=f"{intent}: {rule['selected'] if use else rule['skipped']}",
+                capability=rule.get("capability") if use else None,
+                parameters={"question": request.question} if use else {},
+                state="ready" if use else "skipped",
+            ))
+        return SourcePlan(intent_class=intent, confidence=1.0, decisions=decisions,
+                          required_evidence=[d.capability for d in decisions if d.selected and d.capability],
+                          plan_version=rules["version"])

@@ -178,6 +178,17 @@ class InMemoryBucketStore(BucketStore):
     def __init__(self):
         self.jobs: Dict[str, Job] = {}
     
+    def check_workbench_capacity(self, limit: int) -> None:
+        """Bound new Workbench jobs without changing legacy job lifetime."""
+        if limit < 1:
+            raise ValueError("Workbench job capacity must be positive")
+        scoped = [job for job in self.jobs.values() if "workbench_context" in job.scope.constraints]
+        for job in scoped:
+            if job.is_stale():
+                self.delete_job(job.job_id)
+        if sum(not job.is_stale() for job in scoped) >= limit:
+            raise RuntimeError("Workbench job capacity reached")
+
     def create_job(self, scope: JobScope) -> Job:
         """Create a new job."""
         job = Job(
