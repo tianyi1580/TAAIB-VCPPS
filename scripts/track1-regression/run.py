@@ -21,6 +21,8 @@ os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'backend'))
+# ws-c mounts the Workbench at import time, so its package must be importable too.
+sys.path.insert(1, str(ROOT / 'services/five-source-workbench/src'))
 
 
 def load(name, path, package=False):
