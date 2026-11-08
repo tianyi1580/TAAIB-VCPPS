@@ -110,7 +110,7 @@ deploy-database:
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
     - 'MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}"'
-    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval '\''db.version().split(".").slice(0,2).join(".")'\'' 2>/dev/null | tail -1)'
+    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval ''db.version().split(".").slice(0,2).join(".")'' 2>/dev/null | tail -1)'
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
     - 'docker exec mongo mongosh --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
