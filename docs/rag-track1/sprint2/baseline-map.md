@@ -2,7 +2,7 @@
 
 Team 6347. Drafted 31 October 2026 from the code and deployment configuration on `georgia-tech/production` `647b213`; **Confirmed** column filled in on 3 November from Tiemac's written replies on Teams and Marek's two files (`Client Files/DEPLOYED_HOST_TOPOLOGY.md`, `Client Files/BASELINE_MAP_FEEDBACK.md`), which were checked against the CI deploy lists on `main` and `docker ps` on the three hosts.
 
-The matching diagram is [diagram/TAAIB_Intelligence_Data_Flow_2026-11-03.drawio](diagram/TAAIB_Intelligence_Data_Flow_2026-11-03.drawio). Secret values and server addresses stay out of this file. Topology is confirmed for `main`; routes on our branches are not deployed until they are merged.
+The matching diagram is [diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.drawio](diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.drawio). Secret values and server addresses stay out of this file. Topology is confirmed for `main`; routes on our branches are not deployed until they are merged.
 
 ## 1. Services
 
@@ -54,6 +54,25 @@ Not covered by the 3 November replies. A reads through ws-a only: `describe_cont
 | D | Candidates: ws-a `/api/dashboard`, `/api/run-pipeline?runId=` | MongoDB `run_dashboard_outputs`, `run_pipeline_layers`, by `run_id` | Not bound; source of persisted GRASP/RL artifacts unconfirmed | |
 | R | ws-d `/rag/search`, `/rag/cards` | Knowledge cards and index, below | Bound on the branch; mock by default | Mock confirmed |
 | E | ERP Source-5 RAG API, contract 1.1 | ERP platform | Not bound; needs the X-API-Key | |
+
+### Machine names (Marek, Teams, 9 November)
+
+At the meeting Michael saw a machine shown as "M1" on the Intelligence screen, without its name. Marek: the friendly name is already available from vcpps-api, and the screen should show it next to the ID.
+
+| vcpps-api route | Returns |
+|---|---|
+| `GET /vcpps/{vcppsId}/bp/catalog`, `GET /vcpps/{vcppsId}/ambp/catalog` | `id` (e.g. `P1M1`) and `name` (e.g. "Rotary Rinser") for every machine, sensor and actuator |
+| `GET /vcpps/{vcppsId}/plc-rules/catalog` | The machine `name` |
+| `GET /vcpps/{vcppsId}/bp`, `GET /vcpps/{vcppsId}/ambp` | Profiles keyed by machine `id` only; no name |
+
+Marek's ask: where a screen uses `/bp` or `/ambp`, look the name up by `id` in the matching catalog and show it next to the ID.
+
+In the code on `georgia-tech/production` (`bb87430`), not yet checked on the running screen:
+
+- ws-a already proxies all five routes (`/api/vcpps/{vcppsId}/bp/catalog`, `/ambp/catalog`, `/plc-rules/catalog`, `/bp`, `/ambp`), and `frontend/src/api/dashboard.ts` has the fetch functions. No component calls the catalog functions.
+- The telemetry-based plant hierarchy (`/api/plant-hierarchy/v2`, also what A's `resolve_asset` returns) labels a machine with the telemetry `machineName` when the rows carry one, and otherwise with the raw telemetry machine ID. This is the likely source of "M1"; which screen Michael saw is still to confirm.
+
+Fix: task U-04 in the delivery plan.
 
 ## 4. Data stores (Tiemac's table)
 

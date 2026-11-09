@@ -1,0 +1,472 @@
+{
+  "run_at": "2026-11-08T21:26:54+00:00",
+  "commit": "2d2bffd",
+  "environment": "local stack, synthetic tenant-a / line-01, stand-in identity and platform API",
+  "matrix": [
+    {
+      "http": 200,
+      "correlation_id": "d8a89747-9375-470d-b75b-a4978a1dd51d",
+      "intent": "manual_lookup",
+      "selected": [
+        "A",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 1,
+      "answer": "To start the selected packaging line for Synthetic Line 01 (demo), select **TRAINING** on the simulation screen and confirm the virtual guard indicator is closed [2].\nNext, enter **AMBER-READY** in the demo checklist [2].\nFinally, select **Preview conveyor** and ask the facilitator to confirm the animation [2].",
+      "gaps": [],
+      "id": "Q001",
+      "question": "What is the correct startup procedure for the selected packaging line?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "0a76ffd2-ff78-4748-8235-d951a3da082f",
+      "intent": "manual_lookup",
+      "selected": [
+        "A",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 1,
+      "answer": "Before resetting simulated motor drive D11, select Pause simulation and record D11-LOCK in the local training log [2]. Confirm the virtual energy indicator reads SIMULATED ZERO before proceeding [2]. The facilitator must then acknowledge the checklist before selecting Reset preview [2].",
+      "gaps": [],
+      "id": "Q002",
+      "question": "What lockout/check steps apply before resetting the selected motor drive?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "4a8d8b93-5a2c-46a9-a718-e6cae1486981",
+      "intent": "manual_lookup",
+      "selected": [
+        "A",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 2,
+      "answer": "The operating limits in the manual that relate to the current equipment module (Synthetic Line 01) specify that the training profile permits at most **18 virtual packs per minute** for the conveyor rate, and if the preview exceeds this limit, the simulation must be paused and the facilitator consulted [3].\n\nAdditionally, the **seal-temperature alarm threshold** is set at **37 training degrees**, triggering a warning banner when reached, which requires pausing the simulation and logging the warning [5].",
+      "gaps": [],
+      "id": "Q004",
+      "question": "Which operating limits in the manual relate to the current equipment module?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "e0088a24-6046-4459-b074-0db8aed502fb",
+      "intent": "manual_lookup",
+      "selected": [
+        "A",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 1,
+      "answer": "The equipment manual defines the simulated seal-temperature alarm threshold as **37 training degrees** [2].\n\nAt or above this value, the preview displays a warning banner [2].\n\nThe operator must then select **Pause simulation** and record the warning in the local demo log [2].\n\nTraining degrees are arbitrary test units and not degrees Celsius or a production setting [2].",
+      "gaps": [],
+      "id": "Q066",
+      "question": "What does the equipment manual say about the alarm threshold?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "34a035ae-d616-4ec5-9bfa-7f385325b785",
+      "intent": "current_state",
+      "selected": [
+        "A",
+        "T"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 7,
+      "answer": "Synthetic Line 01 (demo) for tenant **tenant-a** is currently running and processing SKUs **SKU1** and **SKU2** with production horizons scheduled for shift, day, week, and month [1].\n\nThe system has recorded readings for multiple actuators and sensors over the last saved window, with the most recent observations logged at **2026-11-08T21:25:00+00:00** [2, 3, 4, 5, 6, 7]:\n\n- Actuator **A1** shows a mean value of **5.001079** across its readings [2].\n- Sensor **S1** exhibits a mean value of **0.499591** [3].\n- Actuator **A2** has a mean value of **5.002235** [4].\n- Sensor **S2** records a mean value of **50.005815** [5].\n- Actuator **A3** displays a mean value of **8.002698** [6].\n- Sensor **",
+      "gaps": [],
+      "id": "Q006",
+      "question": "What is happening right now on the selected line?",
+      "expected_sources": [
+        "A",
+        "T"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "8e39c3df-7cbd-41e4-8c71-6780a97fab28",
+      "intent": "plant_business_forecast",
+      "selected": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "unavailable",
+          "error": "ADAPTER_NOT_BOUND"
+        },
+        {
+          "source": "R",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "unavailable",
+          "error": "ADAPTER_NOT_BOUND"
+        }
+      ],
+      "outcome": "no_evidence",
+      "cited": 0,
+      "answer": "An answer was withheld because required evidence is missing or was rejected.",
+      "gaps": [
+        "SOURCE_UNAVAILABLE",
+        "SOURCE_UNAVAILABLE",
+        "REQUIRED_EVIDENCE_MISSING",
+        "REQUIRED_EVIDENCE_MISSING"
+      ],
+      "id": "Q010",
+      "question": "Is current plant operation putting business commitments at risk?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "2fdde529-465d-4c70-9912-9eb0f3bbf762",
+      "intent": "governed_diagnosis",
+      "selected": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "unavailable",
+          "error": "ADAPTER_NOT_BOUND"
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "no_evidence",
+      "cited": 0,
+      "answer": "An answer was withheld because required evidence is missing or was rejected.",
+      "gaps": [
+        "SOURCE_UNAVAILABLE",
+        "REQUIRED_EVIDENCE_MISSING",
+        "QUESTION_NOT_COVERED"
+      ],
+      "id": "Q093",
+      "question": "What sources should be used for a root-cause question?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_matches": true
+    },
+    {
+      "http": 200,
+      "correlation_id": "584156c6-f4b5-4750-a53c-c94d7d491726",
+      "intent": "governed_signoff",
+      "selected": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "unavailable",
+          "error": "ADAPTER_NOT_BOUND"
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "unavailable",
+          "error": "ADAPTER_NOT_BOUND"
+        }
+      ],
+      "outcome": "no_evidence",
+      "cited": 0,
+      "answer": "An answer was withheld because required evidence is missing or was rejected.",
+      "gaps": [
+        "SOURCE_UNAVAILABLE",
+        "SOURCE_UNAVAILABLE",
+        "REQUIRED_EVIDENCE_MISSING",
+        "REQUIRED_EVIDENCE_MISSING",
+        "QUESTION_NOT_COVERED",
+        "PLANT_AUTHORITY_NOT_BOUND"
+      ],
+      "id": "Q099",
+      "question": "Can this AI recommendation be approved for execution?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_matches": true
+    }
+  ],
+  "checks": {
+    "other_vcpps_same_tenant": {
+      "http": 200,
+      "correlation_id": "a987cc94-a6c1-4b17-9134-4a717f973e89",
+      "intent": "manual_lookup",
+      "selected": [
+        "A",
+        "R"
+      ],
+      "trace": [
+        {
+          "source": "A",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "T",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "D",
+          "status": "skipped",
+          "error": null
+        },
+        {
+          "source": "R",
+          "status": "success",
+          "error": null
+        },
+        {
+          "source": "E",
+          "status": "skipped",
+          "error": null
+        }
+      ],
+      "outcome": "answered",
+      "cited": 2,
+      "answer": "To start the selected packaging line for **vCPPS line-02 (Synthetic Line 02 demo)**, follow these steps:\n\nChoose **TRAINING** on the simulation screen, confirm the virtual guard indicator is closed, and enter **COBALT-READY** in the demo checklist [2].\nThen select **Preview conveyor** and ask the facilitator to confirm the animation [2].\n\nThe line is currently **running** with SKUs **SKU1, SKU2**, operating on **shift, day, week, and month** production horizons [1].\n\nNo real machinery, actuators, PLC, or production service is connected to this exercise [2].",
+      "gaps": []
+    },
+    "other_tenant_vcpps": {
+      "http": 403,
+      "detail": {
+        "code": "CONTEXT_UNAUTHORIZED",
+        "message": "Access to the selected context is denied.",
+        "correlation_id": "corr-9cbc14aa-5ae2-4c60-9c1b-e3567edcd64b",
+        "state": "BLOCKED"
+      }
+    },
+    "replay_same_tenant": {
+      "http": 200,
+      "same_answer": true,
+      "question": "What is the correct startup procedure for the selected packaging line?"
+    },
+    "replay_unknown_id": {
+      "http": 404
+    }
+  }
+}
