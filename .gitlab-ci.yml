@@ -4,6 +4,7 @@ stages:
 
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
+  MONGO_ADMIN_USER: "taaib-mongo-admin"
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
   MONGO_ADMIN_USER: "taaib-mongo-admin"
 
@@ -123,7 +124,7 @@ deploy-database:
     - echo "TimescaleDB schema (sensor_telemetry) auto-inits via docker-entrypoint-initdb.d on first empty volume only"
     - echo "Waiting for InfluxDB 3 to be ready..."
     - until docker exec influxdb influxdb3 --help > /dev/null 2>&1; do sleep 2; done
-    - 'INFLUX_TOK="${INFLUX_ADMIN_TOKEN:-$(docker exec influxdb printenv INFLUX_TOKEN 2>/dev/null || cat ./influxdb/admin-token.json 2>/dev/null | grep -o "\"token\": *\"[^\"]*\"" | cut -d"\"" -f4 || echo "")}"'
+    - 'INFLUX_TOK="$(grep "^INFLUX_ADMIN_TOKEN=" .env 2>/dev/null | cut -d= -f2-)"; INFLUX_TOK="${INFLUX_TOK:-$(cat ./influxdb/admin-token.json 2>/dev/null | grep -o "\"token\": *\"[^\"]*\"" | cut -d"\"" -f4)}"'
     - docker exec influxdb influxdb3 create database basyx --host http://localhost:8086 --token "$INFLUX_TOK" || echo "Database basyx already exists, skipping"
     - docker restart nginxdb
     - docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "nginxdb|oauth2-influx|influx-token|influxdb|timescaledb|oauth2-proxy" || true

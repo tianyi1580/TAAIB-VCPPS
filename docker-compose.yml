@@ -4,8 +4,8 @@ services:
     container_name: mongo
     command: mongod --wiredTigerCacheSizeGB 4
     environment:
-      MONGO_INITDB_ROOT_USERNAME: taaib-mongo-admin
-      MONGO_INITDB_ROOT_PASSWORD: 7rKxNv2mPqW9dLbT3z
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-taaib-mongo-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
     ports:
       - '27017:27017'
     volumes:
@@ -34,7 +34,7 @@ services:
       - KEYCLOAK_URL=${KEYCLOAK_URL:-https://keycloak.tiemac.com}
       - KEYCLOAK_REALM=${KEYCLOAK_REALM:-TAAIBRealm}
       - KEYCLOAK_CLIENT_ID=${KEYCLOAK_CLIENT_ID:-taaib-vcpps-public}
-      - KEYCLOAK_ALLOWED_AZP=${KEYCLOAK_ALLOWED_AZP:-taaib-vcpps-public}
+      - KEYCLOAK_ALLOWED_AZP=${KEYCLOAK_ALLOWED_AZP:-taaib-vcpps-public,taaib-vcpps}
       - EXTERNAL_API_KEY=${EXTERNAL_API_KEY:-}
       - EXTERNAL_API_CORS_ORIGINS=${EXTERNAL_API_CORS_ORIGINS:-}
       - KEYCLOAK_AUTHZ_CLIENT_ID=${KEYCLOAK_AUTHZ_CLIENT_ID:-taaib-vcpps}
@@ -386,6 +386,8 @@ services:
       - OAUTH2_PROXY_EXTRA_JWT_HEADERS=realm_access.roles
       - OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
       - OAUTH2_PROXY_SSL_INSECURE_SKIP_VERIFY=true
+      # P0 identity: keep the forwarded access token fresh (must be shorter than the Keycloak access token lifetime).
+      - OAUTH2_PROXY_COOKIE_REFRESH=4m
     ports:
       - "4183:4180"
     restart: always
@@ -402,7 +404,11 @@ services:
       - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - TAAIB_MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
-      - TAAIB_IDENTITY_MODE=${TAAIB_IDENTITY_MODE:-vcpps-url}
+      # P0 identity (nodered/cp07-p0-identity/README.md). Rollback: TAAIB_IDENTITY_MODE=vcpps-url
+      - TAAIB_IDENTITY_MODE=${TAAIB_IDENTITY_MODE:-keycloak-prefer}
+      - TAAIB_SESSION_MAX_AGE_MS=${TAAIB_SESSION_MAX_AGE_MS:-3600000}
+      - TAAIB_JWT_AZP=${TAAIB_JWT_AZP:-taaib-vcpps}
+      - TAAIB_SUPERADMIN_ANY_VCPPS=${TAAIB_SUPERADMIN_ANY_VCPPS:-true}
     ports:
       - "127.0.0.1:1880:1880"
     volumes:
