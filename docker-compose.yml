@@ -4,8 +4,8 @@ services:
     container_name: mongo
     command: mongod --wiredTigerCacheSizeGB 4
     environment:
-      MONGO_INITDB_ROOT_USERNAME: taaib-mongo-admin
-      MONGO_INITDB_ROOT_PASSWORD: 7rKxNv2mPqW9dLbT3z
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-taaib-mongo-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
     ports:
       - '27017:27017'
     volumes:
