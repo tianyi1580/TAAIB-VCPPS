@@ -19,15 +19,9 @@ RUN npm install \
 # group2-engine here — those live in the nodered_data volume (/data/node_modules).
 # group2-promotion is not installed: its load path requires omitted
 # references/group2-seed and would error on every Node-RED startup.
-COPY --chown=node-red:node-red \
-    cp122/palettes/foundation \
-    cp122/palettes/wp03-guided-0.3.4.tgz \
-    cp122/palettes/wp04 \
-    cp122/palettes/wp05 \
-    cp122/palettes/wp06 \
-    cp122/palettes/wp07 \
-    cp122/palettes/wp08 \
-    /opt/taaib-cp122-palettes/
+# Copy the whole palettes directory in one step: a multi-source COPY flattens
+# directory contents into the destination, which breaks the per-package layout.
+COPY --chown=node-red:node-red cp122/palettes/ /opt/taaib-cp122-palettes/
 RUN cd /usr/src/node-red && npm install --no-audit --no-fund --omit=dev --install-links \
     /opt/taaib-cp122-palettes/foundation \
     /opt/taaib-cp122-palettes/wp03-guided-0.3.4.tgz \
