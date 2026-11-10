@@ -14,9 +14,17 @@ body {
 }
 
 @keyframes errorPulse {
-    0% { box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.7); }
-    50% { box-shadow: 0 0 10px 2px rgba(244, 67, 54, 0.3); }
-    100% { box-shadow: 0 0 0 0 rgba(244, 67, 54, 0); }
+    0% {
+        box-shadow: 0 0 0 0 rgba(244, 67, 54, 0.7);
+    }
+
+    50% {
+        box-shadow: 0 0 10px 2px rgba(244, 67, 54, 0.3);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 rgba(244, 67, 54, 0);
+    }
 }
 
 .plc-logic-page {
@@ -261,7 +269,7 @@ body {
     color: #155724;
 }
 
-/* Actuator specific styling */  
+/* Actuator specific styling */
 .left-panel .actuator-item {
     border-left: 3px solid #dc3545;
     background: #fff8f8 !important;
@@ -298,62 +306,6 @@ body {
 .tabs {
     display: flex;
     margin-bottom: 20px;
-}
-
-.starter-prefill-banner {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-    margin: 0 0 14px 0;
-    padding: 12px 14px;
-    border: 1px solid #e6c35c;
-    border-radius: 8px;
-    background: #fff8e1;
-    color: #1c2526;
-}
-
-.starter-prefill-title {
-    margin: 0 0 4px 0;
-    font-weight: 700;
-}
-
-.starter-prefill-copy p {
-    margin: 0;
-    font-size: 0.9em;
-    line-height: 1.4;
-}
-
-.starter-prefill-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-}
-
-.starter-prefill-btn {
-    background: #eabd58;
-    color: #1c2526;
-    border: none;
-    border-radius: 6px;
-    padding: 10px 16px;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.starter-prefill-btn:hover {
-    background: #d4a846;
-}
-
-.starter-prefill-import {
-    font-size: 0.8em;
-    color: #555;
-}
-
-.starter-prefill-import input {
-    display: block;
-    margin-top: 4px;
 }
 
 .draft-action-bar {
@@ -1527,33 +1479,35 @@ button:disabled {
         flex-direction: column;
         gap: 10px;
     }
-    
-    .copy-yes-btn, .copy-no-btn {
+
+    .copy-yes-btn,
+    .copy-no-btn {
         width: 100%;
         text-align: center;
     }
-    
+
     .setting-row {
         flex-direction: column;
         align-items: flex-start;
         gap: 8px;
     }
-    
+
     .setting-row label {
         min-width: auto;
     }
-    
+
     .sku-input {
         width: 100%;
         max-width: none;
     }
-    
+
     .sku-navigation {
         flex-direction: column;
         gap: 10px;
     }
-    
-    .prev-sku-btn, .next-sku-btn {
+
+    .prev-sku-btn,
+    .next-sku-btn {
         width: 100%;
         margin: 0;
     }
@@ -1565,12 +1519,160 @@ button:disabled {
         opacity: 0;
         transform: translateY(20px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
     }
 }
 
-.current-sku-config, .copy-settings-prompt {
+.current-sku-config,
+.copy-settings-prompt {
     animation: fadeInUp 0.4s ease-out;
+}
+
+/* CP05 additive Addendum import wizard: scoped to avoid tab and editor regression */
+.addendum2-import {
+    background: #f5f9fe;
+    border: 1px solid #aac7e5;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 10px 0;
+    color: #142e4e;
+}
+
+.addendum2-toggle {
+    background: #164e86;
+    color: #fff;
+    border-radius: 5px;
+    padding: 8px 14px;
+    cursor: pointer;
+}
+
+.addendum2-body {
+    margin-top: 10px;
+    display: grid;
+    gap: 10px;
+}
+
+.addendum2-toolbar,
+.addendum2-stats,
+.addendum2-pager {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.addendum2-sheets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 5px;
+    max-height: 230px;
+    overflow: auto;
+    padding: 8px;
+    background: white;
+    border: 1px solid #d3e1ed;
+    border-radius: 5px;
+}
+
+.addendum2-sheet {
+    white-space: normal;
+    font-size: .92rem;
+}
+
+.addendum2-error {
+    border-left: 4px solid #c82333;
+    background: #fff1f0;
+    color: #811a1a;
+    padding: 8px;
+}
+
+.addendum2-notice {
+    border-left: 4px solid #168267;
+    background: #e7f7ef;
+    color: #144d39;
+    padding: 8px;
+}
+
+.addendum2-info {
+    font-size: .89rem;
+    margin: 4px 0;
+    color: #304c69;
+}
+
+.addendum2-primary {
+    background: #0065aa;
+    color: white;
+    padding: 8px 12px;
+    border-radius: 5px;
+}
+
+.addendum2-review {
+    min-width: 0;
+    display: grid;
+    gap: 10px;
+}
+
+.addendum2-review h4,
+.addendum2-review h5 {
+    margin: 5px 0;
+}
+
+.addendum2-table-wrap {
+    overflow: auto;
+    max-height: 280px;
+    background: white;
+}
+
+.addendum2-table-wrap table {
+    border-collapse: collapse;
+    min-width: 650px;
+    width: 100%;
+    font-size: .85rem;
+}
+
+.addendum2-table-wrap td,
+.addendum2-table-wrap th {
+    padding: 6px 8px;
+    border: 1px solid #d2e0eb;
+    text-align: left;
+    vertical-align: top;
+}
+
+.addendum2-table-wrap th {
+    background: #e5f1fa;
+    position: sticky;
+    top: 0;
+}
+
+.addendum2-import button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+@media(max-width:800px) {
+    .addendum2-sheets {
+        grid-template-columns: 1fr
+    }
+
+    .addendum2-toolbar {
+        align-items: stretch;
+        flex-direction: column
+    }
+}
+
+/* CP06 additive tab wrapper only; all existing tab styles unchanged. */
+.taaib-group2-host-tab {
+    padding: 0 !important;
+    min-height: 800px;
+}
+
+#taaib-group2-engine-container {
+    width: 100%;
+    min-width: 0;
+}
+
+#taaib-group2-engine-container taaib-engine-workspace {
+    width: 100%;
 }

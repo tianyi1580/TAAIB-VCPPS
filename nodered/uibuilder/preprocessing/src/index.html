@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,12 +10,16 @@
     <!-- <script type="application/javascript" src="../uibuilderfe.min.js"></script> -->
     <link rel="stylesheet" href="index.css">
 </head>
+
 <body>
     <div id="app">
-        <div class="landing-page" :style="{ backgroundImage: 'url(' + backgroundImage + ')' }">            <header class="header">                <div class="header-top">
+        <div class="landing-page" :style="{ backgroundImage: 'url(' + backgroundImage + ')' }">
+            <header class="header">
+                <div class="header-top">
                     <span class="platform-title">TAAIB - vCPPS Platform - Preprocessing</span>
                     <div class="user-info">
-                        <div>User ID: {{ userId }} | Company ID: {{ companyId }} | Simulation SMID: {{ simulationSMID }}</div>
+                        <div>User ID: {{ userId }} | Company ID: {{ companyId }} | Simulation SMID: {{ simulationSMID }}
+                        </div>
                     </div>
                     <span class="session-time">Session Time: {{ formattedSessionTime }}</span>
                     <img v-if="logo" :src="'data:image/png;base64,' + logo" class="user-logo" alt="User Logo" />
@@ -22,14 +27,17 @@
                 <div class="tiemac-divider"></div>
             </header>
             <main>
-                <h1 style="color: black;">Welcome to TAAIB - vCPPS Platform Smart Manufacturing Module</h1>                <div class="actions">                    <div class="section-header">
+                <h1 style="color: black;">Welcome to TAAIB - vCPPS Platform Smart Manufacturing Module</h1>
+                <div class="actions">
+                    <div class="section-header">
                         <div></div>
                         <h2 style="color: black;">Previous vCPPS</h2>
                         <button class="upload-logo" @click="triggerLogoUpload">Upload Logo</button>
                     </div>
                     <div class="vcpps-list">
                         <input v-model="searchQuery" placeholder="Search by user-friendly name" />
-                        <ul>                            <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
+                        <ul>
+                            <li v-for="vcpps in filteredVcpps" :key="vcpps.vcppsId">
                                 <span>{{ vcpps.userFriendlyName }} ({{ vcpps.vcppsId }}) — Created: {{ vcpps.createdAt }} — Status: {{ vcpps.status }} — AI control: {{ vcpps.aiControl || 'no' }}</span>
                                 <span>
                                     <button v-if="hasDashboard(vcpps)" @click="openDashboard(vcpps)">Dashboard</button>
@@ -44,11 +52,7 @@
                 </div>
             </main>
             <!-- Delete simulation confirm (same scope as dashboard /deletesimulation) -->
-            <div
-                v-if="deleteConfirmTarget"
-                class="delete-modal-overlay"
-                @click.self="closeDeleteConfirm"
-            >
+            <div v-if="deleteConfirmTarget" class="delete-modal-overlay" @click.self="closeDeleteConfirm">
                 <div class="delete-modal">
                     <h3>Delete simulation?</h3>
                     <p>
@@ -57,7 +61,8 @@
                     </p>
                     <ul>
                         <li>Simulation configuration in MongoDB (SimulationHistory)</li>
-                        <li>All vCPPS runtime instances and their history (<code>vcpps</code>, <code>vcpps_states</code>)</li>
+                        <li>All vCPPS runtime instances and their history (<code>vcpps</code>,
+                            <code>vcpps_states</code>)</li>
                         <li>BaSyx shells and simulation-scoped submodels</li>
                     </ul>
                     <p class="delete-modal-warning">
@@ -91,4 +96,5 @@
     </div>
     <script src="index.js"></script>
 </body>
+
 </html>
