@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>TAAIB - vCPPS Platform Dashboard</title>    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+    <title>TAAIB - vCPPS Platform Dashboard</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
     <script src="/uibuilder/uibuilder.iife.min.js"></script>
     <!-- <script src="../uibuilderfe.min.js"></script> -->
     <!-- Temporarily disabled charts -->
@@ -13,6 +15,7 @@
     <script type="text/javascript" src="https://unpkg.com/tabulator-tables@6.3.0/dist/js/tabulator.min.js"></script>
     <link rel="stylesheet" href="index.css">
 </head>
+
 <body>
     <div id="app">
         <div class="dashboard-page">
@@ -36,7 +39,9 @@
                             <div class="summary-icon">📦</div>
                             <div class="summary-content">
                                 <div class="summary-label">Total Production</div>
-                                <div class="summary-value">{{ getTotalProduction() }}</div>
+                                <div class="summary-value">{{ getTotalProduction()
+                                    }}<span v-if="getProductionUnit()" class="count-unit"> {{ getProductionUnit() }}</span>
+                                </div>
                             </div>
                         </div>
                         <div class="summary-card">
@@ -69,10 +74,16 @@
 
                 <div class="vcpps-info">
                     <h2>vCPPS Information</h2>
-                    <p>Simulation model time: <strong>{{ formatSimulationTimeReadable(simulationTime) }}</strong> <span class="info-tip" title="Internal model clock. It increases by cycleTimeSeconds * simulationSpeedMultiplier every cycle.">i</span></p>
-                    <p>Elapsed model time: <strong>{{ formatNumber(elapsedSimulationDays) }} days</strong> <span class="info-tip" title="Calculated as simulationTime / 86400.">i</span></p>
-                    <p>Current simulation day index: <strong>{{ formatNumber(simulationDayIndex) }}</strong> <span class="info-tip" title="Day counter from model time. 0 is first simulation day; increments every 86400 model seconds.">i</span></p>
-                    <p v-if="plannedProductionDays > 0">Planned production horizon: <strong>{{ formatNumber(plannedProductionDays) }} days</strong> (daily mode stop limit)</p>
+                    <p>Simulation model time: <strong>{{ formatSimulationTimeReadable(simulationTime) }}</strong>
+                        <span class="info-tip" title="Internal model clock. It increases by cycleTimeSeconds * simulationSpeedMultiplier every cycle.">i</span>
+                    </p>
+                    <p>Elapsed model time: <strong>{{ formatNumber(elapsedSimulationDays) }} days</strong>
+                        <span class="info-tip" title="Calculated as simulationTime / 86400.">i</span></p>
+                    <p>Current simulation day index: <strong>{{ formatNumber(simulationDayIndex) }}</strong>
+                        <span class="info-tip" title="Day counter from model time. 0 is first simulation day; increments every 86400 model seconds.">i</span>
+                    </p>
+                    <p v-if="plannedProductionDays > 0">Planned production horizon:
+                        <strong>{{ formatNumber(plannedProductionDays) }} days</strong> (daily mode stop limit)</p>
                     <p v-else>Planned production horizon: Not set (0 = no day-limit stop)</p>
                     <p>Simulation Runtime (real wall clock): <strong>{{ formattedVcppsDuration }}</strong></p>
                     <p>Simulation Speed Multiplier: <strong>{{ formatNumber(simulationSpeedMultiplier) }}x</strong></p>
@@ -80,11 +91,15 @@
                     <p>Current Simulation Cycles: <strong>{{ formatNumber(actualTime) }}</strong> cycles done</p>
                     <p>SKU Switching Mode: <strong>{{ skuSwitchingMode }}</strong></p>
                     <p>Simulation Status: <strong>{{ status }}</strong></p>
-                    <p>AI control: <strong>{{ aiControl }}</strong> <span v-if="aiControl === 'yes'" class="ai-control-on">(supervised)</span><span v-else class="ai-control-off">(user)</span></p>
+                    <p>AI control: <strong>{{ aiControl }}</strong>
+                        <span v-if="aiControl === 'yes'" class="ai-control-on">(supervised)</span><span v-else class="ai-control-off">(user)</span>
+                    </p>
                     <p class="active-sku">Currently Active SKU: {{ activeSku }}</p>
-                    <div v-if="dailyProductionHistoryRecent && dailyProductionHistoryRecent.length" class="daily-history-block">
+                    <div v-if="dailyProductionHistoryRecent && dailyProductionHistoryRecent.length"
+                        class="daily-history-block">
                         <h3>Recent closed simulation days (daily mode history)</h3>
-                        <p class="hint">Each row is one simulation day after rollover: per-SKU daily total, target, % of plan. Shortfalls stay in history only; next day starts at 0.</p>
+                        <p class="hint">Each row is one simulation day after rollover: per-SKU daily total, target, % of
+                            plan. Shortfalls stay in history only; next day starts at 0.</p>
                         <ul class="daily-history-list">
                             <li v-for="(row, i) in dailyProductionHistoryRecent" :key="i">
                                 Day {{ row.simulationDay }} —
@@ -98,17 +113,35 @@
                     <div v-if="skuProduction && Object.keys(skuProduction).length > 0">
                         <div v-for="(data, skuName) in skuProduction" :key="skuName" class="sku-stats">
                             <h3>{{ skuName }}</h3>
-                            <p class="kv-row"><span class="kv-label">Current Mode:</span><span class="kv-value">{{ skuSwitchingMode === 'daily' ? 'Daily target switching' : 'Total target switching' }}</span></p>
+                            <p class="kv-row">
+                                <span class="kv-label">Current Mode:</span><span class="kv-value">{{ skuSwitchingMode === 'daily' ? 'Daily target switching' : 'Total target switching' }}</span>
+                            </p>
 
-                            <p v-if="skuSwitchingMode === 'total'" class="kv-row"><span class="kv-label">Total Production:</span><span class="kv-value">{{ formatNumber(data.total || 0) }}</span></p>
-                            <p v-if="skuSwitchingMode === 'total'" class="kv-row"><span class="kv-label">Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuTotalTarget(data)) : 'Not set' }}</span></p>
-                            <p v-if="skuSwitchingMode === 'total'" class="kv-row"><span class="kv-label">Progress to Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuPercentOfTarget(data.total || 0, getSkuTotalTarget(data))) + '%' : 'n/a' }}</span></p>
-                            <p v-if="skuSwitchingMode === 'total'" class="kv-row"><span class="kv-label">Remaining to Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuRemaining(data.total || 0, getSkuTotalTarget(data))) : 'n/a' }}</span></p>
+                            <p v-if="skuSwitchingMode === 'total'" class="kv-row">
+                                <span class="kv-label">Total Production:</span><span class="kv-value">{{ formatNumber(data.total || 0) }}<span v-if="data.unit"> {{ data.unit }}</span></span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'total'" class="kv-row">
+                                <span class="kv-label">Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuTotalTarget(data)) : 'Not set' }}</span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'total'" class="kv-row">
+                                <span class="kv-label">Progress to Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuPercentOfTarget(data.total || 0, getSkuTotalTarget(data))) + '%' : 'n/a' }}</span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'total'" class="kv-row">
+                                <span class="kv-label">Remaining to Total Target:</span><span class="kv-value">{{ getSkuTotalTarget(data) > 0 ? formatNumber(getSkuRemaining(data.total || 0, getSkuTotalTarget(data))) : 'n/a' }}</span>
+                            </p>
 
-                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row"><span class="kv-label">Daily Production (today):</span><span class="kv-value">{{ formatNumber(data.dailyTotal || 0) }}</span></p>
-                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row"><span class="kv-label">Daily Target:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuDailyTarget(data)) : 'Not set' }}</span></p>
-                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row"><span class="kv-label">Progress to Daily Target:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuPercentOfTarget(data.dailyTotal || 0, getSkuDailyTarget(data))) + '%' : 'n/a' }}</span></p>
-                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row"><span class="kv-label">Remaining Today:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuRemaining(data.dailyTotal || 0, getSkuDailyTarget(data))) : 'n/a' }}</span></p>
+                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row">
+                                <span class="kv-label">Daily Production (today):</span><span class="kv-value">{{ formatNumber(data.dailyTotal || 0) }}</span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row">
+                                <span class="kv-label">Daily Target:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuDailyTarget(data)) : 'Not set' }}</span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row">
+                                <span class="kv-label">Progress to Daily Target:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuPercentOfTarget(data.dailyTotal || 0, getSkuDailyTarget(data))) + '%' : 'n/a' }}</span>
+                            </p>
+                            <p v-if="skuSwitchingMode === 'daily'" class="kv-row">
+                                <span class="kv-label">Remaining Today:</span><span class="kv-value">{{ getSkuDailyTarget(data) > 0 ? formatNumber(getSkuRemaining(data.dailyTotal || 0, getSkuDailyTarget(data))) : 'n/a' }}</span>
+                            </p>
                         </div>
                     </div>
                     <p v-else>No SKU production data available.</p>
@@ -121,7 +154,8 @@
                             <div v-for="(machine, machineName) in process" :key="machineName">
                                 <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                 <div v-for="(sensor, sensorKey) in machine" :key="sensorKey">
-                                    <p>{{ formatComponentStateLabel(processId, machineName, sensorKey) }}: {{ formatNumber(sensor.currentValue) }} {{ sensor.unit || '' }}</p>
+                                    <p>{{ formatComponentStateLabel(processId, machineName, sensorKey) }}: {{
+                                        formatNumber(sensor.currentValue) }} {{ sensor.unit || '' }}</p>
                                     <!-- Temporarily disabled charts -->
                                     <!-- <canvas :id="'chart-' + processId + '-' + machineName + '-' + sensorKey"></canvas> -->
                                 </div>
@@ -138,27 +172,28 @@
                             <div v-for="(machine, machineName) in process" :key="machineName">
                                 <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                 <div v-for="(actuator, actuatorName) in machine" :key="actuatorName">
-                                    <p>{{ formatComponentStateLabel(processId, machineName, actuatorName) }}: {{ formatActuatorValue(actuator.currentValue, actuator.unit) }}</p>
+                                    <p>{{ formatComponentStateLabel(processId, machineName, actuatorName) }}: {{
+                                        formatActuatorValue(actuator.currentValue, actuator.unit) }}</p>
                                 </div>
                             </div>
                         </div>
                     </div>
                     <p v-else>No actuator states available.</p>
-                </div>                <div class="production-counts">
+                </div>
+                <div class="production-counts">
                     <h2>Production Counts ({{ activeSku }})</h2>
                     <div v-if="currentSkuProductionCounts && Object.keys(currentSkuProductionCounts).length > 0">
                         <div v-for="(machines, processId) in currentSkuProductionCounts" :key="processId"
-                             class="process-area-section">
+                            class="process-area-section">
                             <h3>{{ formatProcessAreaDisplay(processId) }}</h3>
 
                             <!-- Show grouped machine production (combined total) -->
                             <div v-if="Object.values(groupedProductionCounts).some(g => g.processArea === processId)"
-                                 class="machine-groups-section">
+                                class="machine-groups-section">
                                 <h4>🔗 Machine Groups (Combined Production)</h4>
                                 <div class="production-grid">
                                     <div v-for="(groupData, groupKey) in groupedProductionCounts" :key="groupKey"
-                                         v-if="groupData.processArea === processId"
-                                         class="production-card group-card">
+                                        v-if="groupData.processArea === processId" class="production-card group-card">
                                         <div class="production-header">
                                             <h4>Group: {{ groupData.groupId }}</h4>
                                             <span class="group-badge">{{ groupData.machines.length }} machines</span>
@@ -172,7 +207,7 @@
                                         </div>
                                         <div class="group-breakdown">
                                             <div v-for="(count, machineName) in groupData.machineCounts"
-                                                 :key="machineName" class="breakdown-item">
+                                                :key="machineName" class="breakdown-item">
                                                 <span class="breakdown-label">{{ formatMachineDisplay(groupData.processArea, machineName) }}:</span>
                                                 <span class="breakdown-value">{{ formatNumber(count) }}</span>
                                             </div>
@@ -186,7 +221,7 @@
                                 Individual Machine Production</h4>
                             <div class="production-grid">
                                 <div v-for="(machineData, machineName) in machines" :key="machineName"
-                                     class="production-card">
+                                    class="production-card">
                                     <div class="production-header">
                                         <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                         <span class="production-mode-badge" :class="machineData.mode || 'discrete'">
@@ -195,7 +230,7 @@
                                     </div>
                                     <div class="production-value">
                                         <span class="count-value">{{ formatNumber(machineData.count || 0) }}</span>
-                                        <span class="count-unit">{{ machineData.unit || 'parts' }}</span>
+                                        <span class="count-unit">{{ machineData.unit || 'units' }}</span>
                                     </div>
                                     <!-- Show production rate if available -->
                                     <div v-if="machineData.rate" class="production-rate">
@@ -212,20 +247,21 @@
                             </div>
                         </div>
                     </div>
-                <div v-else class="no-data-message">
-                    <p>⚠️ No production data available for {{ activeSku }}</p>
-                    <small>Production will be displayed once machines start processing.</small>
-                </div>
+                    <div v-else class="no-data-message">
+                        <p>⚠️ No production data available for {{ activeSku }}</p>
+                        <small>Production will be displayed once machines start processing.</small>
+                    </div>
                 </div>
                 <div class="defect-counts">
                     <h2>Defect Counts</h2>
-                    <div v-if="defectStatus && defectStatus[activeSku] && Object.keys(defectStatus[activeSku]).length > 0">
+                    <div
+                        v-if="defectStatus && defectStatus[activeSku] && Object.keys(defectStatus[activeSku]).length > 0">
                         <div v-for="(machines, processId) in defectStatus[activeSku]" :key="processId"
-                             class="process-area-section">
+                            class="process-area-section">
                             <h3>{{ formatProcessAreaDisplay(processId) }}</h3>
                             <div class="defect-grid">
                                 <div v-for="(defectInfo, machineName) in machines" :key="machineName"
-                                     class="defect-card" :class="{ 'has-defects': (defectInfo.count || 0) > 0 }">
+                                    class="defect-card" :class="{ 'has-defects': (defectInfo.count || 0) > 0 }">
                                     <div class="defect-header">
                                         <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                         <span v-if="(defectInfo.count || 0) > 0" class="defect-alert">⚠️</span>
@@ -243,7 +279,7 @@
                                     </div>
                                     <!-- Calculate and show defect rate if production data is available -->
                                     <div v-if="currentSkuProductionCounts && currentSkuProductionCounts[processId] && currentSkuProductionCounts[processId][machineName]"
-                                         class="defect-rate">
+                                        class="defect-rate">
                                         <span class="rate-label">Quality Rate:</span>
                                         <span class="rate-value"
                                               :class="getQualityRateClass(defectInfo.count || 0, currentSkuProductionCounts[processId][machineName].count || 0)">
@@ -301,7 +337,8 @@
                         <!-- Individual Machine States -->
                         <div v-for="(process, processId) in machineStates" :key="processId">
                             <h3>{{ formatProcessAreaDisplay(processId) }}</h3>
-                            <div v-for="(machine, machineName) in process" :key="machineName" class="machine-state-card">
+                            <div v-for="(machine, machineName) in process" :key="machineName"
+                                class="machine-state-card">
                                 <div class="machine-header">
                                     <h4>{{ formatMachineDisplay(processId, machineName) }}</h4>
                                     <span class="state-badge" :class="'severity-' + machine.severity">
@@ -330,7 +367,7 @@
                                             </span>
                                         </div>
                                         <div v-if="machine.workProgress !== undefined && machine.workProgress > 0 && machine.productionMode === 'discrete'"
-                                             class="detail-item">
+                                            class="detail-item">
                                             <span class="detail-label">Work Progress:</span>
                                             <span class="detail-value highlight">{{ (machine.workProgress * 100).toFixed(1)
                                                 }}%</span>
@@ -342,26 +379,26 @@
                                     </div>
 
                                     <div v-if="machine.details && (machine.details.defectCount !== undefined || machine.details.inputBin !== undefined || machine.details.outputBin !== undefined)"
-                                         class="state-details">
+                                        class="state-details">
                                         <div v-if="machine.details.defectCount !== undefined && machine.details.defectCount > 0"
-                                             class="detail-item">
+                                            class="detail-item">
                                             <span class="detail-label">Defects:</span>
                                             <span class="detail-value error">{{ machine.details.defectCount }}</span>
                                         </div>
                                         <div v-if="machine.details.defectRate !== undefined && machine.details.defectRate > 0"
-                                             class="detail-item">
+                                            class="detail-item">
                                             <span class="detail-label">Defect Rate:</span>
                                             <span class="detail-value error">{{ machine.details.defectRate.toFixed(1)
                                                 }}%</span>
                                         </div>
                                         <div v-if="machine.details.inputBin !== undefined && machine.details.inputBin === 0"
-                                             class="detail-item">
+                                            class="detail-item">
                                             <span class="detail-label">Input Bin:</span>
                                             <span class="detail-value warning">{{ machine.details.inputBin
                                                 }}/{{ machine.details.inputCapacity }}</span>
                                         </div>
                                         <div v-if="machine.details.outputBin !== undefined && machine.details.outputBin >= machine.details.outputCapacity"
-                                             class="detail-item">
+                                            class="detail-item">
                                             <span class="detail-label">Output Bin:</span>
                                             <span class="detail-value warning">{{ machine.details.outputBin }}/{{ machine.details.outputCapacity }}</span>
                                         </div>
@@ -376,9 +413,8 @@
                 <div class="wip-bin-counts">
                     <h2>WIP Bin Counts</h2>
                     <div v-if="wipBinStatus && Object.keys(wipBinStatus).length > 0" class="wip-grid">
-                        <div v-for="(bin, binName) in wipBinStatus" :key="binName"
-                             class="wip-card"
-                             :class="getWipStatusClass(bin.currentValue, bin.capacity)">
+                        <div v-for="(bin, binName) in wipBinStatus" :key="binName" class="wip-card"
+                            :class="getWipStatusClass(bin.currentValue, bin.capacity)">
                             <div class="wip-header">
                                 <h4>{{ binName }}</h4>
                                 <span class="wip-icon">{{ getWipIcon(bin.currentValue, bin.capacity) }}</span>
@@ -390,7 +426,7 @@
                             </div>
                             <div class="wip-progress-bar">
                                 <div class="wip-progress-fill"
-                                     :style="{ width: getWipPercentage(bin.currentValue, bin.capacity) + '%' }">
+                                    :style="{ width: getWipPercentage(bin.currentValue, bin.capacity) + '%' }">
                                 </div>
                             </div>
                             <div class="wip-status-text">
@@ -403,7 +439,7 @@
                         <small>Work-in-progress inventory levels will appear here.</small>
                     </div>
                 </div>
-                
+
                 <div class="execution-logs">
                     <h2>Execution Logs</h2>
                     <div class="log-entries">
@@ -449,12 +485,12 @@
                     <div id="machine-table"></div>
                 </div>
             </main>
-            
+
             <!-- AMBP (Advanced Machine Behavior Profile) Section - Full Width -->
             <section class="ambp-full-section" v-if="showAmbpSection">
                 <div class="ambp-container">
                     <h2>Advanced Machine Behavior Profiles (AMBP)</h2>
-                    
+
                     <div class="ambp-grid">
                         <!-- AMBP Status Overview -->
                         <div class="ambp-status-card">
@@ -463,29 +499,35 @@
                                 <p>Status: <span :class="(ambpStatus.enabled || hasConfiguredAmbp) ? 'status-enabled' : 'status-disabled'">
                                     {{ (ambpStatus.enabled || hasConfiguredAmbp) ? 'Active' : 'Inactive' }}
                                 </span></p>
-                                <p>Machines with AMBP: {{ ambpStatus.processedMachines || Object.keys(ambpConfigs || {}).length || 0 }}</p>
+                                <p>Machines with AMBP: {{ ambpStatus.processedMachines || Object.keys(ambpConfigs ||
+                                    {}).length || 0 }}</p>
                                 <p>Statistical Distributions: <span :class="ambpStatus.statisticalDistributionsActive ? 'status-enabled' : 'status-disabled'">
                                     {{ ambpStatus.statisticalDistributionsActive ? 'Active' : 'Inactive' }}
                                 </span></p>
-                                <p>Last Update: {{ ambpStatus.lastUpdate ? new Date(ambpStatus.lastUpdate).toLocaleString() : 'N/A' }}</p>
+                                <p>Last Update: {{ ambpStatus.lastUpdate ? new
+                                    Date(ambpStatus.lastUpdate).toLocaleString() : 'N/A' }}</p>
                             </div>
                         </div>
 
                         <!-- Statistical Data Summary -->
-                        <div class="statistical-summary-card" v-if="statisticalData && (statisticalData.totalEnabledComponents || hasConfiguredAmbp)">
+                        <div class="statistical-summary-card"
+                            v-if="statisticalData && (statisticalData.totalEnabledComponents || hasConfiguredAmbp)">
                             <h3>Statistical Summary</h3>
                             <p>Total AMBP Components: {{ statisticalData.totalEnabledComponents || 0 }}</p>
-                            <p v-if="statisticalData.configuredOnly && !ambpStatus.statisticalDistributionsActive" class="config-hint">
+                            <p v-if="statisticalData.configuredOnly && !ambpStatus.statisticalDistributionsActive"
+                                class="config-hint">
                                 <em>Configured models — runtime values appear after simulation start.</em>
                             </p>
                             <div v-if="statisticalData.componentBreakdown" class="component-breakdown">
                                 <h4>Component Breakdown:</h4>
                                 <ul>
                                     <li>MTTF Models: {{ statisticalData.componentBreakdown.mttf || 0 }}</li>
-                                    <li>Liquid Flow Models: {{ statisticalData.componentBreakdown.liquidFlow || 0 }}</li>
+                                    <li>Liquid Flow Models: {{ statisticalData.componentBreakdown.liquidFlow || 0 }}
+                                    </li>
                                     <li>Energy Models: {{ statisticalData.componentBreakdown.energy || 0 }}</li>
                                     <li>Quality Models: {{ statisticalData.componentBreakdown.quality || 0 }}</li>
-                                    <li>Supply Chain Models: {{ statisticalData.componentBreakdown.supplyChain || 0 }}</li>
+                                    <li>Supply Chain Models: {{ statisticalData.componentBreakdown.supplyChain || 0 }}
+                                    </li>
                                 </ul>
                             </div>
                             <div v-if="ambpStatus && ambpStatus.distributionTypes" class="distribution-types">
@@ -504,14 +546,18 @@
                     <div class="behavior-profiles-section" v-if="hasRuntimeBehaviorProfiles">
                         <h3>Active Behavior Profiles</h3>
                         <div class="behavior-profiles-grid">
-                            <div v-for="(profile, machineKey) in behaviorProfiles" :key="machineKey" class="behavior-profile-card">
-                                <h4>{{ formatProcessAreaDisplay(profile.processArea) }} — {{ formatMachineDisplay(profile.processArea, profile.machineName) }}</h4>
+                            <div v-for="(profile, machineKey) in behaviorProfiles" :key="machineKey"
+                                class="behavior-profile-card">
+                                <h4>{{ formatProcessAreaDisplay(profile.processArea) }} — {{
+                                    formatMachineDisplay(profile.processArea, profile.machineName) }}</h4>
                                 <p>Status: <span class="status-enabled">Active</span></p>
-                                <p>Last Update: {{ profile.lastUpdate ? new Date(profile.lastUpdate).toLocaleString() : 'N/A' }}</p>
-                                
+                                <p>Last Update: {{ profile.lastUpdate ? new Date(profile.lastUpdate).toLocaleString() :
+                                    'N/A' }}</p>
+
                                 <!-- Show AMBP sensor data -->
                                 <div v-if="profile.sensors" class="sensor-data">
-                                    <div v-for="(sensor, sensorName) in profile.sensors" :key="sensorName" class="sensor-item">
+                                    <div v-for="(sensor, sensorName) in profile.sensors" :key="sensorName"
+                                        class="sensor-item">
                                         <div class="sensor-header">
                                             <span class="sensor-name">
                                                 {{ sensorName.replace('AMBP_MTTF_', '').replace('AMBP_', '') }}:
@@ -523,10 +569,13 @@
                                         </div>
                                         <!-- Show analysis details if available -->
                                         <div v-if="sensor.analysis" class="analysis-info">
-                                            <div class="analysis-badge" :class="sensor.analysis.confidence + '-confidence'">
-                                                {{ sensor.analysis.dataSource }} ({{ sensor.analysis.confidence }} confidence)
+                                            <div class="analysis-badge"
+                                                :class="sensor.analysis.confidence + '-confidence'">
+                                                {{ sensor.analysis.dataSource }} ({{ sensor.analysis.confidence }}
+                                                confidence)
                                             </div>
-                                            <div v-if="sensor.analysis.dataSource === 'historical'" class="historical-details">
+                                            <div v-if="sensor.analysis.dataSource === 'historical'"
+                                                class="historical-details">
                                                 <small>
                                                     📊 {{ sensor.analysis.historicalDataPoints }} data points
                                                     <!-- Show component-level MTTF interpretation -->
@@ -539,105 +588,156 @@
                                                     </span>
                                                 </small>
                                                 <!-- Show component-level MTTF details -->
-                                                <div v-if="sensorName.includes('MTTF') && sensor.analysis.mttfDetails && !sensorName.includes('System_MTTF')" class="mttf-details">
-                                                    <div class="mttf-component-info" v-if="sensor.analysis.componentType && sensor.analysis.componentMultiplier">
+                                                <div v-if="sensorName.includes('MTTF') && sensor.analysis.mttfDetails && !sensorName.includes('System_MTTF')"
+                                                    class="mttf-details">
+                                                    <div class="mttf-component-info"
+                                                        v-if="sensor.analysis.componentType && sensor.analysis.componentMultiplier">
                                                         <strong>Component Analysis: {{ sensor.analysis.componentType }}</strong>
                                                         <div class="component-details">
                                                             <p class="component-type">
-                                                                <em>Type:</em> 
+                                                                <em>Type:</em>
                                                                 <span :class="sensor.analysis.componentType.includes('Sensor') ? 'sensor-type' : 'actuator-type'">
                                                                     {{ sensor.analysis.componentType.includes('Sensor') ? 'Sensor' : 'Actuator' }}
                                                                 </span>
                                                             </p>
                                                             <p class="reliability-factor">
-                                                                <em>Reliability Factor:</em> {{ sensor.analysis.componentMultiplier ? (sensor.analysis.componentMultiplier * 100).toFixed(0) : 'N/A' }}%
+                                                                <em>Reliability Factor:</em> {{
+                                                                sensor.analysis.componentMultiplier ?
+                                                                (sensor.analysis.componentMultiplier * 100).toFixed(0) :
+                                                                'N/A' }}%
                                                                 <small>({{ sensor.analysis.componentMultiplier && sensor.analysis.componentMultiplier > 1 ? 'More reliable' : sensor.analysis.componentMultiplier && sensor.analysis.componentMultiplier < 1 ? 'Less reliable' : 'Baseline' }} than average)</small>
                                                             </p>
                                                         </div>
                                                     </div>
-                                                    <div class="mttf-parameters" v-if="sensor.analysis.mttfDetails && sensor.analysis.mttfDetails.failureMode">
+                                                    <div class="mttf-parameters"
+                                                        v-if="sensor.analysis.mttfDetails && sensor.analysis.mttfDetails.failureMode">
                                                         <strong>MTTF Analysis:</strong>
                                                         <ul>
-                                                            <li>Failure Mode: {{ sensor.analysis.mttfDetails.failureMode || 'N/A' }}</li>
+                                                            <li>Failure Mode: {{ sensor.analysis.mttfDetails.failureMode
+                                                                || 'N/A' }}</li>
                                                             <!-- Show Weibull parameters only for Weibull distribution -->
-                                                            <li v-if="sensor.analysis.mttfDetails.distributionUsed === 'weibull'">
-                                                                Weibull β: {{ sensor.analysis.mttfDetails.weibullShape ? sensor.analysis.mttfDetails.weibullShape.toFixed(2) : 'N/A' }}
+                                                            <li
+                                                                v-if="sensor.analysis.mttfDetails.distributionUsed === 'weibull'">
+                                                                Weibull β: {{ sensor.analysis.mttfDetails.weibullShape ?
+                                                                sensor.analysis.mttfDetails.weibullShape.toFixed(2) :
+                                                                'N/A' }}
                                                             </li>
-                                                            <li v-if="sensor.analysis.mttfDetails.distributionUsed === 'weibull'">
-                                                                Weibull η: {{ sensor.analysis.mttfDetails.weibullScale ? sensor.analysis.mttfDetails.weibullScale.toFixed(0) : 'N/A' }} cycles
+                                                            <li
+                                                                v-if="sensor.analysis.mttfDetails.distributionUsed === 'weibull'">
+                                                                Weibull η: {{ sensor.analysis.mttfDetails.weibullScale ?
+                                                                sensor.analysis.mttfDetails.weibullScale.toFixed(0) :
+                                                                'N/A' }} cycles
                                                             </li>
                                                             <!-- Show Poisson parameters only for Poisson distribution -->
-                                                            <li v-if="sensor.analysis.mttfDetails.distributionUsed === 'poisson'">
-                                                                Poisson λ: {{ sensor.analysis.mttfDetails.poissonRate ? sensor.analysis.mttfDetails.poissonRate.toFixed(6) : 'N/A' }}
+                                                            <li
+                                                                v-if="sensor.analysis.mttfDetails.distributionUsed === 'poisson'">
+                                                                Poisson λ: {{ sensor.analysis.mttfDetails.poissonRate ?
+                                                                sensor.analysis.mttfDetails.poissonRate.toFixed(6) :
+                                                                'N/A' }}
                                                             </li>
-                                                            <li v-if="sensor.analysis.mttfDetails.distributionUsed === 'poisson'">
-                                                                MTTF: {{ sensor.currentValue ? sensor.currentValue.toFixed(0) : 'N/A' }} cycles (1/λ)
+                                                            <li
+                                                                v-if="sensor.analysis.mttfDetails.distributionUsed === 'poisson'">
+                                                                MTTF: {{ sensor.currentValue ?
+                                                                sensor.currentValue.toFixed(0) : 'N/A' }} cycles (1/λ)
                                                             </li>
-                                                            <li>Sensor Condition: {{ sensor.analysis.mttfDetails.sensorCondition ? (sensor.analysis.mttfDetails.sensorCondition * 100).toFixed(0) : 'N/A' }}%</li>
+                                                            <li>Sensor Condition: {{
+                                                                sensor.analysis.mttfDetails.sensorCondition ?
+                                                                (sensor.analysis.mttfDetails.sensorCondition *
+                                                                100).toFixed(0) : 'N/A' }}%</li>
                                                         </ul>
                                                     </div>
                                                     <!-- Show data sources used -->
                                                     <div v-if="sensor.analysis.dataSourceDetails" class="data-sources">
                                                         <strong>Data Sources Used:</strong>
                                                         <ul>
-                                                            <li v-for="source in sensor.analysis.dataSourceDetails" :key="source">{{ source }}</li>
+                                                            <li v-for="source in sensor.analysis.dataSourceDetails"
+                                                                :key="source">{{ source }}</li>
                                                         </ul>
                                                     </div>
                                                 </div>
                                             </div>
                                             <!-- Show System MTTF specific details -->
-                                            <div v-else-if="sensorName.includes('System_MTTF') && sensor.analysis" class="system-mttf-details">
+                                            <div v-else-if="sensorName.includes('System_MTTF') && sensor.analysis"
+                                                class="system-mttf-details">
                                                 <div class="system-mttf-info">
                                                     <strong>System MTTF Reliability Analysis:</strong>
-                                                    
+
                                                     <!-- System Reliability Metrics -->
                                                     <div class="system-reliability-metrics">
-                                                        <p class="reliability-factor" v-if="sensor.analysis.systemReliabilityFactor">
-                                                            <em>System Reliability Factor:</em> 
+                                                        <p class="reliability-factor"
+                                                            v-if="sensor.analysis.systemReliabilityFactor">
+                                                            <em>System Reliability Factor:</em>
                                                             <span class="reliability-value">{{ (parseFloat(sensor.analysis.systemReliabilityFactor) * 100).toFixed(0) }}%</span>
                                                             <small>({{ sensor.analysis.reliabilityTrend === 'improving' ? 'Above baseline' : sensor.analysis.reliabilityTrend === 'declining' ? 'Below baseline' : 'Baseline' }} system performance)</small>
                                                         </p>
                                                         <p class="system-confidence">
-                                                            <em>System Confidence:</em> {{ sensor.analysis.confidence ? sensor.analysis.confidence.toUpperCase() : 'N/A' }} 
-                                                            ({{ sensor.analysis.historicalDataPoints || 0 }} data points{{ sensor.analysis.confidenceLevel ? ', ' + sensor.analysis.confidenceLevel + ' confidence level' : '' }})
+                                                            <em>System Confidence:</em> {{ sensor.analysis.confidence ?
+                                                            sensor.analysis.confidence.toUpperCase() : 'N/A' }}
+                                                            ({{ sensor.analysis.historicalDataPoints || 0 }} data
+                                                            points{{ sensor.analysis.confidenceLevel ? ', ' +
+                                                            sensor.analysis.confidenceLevel + ' confidence level' : ''
+                                                            }})
                                                         </p>
-                                                        <p class="system-availability" v-if="sensor.analysis.systemAvailability">
-                                                            <em>System Availability:</em> {{ sensor.analysis.systemAvailability }}%
+                                                        <p class="system-availability"
+                                                            v-if="sensor.analysis.systemAvailability">
+                                                            <em>System Availability:</em> {{
+                                                            sensor.analysis.systemAvailability }}%
                                                             <small>(MTTF {{ sensor.currentValue }} / (MTTF + MTTR {{ sensor.analysis.assumedMTTR || 100 }}))</small>
                                                         </p>
-                                                        <p class="reliability-trend" v-if="sensor.analysis.reliabilityTrend">
-                                                            <em>Reliability Trend:</em> {{ sensor.analysis.reliabilityTrend.toUpperCase() }}
+                                                        <p class="reliability-trend"
+                                                            v-if="sensor.analysis.reliabilityTrend">
+                                                            <em>Reliability Trend:</em> {{
+                                                            sensor.analysis.reliabilityTrend.toUpperCase() }}
                                                             <small v-if="sensor.analysis.scalingApplied && sensor.analysis.scalingFactor">(scaling factor: {{ sensor.analysis.scalingFactor }}x)</small>
                                                         </p>
                                                     </div>
-                                                    
+
                                                     <!-- Component Reliability Breakdown -->
-                                                    <div v-if="sensor.analysis.componentReliabilityFactors" class="component-reliability-breakdown">
+                                                    <div v-if="sensor.analysis.componentReliabilityFactors"
+                                                        class="component-reliability-breakdown">
                                                         <strong>Component Reliability Factors:</strong>
                                                         <ul>
-                                                            <li v-for="comp in sensor.analysis.componentReliabilityFactors" :key="comp.component">
-                                                                <span :class="comp.category.toLowerCase() + '-type'">{{ comp.component }}</span>: 
+                                                            <li v-for="comp in sensor.analysis.componentReliabilityFactors"
+                                                                :key="comp.component">
+                                                                <span :class="comp.category.toLowerCase() + '-type'">{{ comp.component }}</span>:
                                                                 {{ comp.reliabilityFactor }}
                                                                 <small>({{ comp.category }})</small>
                                                             </li>
                                                         </ul>
                                                     </div>
-                                                    
+
                                                     <!-- Calculation Details -->
                                                     <div class="system-details">
-                                                        <p v-if="sensor.analysis.calculationMethod"><em>Calculation Method:</em> {{ sensor.analysis.calculationMethod }}</p>
-                                                        <p v-if="sensor.analysis.sensorComponents !== undefined && sensor.analysis.actuatorComponents !== undefined"><em>Components:</em> {{ sensor.analysis.sensorComponents || 0 }} sensors, {{ sensor.analysis.actuatorComponents || 0 }} actuators</p>
-                                                        <p v-if="sensor.analysis.scalingApplied && sensor.analysis.userMachineTarget"><em>User Target:</em> {{ sensor.analysis.userMachineTarget }} cycles (scaling applied: {{ sensor.analysis.scalingFactor || 1 }}x)</p>
-                                                        <p v-else-if="sensor.analysis.theoreticalMachineMTTF"><em>Theoretical MTTF:</em> {{ sensor.analysis.theoreticalMachineMTTF }} cycles (template-based)</p>
-                                                        <p v-if="sensor.analysis.formula"><em>Reliability Formula:</em> {{ sensor.analysis.formula }}</p>
+                                                        <p v-if="sensor.analysis.calculationMethod">
+                                                            <em>Calculation Method:</em> {{
+                                                            sensor.analysis.calculationMethod }}</p>
+                                                        <p
+                                                            v-if="sensor.analysis.sensorComponents !== undefined && sensor.analysis.actuatorComponents !== undefined">
+                                                            <em>Components:</em> {{ sensor.analysis.sensorComponents ||
+                                                            0 }} sensors, {{ sensor.analysis.actuatorComponents || 0 }}
+                                                            actuators</p>
+                                                        <p
+                                                            v-if="sensor.analysis.scalingApplied && sensor.analysis.userMachineTarget">
+                                                            <em>User Target:</em> {{ sensor.analysis.userMachineTarget
+                                                            }} cycles (scaling applied: {{ sensor.analysis.scalingFactor
+                                                            || 1 }}x)</p>
+                                                        <p v-else-if="sensor.analysis.theoreticalMachineMTTF">
+                                                            <em>Theoretical MTTF:</em> {{
+                                                            sensor.analysis.theoreticalMachineMTTF }} cycles
+                                                            (template-based)</p>
+                                                        <p v-if="sensor.analysis.formula"><em>Reliability Formula:</em>
+                                                            {{ sensor.analysis.formula }}</p>
                                                     </div>
                                                 </div>
                                                 <!-- Show component data sources -->
-                                                <div v-if="sensor.analysis.componentDataSources" class="component-data-sources">
+                                                <div v-if="sensor.analysis.componentDataSources"
+                                                    class="component-data-sources">
                                                     <strong>Component Data Sources:</strong>
                                                     <ul>
-                                                        <li v-for="(source, index) in sensor.analysis.componentDataSources" :key="index">
-                                                            Component {{ index + 1 }}: {{ source.dataSource }} ({{ source.points }} points, {{ source.confidence }} confidence)
+                                                        <li v-for="(source, index) in sensor.analysis.componentDataSources"
+                                                            :key="index">
+                                                            Component {{ index + 1 }}: {{ source.dataSource }} ({{
+                                                            source.points }} points, {{ source.confidence }} confidence)
                                                         </li>
                                                     </ul>
                                                 </div>
@@ -655,7 +755,8 @@
                     <div class="behavior-profiles-placeholder" v-else-if="hasConfiguredAmbp">
                         <h3>Active Behavior Profiles</h3>
                         <p class="config-hint">
-                            Runtime AMBP telemetry (MTTF, flow, quality sensors) appears here once the simulation is running.
+                            Runtime AMBP telemetry (MTTF, flow, quality sensors) appears here once the simulation is
+                            running.
                             Refresh the dashboard or wait for the next poll after start.
                         </p>
                     </div>
@@ -665,20 +766,26 @@
                         <h3>AMBP Configurations</h3>
                         <div class="ambp-configs-grid">
                             <div v-for="(config, machineKey) in ambpConfigs" :key="machineKey" class="ambp-config-card">
-                                <h4>{{ formatProcessAreaDisplay(config.processArea) }} — {{ formatMachineDisplay(config.processArea, config.machine) }}</h4>
+                                <h4>{{ formatProcessAreaDisplay(config.processArea) }} — {{
+                                    formatMachineDisplay(config.processArea, config.machine) }}</h4>
                                 <div class="enabled-components">
                                     <h5>Enabled Components:</h5>
                                     <ul>
-                                        <li v-if="config.enabledComponents.mttf" class="enabled">MTTF (Mean Time to Failure)</li>
-                                        <li v-if="config.enabledComponents.liquidFlow" class="enabled">Liquid Flow Modeling</li>
-                                        <li v-if="config.enabledComponents.energy" class="enabled">Energy Consumption</li>
+                                        <li v-if="config.enabledComponents.mttf" class="enabled">MTTF (Mean Time to
+                                            Failure)</li>
+                                        <li v-if="config.enabledComponents.liquidFlow" class="enabled">Liquid Flow
+                                            Modeling</li>
+                                        <li v-if="config.enabledComponents.energy" class="enabled">Energy Consumption
+                                        </li>
                                         <li v-if="config.enabledComponents.quality" class="enabled">Quality Control</li>
-                                        <li v-if="config.enabledComponents.supplyChain" class="enabled">Supply Chain Modeling</li>
+                                        <li v-if="config.enabledComponents.supplyChain" class="enabled">Supply Chain
+                                            Modeling</li>
                                     </ul>
                                 </div>
                                 <details v-if="getAmbpAspectDetails(config.rawConfig).length" class="config-params">
                                     <summary>Model Parameters</summary>
-                                    <div v-for="aspect in getAmbpAspectDetails(config.rawConfig)" :key="aspect.aspect" class="aspect-params">
+                                    <div v-for="aspect in getAmbpAspectDetails(config.rawConfig)" :key="aspect.aspect"
+                                        class="aspect-params">
                                         <strong>{{ aspect.label }}</strong>
                                         <ul>
                                             <li v-for="param in aspect.params" :key="param.key">
@@ -692,7 +799,7 @@
                     </div>
                 </div>
             </section>
-            
+
             <footer class="footer">
                 <!-- <img src="https://tiemaccorporation.com/logo.png" alt="Tiemac Logo" class="footer-logo" /> -->
                 <img src="logo.png" alt="Tiemac Logo" class="footer-logo" />
@@ -700,11 +807,11 @@
             </footer>
         </div>
     </div>
-    
+
     <!-- Tooltip container -->
     <div id="tooltip" class="tooltip" style="display: none;"></div>
-    
+
     <script src="index.js"></script>
-    <script type="module" src="./nextgen-operator-workbenches.mjs"></script>
 </body>
+
 </html>

@@ -1,8 +1,357 @@
+/* ===== CP07 single-file build (generated from CP06-UPDATED-EXISTING-UIBUILDER) =====
+ * Contains, in order: addendum2-wizard.js, styles.mjs + bridge.mjs + group2-engine-workspace.mjs
+ * (wrapped in a lazy loader, executed only when the Execution Engine tab is first opened), then index.js.
+ * Only change to index.js: the dynamic import('./group2-engine-workspace.mjs') -> window.TaaibGroup2EngineLoader().
+ */
+/* ---------- addendum2-wizard.js ---------- */
+/* CP05: Additive, independently testable import UI state. Never modifies existing editor data. */
+(function (root) {
+    'use strict';
+    function createWizard({ ref, send, onReload } = {}) {
+        if (typeof ref !== 'function' || typeof send !== 'function') throw new Error('Vue ref and UIBUILDER transport required');
+        const state = ref({
+            open: false, stageToken: '', fingerprint: '', availableSheets: [], selectedSheets: [], mergeMode: 'merge',
+            isBusy: false, step: 'upload', error: '', info: '', requestId: '', uploadProgress: 0, preview: null, issues: [], changes: [], issuesOffset: 0, changesOffset: 0,
+            issuesTotal: 0, changesTotal: 0, reviewAcknowledged: false, filename: '', fileBytes: 0, selectedAll: false
+        });
+        let sequence = 0;
+        let pendingUpload = null;
+        let pendingTimer = null;
+        const CHUNK_SIZE = 160000; // ~120 KiB per UI Builder message; below typical socket buffer limits
+        function request(action, body = {}) {
+            const st = state.value;
+            if (st.isBusy) throw new Error('An import request is already in progress');
+            const requestId = `add2-${Date.now()}-${++sequence}`;
+            st.requestId = requestId; st.isBusy = true; st.error = ''; st.info = '';
+            send({ topic: 'taaib-addendum2-request', payload: { action, requestId, ...body } });
+            if (typeof clearTimeout === 'function' && pendingTimer) clearTimeout(pendingTimer);
+            if (typeof setTimeout === 'function') pendingTimer = setTimeout(() => {
+                if (state.value.requestId === requestId && state.value.isBusy) { state.value.isBusy = false; state.value.error = 'Import gateway did not respond. Verify Node-RED routing and authenticated host hooks.'; }
+            }, 30000);
+            return requestId;
+        }
+        const toggle = () => { state.value.open = !state.value.open; };
+        const format = file => /\.json$/i.test(file.name) ? 'json' : /\.xlsx$/i.test(file.name) ? 'xlsx' : null;
+        function fileBase64(file) {
+            return new Promise((resolve, reject) => {
+                if (typeof FileReader === 'undefined') return reject(new Error('Browser FileReader unavailable'));
+                const r = new FileReader(); r.onerror = () => reject(new Error('Unable to read file'));
+                r.onload = () => resolve(String(r.result || '').split(',')[1] || ''); r.readAsDataURL(file);
+            });
+        }
+        async function upload(event) {
+            const file = event?.target?.files?.[0]; if (!file) return;
+            try {
+                const type = format(file); if (!type) throw new Error('Choose an .xlsx or .json Addendum 2 workbook');
+                if (file.size > 8 * 1024 * 1024) throw new Error('File larger than the 8 MB bounded upload limit');
+                const encoded = await fileBase64(file);
+                state.value.stageToken = ''; state.value.fingerprint = ''; state.value.preview = null; state.value.reviewAcknowledged = false;
+                state.value.filename = file.name; state.value.fileBytes = file.size; state.value.uploadProgress = 0;
+                pendingUpload = { base64: encoded, format: type, size: file.size, chunkCount: Math.ceil(encoded.length / CHUNK_SIZE), index: 0, uploadToken: '' };
+                request('discoverBegin', { format: type, byteLength: file.size, chunkCount: pendingUpload.chunkCount });
+            } catch (e) { state.value.error = e.message || String(e); state.value.isBusy = false; }
+            finally { if (event?.target) event.target.value = ''; }
+        }
+        function selectAll(checked) { state.value.selectedSheets = checked ? [...state.value.availableSheets] : []; }
+        function toggleSheet(sheet, checked) {
+            const set = new Set(state.value.selectedSheets);
+            if (checked) set.add(sheet); else set.delete(sheet);
+            state.value.selectedSheets = [...set];
+        }
+        function preview() {
+            if (!state.value.selectedSheets.length) throw new Error('Select one or more worksheets');
+            state.value.reviewAcknowledged = false;
+            return request('preview', { stageToken: state.value.stageToken, selectedSheets: state.value.selectedSheets, mergeMode: state.value.mergeMode });
+        }
+        function page(which, offset, limit = 30) {
+            const action = which === 'issues' ? 'issuesPage' : 'diffPage'; return request(action, { stageToken: state.value.stageToken, fingerprint: state.value.fingerprint, offset, limit });
+        }
+        function approveDeletions() { return request('approveDeletions', { stageToken: state.value.stageToken, fingerprint: state.value.fingerprint }); }
+        function acknowledge() { return request('acknowledge', { stageToken: state.value.stageToken, fingerprint: state.value.fingerprint }); }
+        function commit() {
+            if (!state.value.reviewAcknowledged) throw new Error('Review must first be acknowledged');
+            if (!state.value.preview?.gate?.commitPossible) throw new Error('Cannot commit unresolved semantic or binding issues');
+            return request('commit', { stageToken: state.value.stageToken, fingerprint: state.value.fingerprint });
+        }
+        function cancel() {
+            if (!state.value.stageToken) { state.value.open = false; return; }
+            return request('cancel', { stageToken: state.value.stageToken });
+        }
+        function uploadNext() {
+            if (!pendingUpload) return;
+            if (pendingUpload.index < pendingUpload.chunkCount) {
+                const i = pendingUpload.index;
+                request('discoverChunk', { uploadToken: pendingUpload.uploadToken, index: i, chunk: pendingUpload.base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) });
+            } else request('discoverFinalize', { uploadToken: pendingUpload.uploadToken });
+        }
+        function handle(msg) {
+            if (msg?.topic !== 'taaib-addendum2-response') return false;
+            const p = msg.payload || {}, s = state.value;
+            // Ignore unrelated browser sessions and obsolete replies.
+            if (p.requestId !== s.requestId) return true;
+            if (typeof clearTimeout === 'function' && pendingTimer) clearTimeout(pendingTimer); pendingTimer = null;
+            s.isBusy = false;
+            if (p.ok !== true) { s.error = p.error?.message || 'Import gateway rejected the request'; pendingUpload = null; return true; }
+            if (p.action === 'discoverBegin') {
+                if (!pendingUpload) return true; pendingUpload.uploadToken = p.uploadToken; uploadNext();
+            } else if (p.action === 'discoverChunk') {
+                if (!pendingUpload || p.uploadToken !== pendingUpload.uploadToken) return true;
+                pendingUpload.index = p.nextIndex; s.uploadProgress = Math.floor(100 * pendingUpload.index / pendingUpload.chunkCount); uploadNext();
+            } else if (p.action === 'discoverFinalize' || p.action === 'discover') {
+                pendingUpload = null; s.uploadProgress = 100;
+                s.stageToken = p.stageToken; s.availableSheets = [...(p.availableSheets || [])]; s.selectedSheets = [...s.availableSheets]; s.step = 'select'; s.info = 'Worksheet inventory loaded. Select sheets to preview.';
+            } else if (p.action === 'preview') {
+                s.fingerprint = p.fingerprint; s.preview = p; s.issues = p.diagnostics?.items || []; s.changes = p.changes?.items || [];
+                s.issuesTotal = p.diagnostics?.total || 0; s.changesTotal = p.changes?.total || 0; s.issuesOffset = 0; s.changesOffset = 0; s.reviewAcknowledged = false; s.step = 'review';
+                s.info = p.gate?.commitPossible ? 'Configuration is eligible for authorized review.' : 'Preview requires resolution of blocked bindings, rules or conflicts.';
+            } else if (p.action === 'issuesPage') {
+                s.issues = p.diagnostics?.items || []; s.issuesOffset = p.diagnostics?.offset || 0;
+            } else if (p.action === 'diffPage') {
+                s.changes = p.changes?.items || []; s.changesOffset = p.changes?.offset || 0;
+            } else if (p.action === 'approveDeletions') {
+                s.reviewAcknowledged = false; if (s.preview && p.gate) s.preview.gate = p.gate;
+                s.info = `${p.approvedCount} proposed deletion(s) authorized by the server. Review and acknowledge to commit.`;
+            } else if (p.action === 'acknowledge') {
+                s.reviewAcknowledged = !!p.acknowledged; s.info = 'Review acknowledgement verified server-side.';
+            } else if (p.action === 'commit') {
+                s.step = 'complete'; s.info = `Committed version ${p.newVersion} (audit ${p.auditId}). Reloading the authoritative configuration.`;
+                s.stageToken = ''; s.reviewAcknowledged = false;
+                if (typeof onReload === 'function') onReload(p);
+            } else if (p.action === 'cancel') {
+                s.stageToken = ''; s.fingerprint = ''; s.preview = null; s.reviewAcknowledged = false; s.availableSheets = []; s.selectedSheets = []; s.step = 'upload'; s.open = false;
+            }
+            return true;
+        }
+        function safe(action, ...args) { try { return action(...args); } catch (e) { state.value.error = e.message || String(e); } }
+        return { state, toggle, upload, selectAll, toggleSheet, preview: () => safe(preview), page: (...a) => safe(page, ...a), approveDeletions: () => safe(approveDeletions), acknowledge: () => safe(acknowledge), commit: () => safe(commit), cancel: () => safe(cancel), handle };
+    }
+    root.TaaibAddendumWizard = { createWizard };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* ---------- group2 engine workspace (styles.mjs, bridge.mjs, group2-engine-workspace.mjs) ---------- */
+(function (root) {
+    'use strict';
+    let cached = null;
+    root.TaaibGroup2EngineLoader = function () {
+        if (cached) return cached;
+        /* styles.mjs */
+        const styles = `
+:host{--bg:#081424;--panel:#111f33;--panel2:#14253b;--border:#243951;--accent:#39a5f6;--teal:#2bd3c7;--text:#f1f6fd;--muted:#94a9c0;--warn:#f8b84b;--bad:#f37779;--good:#5ae2ad;color:var(--text);font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;display:block;min-height:720px;background:var(--bg);border:1px solid var(--border);border-radius:12px;box-sizing:border-box}
+*{box-sizing:border-box}button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.38;cursor:not-allowed}.page{padding:22px;max-width:1800px;margin:auto}.head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.title{font-weight:750;font-size:26px;letter-spacing:-.4px}.subtitle{color:var(--muted);font-size:12px;margin-top:5px}.headright{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #285076;border-radius:999px;font-size:11px;background:#0e2946;color:#b7dcfa}.chip.good{color:var(--good);border-color:#216956;background:#102c2c}.chip.bad{color:var(--bad);border-color:#653844;background:#301923}.chip.warn{color:var(--warn);border-color:#61481f;background:#2d2319}.tabs{display:flex;gap:5px;overflow-x:auto;scrollbar-width:thin;margin:18px 0 20px;border-bottom:1px solid var(--border)}.tabs button{flex-shrink:0;padding:12px 16px;border:0;background:transparent;color:#a2b5c9;font-weight:650;font-size:12px;border-bottom:3px solid transparent}.tabs button.active{color:#65bdff;border-bottom-color:var(--accent);background:#14243a}.tabs button:hover{color:white}.metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}.metric{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:13px;min-width:0}.metric .label{color:var(--muted);font-size:10px;line-height:1.35}.metric .value{font-size:20px;font-weight:750;letter-spacing:-.5px;margin:10px 0 3px;overflow-wrap:anywhere}.metric .detail{color:#8dabc5;font-size:10px;min-height:14px}.grid{display:grid;gap:14px;margin-bottom:14px}.grid.cols2{grid-template-columns:1.2fr .8fr}.grid.cols3{grid-template-columns:1fr 1fr 1fr}.grid.left{grid-template-columns:2fr 1fr}.card{min-width:0;border:1px solid var(--border);background:var(--panel);border-radius:11px;padding:15px}.card h3{font-size:13px;font-weight:750;margin:0 0 13px;display:flex;align-items:center;justify-content:space-between;gap:12px}.card h4{font-size:12px;margin:12px 0 7px}.dim{color:var(--muted)}.small{font-size:11px}.tiny{font-size:10px}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}.btn{border:1px solid #385671;background:#20354b;color:#dcecff;padding:8px 12px;border-radius:7px;font-size:11px;font-weight:650}.btn:hover:not(:disabled){background:#2d5273}.btn.primary{background:#1178c9;color:#fff;border-color:#308fd4}.btn.danger{background:#49232e;color:#ffb3bd;border-color:#814552}.btn.positive{background:#125248;border-color:#208c78;color:#b9ffe6}.btn.light{background:#102742}.form{background:#0c1b2c;border:1px solid #29405b;border-radius:7px;color:#e3effc;padding:8px 10px;font-size:11px;min-width:135px;max-width:100%}.form:focus,.btn:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent)}.kv{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-bottom:1px solid #22344a;font-size:11px}.kv span:last-child{font-weight:650;text-align:right;overflow-wrap:anywhere}.kv span:first-child{color:var(--muted)}.flow{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:12px 0}.flow .step{flex:1;min-width:115px;background:#112c48;border:1px solid #2c557d;border-radius:9px;padding:13px 10px;min-height:89px}.flow .step strong{display:block;font-size:11px}.flow .step span{display:block;font-size:10px;color:#90bedf;margin-top:6px}.arrow{color:#5fc2fc;font-size:19px}.tablewrap{width:100%;max-height:360px;overflow:auto;border:1px solid #263a50;border-radius:7px}table{border-collapse:collapse;font-size:11px;min-width:100%;width:100%}th{text-align:left;background:#1b3048;color:#a7c1d8;font-size:10px;position:sticky;top:0;z-index:1}th,td{padding:10px;border-bottom:1px solid #263a50;vertical-align:top}td{overflow-wrap:anywhere;max-width:320px}tbody tr:hover{background:#172d43}tbody tr.selectable{cursor:pointer}.pill{display:inline-flex;border:1px solid #315773;padding:3px 7px;border-radius:5px;color:#94c5ef;font-size:10px;font-weight:700}.pill.RUNNING,.pill.RUNNING,.pill.PASS,.pill.READY{color:var(--good);border-color:#24674f}.pill.DERATED,.pill.WARN,.pill.PAUSED{color:var(--warn);border-color:#795a2d}.pill.UNAVAILABLE,.pill.ERROR,.pill.TRIPPED,.pill.STOPPED{color:var(--bad);border-color:#764354}.notice{border-left:3px solid #45aef5;background:#112940;padding:11px 14px;border-radius:4px;font-size:11px;line-height:1.5;color:#cbe5fa}.notice.warn{border-left-color:#ffba49;background:#302619;color:#ffe2ad}.notice.bad{border-left-color:#f27883;background:#35202b;color:#ffe0e0}.empty{padding:24px;color:#98b5cc;text-align:center;font-size:12px;border:1px dashed #3a5571;border-radius:8px}.cards-mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mini{border:1px solid #28445f;border-radius:7px;padding:10px;background:#132b43}.mini strong{font-size:12px;display:block}.mini span{font-size:10px;color:#92aec8;display:block;margin-top:6px}.progress{height:6px;border-radius:8px;background:#294257;overflow:hidden}.progress>i{display:block;height:100%;background:#26c7b0}.states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.state{padding:12px;border:1px solid #2c4258;border-radius:7px;background:#13293f}.state strong{font-size:11px}.state .rate{font-size:16px;font-weight:750;margin:6px 0}.statusdot{display:inline-block;width:7px;height:7px;background:#77d6ae;border-radius:50%;margin-right:5px}.state.derated{border-color:#786239}.state.unavailable,.state.tripped{border-color:#7a3b48}.subline{font-size:10px;color:#92a9bf;line-height:1.5}.event{display:grid;grid-template-columns:100px 120px 1fr;gap:10px;border-bottom:1px solid #243950;padding:9px 0;font-size:11px}.event strong{color:#d9eafd}.timeline{display:flex;overflow-x:auto;align-items:stretch;gap:9px;padding:10px 0}.timeline .box{min-width:150px;flex:1;max-width:240px;padding:11px;border:1px solid #35516b;background:#143047;border-radius:8px;font-size:10px}.timeline .box strong{display:block;color:#91cfff;margin-bottom:8px}.chart{height:118px;position:relative;background:linear-gradient(0deg,transparent 24%,#263b50 25%,transparent 26%,transparent 49%,#263b50 50%,transparent 51%,transparent 74%,#263b50 75%,transparent 76%),#102237;border:1px solid #24405c;border-radius:8px;overflow:hidden}.chart svg{display:block;width:100%;height:100%}.tabnote{margin-top:8px;font-size:11px;color:#9db6ca}.footer{padding:6px 0 8px;color:#718da7;font-size:10px}.muted-link{color:#61bdff;border:none;background:transparent;padding:0;text-decoration:underline;font-size:11px;cursor:pointer}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.errorline{margin:10px 0;color:#ffc4c9;font-size:11px;min-height:14px}.loading{opacity:.7;pointer-events:none}@media(max-width:1200px){.metrics{grid-template-columns:repeat(3,1fr)}.grid.cols3{grid-template-columns:repeat(2,1fr)}.grid.left{grid-template-columns:1fr 1fr}.flow .step{min-width:135px}}@media(max-width:850px){.page{padding:12px}.metrics{grid-template-columns:repeat(2,1fr)}.grid.cols2,.grid.cols3,.grid.left{grid-template-columns:1fr}.states{grid-template-columns:repeat(2,1fr)}.cards-mini{grid-template-columns:repeat(2,1fr)}.title{font-size:22px}.tabs button{padding:10px}}@media(max-width:500px){.states,.cards-mini{grid-template-columns:1fr}.event{grid-template-columns:1fr 1fr}.event>div:last-child{grid-column:span 2}}
+`;
+
+        /* bridge.mjs */
+        /** Client message transport. A trusted host must authorize and route every request. */
+        function createUibuilderTransport(client, { timeoutMs = 15000 } = {}) {
+            if (!client || typeof client.send !== 'function' || typeof client.onChange !== 'function') throw Error('A running existing UIBUILDER client is required');
+            const pending = new Map(); let seq = 0, closed = false;
+            const callback = (msg) => {
+                if (!msg || msg.topic !== 'taaib.engine.reply' || typeof msg.correlationId !== 'string') return;
+                const entry = pending.get(msg.correlationId); if (!entry) return;
+                clearTimeout(entry.timer); pending.delete(msg.correlationId);
+                if (!msg.payload?.ok) { const e = new Error(msg.payload?.error?.message || 'Engine request rejected'); e.code = msg.payload?.error?.code || 'ENGINE_ERROR'; entry.reject(e); }
+                else entry.resolve(msg.payload.result);
+            };
+            const unsubscribe = client.onChange('msg', callback);
+            return {
+                request(payload) {
+                    if (closed) return Promise.reject(Error('Transport closed'));
+                    if (!payload || typeof payload.operation !== 'string') return Promise.reject(Error('Missing operation'));
+                    const id = `eng-ui-${Date.now().toString(36)}-${++seq}`;
+                    return new Promise((resolve, reject) => {
+                        const timer = setTimeout(() => { pending.delete(id); const error = new Error('Engine response timed out'); error.code = 'ENGINE_TIMEOUT'; reject(error) }, timeoutMs);
+                        pending.set(id, { resolve, reject, timer });
+                        try { client.send({ topic: 'taaib.engine.ui.request', correlationId: id, payload }); }
+                        catch (e) { clearTimeout(timer); pending.delete(id); reject(e) }
+                    });
+                },
+                close() {
+                    closed = true; for (const p of pending.values()) { clearTimeout(p.timer); p.reject(Error('Transport closed')) } pending.clear();
+                    if (typeof client.cancelChange === 'function') try { client.cancelChange('msg', unsubscribe) } catch (_) { }
+                    else if (unsubscribe && typeof unsubscribe.cancel === 'function') unsubscribe.cancel()
+                }
+            };
+        }
+
+        /* group2-engine-workspace.mjs */
+
+
+        const VIEWS = ['Overview', 'Semantic Validation', 'Live Execution', 'Trace & Diagnostics', 'Replay & Performance'];
+        const QS = ['overview', 'validation', 'live', 'trace', 'replay'];
+        const esc = x => String(x ?? '—').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const fmt = x => typeof x === 'number' && Number.isFinite(x) ? x.toLocaleString('en-US', { maximumFractionDigits: 3 }) : esc(x);
+        const pill = x => `<span class="pill ${esc(x)}">${esc(x || 'UNKNOWN')}</span>`;
+        const metric = (label, value, detail = '') => `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div><div class="detail">${esc(detail)}</div></div>`;
+        const card = (title, body) => `<section class="card"><h3>${esc(title)}</h3>${body}</section>`;
+        const kv = (a, b) => `<div class="kv"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+        const empty = (msg = 'No committed execution data yet') => `<div class="empty">${esc(msg)}</div>`;
+        const table = (cols, rows, emptyText = 'No records to display') => rows.length ? `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(cells => `<tr>${cells.map(v => `<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : empty(emptyText);
+        const button = (id, name, cls = '', disabled = false) => `<button class="btn ${cls}" data-command="${esc(id)}" ${disabled ? 'disabled' : ''}>${esc(name)}</button>`;
+        const status = x => x?.status || 'NOT STARTED';
+        const rate = m => m.capacityFactor === null ? 'Capacity unavailable' : `${fmt(m.capacityFactor * 100)}% capacity`;
+        const EVENT_TYPE_LABEL = { 'actuator-command': 'Actuator command', 'bp-sample': 'BP input', 'machine-state': 'Machine state', 'ambp-failure': 'AMBP failure', 'ambp-failed': 'AMBP failure', 'ambp-repaired': 'AMBP repair', 'machine-capacity-resolved': 'Machine capacity', 'bp-operating-limit': 'BP operating limit', 'ambp-recovery': 'AMBP recovery', 'sku-quantity': 'SKU production', 'sku-derived': 'Derived SKU', 'plc-timer': 'PLC timer', 'plc-latch': 'PLC latch', 'sensor-override': 'Sensor override' };
+        const labelType = x => EVENT_TYPE_LABEL[x] || String(x || 'Event').replaceAll('-', ' ');
+        const niceText = x => typeof x === 'object' ? JSON.stringify(x) : String(x ?? '—');
+        function chart(points, field, stroke = '#46b9ff') {
+            if (!points?.length) return empty('Trends appear after committed scans');
+            const values = points.map(p => Number(p[field] || 0)), lo = Math.min(0, ...values), hi = Math.max(1, ...values), range = hi - lo || 1;
+            const poly = values.map((v, i) => `${i * 100 / Math.max(1, values.length - 1)},${95 - (v - lo) * 86 / range}`).join(' ');
+            return `<div class="chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="${esc(field)} trend"><polyline points="${poly}" fill="none" stroke="${stroke}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg></div>`;
+        }
+        class TaaibEngineWorkspace extends HTMLElement {
+            constructor() { super(); this.attachShadow({ mode: 'open' }); this.view = 0; this.transport = null; this.scope = null; this.data = {}; this.runId = ''; this.compareRunId = ''; this.busy = false; this.error = ''; this.filter = ''; this.selectedEvent = null; this._timer = null; this._closed = false; }
+            configure({ transport, scope, runId = '', openExistingTab = () => { }, autoRefreshMs = 3500 } = {}) {
+                if (!transport || typeof transport.request !== 'function') throw Error('Engine workspace requires an authorized host transport');
+                if (!scope || !scope.tenantId || !scope.vcppsId) throw Error('Engine workspace requires a trusted initial tenant and vCPPS context');
+                this.transport = transport; this.scope = { tenantId: scope.tenantId, vcppsId: scope.vcppsId }; this.runId = runId; this.openExistingTab = openExistingTab;
+                this.autoRefreshMs = Math.max(2000, Math.min(30000, autoRefreshMs)); this.draw();
+                this.refresh().catch(() => { });
+                if (this._timer) clearInterval(this._timer);
+                this._timer = setInterval(() => { if (this.isConnected && this.view !== 1 && !this.busy) this.refresh(true).catch(() => { }); }, this.autoRefreshMs);
+            }
+            disconnectedCallback() { if (this._timer) { clearInterval(this._timer); this._timer = null; } }
+            connectedCallback() { if (!this.shadowRoot.querySelector('.page')) this.draw(); }
+            destroy() { this._closed = true; if (this._timer) clearInterval(this._timer); this._timer = null; }
+            async request(operation, fields = {}) { return this.transport.request({ operation, ...(this.runId ? { runId: this.runId } : {}), ...fields }); }
+            async refresh(silent = false) {
+                if (!this.transport || this._closed || this.busy) return;
+                try {
+                    const output = await this.request('uiQuery', { query: QS[this.view], ...([1, 3].includes(this.view) ? (this.view === 3 ? { eventType: this.filter } : { filter: this.filter }) : {}), ...(this.view === 4 && this.compareRunId ? { compareRunId: this.compareRunId } : {}) });
+                    if (this._closed) return; this.data[QS[this.view]] = output; if (output?.scope) this.scope = output.scope; this.error = ''; this.draw();
+                } catch (e) { if (!silent) { this.error = `${e.code ? e.code + ': ' : ''}${e.message}`; this.draw(); } }
+            }
+            async action(name) {
+                if (this.busy || !this.transport) return;
+                const run = this.data[QS[this.view]]?.run; const statusNow = run?.status; const caps = this.data[QS[this.view]]?.capabilities || {};
+                let operation = name, extra = {};
+                if (name === 'validate-current') operation = 'uiValidateCurrent';
+                else if (name === 'activate') {
+                    const cfg = this.data.validation?.configHash; if (!cfg) { this.error = 'Validate and load the latest configuration first.'; this.draw(); return; }
+                    operation = 'activate'; extra.expectedConfigHash = cfg;
+                } else if (name === 'create-run') {
+                    operation = 'createRun'; if (!this.runId) { this.error = 'Enter a run ID before creating the run.'; this.draw(); return; }
+                } else if (name === 'step') extra.count = 1;
+                else if (name === 'verify-replay') {
+                    operation = 'replay'; extra.toScan = run?.journalLength ?? 0;
+                } else if (name === 'checkpoint') {
+                    operation = 'checkpoint';
+                } else if (name === 'export') {
+                    this.exportCurrent(); return;
+                } else if (name === 'open-existing') {
+                    this.openExistingTab(this.dataset.source || 'Rules'); return;
+                }
+                if (['create-run', 'start', 'pause', 'resume', 'stop', 'step', 'activate', 'checkpoint'].includes(name) && !caps.control) { this.error = 'Run controls require a trusted host scheduler callback and permission.'; this.draw(); return; }
+                if (name === 'verify-replay' && !caps.replay) { this.error = 'Deterministic replay requires a verified host event journal and replay callback.'; this.draw(); return; }
+                this.busy = true; this.error = ''; this.draw(); let failure = '';
+                try {
+                    const result = await this.request(operation, extra);
+                    if (operation === 'replay') { this.replayResult = result; }
+                    if (operation === 'uiValidateCurrent') { this.validationResult = result; }
+                    if (operation === 'checkpoint') { this.checkpointResult = result; }
+                    if (operation === 'activate') { this.view = 0; }
+                    this.data = {};
+                } catch (e) { failure = `${e.code ? e.code + ': ' : ''}${e.message}`; }
+                finally { this.busy = false; await this.refresh().catch(() => { this.draw(); }); if (failure) { this.error = failure; this.draw(); } }
+            }
+            exportCurrent() {
+                const payload = { exportedAt: new Date().toISOString(), source: 'TAAIB Group 2 CP06 Host UI Builder', scope: this.scope, view: VIEWS[this.view], data: this.data[QS[this.view]] || null };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `taaib-engine-${QS[this.view]}-${Date.now()}.json`; a.click(); URL.revokeObjectURL(url);
+            }
+            renderOverview() {
+                const d = this.data.overview || {}, r = d.run || {}, counts = d.counts || {}, m = d.machines || [], sk = d.sku || [], ctrl = d.capabilities?.control === true;
+                const total = m.reduce((sum, x) => sum + ((x.achievableRate ?? x.capacityFactor ?? 0)), 0);
+                const k = [['Engine version', d.capabilityVersion || '—', d.stage || 'No configuration'], ['Configuration', d.modelVersion || '—', d.configHash?.slice(0, 12) || 'Not loaded'], ['Run status', status(r), r.runId || 'No run selected'], ['Simulation clock', `${fmt(r.simulationTimeMs || 0)} ms`, `${fmt(r.scanId || 0)} scans`], ['Machine states', fmt(m.length), m.length ? 'Live statuses and capacity available below' : 'Awaiting a scan'], ['Alerts', fmt((d.latestEvents || []).filter(e => /failure|trip/.test(e.type)).length), 'Most recent observed events']];
+                return `<div class="metrics">${k.map(x => metric(...x)).join('')}</div>
+   <div class="grid left">${card('Execution pipeline & architecture', `<div class="flow">${[['Configured rules', 'Existing master tabs'], ['Rule compiler', 'Semantic validation'], ['PLC / BP / AMBP', 'Deterministic scan'], ['Machine state', 'Capacity resolution'], ['SKU accounting', 'Same-scan KPI'], ['Telemetry', 'Evidence & Intelligence']].map((x, i) => `${i ? '<span class="arrow">›</span>' : ''}<div class="step"><strong>${x[0]}</strong><span>${x[1]}</span></div>`).join('')}</div>`)}
+   ${card('Run controls', `<div class="row">${button('create-run', 'Create Run', 'primary', !ctrl || !!r.runId)}${button('start', 'Start', 'positive', !ctrl || !['READY', 'STOPPED'].includes(status(r)))}${button('pause', 'Pause', '', !ctrl || status(r) !== 'RUNNING')}${button('resume', 'Resume', '', !ctrl || status(r) !== 'PAUSED')}${button('stop', 'Stop', 'danger', !ctrl || !['RUNNING', 'PAUSED', 'READY'].includes(status(r)))}</div><div class="row" style="margin-top:10px">${button('validate-current', 'Validate Configuration')}${button('activate', 'Activate Version', '', !ctrl || !this.data.validation?.validation?.draftReady)}${button('export', 'Export View')}</div><div class="tabnote">Commands remain simulation-only. A configured host authorization hook governs every action.</div>`)}
+   </div><div class="grid cols3">${card('Plant configuration summary', `<div class="cards-mini">${[['PLCs', counts.plcs], ['Areas', counts.processAreas], ['Machines', counts.machines], ['Sensors', counts.sensors], ['Actuators', counts.actuators], ['BP / AMBP', `${counts.bps || 0} / ${counts.ambps || 0}`], ['Productive SKUs', counts.productiveSkus], ['Derived SKUs', counts.derivedSkus]].map(([a, b]) => `<div class="mini"><strong>${esc(b ?? '—')}</strong><span>${esc(a)}</span></div>`).join('')}</div>`)}
+   ${card('Recent execution events', (d.latestEvents || []).length ? d.latestEvents.map(e => `<div class="event"><div>${esc(e.scanId)}</div><strong>${esc(labelType(e.type))}</strong><div>${esc(e.machineId || e.ruleId || e.skuId || e.sensorId || 'Plant')} · ${esc(e.status || e.value || '')}</div></div>`).join('') : empty('No events recorded in this runtime session'))}
+   ${card('Existing tabs & governance', `<div class="row">${['Rules', 'Behavior Profile', 'AMBP Analytics', 'SKU', 'Process Areas'].map(t => `<button class="btn light" data-master-tab="${esc(t)}">${esc(t)} ↗</button>`).join('')}</div><div class="notice" style="margin-top:13px">Existing tabs remain authoritative. Tenant-scoped, versioned, simulated execution only. No physical PLC writeback.</div>`)}
+   </div>`;
+            }
+            renderValidation() {
+                const d = this.data.validation || {}, v = d.validation || {}, b = d.bindings || { items: [], total: 0 };
+                const issues = [...(v.issues || []), ...(this.validationResult?.validation?.issues || [])];
+                return `<div class="metrics">${[
+                    ['Validation status', v.latestValidationPassed === true ? 'PASS' : v.latestValidationPassed === false ? 'BLOCKED' : 'NOT RUN', 'Current staged configuration'],
+                    ['Rule coverage', fmt(v.semanticSummary?.ruleCount || d.counts?.rules || 0), 'Parsed and compiled'],
+                    ['Bindings', fmt(b.total || 0), 'Reference graph'],
+                    ['Issues', fmt(issues.length), 'From latest submitted config'],
+                    ['Cross-PLC / Cross-area', fmt((b.items || []).filter(x => x.crossPlc || x.crossArea).length), 'Visible current page'],
+                    ['Activation', v.draftReady && v.latestValidationPassed ? 'ELIGIBLE' : 'NOT ELIGIBLE', 'Fail closed on errors']].map(x => metric(...x)).join('')}</div>
+   ${card('Semantic validation workspace', `<div class="toolbar">${button('validate-current', 'Validate & Compile', 'primary')}${button('activate', 'Activate Validated Version', 'positive', !d.capabilities?.control || !v.draftReady || v.latestValidationPassed !== true)}${button('export', 'Export Report')}<input class="form" data-filter-input aria-label="Filter binding graph" placeholder="Search rules / assets" value="${esc(this.filter)}"/><button class="btn" data-refresh="1">Search Bindings</button></div><div class="cards-mini">${['Rule semantics', 'Cross-PLC dependencies', 'Cross-area references', 'Symbol thresholds', 'ELSE branching', 'BP / AMBP bindings'].map(t => `<div class="mini"><strong>${esc(t)}</strong><span>Compiler-governed validation</span></div>`).join('')}</div>`)}
+   <div class="grid left" style="margin-top:14px">${card(`Reference binding graph (${fmt(b.total)})`, table(['Rule ID', 'PLC', 'Reads', 'Writes'], (b.items || []).map(x => [esc(x.ruleId), esc(x.plcId), esc((x.reads || []).map(r => r.id).join(', ')), esc((x.writes || []).map(r => r.id || r.targetId).join(', '))]), 'No configuration compiled yet'))}
+   ${card('Validation issues & drill-down', issues.length ? table(['Code', 'Location', 'Explanation'], issues.slice(0, 100).map(e => [esc(e.code), esc(e.path), esc(e.message)])) : empty('No reported issues. A host configuration must still be validated before activation'))}
+   </div><div class="notice">Validation and compilation resolve configuration from the existing trusted Smart Manufacturing master-data source. Browser-supplied definitions are never treated as authoritative.</div>`;
+            }
+            renderLive() {
+                const d = this.data.live || {}, r = d.run || {}, m = d.machines || [], points = d.points || [], ctrl = d.capabilities?.control === true;
+                const unavailable = m.filter(x => ['UNAVAILABLE', 'TRIPPED'].includes(x.status)).length;
+                return `<div class="metrics">${[['Run status', status(r), r.runId || 'No selected run'], ['Simulation clock', `${fmt(r.simulationTimeMs || 0)} ms`, `${fmt(r.scanId || 0)} scans`], ['Machine states', fmt(m.length), `${unavailable} unavailable/tripped`], ['PLC evaluations', fmt(d.ruleEvaluations?.length || 0), 'Latest committed scan'], ['SKU outputs', fmt(d.sku?.length || 0), 'Productive + derived'], ['Outbox pending', fmt(r.telemetry?.pending || 0), 'Bounded, requires host ACK']].map(x => metric(...x)).join('')}</div>
+  <div class="grid left">${card('Plant live state', m.length ? `<div class="states">${m.map(x => `<div class="state ${esc((x.status || '').toLowerCase())}"><strong>● ${esc(x.machineId)}</strong><div class="rate">${rate(x)}</div>${pill(x.status)}<div class="subline">${esc((x.causes || []).map(c => c.kind).join(', ') || 'No active constraints')}</div></div>`).join('')}</div>` : empty('Create and start a run, then commit at least one scan'))}
+  ${card('Run & scan controls', `<div class="row">${button('create-run', 'Create', '', !ctrl || !!r.runId)}${button('start', 'Start', 'positive', !ctrl || !['READY', 'STOPPED'].includes(status(r)))}${button('pause', 'Pause', '', !ctrl || status(r) !== 'RUNNING')}${button('resume', 'Resume', '', !ctrl || status(r) !== 'PAUSED')}${button('stop', 'Stop', 'danger', !ctrl || !['RUNNING', 'PAUSED', 'READY'].includes(status(r)))}${button('step', 'Step Cycle', 'primary', !ctrl || status(r) !== 'RUNNING')}</div><div class="notice" style="margin-top:16px">Only the existing host scheduler may advance plant state. Controls require a trusted host callback; browser polling never advances scans.</div>${kv('Tenant', d.scope?.tenantId)}${kv('vCPPS', d.scope?.vcppsId)}${kv('Run ID', r.runId)}${kv('Scan period', r.periodMs ? `${r.periodMs} ms` : '—')}`)}
+  </div><div class="grid cols2">${card('Live PLC rule evaluations', table(['Rule', 'PLC', 'Branch', 'Matched'], (d.ruleEvaluations || []).map(x => [esc(x.ruleId), esc(x.plcId), esc(x.branch), pill(x.matched ? 'TRUE' : 'FALSE')]), 'Awaiting a scan'))}
+  ${card('Current SKU ledger', table(['SKU', 'Kind', 'Value', 'Unit'], (d.sku || []).map(x => [esc(x.id), esc(x.kind), fmt(x.kind === 'productive' ? x.cumulative : x.value), esc(x.unit)]), 'No SKU state yet'))}</div>
+  <div class="grid cols3">${card('Recent throughput trend', chart(points, 'throughput'))}${card('Execution request latency', chart(points, 'latencyMs', '#a6b7ff'))}${card('Scan event volume', chart(points, 'eventCount', '#4dd9b1'))}</div>`;
+            }
+            renderTrace() {
+                const d = this.data.trace || {}, records = d.events?.items || [];
+                const selection = this.selectedEvent && records.find(x => x.id === this.selectedEvent) || records[0];
+                const summary = e => e ? [kv('Event ID', e.id), kv('Type', labelType(e.type)), kv('Scan', e.scanId), kv('Simulation timestamp', `${e.simTimeMs} ms`), kv('Asset', e.machineId || e.actuatorId || e.sensorId || e.skuId || e.ruleId || '—')].join('') : empty('Select a trace event');
+                return `<div class="metrics">${[['Trace events', fmt(d.events?.total || 0), 'Bounded session retention'], ['Current scan', fmt(d.run?.scanId || 0), 'Selected run'], ['Event classes', fmt(d.eventTypes?.length || 0), 'Observed during execution'], ['AMBP events', fmt(records.filter(e => e.type?.startsWith('ambp')).length), 'Visible current page'], ['Machine transitions', fmt(records.filter(e => e.type === 'machine-state').length), 'Visible current page'], ['Evidence status', 'SIMULATED', 'Deterministic, governed']].map(x => metric(...x)).join('')}</div>
+    <div class="grid left">${card('Execution trace timeline', records.length ? `<div class="timeline">${records.slice(0, 8).reverse().map(e => `<div class="box"><strong>Scan ${esc(e.scanId)} · ${esc(labelType(e.type))}</strong>${esc(e.machineId || e.ruleId || e.skuId || e.sensorId || e.actuatorId || 'Plant')}<div class="subline">${esc(e.status || e.value || e.achievableRate || '')}</div></div>`).join('')}</div>` : empty('No runtime trace yet; step an active run to generate events'))}
+    ${card('Root-cause explorer', `<div class="toolbar"><select class="form" data-event-type aria-label="Event type"><option value="">All event types</option>${(d.eventTypes || []).map(x => `<option value="${esc(x)}" ${this.filter === x ? 'selected' : ''}>${esc(labelType(x))}</option>`).join('')}</select><button class="btn" data-refresh="1">Refresh</button>${button('export', 'Export Evidence')}</div><div class="notice">Sensor/BP → PLC command → machine or AMBP consequence → SKU impact. Events are observed engine records, not AI-generated explanations.</div>`)}
+    </div><div class="grid left">${card('Diagnostic events', table(['Scan', 'Type', 'Source', 'Effect'], records.map(e => [esc(e.scanId), `<button class="muted-link" data-event-id="${esc(e.id)}">${esc(labelType(e.type))}</button>`, esc(e.ruleId || e.bpProfileId || e.ambpProfileId || e.machineId || 'Engine'), esc(e.status || e.value || e.achievableRate || e.quantity || e.rate || '—')]), 'No trace events'))}
+    ${card('Selected event & linked evidence', `${summary(selection)}<h4>Structured source evidence</h4><pre class="subline" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(selection ? JSON.stringify(selection, null, 2) : 'No event selected')}</pre><div class="notice">Full historical trace retrieval and retention require the existing durable telemetry pipeline (CP06 integration).</div>`)}
+    </div>`;
+            }
+            renderReplay() {
+                const d = this.data.replay || {}, run = d.run || {}, a = d.runA, b = d.runB, caps = d.capabilities || {};
+                const as = new Map((a?.sku || []).map(x => [x.id, x])); const bs = new Map((b?.sku || []).map(x => [x.id, x]));
+                const rows = [...new Set([...as.keys(), ...bs.keys()])].map(id => { const x = as.get(id), y = bs.get(id); const v = t => t?.kind === 'derived' ? t.value : t?.cumulative; return [esc(id), esc(x?.unit || y?.unit), fmt(v(x)), fmt(v(y)), typeof v(x) === 'number' && typeof v(y) === 'number' ? fmt(v(y) - v(x)) : '—']; });
+                return `<div class="metrics">${[['Replay run', run.runId || '—', status(run)], ['Configuration', d.modelVersion || '—', d.configHash?.slice(0, 12) || '—'], ['Journal length', fmt(run.journalLength || 0), 'Committed input records'], ['Verification', this.replayResult?.match === true ? 'MATCH' : 'NOT AVAILABLE', `${fmt(this.replayResult?.verifiedScans || 0)} scans checked`], ['Avg latency', fmt((d.points || []).length ? d.points.reduce((a, p) => a + p.latencyMs, 0) / d.points.length : 0) + ' ms', 'Host scan latency when available'], ['Telemetry pending', fmt(run.telemetry?.pending || 0), 'Requires trusted durable ACK']].map(x => metric(...x)).join('')}</div>
+  <div class="grid left">${card('Scenario replay & comparison', `<div class="toolbar">${button('verify-replay', 'Verify deterministic replay', 'primary', !caps.replay)}${button('checkpoint', 'Save checkpoint', '', !caps.control)}${button('export', 'Export Run Report')}</div>${this.replayResult ? `<div class="notice">Replay result: ${esc(this.replayResult.match ? 'MATCH' : 'MISMATCH')} over ${fmt(this.replayResult.verifiedScans)} scans; original run unchanged.</div>` : empty('Deterministic replay requires an authorized, durable host journal and callback')}<h4>Compare run</h4><div class="toolbar"><input class="form" data-compare-run placeholder="Other run ID (same tenant/vCPPS)" value="${esc(this.compareRunId)}"/><button class="btn" data-refresh="1">Compare</button></div>${table(['SKU', 'Unit', 'Run A', 'Run B', 'Delta B-A'], rows, 'No matching SKU output')}</div>`)}
+  ${card('Version & recovery context', `${kv('Engine capability', d.capabilityVersion)}${kv('Configuration hash', d.configHash?.slice(0, 24) || '—')}${kv('Run ID', run.runId)}${kv('Scan ID', run.scanId)}${kv('Replay verified', this.replayResult?.match === true ? 'Yes' : 'No')}${kv('Checkpoint', this.checkpointResult?.scanId ?? 'Not requested')}<div class="notice warn" style="margin-top:15px">A saved checkpoint is available only if Marek configures the trusted server-side recovery store. In-memory history is bounded.</div>`)}
+  </div><div class="grid cols3">${card('Scan duration', chart(d.points, 'latencyMs', '#91b4ff'))}${card('Throughput history', chart(d.points, 'throughput', '#2ed7c3'))}${card('Event volume', chart(d.points, 'eventCount', '#ffba61'))}</div>
+  ${card('Input journal & hash evidence', table(['Scan ID', 'State hash', 'Sensor overrides'], (d.journal?.items || []).map(x => [esc(x.scanId), esc(x.stateHash?.slice(0, 30)), esc(x.sensorUpdateCount)]), 'No durable host journal configured'))}`;
+            }
+            draw() {
+                const runId = this.runId;
+                const body = [() => this.renderOverview(), () => this.renderValidation(), () => this.renderLive(), () => this.renderTrace(), () => this.renderReplay()][this.view]();
+                this.shadowRoot.innerHTML = `<style>${styles}</style><section class="page ${this.busy ? 'loading' : ''}" aria-label="Execution Engine workspace"><div class="head"><div><div class="title">⚙ Execution Engine</div><div class="subtitle">Generalized PLC / BP / AMBP execution · Smart Manufacturing / Node-RED UI Builder</div></div><div class="headright"><span class="chip">SIMULATION ONLY</span><span class="chip ${this.error ? 'bad' : 'good'}">${this.error ? 'Action requires attention' : this.transport ? 'Host transport connected' : 'Not connected'}</span><span class="chip">Host scheduler</span><button class="btn" data-refresh="1">↻ Refresh</button></div></div>
+    <div class="subtitle">Tenant: <strong>${esc(this.scope?.tenantId || 'Not assigned')}</strong> · vCPPS: <strong>${esc(this.scope?.vcppsId || 'Not assigned')}</strong> · No physical PLC writeback · Existing tabs remain authoritative</div>
+    <nav class="tabs" aria-label="Execution Engine workspace views">${VIEWS.map((name, i) => `<button data-view="${i}" class="${this.view === i ? 'active' : ''}" ${this.view === i ? 'aria-current="page"' : ''}>${esc(name)}</button>`).join('')}</nav>
+    <div class="errorline" role="alert">${esc(this.error)}</div>${body}<div class="footer">TAAIB–vCPPS • Group 2 CP06 host evidence workspace • All displayed values are verified host snapshots • Host deployment acceptance pending</div></section>`;
+                this.shadowRoot.querySelectorAll('[data-view]').forEach(el => el.addEventListener('click', () => { this.view = Number(el.dataset.view); this.error = ''; this.draw(); this.refresh().catch(() => { }) }));
+                this.shadowRoot.querySelectorAll('[data-command]').forEach(el => el.addEventListener('click', () => this.action(el.dataset.command)));
+                this.shadowRoot.querySelectorAll('[data-refresh]').forEach(el => el.addEventListener('click', () => this.refresh().catch(() => { })));
+                this.shadowRoot.querySelector('[data-run-input]')?.addEventListener('change', e => { this.runId = e.target.value.trim(); this.data = {}; this.refresh().catch(() => { }) });
+                this.shadowRoot.querySelector('[data-filter-input]')?.addEventListener('change', e => { this.filter = e.target.value; this.refresh().catch(() => { }) });
+                this.shadowRoot.querySelector('[data-event-type]')?.addEventListener('change', e => { this.filter = e.target.value; this.refresh().catch(() => { }) });
+                this.shadowRoot.querySelector('[data-compare-run]')?.addEventListener('change', e => { this.compareRunId = e.target.value.trim(); this.refresh().catch(() => { }) });
+                this.shadowRoot.querySelectorAll('[data-event-id]').forEach(el => el.addEventListener('click', () => { this.selectedEvent = el.dataset.eventId; this.draw(); }));
+                this.shadowRoot.querySelectorAll('[data-master-tab]').forEach(el => el.addEventListener('click', () => this.openExistingTab(el.dataset.masterTab)));
+            }
+        }
+        if (!customElements.get('taaib-engine-workspace')) customElements.define('taaib-engine-workspace', TaaibEngineWorkspace);
+        function mountEngineWorkspace(container, { uibuilder, transport, scope, runId = '', onOpenExistingTab = () => { }, autoRefreshMs = 3500 } = {}) {
+            if (!container || typeof container.appendChild !== 'function') throw Error('Pass an existing Smart Manufacturing tab content container');
+            const ownsTransport = !transport; const connection = transport || createUibuilderTransport(uibuilder);
+            const widget = document.createElement('taaib-engine-workspace'); container.appendChild(widget);
+            widget.configure({ transport: connection, scope, runId, openExistingTab: onOpenExistingTab, autoRefreshMs });
+            return { element: widget, destroy() { widget.destroy(); widget.remove(); if (ownsTransport) connection.close() } };
+        }
+
+        cached = { mountEngineWorkspace, TaaibEngineWorkspace, createUibuilderTransport, styles };
+        return cached;
+    };
+})(typeof window !== 'undefined' ? window : globalThis);
+/* ---------- index.js ---------- */
 // TAAIB - vCPPS Platform Smart Manufacturing Module Version 1
 // Frontend logic for no-code PLC logic configuration using Vue.js and UIBuilder
 // Handles advanced rule creation, state tracking, SKU switching, and integration with Node-RED, MongoDB, InfluxDB, and BaSyx
 
-const { createApp, ref, computed, onMounted, watch } = Vue;
+const { createApp, ref, reactive, computed, onMounted, watch, nextTick, onBeforeUnmount } = Vue;
 
 const app = createApp({
     setup() {
@@ -24,6 +373,24 @@ const app = createApp({
             skuSwitchingMode: 'total',
             otherInformation: { createdAt: '', updatedAt: '', mode: 'operations', additionalInfo: {} }
         });
+
+        // fix/v5: load helpers for plant-level runtime fields stored in data.* of the vCPPS document
+        const smPackLoadNum = (top, inData, fallback) => {
+            for (const v of [top, inData]) {
+                if (v === undefined || v === null || String(v).trim() === '') continue;
+                const n = Number(v);
+                if (Number.isFinite(n)) return n;
+            }
+            return fallback;
+        };
+        const smPackLoadCycleTime = (vcpps) => {
+            const out = {};
+            const cts = Number(vcpps?.data?.cycleTimeSeconds ?? vcpps?.cycleTimeSeconds);
+            if (Number.isFinite(cts) && cts > 0) out.cycleTimeSeconds = cts;
+            const src = vcpps?.data?.cycleTimeSource ?? vcpps?.cycleTimeSource;
+            if (src !== undefined && src !== null && String(src).trim() !== '') out.cycleTimeSource = String(src).trim();
+            return out;
+        };
 
         // TAAIB stores sensor.machine / actuator.machine as machine id (e.g. P1M1), not display name.
         const componentBelongsToMachine = (componentRef, machine) => {
@@ -111,7 +478,7 @@ const app = createApp({
         // Convert SKU-keyed processAreas to UI format
         const convertSkuKeyedData = (vcpps, msgTopic = null) => {
             const skuAreas = vcpps.data.processAreas; // { SKU1: [...], SKU2: [...] }
-            
+
             console.log("Raw SKU Areas data:");
             console.log(skuAreas);
             console.log("Message topic:", msgTopic);
@@ -120,7 +487,7 @@ const app = createApp({
             // Keep the SKU-keyed structure - no merging needed!
             // Process each SKU's areas and convert to UI format
             const processedSkuAreas = {};
-            
+
             Object.entries(skuAreas).forEach(([skuName, areas]) => {
                 processedSkuAreas[skuName] = areas.map(area => ({
                     id: area.id,
@@ -164,7 +531,10 @@ const app = createApp({
                     vcppsId: vcpps.vcppsId,
                     productionTime: vcpps.productionTime || 1,
                     simulationSpeedMultiplier: vcpps.simulationSpeedMultiplier || 1,
-                    totalProductionTarget: vcpps.totalProductionTarget || 1000
+                    // fix/v5: the saved document keeps the target in data.totalProductionTarget; 0 = no plant target.
+                    // Before, the UI always showed 1000 here and wrote 1000 back on the next save.
+                    totalProductionTarget: smPackLoadNum(vcpps.totalProductionTarget, vcpps.data?.totalProductionTarget, 1000),
+                    ...smPackLoadCycleTime(vcpps)
                 },
                 skuSwitchingMode: vcpps.skuSwitchingMode || 'total',
                 skuAreas: processedSkuAreas, // New SKU-keyed structure
@@ -226,6 +596,46 @@ const app = createApp({
 
         // UI state
         const currentTab = ref('skus');
+        // CP05 additive Addendum 2 wizard (legacy and manual edit paths are unchanged).
+        // reactive() so the template can read addendumWizard.state.* (nested ref is not auto-unwrapped otherwise)
+        const addendumWizard = reactive(window.TaaibAddendumWizard.createWizard({
+            ref,
+            send: (message) => uibuilder.send(message),
+            onReload: () => uibuilder.send({ topic: 'get-vcpps', payload: { userId: userId.value, vcppsId: vcppsId.value } })
+        }));
+
+        // CP06: lazy additive engine tab. No second scheduler or plant state writer.
+        let group2Workspace = null;
+        let group2MountToken = 0;
+        watch(currentTab, async (tab) => {
+            const token = ++group2MountToken;
+            if (group2Workspace) { group2Workspace.destroy(); group2Workspace = null; }
+            if (tab !== 'executionEngine') return;
+            await nextTick();
+            const container = document.getElementById('taaib-group2-engine-container');
+            if (!container) return;
+            try {
+                const { mountEngineWorkspace } = window.TaaibGroup2EngineLoader();
+                if (token !== group2MountToken || currentTab.value !== 'executionEngine') return;
+                group2Workspace = mountEngineWorkspace(container, {
+                    uibuilder,
+                    // Presentation context only. The browser never authorizes tenant/vCPPS.
+                    scope: { tenantId: 'server-verified', vcppsId: String(vcppsId.value || 'host-selection') },
+                    runId: '',
+                    onOpenExistingTab: name => {
+                        const byName = {
+                            'Rules': 'rules', 'Behavior Profile': 'behaviorProfile',
+                            'AMBP Analytics': 'ambp', 'SKU': 'skus', 'Process Areas': 'processAreas'
+                        };
+                        if (byName[name]) currentTab.value = byName[name];
+                    }, autoRefreshMs: 5000
+                });
+            } catch (e) {
+                if (token === group2MountToken) container.textContent = `Execution Engine UI unavailable: ${e.message}`;
+            }
+        });
+        onBeforeUnmount(() => { group2MountToken++; if (group2Workspace) group2Workspace.destroy(); });
+
         const selectedSku = ref('SKU1'); // For left panel viewing only
         const leftPanelViewSku = ref('SKU1'); // Independent left panel view
         const leftPanelCollapsed = ref(false); // Left panel collapse state
@@ -244,7 +654,7 @@ const app = createApp({
         let draftSaveTimeoutId = null;
         const initialFetchStarted = ref(false);
         const quickEditSku = ref('');
-        
+
         // Per-SKU configuration tracking
         const skuConfigurationStates = ref({}); // Track configuration state per SKU
 
@@ -424,12 +834,12 @@ const app = createApp({
                 allUniqueSkus.value = [];
                 return;
             }
-            
+
             // Get SKUs from the SKU-keyed structure and merge with production data
             allUniqueSkus.value = Object.keys(vcppsData.value.skuAreas).map(skuName => {
                 const productionData = vcppsData.value.skuProduction?.[skuName] || {};
                 console.log(`Processing SKU ${skuName}:`, productionData);
-                
+
                 return {
                     name: skuName,
                     displayName: productionData.name || skuName,
@@ -437,7 +847,7 @@ const app = createApp({
                     dailyMinSimulationVolume: Number(productionData.dailyVolume ?? productionData.dailyMinimumVolume ?? 0) || 0
                 };
             });
-            
+
             console.log("Initialized SKUs:", allUniqueSkus.value);
         };
 
@@ -462,7 +872,7 @@ const app = createApp({
         const saveCurrentSkuConfigState = () => {
             const currentSku = getCurrentSku();
             if (!currentSku) return;
-            
+
             skuConfigurationStates.value[currentSku.name] = {
                 skusConfigured: skusConfigured.value,
                 processAreasConfigured: processAreasConfigured.value,
@@ -477,7 +887,7 @@ const app = createApp({
         const restoreCurrentSkuConfigState = () => {
             const currentSku = getCurrentSku();
             if (!currentSku) return;
-            
+
             const savedState = skuConfigurationStates.value[currentSku.name];
             if (savedState) {
                 skusConfigured.value = savedState.skusConfigured;
@@ -546,7 +956,7 @@ const app = createApp({
             for (let i = 0; i < sourceAreas.length; i++) {
                 const source = sourceAreas[i];
                 const target = targetAreas.find(t => t.id === source.id);
-                
+
                 if (!target) {
                     return { match: false, reason: `Process area ${source.name} not found in target SKU` };
                 }
@@ -558,7 +968,7 @@ const app = createApp({
                 for (let j = 0; j < source.machineries.length; j++) {
                     const sourceMachine = source.machineries[j];
                     const targetMachine = target.machineries.find(m => m.name === sourceMachine.name);
-                    
+
                     if (!targetMachine) {
                         return { match: false, reason: `Machine ${sourceMachine.name} not found in ${source.name}` };
                     }
@@ -586,7 +996,7 @@ const app = createApp({
             // Copy settings from SKU production data
             const fromSkuProduction = vcppsData.value.skuProduction?.[fromSku.name];
             const toSkuProduction = vcppsData.value.skuProduction?.[toSku.name];
-            
+
             if (fromSkuProduction && toSkuProduction) {
                 // Copy relevant production settings using both old and new field names
                 toSkuProduction.volume = fromSkuProduction.volume;
@@ -596,18 +1006,18 @@ const app = createApp({
                 toSkuProduction.defaultPercentage = fromSkuProduction.defaultPercentage;
                 toSkuProduction.maximumSimulationVolume = fromSkuProduction.maximumSimulationVolume;
             }
-            
+
             // Copy machine-level settings between SKU areas
             const fromAreas = vcppsData.value.skuAreas?.[fromSku.name] || [];
             const toAreas = vcppsData.value.skuAreas?.[toSku.name] || [];
-            
+
             fromAreas.forEach(fromArea => {
                 const toArea = toAreas.find(ta => ta.id === fromArea.id);
                 if (toArea) {
                     // Copy process area settings
                     toArea.wipBinCapacity = fromArea.wipBinCapacity;
                     toArea.outputType = fromArea.outputType;
-                    
+
                     // Copy machine settings
                     fromArea.machineries.forEach(fromMachine => {
                         const toMachine = toArea.machineries.find(tm => tm.name === fromMachine.name);
@@ -633,8 +1043,8 @@ const app = createApp({
 
             // Validate SKU data directly from the form
             const isValid = currentSku &&
-                           isValidSkuVolume(currentSku.minSimulationVolume) &&
-                           isValidSkuVolume(currentSku.dailyMinSimulationVolume);
+                isValidSkuVolume(currentSku.minSimulationVolume) &&
+                isValidSkuVolume(currentSku.dailyMinSimulationVolume);
 
             if (!isValid) {
                 alert('Please ensure all settings for the current SKU are valid before proceeding.');
@@ -651,11 +1061,11 @@ const app = createApp({
             if (!vcppsData.value.skuProduction[currentSku.name]) {
                 vcppsData.value.skuProduction[currentSku.name] = {};
             }
-            
+
             // Sync form data back to skuProduction using the correct field names
             vcppsData.value.skuProduction[currentSku.name].volume = currentSku.minSimulationVolume;
             vcppsData.value.skuProduction[currentSku.name].dailyVolume = currentSku.dailyMinSimulationVolume;
-            
+
             // Also update the legacy field names for backward compatibility
             vcppsData.value.skuProduction[currentSku.name].minimumSimulationVolume = currentSku.minSimulationVolume;
             vcppsData.value.skuProduction[currentSku.name].dailyMinimumVolume = currentSku.dailyMinSimulationVolume;
@@ -678,17 +1088,17 @@ const app = createApp({
             if (currentSkuIndex.value > 0) {
                 // Save current state before moving
                 saveCurrentSkuConfigState();
-                
+
                 // Move to previous SKU
                 currentSkuIndex.value--;
                 quickEditSku.value = getCurrentSku()?.name || quickEditSku.value;
-                
+
                 // Restore configuration state for the previous SKU
                 restoreCurrentSkuConfigState();
-                
+
                 // Remove from history
                 skuConfigHistory.value.pop();
-                
+
                 // If going back to a configured SKU, stay on current tab or go to SKUs tab
                 if (!skusConfigured.value) {
                     currentTab.value = 'skus';
@@ -703,15 +1113,15 @@ const app = createApp({
 
         const promptCopyFromFirstSku = () => {
             if (isFirstSku.value) return false;
-            
+
             const firstSku = allUniqueSkus.value[0];
             const currentSku = getCurrentSku();
-            
+
             const userChoice = confirm(`Do you want to copy the settings from ${firstSku.name} (${firstSku.displayName})?`);
-            
+
             if (userChoice) {
                 const comparison = compareSkuStructures(firstSku, currentSku);
-                
+
                 if (comparison.match) {
                     copySkuSettings(firstSku, currentSku);
                     alert(`Settings successfully copied from ${firstSku.name} to ${currentSku.name}!`);
@@ -721,7 +1131,7 @@ const app = createApp({
                     return false;
                 }
             }
-            
+
             return false;
         };
 
@@ -746,7 +1156,7 @@ const app = createApp({
         const configureMachineCapacity = (paIndex, mIndex) => {
             const processArea = currentSkuAreas.value[paIndex];
             if (!processArea) return;
-            
+
             const machine = processArea.machineries[mIndex];
             if (!machineCapacities.value[processArea.name]) {
                 machineCapacities.value[processArea.name] = {};
@@ -1019,6 +1429,76 @@ const app = createApp({
             return Number.isFinite(n) ? n : fallback;
         };
 
+        // fix/v5 optional pack columns (xlsx) / optional pack fields (json).
+        // A missing column or an empty cell means "not set": the field is not written at all, so
+        // files without the new columns import exactly as before. Types are normalized so that
+        // xlsx and json packs produce the same config (numbers as numbers, booleans as booleans).
+        const smPackHas = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+        const smPackOptNum = (v) => {
+            if (!smPackHas(v)) return undefined;
+            const n = typeof v === 'number' ? v : parseFloat(String(v).trim());
+            return Number.isFinite(n) ? n : undefined;
+        };
+        const smPackOptBool = (v) => {
+            if (!smPackHas(v)) return undefined;
+            if (typeof v === 'boolean') return v;
+            const t = String(v).trim().toLowerCase();
+            if (['true', '1', 'yes', 'y'].includes(t)) return true;
+            if (['false', '0', 'no', 'n'].includes(t)) return false;
+            return undefined;
+        };
+        const smPackOptStr = (v) => (smPackHas(v) ? String(v).trim() : undefined);
+        const smPackOptJson = (v) => {
+            if (!smPackHas(v)) return undefined;
+            if (typeof v === 'object') return v;
+            try { return JSON.parse(String(v)); } catch (_e) { return undefined; }
+        };
+        const smPackAssignDefined = (target, fields) => {
+            Object.entries(fields).forEach(([k, v]) => { if (v !== undefined) target[k] = v; });
+            return target;
+        };
+        // Per-SKU runtime fields (generic, any simulation): totalTarget (per-SKU total target,
+        // fallback = legacy maximumSimulationVolume), additive (default true), productionUnit
+        // (default 'units' at runtime). Only defined values are carried.
+        const SM_PACK_SKU_FIELDS = ['totalTarget', 'additive', 'productionUnit'];
+        const smPackSkuFields = (src) => smPackAssignDefined({}, {
+            totalTarget: smPackOptNum(src?.totalTarget),
+            additive: smPackOptBool(src?.additive),
+            productionUnit: smPackOptStr(src?.productionUnit)
+        });
+        // fix/v6: find the live item (process area / machine / sensor / actuator) a pack item belongs to.
+        // An exact id match wins; only when no item has that id the old rule applies (id OR name, first
+        // match). Names are not unique: Grain 2 has two process areas named "Sifting" (P6, P8) and machines
+        // with several sensors of the same name, so "first name match" overwrote P6 with P8's settings and
+        // P8 never got its flows. When ids and names are unique (every other template) the result is
+        // identical to the old rule.
+        const smPackFindLive = (list, id, name) => {
+            const arr = Array.isArray(list) ? list : [];
+            if (id !== undefined && id !== null && id !== '') {
+                const byId = arr.find((x) => x && x.id === id);
+                if (byId) return byId;
+            }
+            return arr.find((x) => x && (x.id === id || x.name === name));
+        };
+        // Plant-level runtime fields: totalProductionTarget, cycleTimeSeconds, cycleTimeSource
+        const smPackPlantFields = (src) => smPackAssignDefined({}, {
+            totalProductionTarget: smPackOptNum(src?.totalProductionTarget),
+            cycleTimeSeconds: smPackOptNum(src?.cycleTimeSeconds),
+            cycleTimeSource: smPackOptStr(src?.cycleTimeSource)
+        });
+        const smPackRowValues = (obj, keys) => keys.map((k) => (obj[k] === undefined ? '' : obj[k]));
+        const smPackJsonCell = (v) => {
+            if (v === undefined || v === null) return '';
+            if (typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0) return '';
+            return JSON.stringify(v);
+        };
+        // grouping fields that the xlsx Flow sheet has no own column for (written only when non-default)
+        const smPackMachineExtra = (m) => smPackAssignDefined({}, {
+            isGrouped: m?.isGrouped ? true : undefined,
+            groupWith: m?.groupWith ? String(m.groupWith) : undefined,
+            batchSize: (m?.batchSize != null && Number(m.batchSize) !== 1) ? Number(m.batchSize) : undefined
+        });
+
         const rebuildMachineMbpConfig = (machine) => {
             const sensors = {};
             (machine.sensors || []).forEach((s, idx) => {
@@ -1059,6 +1539,12 @@ const app = createApp({
             vcppsData.value.communicationProtocol = pack.communicationProtocol || 'MQTT';
             if (!vcppsData.value.data) vcppsData.value.data = {};
             vcppsData.value.data.communicationProtocol = pack.communicationProtocol || 'MQTT';
+            // fix/v5: optional plant-level fields (only when the pack sets them)
+            const plantFields = smPackPlantFields(pack);
+            if (Object.keys(plantFields).length) {
+                if (!vcppsData.value.vcppsDetails) vcppsData.value.vcppsDetails = {};
+                Object.assign(vcppsData.value.vcppsDetails, plantFields);
+            }
 
             const skuProd = pack.skuProduction || {};
             (allUniqueSkus.value || []).forEach((sku) => {
@@ -1073,7 +1559,7 @@ const app = createApp({
                 const livePas = liveAreas[sku];
                 if (!Array.isArray(livePas) || !Array.isArray(packPas)) return;
                 packPas.forEach((ppa) => {
-                    const lpa = livePas.find((a) => a.id === ppa.id || a.name === ppa.name);
+                    const lpa = smPackFindLive(livePas, ppa.id, ppa.name);
                     if (!lpa) return;
                     lpa.outputType = ppa.outputType || lpa.outputType || 'discrete';
                     lpa.isContinuous = !!ppa.isContinuous;
@@ -1083,7 +1569,7 @@ const app = createApp({
                     if (Array.isArray(ppa.wipBins)) lpa.wipBins = JSON.parse(JSON.stringify(ppa.wipBins));
                     if (ppa.skuData) lpa.skuData = { ...(lpa.skuData || {}), ...ppa.skuData };
                     (ppa.machineries || []).forEach((pm) => {
-                        const lm = (lpa.machineries || []).find((m) => m.name === pm.name || m.id === pm.id);
+                        const lm = smPackFindLive(lpa.machineries, pm.id, pm.name);
                         if (!lm) return;
                         if (pm.capacity != null) lm.capacity = smPackNum(pm.capacity, lm.capacity);
                         lm.isGrouped = !!pm.isGrouped;
@@ -1093,10 +1579,10 @@ const app = createApp({
                         if (Array.isArray(pm.outputDestinations)) lm.outputDestinations = JSON.parse(JSON.stringify(pm.outputDestinations));
                         if (pm.ambp) lm.ambp = JSON.parse(JSON.stringify(pm.ambp));
                         (pm.sensors || []).forEach((ps) => {
-                            const ls = (lm.sensors || []).find((s) => s.name === ps.name || s.id === ps.id);
+                            const ls = smPackFindLive(lm.sensors, ps.id, ps.name);
                             if (!ls) return;
                             const linked = ps.linkedActuator
-                                ? ((lm.actuators || []).find((a) => a.id === ps.linkedActuator || a.name === ps.linkedActuator))
+                                ? smPackFindLive(lm.actuators, ps.linkedActuator, ps.linkedActuator)
                                 : null;
                             Object.assign(ls, {
                                 behaviorType: ps.behaviorType || ls.behaviorType || 'random',
@@ -1115,13 +1601,24 @@ const app = createApp({
                             });
                         });
                         (pm.actuators || []).forEach((pa) => {
-                            const la = (lm.actuators || []).find((a) => a.name === pa.name || a.id === pa.id);
+                            const la = smPackFindLive(lm.actuators, pa.id, pa.name);
                             if (!la) return;
                             la.motionType = pa.motionType || 'random';
                             la.motionParams = pa.motionParams || {};
                         });
                         rebuildMachineMbpConfig(lm);
                     });
+                });
+            });
+
+            // fix/v5: optional per-SKU fields (skuProduction[sku].totalTarget / additive / productionUnit)
+            // go to skuData of every process area of that SKU (the runtime reads skuData of the SKU's
+            // first area). Packs without them leave skuData untouched.
+            Object.entries(skuProd).forEach(([sku, row]) => {
+                const fields = smPackSkuFields(row);
+                if (!Object.keys(fields).length) return;
+                (liveAreas[sku] || []).forEach((lpa) => {
+                    lpa.skuData = { ...(lpa.skuData || {}), ...fields };
                 });
             });
 
@@ -1155,8 +1652,16 @@ const app = createApp({
                     dailyMinimumVolume: smPackNum(r.dailyMinimumVolume || r.dailyVolume),
                     dailyTarget: smPackNum(r.dailyTarget || r.dailyVolume),
                     maximumSimulationVolume: smPackNum(r.maximumSimulationVolume || r.volume),
-                    defaultPercentage: 50
+                    defaultPercentage: 50,
+                    // fix/v5 optional columns: totalTarget, additive, productionUnit
+                    ...smPackSkuFields(r)
                 };
+            });
+            // fix/v5 optional plant-level columns (SKUs sheet, first row that has a value):
+            // totalProductionTarget, cycleTimeSeconds, cycleTimeSource
+            ['totalProductionTarget', 'cycleTimeSeconds', 'cycleTimeSource'].forEach((k) => {
+                const row = skuRows.find((r) => smPackHas(r[k]));
+                if (row) Object.assign(pack, smPackPlantFields({ [k]: row[k] }));
             });
             const paMap = {};
             sheetRows('ProcessAreas').forEach((r) => {
@@ -1176,6 +1681,9 @@ const app = createApp({
                         machineries: []
                     };
                 }
+                // fix/v5 optional column skuDataJson: the process area's skuData object (JSON text)
+                const skuDataOpt = smPackOptJson(r.skuDataJson);
+                if (skuDataOpt && typeof skuDataOpt === 'object' && !paMap[key].skuData) paMap[key].skuData = skuDataOpt;
                 if (r.wipBinName) {
                     paMap[key].wipBins.push({
                         name: r.wipBinName,
@@ -1217,10 +1725,21 @@ const app = createApp({
                 if (!r.machineName) return;
                 const machine = ensureMachine(r);
                 const hop = { type: r.type, name: r.name, processArea: r.processArea };
+                // fix/v5 optional column share: relative output share of this destination (default: equal split)
+                const share = smPackOptNum(r.share);
+                if (share !== undefined && r.direction === 'output') hop.share = share;
                 if (r.direction === 'input') machine.inputSources.push(hop);
                 if (r.direction === 'output') machine.outputDestinations.push(hop);
                 if (r.capacity !== '') machine.capacity = smPackNum(r.capacity, machine.capacity);
                 if (r.machineId) machine.id = r.machineId;
+                // fix/v5 optional column machineJson: extra machine fields (e.g. productionMode, inputMode,
+                // outputMode, conversionRatio, productionUnit, outputUnit, isGrouped, groupWith, batchSize,
+                // qualityControl). Applied once per machine.
+                const extra = smPackOptJson(r.machineJson);
+                if (extra && typeof extra === 'object' && !machine._extraApplied) {
+                    Object.assign(machine, extra);
+                    machine._extraApplied = true;
+                }
             });
             sheetRows('Sensors').forEach((r) => {
                 if (!r.machineName || !r.sensorName) return;
@@ -1247,6 +1766,16 @@ const app = createApp({
                     faultType: 'drift',
                     faultParams: { driftAmount: 5, stuckValue: 0, noiseLevel: 2 }
                 });
+                // fix/v5 optional sensor columns: timeParamsJson, linkParamsJson, constantValue, errorRate
+                const sensor = machine.sensors[machine.sensors.length - 1];
+                const tp = smPackOptJson(r.timeParamsJson);
+                if (tp && typeof tp === 'object') sensor.timeParams = tp;
+                const lp = smPackOptJson(r.linkParamsJson);
+                if (lp && typeof lp === 'object') sensor.linkParams = lp;
+                const cv = smPackOptNum(r.constantValue);
+                if (cv !== undefined) sensor.constantValue = cv;
+                const er = smPackOptNum(r.errorRate);
+                if (er !== undefined) sensor.errorRate = er;
             });
             sheetRows('Actuators').forEach((r) => {
                 if (!r.machineName || !r.actuatorName) return;
@@ -1271,8 +1800,14 @@ const app = createApp({
                 if (!machine.ambp[r.family]) return;
                 machine.ambp[r.family].enabled = String(r.enabled).toLowerCase() === 'true';
                 if (r.distribution) machine.ambp[r.family].distribution = r.distribution;
+                // fix/v5 optional column paramsJson: full AMBP family parameters
+                const params = smPackOptJson(r.paramsJson);
+                if (params && typeof params === 'object') {
+                    machine.ambp[r.family] = { ...machine.ambp[r.family], ...params, enabled: machine.ambp[r.family].enabled };
+                }
             });
             Object.values(machineMap).forEach((machine) => {
+                delete machine._extraApplied;
                 const paKey = `${machine.skuId}::${machine.paId}`;
                 if (!paMap[paKey]) return;
                 rebuildMachineMbpConfig(machine);
@@ -1518,6 +2053,10 @@ const app = createApp({
                     defaultPercentage: smPackNum(saved.defaultPercentage, 50),
                 };
                 const livePas = vcppsData.value.skuAreas?.[skuId] || [];
+                // fix/v5: optional per-SKU fields from the first area's skuData (or saved skuProduction)
+                if (!emptyForAi) {
+                    Object.assign(skuProduction[skuId], smPackSkuFields({ ...saved, ...(livePas[0]?.skuData || {}) }));
+                }
                 processAreas[skuId] = livePas.map((pa) => {
                     const cloned = JSON.parse(JSON.stringify(pa));
                     cloned.skuName = cloned.skuName || skuId;
@@ -1563,6 +2102,8 @@ const app = createApp({
                 communicationProtocol: vcppsData.value.communicationProtocol
                     || vcppsData.value.data?.communicationProtocol
                     || 'MQTT',
+                // fix/v5: optional plant-level fields (only when set on the plant)
+                ...(emptyForAi ? {} : smPackPlantFields(vcppsData.value.vcppsDetails || {})),
                 skuProduction,
                 processAreas,
                 plcLogic: emptyForAi ? [] : JSON.parse(JSON.stringify(plcLogic.value || [])),
@@ -1599,6 +2140,9 @@ const app = createApp({
                 'skuId', 'displayName', 'volume', 'dailyVolume', 'minimumSimulationVolume',
                 'dailyMinimumVolume', 'dailyTarget', 'maximumSimulationVolume',
                 'skuSwitchingMode', 'communicationProtocol',
+                // fix/v5 optional columns (empty = not set)
+                'totalTarget', 'additive', 'productionUnit',
+                'totalProductionTarget', 'cycleTimeSeconds', 'cycleTimeSource',
             ]];
             Object.entries(pack.skuProduction || {}).forEach(([skuId, prod]) => {
                 const displayName = (pack.processAreas?.[skuId] || [])
@@ -1615,25 +2159,30 @@ const app = createApp({
                     prod.maximumSimulationVolume,
                     pack.skuSwitchingMode,
                     pack.communicationProtocol,
+                    ...smPackRowValues(smPackSkuFields(prod), SM_PACK_SKU_FIELDS),
+                    ...smPackRowValues(smPackPlantFields(pack), ['totalProductionTarget', 'cycleTimeSeconds', 'cycleTimeSource']),
                 ]);
             });
             const pas = [[
                 'skuId', 'paId', 'paName', 'skuDisplayName', 'outputType', 'isContinuous',
                 'wipBinCapacity', 'wipBinName', 'wipBinType', 'wipBinCap',
+                'skuDataJson', // fix/v5 optional
             ]];
             const flow = [[
                 'skuId', 'paId', 'paName', 'machineId', 'machineName', 'capacity',
                 'direction', 'type', 'name', 'processArea',
+                'share', 'machineJson', // fix/v5 optional
             ]];
             const sensors = [[
                 'skuId', 'paId', 'machineName', 'sensorId', 'sensorName', 'from', 'to', 'unit',
                 'behaviorType', 'linkedActuator', 'linkFunction', 'timePattern', 'randomness',
+                'timeParamsJson', 'linkParamsJson', 'constantValue', 'errorRate', // fix/v5 optional
             ]];
             const actuators = [[
                 'skuId', 'paId', 'machineName', 'actuatorId', 'actuatorName', 'from', 'to', 'unit',
                 'motionType', 'motionParamsJson',
             ]];
-            const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution']];
+            const ambp = [['skuId', 'paId', 'machineName', 'family', 'enabled', 'distribution', 'paramsJson']]; // paramsJson: fix/v5 optional
             const rules = [[
                 'skuId', 'paId', 'machineName', 'sensorName', 'comparison', 'value',
                 'actuatorName', 'command', 'groupLogic', 'comment',
@@ -1647,12 +2196,14 @@ const app = createApp({
                                 skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete',
                                 !!pa.isContinuous, smPackNum(pa.wipBinCapacity, 100),
                                 wb.name, wb.type || 'intermediate', smPackNum(wb.capacity, 100),
+                                smPackJsonCell(emptyForAi ? undefined : pa.skuData),
                             ]);
                         });
                     } else {
                         pas.push([
                             skuId, pa.id, pa.name, pa.skuDisplayName, pa.outputType || 'discrete',
                             !!pa.isContinuous, smPackNum(pa.wipBinCapacity, 100), '', '', '',
+                            smPackJsonCell(emptyForAi ? undefined : pa.skuData),
                         ]);
                     }
                     (pa.machineries || []).forEach((m) => {
@@ -1661,12 +2212,14 @@ const app = createApp({
                                 flow.push([
                                     skuId, pa.id, pa.name, m.id, m.name, smPackNum(m.capacity, 0),
                                     'input', src.type, src.name, src.processArea,
+                                    '', smPackJsonCell(smPackMachineExtra(m)),
                                 ]);
                             });
                             (m.outputDestinations || []).forEach((dest) => {
                                 flow.push([
                                     skuId, pa.id, pa.name, m.id, m.name, smPackNum(m.capacity, 0),
                                     'output', dest.type, dest.name, dest.processArea,
+                                    smPackOptNum(dest.share) ?? '', smPackJsonCell(smPackMachineExtra(m)),
                                 ]);
                             });
                         }
@@ -1680,6 +2233,10 @@ const app = createApp({
                                 emptyForAi ? '' : (s.linkFunction || 'direct'),
                                 emptyForAi ? '' : (s.timePattern || 'linear'),
                                 emptyForAi ? '' : smPackNum(s.randomness, 5),
+                                emptyForAi ? '' : smPackJsonCell(s.timeParams),
+                                emptyForAi ? '' : smPackJsonCell(s.linkParams),
+                                emptyForAi ? '' : (smPackOptNum(s.constantValue) ?? ''),
+                                emptyForAi ? '' : (smPackOptNum(s.errorRate) ?? ''),
                             ]);
                         });
                         (m.actuators || []).forEach((a) => {
@@ -1696,6 +2253,7 @@ const app = createApp({
                                 ambp.push([
                                     skuId, pa.id, m.name, family,
                                     !!(cfg && cfg.enabled), (cfg && cfg.distribution) || '',
+                                    smPackJsonCell(cfg),
                                 ]);
                             });
                         }
@@ -1810,7 +2368,7 @@ const app = createApp({
         const addInputSource = (paIndex, mIndex) => {
             const processArea = currentSkuAreas.value[paIndex];
             if (!processArea) return;
-            
+
             const machine = processArea.machineries[mIndex];
             if (!machine.inputSources) {
                 machine.inputSources = [];
@@ -1834,7 +2392,7 @@ const app = createApp({
         const addOutputDest = (paIndex, mIndex) => {
             const processArea = currentSkuAreas.value[paIndex];
             if (!processArea) return;
-            
+
             const machine = processArea.machineries[mIndex];
             if (!machine.outputDestinations) {
                 machine.outputDestinations = [];
@@ -1876,7 +2434,7 @@ const app = createApp({
         const updateMachineGroup = (paIndex, mIndex) => {
             const machine = currentSkuAreas.value[paIndex]?.machineries[mIndex];
             if (!machine) return;
-            
+
             if (!machine.isGrouped) {
                 machine.groupWith = '';
                 machine.batchSize = 1;
@@ -1898,7 +2456,7 @@ const app = createApp({
         const updateWipBin = (paIndex) => {
             const processArea = currentSkuAreas.value[paIndex];
             if (!processArea) return;
-            
+
             if (!processArea.wipBinCapacity) {
                 processArea.wipBinCapacity = processArea.outputType === 'continuous' ? 1000 : 100;
             }
@@ -2200,10 +2758,10 @@ const app = createApp({
         const nextTab = (tab) => {
             // Save current state before changing tabs
             saveCurrentSkuConfigState();
-            
+
             // Scroll to top of page
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            
+
             if (tab === 'skus') {
                 // SKU tab now handles its own navigation via nextSku()
                 // This should not be called directly anymore for SKU tab
@@ -2247,7 +2805,7 @@ const app = createApp({
                     alert('Please select a communication protocol.');
                 }
             }
-            
+
             // Save state after tab change
             saveCurrentSkuConfigState();
         };
@@ -2255,7 +2813,7 @@ const app = createApp({
         const prevTab = (tab) => {
             // Scroll to top of page
             window.scrollTo({ top: 0, behavior: 'smooth' });
-            
+
             if (tab === 'processAreas') {
                 currentTab.value = 'skus';
             } else if (tab === 'rules') {
@@ -2478,6 +3036,11 @@ const app = createApp({
                     productionTime: vcppsData.value.vcppsDetails.productionTime,
                     simulationSpeedMultiplier: vcppsData.value.vcppsDetails.simulationSpeedMultiplier,
                     totalProductionTarget: vcppsData.value.vcppsDetails.totalProductionTarget,
+                    // fix/v5: optional runtime cycle time (written only when set; runtime default otherwise)
+                    ...(vcppsData.value.vcppsDetails.cycleTimeSeconds != null && vcppsData.value.vcppsDetails.cycleTimeSeconds !== ''
+                        ? { cycleTimeSeconds: Number(vcppsData.value.vcppsDetails.cycleTimeSeconds) } : {}),
+                    ...(vcppsData.value.vcppsDetails.cycleTimeSource
+                        ? { cycleTimeSource: String(vcppsData.value.vcppsDetails.cycleTimeSource) } : {}),
                     communicationProtocol: vcppsData.value.communicationProtocol,
                     plcs: vcppsData.value.plcs || []
                 },
@@ -2618,29 +3181,29 @@ const app = createApp({
             if (currentSkuIndex.value < allUniqueSkus.value.length - 1) {
                 // Save current configuration state before moving to next SKU
                 saveCurrentSkuConfigState();
-                
+
                 // Move to next SKU and restart the workflow
                 currentSkuIndex.value++;
                 quickEditSku.value = getCurrentSku()?.name || quickEditSku.value;
-                
+
                 // Restore configuration state for the new SKU (or set defaults)
                 restoreCurrentSkuConfigState();
-                
+
                 // Reset to SKUs tab
                 currentTab.value = 'skus';
-                
+
                 // Auto-prompt for copying if not the first SKU
                 setTimeout(() => {
                     if (!isFirstSku.value) {
                         promptCopyFromFirstSku();
                     }
                 }, 300);
-                
+
                 // Scroll to top
                 window.scrollTo({ top: 0, behavior: 'smooth' });
                 return;
             }
-            
+
             // All SKUs configured - proceed with final save
             const userFriendlyNameInput = prompt('Enter a user-friendly name for this vCPPS (max 50 characters):', userFriendlyName.value);
             if (!userFriendlyNameInput || userFriendlyNameInput.length > 50) {
@@ -2709,19 +3272,21 @@ const app = createApp({
         // Handle incoming messages from Node-RED
         uibuilder.onChange('msg', (msg) => {
             try {
+                if (addendumWizard.handle(msg)) return;
+                if (msg?.topic === 'taaib.engine.reply') return; // CP06 workspace has its own correlated receiver
                 if (msg.topic === 'logo-data') {
                     logo.value = msg.payload.logo ? `data:image/png;base64,${msg.payload.logo}` : null;
 
                 } else if (msg.topic === 'hierarchy') {
                     console.log('Hierarchy data received:', msg.payload);
-                    
+
                     let processedData;
-                    
+
                     // Handle different input formats directly
                     if (Array.isArray(msg.payload) && msg.payload[0]?.payload) {
                         // Wrapped format: [{ topic: "create-vcpps", payload: { vCPPS data } }]
                         const vcpps = msg.payload[0].payload;
-                        
+
                         // Check if this is update-plclogic-vcpps with already processed data
                         if (msg.payload[0].topic === 'update-plclogic-vcpps') {
                             // Data is already processed, use as-is but ensure proper structure
@@ -2740,7 +3305,8 @@ const app = createApp({
                                     vcppsId: vcpps.vcppsId || 'N/A',
                                     productionTime: vcpps.productionTime || vcpps.data?.productionTime || 1,
                                     simulationSpeedMultiplier: vcpps.simulationSpeedMultiplier || vcpps.data?.simulationSpeedMultiplier || 1,
-                                    totalProductionTarget: vcpps.totalProductionTarget || vcpps.data?.totalProductionTarget || 1000
+                                    totalProductionTarget: smPackLoadNum(vcpps.totalProductionTarget, vcpps.data?.totalProductionTarget, 1000),
+                                    ...smPackLoadCycleTime(vcpps)
                                 };
                             }
                             // Ensure otherInformation is properly structured
@@ -2760,8 +3326,8 @@ const app = createApp({
                             // Already formatted or different structure
                             processedData = vcpps;
                         }
-                    console.log("Processed data:");
-                    console.log(processedData);
+                        console.log("Processed data:");
+                        console.log(processedData);
 
                     }
 
@@ -2799,13 +3365,13 @@ const app = createApp({
                             vcppsData.value.aiControl = 'no';
                         }
                     }
-                    
+
                     // Initialize left panel view with the first available SKU or activeSku
                     const firstSku = Object.keys(processedData.skuAreas || {})[0];
                     if (firstSku) {
                         leftPanelViewSku.value = processedData.activeSku || firstSku;
                     }
-                    
+
                     // Initialize plcLogic from hierarchy data if available
                     console.log('Loading PLC Logic from processedData:', processedData.plcLogic);
                     plcLogic.value = processedData.plcLogic || [];
@@ -2894,8 +3460,8 @@ const app = createApp({
                     refreshIndustryStarterSource(
                         processedData.vcppsDetails?.simulationId || src?.simulationSMID || simulationSMID.value
                     );
-                
-                } 
+
+                }
                 else if (msg.topic === 'redirect-plc-logic') {
                     window.location.href = msg.payload.url;
 
@@ -3011,7 +3577,7 @@ const app = createApp({
             const max = sensor.to || 100;
             const input = event?.target;
             let wasOutOfRange = false;
-            
+
             if (sensor.currentValue < min) {
                 sensor.currentValue = min;
                 wasOutOfRange = true;
@@ -3019,7 +3585,7 @@ const app = createApp({
                 sensor.currentValue = max;
                 wasOutOfRange = true;
             }
-            
+
             // Add visual feedback if value was out of range
             if (wasOutOfRange && input) {
                 input.classList.add('sensor-start-value-error');
@@ -3084,6 +3650,7 @@ const app = createApp({
             getAvailableWipBins,
             applyDefaultSequentialFlow,
             applyDefaultGatewayTestRules,
+            addendumWizard,
             importSmPackFile,
             exportSmPackEmptyForAi,
             exportSmPackCurrent,
@@ -3140,3 +3707,14 @@ const app = createApp({
     }
 });
 app.mount('#app');
+
+(function loadTaaibCp122Ui() {
+    Promise.all([
+        import('./startup-config-dashboard.mjs'),
+        import('./nextgen-operator-workbenches.mjs')
+    ]).then(function () {
+        console.info('[taaib-cp122] ui modules loaded');
+    }).catch(function (err) {
+        console.error('[taaib-cp122] ui modules failed to load', err);
+    });
+})();
