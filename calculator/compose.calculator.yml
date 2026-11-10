@@ -8,8 +8,13 @@
 #
 # Package note: the upstream example used service name taaib-industrial-calculator,
 # a placeholder external network, and an external (Swarm) secret. We use
-# taaib-calculator, file-based compose secrets (our CI is not Swarm), and the
-# existing Node-RED network taaib-vcpps_default.
+# taaib-calculator and the existing Node-RED network taaib-vcpps_default.
+#
+# HMAC: Compose cannot create an environment-sourced secret for a read_only
+# service ("`file` is the sole supported option"). So CALCULATOR_HMAC from the
+# server .env is passed as an env var, written at start into the in-memory /tmp
+# (tmpfs, mode 600), removed from the process environment, and the service
+# reads it via TAAIB_CALC_HMAC_SECRET_FILE. Nothing is written to the host disk.
 
 services:
   taaib-calculator:
@@ -31,15 +36,18 @@ services:
       TAAIB_CALC_BIND: "0.0.0.0"
       TAAIB_CALC_PORT: "8788"
       TAAIB_CALC_SQLITE_PATH: /var/lib/taaib-calculator/jobs.sqlite
-      TAAIB_CALC_HMAC_SECRET_FILE: /run/secrets/taaib_calculator_hmac
+      TAAIB_CALC_HMAC_SECRET_FILE: /tmp/taaib_calculator_hmac
+      CALCULATOR_HMAC: ${CALCULATOR_HMAC:?Set CALCULATOR_HMAC in the server .env}
       TAAIB_CALC_INTERACTIVE_WORKERS: "2"
       TAAIB_CALC_BACKGROUND_WORKERS: "1"
       TAAIB_CALC_INTERACTIVE_QUEUE: "4"
       TAAIB_CALC_SCAN_TIMEOUT_SEC: "5"
       TAAIB_CALC_WORKER_MEM_MB: "512"
       TAAIB_SPARK_ENABLED: "false"
-    secrets:
-      - taaib_calculator_hmac
+    command:
+      - sh
+      - -c
+      - 'umask 077 && printf "%s" "$$CALCULATOR_HMAC" > /tmp/taaib_calculator_hmac && unset CALCULATOR_HMAC && exec taaib-calculator'
     volumes:
       - taaib_calculator_job_state:/var/lib/taaib-calculator
     networks:
@@ -59,7 +67,3 @@ networks:
 
 volumes:
   taaib_calculator_job_state:
-
-secrets:
-  taaib_calculator_hmac:
-    environment: CALCULATOR_HMAC
