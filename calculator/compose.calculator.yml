@@ -74,4 +74,4 @@ volumes:
 
 secrets:
   taaib_calculator_hmac:
-    file: ${TAAIB_CALC_HMAC_SECRET_PATH:-/root/taaib-secrets/calculator_hmac}
+    environment: CALCULATOR_HMAC
