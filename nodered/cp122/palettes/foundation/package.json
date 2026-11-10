@@ -1,0 +1,1 @@
+{"name":"node-red-contrib-taaib-wp08-foundation","version":"0.8.0","private":true,"license":"UNLICENSED","engines":{"node":">=20"},"description":"Fail-closed foundation for existing Startup Dashboard and governed read-only diagnostics","node-red":{"nodes":{"taaib-wp08-foundation":"nodes/foundation.js"}}}

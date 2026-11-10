@@ -1,0 +1,1 @@
+{"name":"node-red-contrib-taaib-addendum2-import","version":"0.5.0-cp05","private":true,"main":"node-red.js","description":"Host-authorized additive Addendum 2 Import Gateway","node-red":{"nodes":{"taaib-addendum2-import-gateway":"node-red.js"}},"dependencies":{}}

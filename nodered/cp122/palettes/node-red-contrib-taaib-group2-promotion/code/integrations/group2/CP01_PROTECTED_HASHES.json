@@ -1,0 +1,17 @@
+{
+  "sourceZipSha256": "d842617f92d1671b2c8b23008832438630df69dbe1b3a597d47fce65cf26fd1d",
+  "files": {
+    "flows.json": "f6a94bfdf9c4253a9e71feb11a1d90c1c965f43027c02fd78d4cec6a9a12a941",
+    "endpoints/plc-logic/index.js": "097e20ae981b586ca25bf287dfc1593603fa3c91b8434140c8284f26ec851dbc",
+    "endpoints/plc-logic/index.html": "0d422dacae53f6bf96dfb8c7145130a0646a6144f8bc79fcf34d4c63e4a6786d",
+    "endpoints/plc-logic/index.css": "c804a54023312e403e6aeafaf55394cd8a1ffaba1b1350961f2ea13b7be2a425",
+    "endpoints/preprocessing/index.js": "d15825a7e9bba272a5536e20937cf61593ff03bb40d7ed5ef3c39d0b95e48699",
+    "endpoints/dashboard/index.js": "d49fdca582a5baf32226d7e2c441643539928fc16062327f1d5d11ae15c7b3ce",
+    "nodes/plc-logic-subflow/init.js": "1d5b95877b326ede15950ae13ab5c27e19077e351a57025e129b95f5bf4b3e49",
+    "nodes/plc-logic-subflow/evaluate-rules.js": "455231d74a8957a1649c87f6ca97d85273016f391570c4b7e218e4a4a4728671",
+    "nodes/plc-logic-subflow/material-flow.js": "f7e66b00fad9e2a3a3a03355fc25792da7c43aa56851a00943dc5337849df6a3",
+    "nodes/plc-logic-subflow/format-outputs.js": "d4f0d9dfc5983e71dabaec36266386b754a26aa9a392bf3698b4f6f589d37832",
+    "package.json": "d0cbd2aa2b2e3df1780c68414556c4b4dfc28702734fa8f78daf878b86cc0757",
+    "package-lock.json": "ee23064301422f6e79b57b86e369dae9564ea1bcf6f5a7d96927dea2f61dd091"
+  }
+}

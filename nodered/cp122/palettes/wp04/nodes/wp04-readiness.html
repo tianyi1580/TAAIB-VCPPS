@@ -1,0 +1,15 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-wp04-readiness',{
+ category:'function',color:'#A5CFD2',defaults:{name:{value:'WP04 Read-Model Readiness (INACTIVE)'},enabled:{value:false}},
+ inputs:1,outputs:1,icon:'font-awesome/fa-lock',label:function(){return this.name||'WP04 Read-Model Readiness';},
+ paletteLabel:'WP04 Readiness (disabled)',align:'left'
+});
+</script>
+<script type="text/html" data-template-name="taaib-wp04-readiness">
+ <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+ <div class="form-row"><label for="node-input-enabled">Enable read-only gateway</label><input type="checkbox" id="node-input-enabled" style="width:auto;"></div>
+ <p>Requires trusted platform actor, target, approved read-model profile registry and inactive CAS store in settings. Does not write PLC, Mongo WIP/SKU, AAS or physical I/O.</p>
+</script>
+<script type="text/html" data-help-name="taaib-wp04-readiness">
+ <p>Admin-only read-model preflight; disabled by default. Approve and scope all host adapters before enabling. NEVER connect to cyclic producer or production writer.</p>
+</script>

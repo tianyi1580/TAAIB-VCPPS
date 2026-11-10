@@ -1,0 +1,7 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-wp08-foundation',{
+ category:'TAAIB - Read-only governance',color:'#dae6e9',defaults:{name:{value:'CP12.2 Startup Foundation (DISABLED)'},enabled:{value:false}},
+ inputs:1,outputs:1,icon:'font-awesome/fa-shield',label:function(){return this.name||'CP12.2 foundation';}});
+</script>
+<script type="text/html" data-template-name="taaib-wp08-foundation"><div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div><div class="form-row"><label for="node-input-enabled">Enable scoped read-only diagnostics</label><input type="checkbox" id="node-input-enabled"></div></script>
+<script type="text/html" data-help-name="taaib-wp08-foundation"><p>Disabled by default. Existing trusted identity, Mongo candidate store, scoped UI target and read-only probes must be configured. Never grants activation.</p></script>
