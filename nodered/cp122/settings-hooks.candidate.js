@@ -120,6 +120,7 @@ module.exports = function registerTaaibCp122HostHooks(settings) {
             const candidates = [
                 path.join(__dirname, 'palettes/wp04/lib/operator-gateway'),
                 path.join(__dirname, '../node_modules/node-red-contrib-taaib-wp04-readiness/lib/operator-gateway'),
+                '/usr/src/node-red/node_modules/node-red-contrib-taaib-wp04-readiness/lib/operator-gateway',
                 '/data/node_modules/node-red-contrib-taaib-wp04-readiness/lib/operator-gateway',
             ];
             let createGateway;
