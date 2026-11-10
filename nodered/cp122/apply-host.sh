@@ -46,14 +46,17 @@ filtered_logs() {
 
 verify_hooks() {
     mode="$1"
+    since_arg="${2:-}"
     if [ "$mode" = "recent" ]; then
+        [ -n "$since_arg" ] || die "restart verification requires a since-timestamp (container StartedAt)"
         elapsed=0
+        lines=""
         while [ "$elapsed" -lt "$WAIT_SECS" ]; do
-            lines=$(filtered_logs 3m)
+            lines=$(filtered_logs "$since_arg")
             if echo "$lines" | grep -q '\[taaib-cp122\] host hooks registered' \
                 && echo "$lines" | grep -q 'Started flows'; then
                 echo "$lines" | grep -E '\[taaib-cp122\] host hooks registered|Started flows|Error loading settings' | head -20
-                log "verified: CP12.2 host hooks registered and flows started"
+                log "verified: CP12.2 host hooks registered and flows started (logs since $since_arg)"
                 return 0
             fi
             if echo "$lines" | grep -q 'Error loading settings'; then
@@ -88,8 +91,11 @@ rollback_settings() {
 }
 
 # --- in-container apply (writes only as root, then chowns to node-red) ---
+# docker exec must use -i so the heredoc actually reaches `sh -s`.
+# Without -i, stdin is dropped, the inner script is a no-op, and the
+# container prints nothing.
 apply_inner() {
-    docker exec -u 0 "$CONTAINER" sh -s <<'INNER'
+    docker exec -i -u 0 "$CONTAINER" sh -s <<'INNER'
 set -eu
 
 log() { echo "[cp122-apply] $*"; }
@@ -260,6 +266,18 @@ echo "SETTINGS_TOUCHED=$SETTINGS_TOUCHED"
 INNER
 }
 
+parse_flag() {
+    # $1 = name, $2 = file
+    awk -F= -v name="$1" '$0 ~ "^" name "=" {print $2; exit}' "$2"
+}
+
+valid_flag() {
+    case "$1" in
+        0|1) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 wait_running
 
 if ! docker exec -u 0 "$CONTAINER" test -f "$HOOKS_SRC"; then
@@ -267,22 +285,34 @@ if ! docker exec -u 0 "$CONTAINER" test -f "$HOOKS_SRC"; then
 fi
 
 log "syncing CP12.2 host files inside $CONTAINER"
-status=$(apply_inner)
-echo "$status" | grep -E '^\s*\[cp122-apply\]|^CHANGED=|^RESTART=|^SETTINGS_TOUCHED=' || true
+inner_out=$(mktemp)
+trap 'rm -f "$inner_out"' EXIT
+set +e
+apply_inner > "$inner_out"
+inner_rc=$?
+set -e
+if [ -s "$inner_out" ]; then
+    cat "$inner_out"
+else
+    log "inner apply produced no stdout"
+fi
+[ "$inner_rc" -eq 0 ] || die "inner apply failed (exit $inner_rc)"
 
-CHANGED=$(echo "$status" | awk -F= '/^CHANGED=/ {print $2; exit}')
-RESTART=$(echo "$status" | awk -F= '/^RESTART=/ {print $2; exit}')
-SETTINGS_TOUCHED=$(echo "$status" | awk -F= '/^SETTINGS_TOUCHED=/ {print $2; exit}')
-CHANGED=${CHANGED:-0}
-RESTART=${RESTART:-0}
-SETTINGS_TOUCHED=${SETTINGS_TOUCHED:-0}
+CHANGED=$(parse_flag CHANGED "$inner_out")
+RESTART=$(parse_flag RESTART "$inner_out")
+SETTINGS_TOUCHED=$(parse_flag SETTINGS_TOUCHED "$inner_out")
+if ! valid_flag "${CHANGED:-}" || ! valid_flag "${RESTART:-}" || ! valid_flag "${SETTINGS_TOUCHED:-}"; then
+    die "inner apply did not emit CHANGED/RESTART/SETTINGS_TOUCHED=0|1 markers (got CHANGED=${CHANGED:-missing} RESTART=${RESTART:-missing} SETTINGS_TOUCHED=${SETTINGS_TOUCHED:-missing})"
+fi
 
 if [ "$RESTART" = "1" ]; then
     log "restarting $CONTAINER because settings, hooks, or host-service.js changed"
     docker restart "$CONTAINER" >/dev/null
     wait_running
-    if ! verify_hooks recent; then
-        log "verification failed after restart"
+    started=$(docker inspect --format='{{.State.StartedAt}}' "$CONTAINER")
+    [ -n "$started" ] || die "could not read $CONTAINER StartedAt after restart"
+    if ! verify_hooks recent "$started"; then
+        log "verification failed after restart (checked logs since $started)"
         if [ "$SETTINGS_TOUCHED" = "1" ] || [ "$RESTART" = "1" ]; then
             rollback_settings || true
         fi
