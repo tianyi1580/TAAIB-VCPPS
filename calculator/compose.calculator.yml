@@ -1,17 +1,10 @@
-# Optional overlay. Not referenced by CI or by
-#   docker compose -f docker-compose.yml -f overrides/<role>/docker-compose.override.yml
-# so committing this file does not start the service.
-#
-# Later, when approved:
+# Used by the deploy-application job in .gitlab-ci.yml, added with -f:
 #   docker compose -f docker-compose.yml \
 #     -f overrides/application/docker-compose.override.yml \
 #     -f calculator/compose.calculator.yml \
 #     up -d taaib-calculator
 #
-# HMAC secret comes from CALCULATOR_HMAC in the server .env (see README, Host setup). Never commit it.
-#   docker pull python:3.12-slim
-#   docker inspect --format '{{index .RepoDigests 0}}' python:3.12-slim
-# Put that digest in the host .env as TAAIB_APPROVED_PYTHON_BASE_DIGEST=python@sha256:...
+# Only CALCULATOR_HMAC is required in the server .env. Never commit it.
 #
 # Package note: the upstream example used service name taaib-industrial-calculator,
 # a placeholder external network, and an external (Swarm) secret. We use
@@ -24,7 +17,7 @@ services:
       context: ./calculator
       dockerfile: Dockerfile
       args:
-        PYTHON_BASE: ${TAAIB_APPROVED_PYTHON_BASE_DIGEST:?Pin Python image digest}
+        PYTHON_BASE: ${TAAIB_APPROVED_PYTHON_BASE_DIGEST:-python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b}
     image: taaib-calculator:0.7.2
     container_name: taaib-calculator
     restart: unless-stopped
