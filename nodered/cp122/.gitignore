@@ -1,0 +1,7 @@
+secrets/
+*.secret
+*.hmac
+.env
+.env.*
+__pycache__/
+*.py[cod]

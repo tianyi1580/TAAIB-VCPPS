@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools==82.0.1", "wheel==0.46.3"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "taaib-industrial-kernel"
+version = "0.7.2"
+description = "TAAIB CP12.2 WP05 corrected optional Spark and calculator integration preserving CP12.1 full extended source plus CP07 additive U5 and CP06 U4 plus CP04 U2 and CP03 U1 and CP02 compatible industrial calculation kernel and isolated Python-only service"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+taaib-calculator = "taaib_calculator.api:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,12 @@
+secrets
+*.secret
+*.hmac
+.env
+.env.*
+tests
+__pycache__
+*.py[cod]
+.git
+.gitignore
+README.md
+compose.calculator.yml

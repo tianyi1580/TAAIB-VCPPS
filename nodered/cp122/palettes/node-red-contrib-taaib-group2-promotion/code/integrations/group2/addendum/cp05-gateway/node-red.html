@@ -1,0 +1,12 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-addendum2-import-gateway',{
+  category:'TAAIB Smart Manufacturing',color:'#91C9E8',defaults:{name:{value:'Group 2 Addendum Import'},enabled:{value:false}},
+  inputs:1,outputs:2,icon:'font-awesome/fa-file-excel-o',label:function(){return this.name||'Addendum 2 import gateway';}
+});
+</script>
+<script type="text/html" data-template-name="taaib-addendum2-import-gateway">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-enabled">Enabled</label><input type="checkbox" id="node-input-enabled" style="width:auto;"></div>
+  <p>Requires verified server-only hooks. Output 1 must be wired back to the existing PLC Logic uibuilder node (unicast); Output 2 to restricted host audit. Disabled by default.</p>
+</script>
+<script type="text/html" data-help-name="taaib-addendum2-import-gateway"><p>Trusted, opt-in Addendum 2 selective import gateway. Never connect output 2 to public UI.</p></script>

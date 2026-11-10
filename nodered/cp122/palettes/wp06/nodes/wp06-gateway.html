@@ -1,0 +1,12 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-wp06-integrity',{
+ category:'TAAIB administration',color:'#bddce2',defaults:{name:{value:'WP06 Mongo & 8-port readiness'},enabled:{value:false}},
+ inputs:1,outputs:1,icon:'font-awesome/fa-database',label:function(){return this.name||'WP06 Mongo readiness';}
+});
+</script>
+<script type="text/html" data-template-name="taaib-wp06-integrity">
+ <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+ <div class="form-row"><label for="node-input-enabled">Enable trusted read-only dashboard gateway</label><input type="checkbox" id="node-input-enabled"></div>
+ <p>Does not invoke the production writer or publish outputs. Independent host approval required.</p>
+</script>
+<script type="text/html" data-help-name="taaib-wp06-integrity"><p>Read-only, trusted, default-disabled WP06 startup diagnostics for the existing UI Builder. No production write authority.</p></script>

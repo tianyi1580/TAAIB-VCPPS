@@ -1,0 +1,10 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-wp08-final-readiness',{
+ category:'TAAIB - Read-only governance',color:'#dce5ed',defaults:{name:{value:'CP12.2 WP08 Readiness (DISABLED)'},enabled:{value:false}},
+ inputs:1,outputs:1,icon:'font-awesome/fa-shield',label:function(){return this.name||'WP08 final readiness';}});
+</script>
+<script type="text/html" data-template-name="taaib-wp08-final-readiness">
+<div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+<div class="form-row"><label for="node-input-enabled">Read-only gateway enabled</label><input type="checkbox" id="node-input-enabled"></div>
+</script>
+<script type="text/html" data-help-name="taaib-wp08-final-readiness"><p>Default disabled. Admin and signed host evidence required. No production writes or activation action.</p></script>

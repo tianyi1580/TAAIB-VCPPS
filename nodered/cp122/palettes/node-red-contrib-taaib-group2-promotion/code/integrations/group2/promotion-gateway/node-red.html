@@ -1,0 +1,14 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-group2-promotion-gateway',{
+  category:'TAAIB Group 2', color:'#d7ecec', defaults:{name:{value:'CP00.1 Approved Addendum Promotion'},enabled:{value:false}},
+  inputs:1,outputs:2, icon:'font-awesome/fa-shield',label:function(){return this.name||'Approved Addendum Promotion';}
+});
+</script>
+<script type="text/html" data-template-name="taaib-group2-promotion-gateway">
+<div class="form-row"><label for="node-input-name">Name</label><input id="node-input-name"></div>
+<div class="form-row"><label for="node-input-enabled">Enable after host qualification</label><input type="checkbox" id="node-input-enabled" style="width:auto;"></div>
+<div class="form-row"><p>Server-stored approvals and runtime model bindings are mandatory. Does not activate the engine or write production.</p></div>
+</script>
+<script type="text/html" data-help-name="taaib-group2-promotion-gateway">
+<p>Prepares reviewed Addendum 2 canonical rules into disabled, revision-pinned Group 2 execution packs. Requires server-owned callback implementations and a verified UI Builder session; no browser-authored control logic is accepted.</p>
+</script>

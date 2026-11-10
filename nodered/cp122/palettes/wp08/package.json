@@ -1,0 +1,1 @@
+{"name":"node-red-contrib-taaib-wp08-final-readiness","version":"0.8.0","private":true,"license":"UNLICENSED","engines":{"node":">=20"},"description":"Source-bound read-only final release readiness gateway; disabled by default","node-red":{"nodes":{"taaib-wp08-final-readiness":"nodes/wp08-gateway.js"}}}

@@ -1,0 +1,13 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-wp05-readiness',{
+ category:'TAAIB gated',color:'#b6dfe9',defaults:{name:{value:'WP05 Calculator Readiness'},enabled:{value:false}},inputs:1,outputs:1,
+ icon:'font-awesome/fa-lock',label:function(){return this.name||'WP05 Calculator Readiness (disabled by default)';},
+ paletteLabel:'WP05 Readiness',
+ oneditprepare:function(){document.getElementById('node-input-enabled').checked=false;}
+});
+</script>
+<script type="text/html" data-template-name="taaib-wp05-readiness">
+<div class="form-row"><label for="node-input-name">Name</label><input id="node-input-name" type="text"></div>
+<div class="form-row"><label for="node-input-enabled">Enabled</label><input id="node-input-enabled" type="checkbox"></div>
+<p>Enable only after trusted existing Keycloak, UI socket, Mongo CAS and private calculator profiles are installed. Read-only status; no PLC or production authority.</p>
+</script>
