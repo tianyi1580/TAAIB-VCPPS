@@ -135,42 +135,6 @@ sync_file() {
     return 0
 }
 
-insert_before_body() {
-    html="$1"
-    needle="$2"
-    tag="$3"
-    if [ ! -f "$html" ]; then
-        log "WARN: $html is missing; skipping script tag $needle"
-        return 0
-    fi
-    if grep -qF "$needle" "$html"; then
-        log "script tag already present: $needle in $html"
-        return 0
-    fi
-    if ! grep -qi '</body>' "$html"; then
-        echo "[cp122-apply] ERROR: $html has no </body> to insert before" >&2
-        exit 1
-    fi
-    bak="${html}.pre-cp122.bak"
-    if [ ! -f "$bak" ]; then
-        cp "$html" "$bak"
-        log "backed up $html -> $bak"
-    fi
-    tmp="${html}.cp122.tmp"
-    awk -v tag="$tag" '
-        tolower($0) ~ /<\/body>/ && !done {
-            print tag
-            done = 1
-        }
-        { print }
-    ' "$html" > "$tmp"
-    mv "$tmp" "$html"
-    chown node-red:node-red "$html"
-    chmod 644 "$html"
-    CHANGED=1
-    log "inserted script tag $needle into $html"
-}
-
 if [ ! -f /opt/taaib-cp122/settings-hooks.candidate.js ] || [ ! -f /opt/taaib-cp122/calculator-client.js ]; then
     echo "[cp122-apply] ERROR: baked /opt/taaib-cp122 files missing; rebuild the nodered image" >&2
     exit 1
@@ -250,15 +214,23 @@ for src in /opt/taaib-cp122/ui/dashboard/*.mjs; do
     sync_file "$src" "/data/uibuilder/dashboard/src/$(basename "$src")"
 done
 
-insert_before_body /data/uibuilder/plc-logic/src/index.html \
-    "nextgen-operator-workbenches.mjs" \
-    '    <script type="module" src="./nextgen-operator-workbenches.mjs"></script>'
-insert_before_body /data/uibuilder/plc-logic/src/index.html \
-    "startup-config-dashboard.mjs" \
-    '    <script type="module" src="./startup-config-dashboard.mjs"></script>'
-insert_before_body /data/uibuilder/dashboard/src/index.html \
-    "nextgen-operator-workbenches.mjs" \
-    '    <script type="module" src="./nextgen-operator-workbenches.mjs"></script>'
+# Live UI pages: hash-compare and overwrite from the image. Backup once.
+# UI file updates do not require a Node-RED restart (browser refresh is enough).
+ui_pages="
+/opt/taaib-cp122/ui/plc-logic/index.html:/data/uibuilder/plc-logic/src/index.html
+/opt/taaib-cp122/ui/plc-logic/index.js:/data/uibuilder/plc-logic/src/index.js
+/opt/taaib-cp122/ui/dashboard/index.html:/data/uibuilder/dashboard/src/index.html
+/opt/taaib-cp122/ui/dashboard/index.js:/data/uibuilder/dashboard/src/index.js
+"
+for pair in $ui_pages; do
+    src=${pair%%:*}
+    dst=${pair#*:}
+    if [ ! -f "$src" ]; then
+        echo "[cp122-apply] ERROR: missing baked UI file $src; rebuild the nodered image" >&2
+        exit 1
+    fi
+    sync_file "$src" "$dst" "${dst}.pre-cp122ui.bak"
+done
 
 echo "CHANGED=$CHANGED"
 echo "RESTART=$RESTART"
