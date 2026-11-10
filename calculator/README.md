@@ -5,7 +5,7 @@ Files-only staging copy for branch `cp12.2-staging`. Nothing here is wired into 
 - Image build context is this directory. The Dockerfile installs the bundled wheel `dist/taaib_industrial_kernel-0.7.2-py3-none-any.whl` with `pip --no-index --no-deps`. `pyproject.toml` lists no runtime Python dependencies.
 - Optional compose overlay: `compose.calculator.yml`. It is **not** referenced by `.gitlab-ci.yml` or `overrides/<role>/docker-compose.override.yml`. It does nothing until someone adds `-f calculator/compose.calculator.yml` and creates the host HMAC file.
 - Spark stays off (`TAAIB_SPARK_ENABLED=false`). `Dockerfile.spark-client` is intentionally not included.
-- Put the HMAC secret outside the repo, for example `/root/taaib-secrets/calculator_hmac` on .82. Never commit it.
+- HMAC secret comes from CALCULATOR_HMAC in the server .env (see README, Host setup). Never commit it.
 
 ## Host setup (.82)
 

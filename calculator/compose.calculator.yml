@@ -8,12 +8,7 @@
 #     -f calculator/compose.calculator.yml \
 #     up -d taaib-calculator
 #
-# On .82 first (values never committed):
-#   mkdir -p /root/taaib-secrets
-#   chmod 700 /root/taaib-secrets
-#   openssl rand -hex 32 > /root/taaib-secrets/calculator_hmac
-#   chown 10001:10001 /root/taaib-secrets/calculator_hmac
-#   chmod 400 /root/taaib-secrets/calculator_hmac
+# HMAC secret comes from CALCULATOR_HMAC in the server .env (see README, Host setup). Never commit it.
 #   docker pull python:3.12-slim
 #   docker inspect --format '{{index .RepoDigests 0}}' python:3.12-slim
 # Put that digest in the host .env as TAAIB_APPROVED_PYTHON_BASE_DIGEST=python@sha256:...
