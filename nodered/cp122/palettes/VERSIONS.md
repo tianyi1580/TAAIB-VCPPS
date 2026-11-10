@@ -21,3 +21,17 @@ Compared against the CP07 install tgz files that matched those live versions
 | `node-red-contrib-taaib-wp08-final-readiness` | 0.8.0 | New (`taaib-wp08-final-readiness`) | Install later; default disabled. |
 
 Host adaptation (see `SOCKET_ID_ADAPTATION.md`): the **copies** of foundation and WP04–WP07 in this folder no longer require `resolveTarget === actor.clientId`. Upstream package files still do. WP08 already uses `{ socketId }` and was not changed.
+
+## Image install
+
+`nodered/Dockerfile` installs these packages into `/usr/src/node-red/node_modules` from the local copies in this folder (and the WP03 tgz). Nodes stay disabled until placed in a flow with `enabled: true`.
+
+Installed in the image: foundation 0.8.0, wp03-guided 0.3.4, wp04 0.4.0, wp05 0.5.0, wp06 0.6.0, wp07 0.7.0, wp08 0.8.0.
+
+Not installed:
+- `node-red-contrib-taaib-addendum2-import` 0.5.0 and `node-red-contrib-taaib-group2-engine` 0.6.0 — leave the live copies in `/data/node_modules` untouched.
+- `node-red-contrib-taaib-group2-promotion` 0.0.1-cp001 — loading the module throws `MODULE_NOT_FOUND` for `references/group2-seed/src/compiler` (that tree was omitted here). Do not `npm install` it until that path is restored; otherwise Node-RED logs an error on every startup even with no promotion node in the flow.
+
+The group2-engine `host-service.js` KPI honesty fix is a separate step (replace that one live file after backup). It is not part of the image change.
+
+Merging this to `main` rebuilds and restarts Node-RED on the next application deploy. Flows in the `nodered_data` volume are not replaced.
