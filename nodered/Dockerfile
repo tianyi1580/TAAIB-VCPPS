@@ -49,6 +49,8 @@ COPY --chown=node-red:node-red cp122/settings-hooks.candidate.js cp122/calculato
 COPY --chown=node-red:node-red cp122/settings-hooks.candidate.js cp122/calculator-client.js /data/cp122/
 COPY --chown=node-red:node-red cp122/ui/plc-logic/ /opt/taaib-cp122/ui/plc-logic/
 COPY --chown=node-red:node-red cp122/ui/dashboard/ /opt/taaib-cp122/ui/dashboard/
+COPY --chown=node-red:node-red uibuilder/plc-logic/src/index.html uibuilder/plc-logic/src/index.js /opt/taaib-cp122/ui/plc-logic/
+COPY --chown=node-red:node-red uibuilder/dashboard/src/index.html uibuilder/dashboard/src/index.js /opt/taaib-cp122/ui/dashboard/
 COPY --chown=node-red:node-red cp122/ui/plc-logic/ /data/uibuilder/plc-logic/src/
 COPY --chown=node-red:node-red cp122/ui/dashboard/ /data/uibuilder/dashboard/src/
 #Work in Progress

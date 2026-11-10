@@ -74,7 +74,7 @@ const app = createApp({
         const wipBinStatus = ref({});
         const wipBinCapacities = ref({}); // Add capacity storage
         const executionLogs = ref([]);
-        const charts = ref({}); 
+        const charts = ref({});
         const activeSku = ref('N/A');
         const skuProduction = ref({});
         const defectStatus = ref({});
@@ -293,6 +293,12 @@ const app = createApp({
             return formatNumber(total);
         };
 
+        // fix/v4 productionUnit: unit of the active SKU (skuData.productionUnit, e.g. 'MWh'), '' when unset
+        const getProductionUnit = (skuName) => {
+            const sku = skuName || activeSku.value;
+            return ((skuProduction.value || {})[sku] || {}).unit || 'units'; // fix/v5 generic default
+        };
+
         const getTotalDefects = () => {
             const sku = activeSku.value;
             const defects = defectStatus.value?.[sku] || {};
@@ -360,19 +366,19 @@ const app = createApp({
         // Helper function to format actuator values appropriately
         const formatActuatorValue = (value, unit) => {
             if (value === null || value === undefined) return 'N/A';
-            
+
             // Handle boolean values (true/false)
             if (typeof value === 'boolean') {
                 return value ? 'ON' : 'OFF';
             }
-            
+
             // Handle string values that might be 'true'/'false'
             if (typeof value === 'string') {
                 if (value.toLowerCase() === 'true') return 'ON';
                 if (value.toLowerCase() === 'false') return 'OFF';
                 return value; // Return as-is if not boolean string
             }
-            
+
             // Handle numeric values
             if (typeof value === 'number') {
                 // If unit is empty or '-', just show the number
@@ -386,7 +392,7 @@ const app = createApp({
                 // For other units, show "value unit"
                 return `${value.toFixed(2)} ${unit}`;
             }
-            
+
             // Fallback
             return String(value);
         };
@@ -552,9 +558,9 @@ const app = createApp({
             [TOPICS.VCPPS_INFO]: (payload) => {
                 lastUpdated.value = new Date(payload.lastUpdated).toLocaleString();
 
-                    // Store full vCPPS data for flow analysis. Accept either payload.vcppsData or payload itself
-                    window.lastVcppsData = payload.vcppsData || payload;
-                    hydrateAmbpFromVcpps(window.lastVcppsData);
+                // Store full vCPPS data for flow analysis. Accept either payload.vcppsData or payload itself
+                window.lastVcppsData = payload.vcppsData || payload;
+                hydrateAmbpFromVcpps(window.lastVcppsData);
 
                 // Only update these if they match current session
                 if (payload.userId === userId.value && payload.vcppsId === vcppsId.value) {
@@ -602,17 +608,17 @@ const app = createApp({
                         if (!Object.prototype.hasOwnProperty.call(payload, 'plannedProductionDays')) {
                             const payloadProductionTime =
                                 payload &&
-                                payload.vcppsData &&
-                                payload.vcppsData.data &&
-                                payload.vcppsData.data.productionTime !== undefined &&
-                                payload.vcppsData.data.productionTime !== null
+                                    payload.vcppsData &&
+                                    payload.vcppsData.data &&
+                                    payload.vcppsData.data.productionTime !== undefined &&
+                                    payload.vcppsData.data.productionTime !== null
                                     ? payload.vcppsData.data.productionTime
                                     : undefined;
                             const lastProductionTime =
                                 window.lastVcppsData &&
-                                window.lastVcppsData.data &&
-                                window.lastVcppsData.data.productionTime !== undefined &&
-                                window.lastVcppsData.data.productionTime !== null
+                                    window.lastVcppsData.data &&
+                                    window.lastVcppsData.data.productionTime !== undefined &&
+                                    window.lastVcppsData.data.productionTime !== null
                                     ? window.lastVcppsData.data.productionTime
                                     : undefined;
                             const cfg = payloadProductionTime !== undefined ? payloadProductionTime : lastProductionTime;
@@ -909,10 +915,10 @@ const app = createApp({
             const groupsData = machineGroups.value;
 
             Object.entries(groupsData).forEach(([groupKey, groupInfo]) => {
-                const {groupId, processArea, machines} = groupInfo;
+                const { groupId, processArea, machines } = groupInfo;
 
                 let totalCount = 0;
-                let unit = 'parts';
+                let unit = 'units';
                 let mode = 'discrete';
                 const machineCounts = {};
 
@@ -1075,12 +1081,12 @@ const app = createApp({
             if (tooltip) {
                 tooltip.textContent = content;
                 tooltip.style.display = 'block';
-                
+
                 // Position tooltip near mouse
                 const rect = event.target.getBoundingClientRect();
                 tooltip.style.left = (rect.right + 10) + 'px';
                 tooltip.style.top = (rect.top - 10) + 'px';
-                
+
                 // Adjust if tooltip goes off screen
                 const tooltipRect = tooltip.getBoundingClientRect();
                 if (tooltipRect.right > window.innerWidth) {
@@ -1137,21 +1143,21 @@ const app = createApp({
                 tooltip += `• Calculation: ${analysis.calculationMethod || 'N/A'}\n`;
                 tooltip += `• Data Source: ${analysis.dataSource || 'N/A'}\n`;
                 tooltip += `• Confidence: ${analysis.confidence || 'N/A'}\n`;
-                
+
                 if (analysis.componentAggregation) {
                     tooltip += `• Components: ${analysis.componentAggregation.componentCount} total\n`;
                     tooltip += `• Sensor Avg: ${analysis.componentAggregation.sensorAverage} cycles\n`;
                     tooltip += `• Actuator Avg: ${analysis.componentAggregation.actuatorAverage} cycles\n`;
                 }
-                
+
                 if (analysis.systemReliabilityFactor) {
                     tooltip += `• System Reliability: ${(parseFloat(analysis.systemReliabilityFactor) * 100).toFixed(0)}%\n`;
                 }
-                
+
                 if (analysis.systemAvailability) {
                     tooltip += `• System Availability: ${analysis.systemAvailability}%\n`;
                 }
-                
+
                 if (analysis.trendInterpretation) {
                     tooltip += `• Trend: ${analysis.trendInterpretation}\n`;
                 }
@@ -1160,7 +1166,7 @@ const app = createApp({
                 tooltip += `• Component: ${analysis.componentType || 'N/A'}\n`;
                 tooltip += `• Category: ${analysis.componentCategory || 'N/A'}\n`;
                 tooltip += `• Reliability Factor: ${analysis.componentMultiplier ? (analysis.componentMultiplier * 100).toFixed(0) : 'N/A'}%\n`;
-                
+
                 if (analysis.mttfDetails) {
                     tooltip += `• Distribution: ${analysis.mttfDetails.distributionUsed || 'N/A'}\n`;
                     tooltip += `• Failure Mode: ${analysis.mttfDetails.failureMode || 'N/A'}\n`;
@@ -1187,7 +1193,7 @@ const app = createApp({
             if (analysis.flowDetails) {
                 tooltip += `• Distribution: ${analysis.flowDetails.distribution || 'N/A'}\n`;
                 tooltip += `• Interpretation: ${analysis.flowDetails.interpretation || 'N/A'}\n`;
-                
+
                 if (analysis.flowDetails.mean) {
                     tooltip += `• Mean Flow: ${analysis.flowDetails.mean.toFixed(1)} L/min\n`;
                 }
@@ -1215,7 +1221,7 @@ const app = createApp({
             if (analysis.energyDetails) {
                 tooltip += `• Distribution: ${analysis.energyDetails.distribution || 'N/A'}\n`;
                 tooltip += `• Interpretation: ${analysis.energyDetails.interpretation || 'N/A'}\n`;
-                
+
                 if (analysis.energyDetails.mean) {
                     tooltip += `• Mean Power: ${analysis.energyDetails.mean.toFixed(1)} kW\n`;
                 }
@@ -1246,7 +1252,7 @@ const app = createApp({
             if (analysis.qualityDetails) {
                 tooltip += `• Distribution: ${analysis.qualityDetails.distribution || 'N/A'}\n`;
                 tooltip += `• Interpretation: ${analysis.qualityDetails.interpretation || 'N/A'}\n`;
-                
+
                 // Handle insufficient data case
                 if (analysis.qualityDetails.dataSource === 'insufficient_data') {
                     tooltip += `• Status: ✅ PERFECT QUALITY\n`;
@@ -1290,7 +1296,7 @@ const app = createApp({
             if (analysis.supplyDetails) {
                 tooltip += `• Distribution: ${analysis.supplyDetails.distribution || 'N/A'}\n`;
                 tooltip += `• Interpretation: ${analysis.supplyDetails.interpretation || 'N/A'}\n`;
-                
+
                 // Handle insufficient data case
                 if (analysis.supplyDetails.dataSource === 'insufficient_data' || analysis.supplyDetails.dataSource === 'invalid_timing') {
                     tooltip += `• Status: ⚠️ INSUFFICIENT DATA\n`;
@@ -1364,7 +1370,7 @@ const app = createApp({
                 || (sensorData.value?.[paNameFallback]?.[machineName]);
             const machineDefectData = (defectData.value?.[processArea]?.[machineName])
                 || (defectData.value?.[paNameFallback]?.[machineName]);
-            
+
             // Check if machine is powered (any actuator is ON)
             const isPowered = actuatorData && Object.values(actuatorData).some(actuator => {
                 if (typeof actuator.currentValue === 'boolean') return actuator.currentValue;
@@ -1372,16 +1378,16 @@ const app = createApp({
                 if (typeof actuator.currentValue === 'number') return actuator.currentValue > 0;
                 return false;
             });
-            
+
             // Check production activity
             const productionActivity = analyzeProductionActivity(productionData);
-            
+
             // Check WIP bin status
             const wipStatus = analyzeWIPStatus(processArea, machineName);
-            
+
             // Check quality status
             const qualityStatus = analyzeQualityStatus(machineDefectData);
-            
+
             // Determine machine state based on all factors
             let state = determineMachineState({
                 isPowered,
@@ -1391,7 +1397,7 @@ const app = createApp({
                 processArea,
                 machineName
             });
-            
+
             // Add metadata
             state.timestamp = timestamp;
             state.lastUpdated = timestamp.toISOString();
@@ -1402,24 +1408,24 @@ const app = createApp({
                 defectData: !!machineDefectData,
                 wipData: !!wipBinStatus.value
             };
-            
+
             return state;
         };
 
         // Analyze production activity
         const analyzeProductionActivity = (productionData) => {
             if (!productionData) return { hasProduction: false, totalProduction: 0, recentActivity: false };
-            
+
             let totalProduction = 0;
             let hasRecentActivity = false;
-            
+
             // Sum production across all SKUs
             Object.keys(productionData).forEach(skuName => {
                 const skuData = productionData[skuName];
                 if (skuData && typeof skuData.currentValue === 'number') {
                     totalProduction += skuData.currentValue;
                 }
-                
+
                 // Check for recent activity (last 3 data points, which is ~15 seconds with 5-second intervals)
                 if (skuData && skuData.history && skuData.history.length > 1) {
                     const recentEntries = skuData.history.slice(0, 3); // Last 3 entries
@@ -1430,7 +1436,7 @@ const app = createApp({
                     if (hasIncrease) hasRecentActivity = true;
                 }
             });
-            
+
             return {
                 hasProduction: totalProduction > 0,
                 totalProduction: totalProduction,
@@ -1441,29 +1447,29 @@ const app = createApp({
         // Analyze WIP bin status for this machine
         const analyzeWIPStatus = (processArea, machineName) => {
             if (!wipBinStatus.value) return { inputAvailable: true, outputAvailable: true };
-            
+
             // Dynamically determine input and output WIP bins from machine configuration
             let inputBin = null;
             let outputBin = null;
-            
+
             const vcppsData = window.lastVcppsData;
             if (vcppsData?.data?.processAreas) {
                 // Find the machine in the configuration
                 const allProcessAreas = Object.values(vcppsData.data.processAreas).flat();
-                const processAreaConfig = allProcessAreas.find(pa => 
+                const processAreaConfig = allProcessAreas.find(pa =>
                     pa.id === processArea || pa.name === processArea
                 );
-                
+
                 if (processAreaConfig) {
                     const machineConfig = processAreaConfig.machineries?.find(m => m.name === machineName);
-                    
+
                     if (machineConfig) {
                         // Get input source
                         const inputSource = machineConfig.inputSources?.[0];
                         if (inputSource?.type === 'wipBin') {
                             inputBin = wipBinStatus.value[inputSource.name];
                         }
-                        
+
                         // Get output destination
                         const outputDest = machineConfig.outputDestinations?.[0];
                         if (outputDest?.type === 'wipBin') {
@@ -1472,7 +1478,7 @@ const app = createApp({
                     }
                 }
             }
-            
+
             return {
                 inputAvailable: !inputBin || (inputBin.currentValue > 0),
                 outputAvailable: !outputBin || (outputBin.currentValue < (outputBin.capacity || 100)),
@@ -1484,15 +1490,15 @@ const app = createApp({
         // Analyze quality status
         const analyzeQualityStatus = (defectData) => {
             if (!defectData) return { hasDefects: false, defectCount: 0, qualityIssue: false };
-            
+
             const defectCount = defectData.count?.currentValue || 0;
             const hasDefects = defectCount > 0;
-            
+
             // Consider it a quality issue if defects > 5% of production
             // Note: We'll calculate production data in the calling function
             const defectRate = 0; // Will be calculated in determineMachineState
             const qualityIssue = false; // Will be calculated in determineMachineState
-            
+
             return {
                 hasDefects: hasDefects,
                 defectCount: defectCount,
@@ -1513,10 +1519,10 @@ const app = createApp({
                     }
                 });
             }
-            
+
             const defectRate = totalProduction > 0 ? (qualityStatus.defectCount / totalProduction) * 100 : 0;
             const qualityIssue = defectRate > 5; // 5% threshold
-            
+
             // Machine is not powered
             if (!isPowered) {
                 return {
@@ -1527,7 +1533,7 @@ const app = createApp({
                     color: '#ff9500'
                 };
             }
-            
+
             // Quality issue detected
             if (qualityIssue) {
                 return {
@@ -1542,7 +1548,7 @@ const app = createApp({
                     }
                 };
             }
-            
+
             // No production activity
             if (!productionActivity.hasProduction) {
                 // Check if starved (no input material)
@@ -1559,7 +1565,7 @@ const app = createApp({
                         }
                     };
                 }
-                
+
                 // Machine is idle
                 return {
                     state: 'IDLE',
@@ -1569,7 +1575,7 @@ const app = createApp({
                     color: '#ffcc00'
                 };
             }
-            
+
             // Machine is processing
             if (productionActivity.recentActivity) {
                 // Check if blocked (output full)
@@ -1586,7 +1592,7 @@ const app = createApp({
                         }
                     };
                 }
-                
+
                 // Check if optimal (good throughput, no issues)
                 const isOptimal = productionActivity.totalProduction > 10 && !qualityStatus.hasDefects;
                 if (isOptimal) {
@@ -1599,13 +1605,13 @@ const app = createApp({
                         details: {}
                     };
                 }
-                
+
                 // Normal processing
                 return {
                     state: 'PROCESSING',
                     display: '🟢 PROCESSING',
-                    description: productionActivity.recentActivity ? 
-                        'Machine is actively processing parts' : 
+                    description: productionActivity.recentActivity ?
+                        'Machine is actively processing parts' :
                         'Machine has processed parts but no recent activity',
                     severity: 'success',
                     color: '#34c759',
@@ -1614,7 +1620,7 @@ const app = createApp({
                     }
                 };
             }
-            
+
             // Fallback - processing but no recent activity
             return {
                 state: 'PROCESSING',
@@ -1630,20 +1636,20 @@ const app = createApp({
         const machineStates = computed(() => {
             // Start with machine states from the node (filtered by active SKU and contains sensor/actuator data)
             const nodeStates = machineStatesFromNode.value || {};
-            
+
             // Enhance with calculated states (status, production analytics)
             const calculatedStates = calculateMachineStates();
-            
+
             // Merge the data - node data provides structure and basic info, calculated data provides dynamic status
             const mergedStates = {};
-            
+
             // First, add all states from the node
             Object.keys(nodeStates).forEach(processArea => {
                 mergedStates[processArea] = {};
                 Object.keys(nodeStates[processArea]).forEach(machineName => {
                     const nodeData = nodeStates[processArea][machineName];
                     const calculatedData = calculatedStates[processArea]?.[machineName] || {};
-                    
+
                     // Merge node data with calculated state information
                     mergedStates[processArea][machineName] = {
                         ...nodeData, // Base machine info from configuration
@@ -1658,7 +1664,7 @@ const app = createApp({
                     };
                 });
             });
-            
+
             // Also include any calculated states that might not be in the node data
             Object.keys(calculatedStates).forEach(processArea => {
                 if (!mergedStates[processArea]) mergedStates[processArea] = {};
@@ -1668,7 +1674,7 @@ const app = createApp({
                     }
                 });
             });
-            
+
             return mergedStates;
         });
 
@@ -1689,7 +1695,7 @@ const app = createApp({
                     return firstMachine.processAreaName;
                 }
             }
-            
+
             // Try from process areas config
             const { idToName } = getProcessAreaMaps();
             return idToName[processId] || processId;
@@ -1810,7 +1816,7 @@ const app = createApp({
             let processingCount = 0;
             let idleCount = 0;
             let errorCount = 0;
-            
+
             Object.values(states).forEach(processArea => {
                 Object.values(processArea).forEach(machineState => {
                     totalMachines++;
@@ -1833,7 +1839,7 @@ const app = createApp({
                     }
                 });
             });
-            
+
             return {
                 totalMachines,
                 optimalCount,
@@ -1849,13 +1855,13 @@ const app = createApp({
         const getMachineTableData = () => {
             const data = [];
             const vcppsData = window.lastVcppsData;
-            
+
             if (!vcppsData?.data?.processAreas) return data;
-            
+
             // Iterate through all SKUs dynamically (SKU1, SKU2, etc.)
             Object.keys(vcppsData.data.processAreas).forEach(sku => {
                 const processAreas = vcppsData.data.processAreas[sku];
-                
+
                 processAreas.forEach(processArea => {
                     processArea.machineries?.forEach(machine => {
                         // Get machine state info
@@ -1947,7 +1953,7 @@ const app = createApp({
                     });
                 });
             });
-            
+
             return data;
         };
 
@@ -1959,15 +1965,15 @@ const app = createApp({
             }
 
             const tableData = getMachineTableData();
-            
+
             machineTable = new Tabulator("#machine-table", {
                 data: tableData,
                 reactiveData: true,
                 layout: "fitDataStretch",
                 height: "400px",
                 columns: [
-                    {title: "SKU", field: "skuDisplay", width: 110, headerFilter: true},
-                    {title: "Process Area", field: "processAreaDisplay", width: 150, headerFilter: true},
+                    { title: "SKU", field: "skuDisplay", width: 110, headerFilter: true },
+                    { title: "Process Area", field: "processAreaDisplay", width: 150, headerFilter: true },
                     { title: "Machine", field: "machineDisplay", width: 160, headerFilter: true },
                     {
                         title: "State", field: "state", width: 140,
@@ -1984,7 +1990,7 @@ const app = createApp({
                             return val === 'Yes' ? '<span style="color: #34c759;">✓ Yes</span>' : '<span style="color: #999;">No</span>';
                         }
                     },
-                    {title: "Production", field: "productionCount", width: 110, sorter: "number", hozAlign: "right"},
+                    { title: "Production", field: "productionCount", width: 110, sorter: "number", hozAlign: "right" },
                     {
                         title: "Defects", field: "defectCount", width: 90, sorter: "number", hozAlign: "right",
                         formatter: function (cell) {
@@ -2000,8 +2006,8 @@ const app = createApp({
                             return `<span style="color: ${color}; font-weight: bold;">${val}%</span>`;
                         }
                     },
-                    {title: "Input WIP", field: "inputWIP", width: 90, hozAlign: "right"},
-                    {title: "Output WIP", field: "outputWIP", width: 100, hozAlign: "right"},
+                    { title: "Input WIP", field: "inputWIP", width: 90, hozAlign: "right" },
+                    { title: "Output WIP", field: "outputWIP", width: 100, hozAlign: "right" },
                     {
                         title: "Grouped", field: "isGrouped", width: 110, hozAlign: "center",
                         formatter: function (cell) {
@@ -2034,11 +2040,11 @@ const app = createApp({
                             </div>`;
                         }
                     },
-                    {title: "Capacity", field: "capacity", width: 85, sorter: "number", hozAlign: "right"}
+                    { title: "Capacity", field: "capacity", width: 85, sorter: "number", hozAlign: "right" }
                 ],
                 initialSort: [
-                    {column: "processAreaDisplay", dir: "asc"},
-                    {column: "machineDisplay", dir: "asc"}
+                    { column: "processAreaDisplay", dir: "asc" },
+                    { column: "machineDisplay", dir: "asc" }
                 ]
             });
         };
@@ -2197,7 +2203,7 @@ const app = createApp({
             simulationTime,
             sensorData,
             enhancedSensorData,
-            actuatorStates, 
+            actuatorStates,
             productionCounts,
             wipBinStatus,
             wipBinCapacities, // Add capacity data
@@ -2214,6 +2220,7 @@ const app = createApp({
             getWipIcon,
             getWipStatusText,
             getTotalProduction,
+            getProductionUnit,
             getTotalDefects,
             formatSimulationTimeReadable,
             getOverallQualityRate,
@@ -2242,14 +2249,14 @@ const app = createApp({
             // Machine states
             machineStates,
             systemStatus,
-            
+
             // Helper functions
             getProcessAreaName,
             formatProcessAreaDisplay,
             formatMachineDisplay,
             formatMachineNamesList,
             formatComponentStateLabel,
-            
+
             // Tabulator
             initMachineTable,
 
@@ -2263,3 +2270,11 @@ const app = createApp({
 });
 
 app.mount('#app');
+
+(function loadTaaibCp122Ui() {
+    import('./nextgen-operator-workbenches.mjs').then(function () {
+        console.info('[taaib-cp122] ui modules loaded');
+    }).catch(function (err) {
+        console.error('[taaib-cp122] ui modules failed to load', err);
+    });
+})();
