@@ -49,6 +49,8 @@ deploy-application:
     - echo "Fixing Node-RED uibuilder permissions on shared volume"
     - timeout 60 bash -c 'until [ "$(docker inspect --format={{.State.Running}} nodered 2>/dev/null)" = "true" ]; do sleep 2; done'
     - docker exec -u 0 nodered sh -lc 'mkdir -p /data/uibuilder && chown -R node-red:node-red /data/uibuilder && chmod -R u+rwX,g+rwX /data/uibuilder'
+    - echo "Applying CP12.2 Node-RED host files (idempotent)"
+    - sh nodered/cp122/apply-host.sh
     - docker restart nginxapp
   only:
     - main

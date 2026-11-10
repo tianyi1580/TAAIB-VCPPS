@@ -42,6 +42,15 @@ COPY --chown=node-red:node-red uibuilder/preprocessing/src/ /data/uibuilder/prep
 COPY --chown=node-red:node-red uibuilder/plc-logic/src/ /data/uibuilder/plc-logic/src/
 COPY --chown=node-red:node-red uibuilder/dashboard/src/ /data/uibuilder/dashboard/src/
 RUN chown -R node-red:node-red /data/uibuilder
+# CP12.2 host files: baked into the image as the deploy source of truth.
+# COPY into /data only seeds an empty nodered_data volume; existing volumes
+# are synced from /opt/taaib-cp122 by nodered/cp122/apply-host.sh after up -d.
+COPY --chown=node-red:node-red cp122/settings-hooks.candidate.js cp122/calculator-client.js /opt/taaib-cp122/
+COPY --chown=node-red:node-red cp122/settings-hooks.candidate.js cp122/calculator-client.js /data/cp122/
+COPY --chown=node-red:node-red cp122/ui/plc-logic/ /opt/taaib-cp122/ui/plc-logic/
+COPY --chown=node-red:node-red cp122/ui/dashboard/ /opt/taaib-cp122/ui/dashboard/
+COPY --chown=node-red:node-red cp122/ui/plc-logic/ /data/uibuilder/plc-logic/src/
+COPY --chown=node-red:node-red cp122/ui/dashboard/ /data/uibuilder/dashboard/src/
 #Work in Progress
 #RUN mkdir -p /data/uibuilder
 #COPY plclogic /data/uibuilder/plclogic

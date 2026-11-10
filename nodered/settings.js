@@ -1478,3 +1478,5 @@ try {
     console.error('[taaib] host hooks NOT registered: ' + (e && e.message));
 }
 // ==== end TAAIB host hooks ====
+
+require("./cp122/settings-hooks.candidate.js")(module.exports);
