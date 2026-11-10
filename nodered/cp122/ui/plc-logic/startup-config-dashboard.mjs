@@ -7,6 +7,7 @@ const statusClass=s=>s==='VERIFIED'?'ok':s==='OPTIONAL_DISABLED'?'optional':s===
 class TaaibStartupConfiguration extends HTMLElement {
  constructor(){super();this.attachShadow({mode:'open'});this.visible=false;this.open=false;this.tab='overview';this.data=null;this.dirty={};this.error='';this.busy=false;this.pending=new Map();this.allowed=false;this.v9=null;this.v9Error='';this.v9Audit=[];this.reviewNote='';this.v10=null;this.v10Error='';this.wp03=null;this.wp03Error='';this.wp03Message='';this.wp03Busy=false;this.wp03Draft={};this.wp04=null;this.wp04Busy=false;this.wp04Error='';this.wp04Draft={};this.wp05=null;this.wp05Busy=false;this.wp05Error='';this.wp05Draft={};this.wp06=null;this.wp06Busy=false;this.wp06Error='';this.wp06Draft={};this.wp07=null;this.wp07Busy=false;this.wp07Error="";this.wp07Draft={};this.wp08=null;this.wp08Error="";this.wp08Busy=false;this.wp08Draft={};}
  connectedCallback(){
+  console.info('[taaib-cp122] startup-config launcher mounted');
   this.draw();
   this._receive=msg=>{
    if(!['taaib.nextgen.startup.reply','taaib.cp09.admin.reply','taaib.cp10.reconcile.reply','taaib.cp122.wp03.reply','taaib.cp122.wp04.reply','taaib.cp122.wp05.reply','taaib.cp122.wp06.reply','taaib.cp122.wp07.reply','taaib.cp122.wp08.reply'].includes(msg?.topic)||!msg?.payload)return;
@@ -296,7 +297,7 @@ class TaaibStartupConfiguration extends HTMLElement {
  }
  async load(){if(this.busy)return;
   try{const d=await this.request('read');this.allowed=true;this.data=d;this.error='';this.draw();}
-  catch(e){if(!this.allowed)this.style.display='none';else{this.error=e.message;this.draw();}}
+  catch(e){this.allowed=false;this.data=null;this.error=e.message||'Not authorized / not mapped';this.draw();}
  }
  async action(op){if(this.busy)return;this.busy=true;this.error='';this.draw();
   try{
@@ -349,7 +350,7 @@ class TaaibStartupConfiguration extends HTMLElement {
    <p class="secondary">Configuration revision: ${esc(d.revision)} · This panel cannot activate the plant or alter the original Node-RED writer.</p>
    ${this.wp08Error?`<p class="alert">${esc(this.wp08Error)}</p>`:''}</section>`;
  }
- renderSection(){if(!this.data)return '<p>Awaiting authenticated backend readiness.</p>';
+ renderSection(){if(!this.allowed||!this.data)return `<section class="issue" role="status"><strong>Not authorized / not mapped</strong><p>${esc(this.error||'The startup gateway refused this session or is not mapped. This panel is visible only; the server still enforces authorization and no writes are offered.')}</p></section>`;
   const d=this.data,domain=this.tab;const wp03Guide=['importer','overview'].includes(domain)?this.renderWp03():'';const wp04Guide=['importer','overview'].includes(domain)?this.renderWp04():'';const wp05Guide=['calculator','spark','overview'].includes(domain)?this.renderWp05():'';const wp06Guide=['data','validation','overview'].includes(domain)?this.renderWp06():'';const wp07Guide=['aas','security','data','audit','validation','overview'].includes(domain)?this.renderWp07():'';const wp08Guide=['overview','validation','audit'].includes(domain)?this.renderWp08():'';
   const requirements=d.requirements.filter(x=>x.domain===domain),carry=d.carryforward.filter(x=>x.domain===domain),settings=(this.v9?.settings||d.settings).filter(x=>x.domain===domain);
   const overview=domain==='overview'?`<div class="overview"><div><strong>${d.readiness.mandatoryUnverified}</strong><span>Required validations still unresolved</span></div><div><strong>8</strong><span>Preserved external output positions</span></div><div><strong>OFF</strong><span>Advanced execution activation</span></div><div><strong>${d.revision}</strong><span>Candidate revision</span></div></div><p class="alert">${esc(d.readiness.reason)}</p>`:'';
@@ -364,10 +365,10 @@ class TaaibStartupConfiguration extends HTMLElement {
   return (['overview','validation','audit'].includes(domain)?this.renderGovernance():'')+this.renderCP10()+wp03Guide+wp04Guide+wp05Guide+wp06Guide+wp07Guide+wp08Guide+overview+hybrid+assurance+fidelity+scenario+operatorUi+cards+gates+edit+(!overview&&!cards&&!gates&&!edit?'<p>No checks registered for this domain.</p>':'');
  }
  draw(){
-  this.style.display=this.allowed?'block':'none';
+  this.style.display='block';
   const d=this.data;
   this.shadowRoot.innerHTML=`<style>
-   :host{position:fixed;right:18px;bottom:18px;z-index:2147480000;font:14px system-ui,sans-serif;color:#142238}
+   :host{position:fixed;right:18px;bottom:18px;z-index:2147483000;font:14px system-ui,sans-serif;color:#142238}
    button,select,input{font:inherit}button{cursor:pointer;border:1px solid #7c99ac;background:#fff;border-radius:7px;padding:8px 11px;color:#113047}
    button:hover{border-color:#078c93}button:disabled{opacity:.5;cursor:not-allowed}.launcher{background:#10334f;color:#fff;border-color:#36a6b1;box-shadow:0 4px 12px #0005}
    .panel{position:fixed;inset:4vh 4vw;width:auto;height:92vh;display:flex;flex-direction:column;background:#fbfdff;color:#192d43;box-shadow:0 13px 44px #0009;border:1px solid #6d9fac;border-radius:12px;overflow:hidden}
@@ -384,7 +385,7 @@ class TaaibStartupConfiguration extends HTMLElement {
   </style><button class="launcher" data-toggle="1" aria-expanded="${this.open}">Startup Configuration · CP10</button>
   ${this.open?`<div class="panel" role="dialog" aria-modal="true" aria-label="TAAIB Startup Configuration Dashboard"><div class="head"><h2>Integration & Configuration Workbench</h2><small>CP10 host reconciliation · U1–U5 · ${esc(d?.scope?.vcppsId||'Scope unverified')} · Candidate only</small><button data-toggle="1" aria-label="Close dashboard">Close ×</button></div>
   <div class="main"><nav class="side" aria-label="Startup configuration domains">${(d?.domains||[]).map(x=>`<button data-domain="${esc(x.id)}" class="${x.id===this.tab?'selected':''}">${esc(x.title)}</button>`).join('')}</nav><article class="content"><h2>${esc(d?.domains?.find(x=>x.id===this.tab)?.title||'Loading')}</h2><p class="secondary">${esc(d?.domains?.find(x=>x.id===this.tab)?.description||'')}</p>${this.renderSection()}</article></div>
-  <div class="foot"><button data-action="runChecks" ${this.busy?'disabled':''}>Run safe read-only checks</button><button data-action="exportSanitized" ${this.busy?'disabled':''}>Export sanitized evidence</button><span class="notice">CP09 governed lifecycle; no activation without signed host G0–G8, independent reviewer and verified backup.</span>${this.error?`<span class="error" role="alert">${esc(this.error)}</span>`:this.message?`<span class="message" role="status">${esc(this.message)}</span>`:''}</div></div>`:''}`;
+  <div class="foot">${this.allowed?`<button data-action="runChecks" ${this.busy?'disabled':''}>Run safe read-only checks</button><button data-action="exportSanitized" ${this.busy?'disabled':''}>Export sanitized evidence</button>`:''}<span class="notice">CP09 governed lifecycle; no activation without signed host G0–G8, independent reviewer and verified backup.</span>${this.error?`<span class="error" role="alert">${esc(this.error)}</span>`:this.message?`<span class="message" role="status">${esc(this.message)}</span>`:''}</div></div>`:''}`;
   this.shadowRoot.querySelectorAll('[data-cp10-refresh]').forEach(e=>e.addEventListener('click',()=>this.loadV10()));
   this.shadowRoot.querySelectorAll('[data-wp03-action]').forEach(e=>e.addEventListener('click',()=>{if(e.dataset.wp03Action==='continue')this.continueWp03();else this.loadWp03();}));
   this.shadowRoot.querySelectorAll('[data-wp08-action]').forEach(e=>e.addEventListener('click',()=>{if(e.dataset.wp08Action==='continue')this.continueWp08();else this.loadWp08();}));
