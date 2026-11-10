@@ -15,8 +15,16 @@
 # server .env is passed as an env var, written at start into the in-memory /tmp
 # (tmpfs, mode 600), removed from the process environment, and the service
 # reads it via TAAIB_CALC_HMAC_SECRET_FILE. Nothing is written to the host disk.
+#
+# nodered: the CP12.2 calculator client (nodered/cp122/calculator-client.js)
+# signs requests with process.env.CALCULATOR_HMAC (same .env value) and
+# defaults to http://taaib-calculator:8788/. Merged into the base nodered service.
 
 services:
+  nodered:
+    environment:
+      CALCULATOR_HMAC: ${CALCULATOR_HMAC:?Set CALCULATOR_HMAC in the server .env}
+
   taaib-calculator:
     build:
       context: ./calculator
