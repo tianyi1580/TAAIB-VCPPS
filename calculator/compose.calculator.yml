@@ -1,0 +1,77 @@
+# Optional overlay. Not referenced by CI or by
+#   docker compose -f docker-compose.yml -f overrides/<role>/docker-compose.override.yml
+# so committing this file does not start the service.
+#
+# Later, when approved:
+#   docker compose -f docker-compose.yml \
+#     -f overrides/application/docker-compose.override.yml \
+#     -f calculator/compose.calculator.yml \
+#     up -d taaib-calculator
+#
+# On .82 first (values never committed):
+#   mkdir -p /root/taaib-secrets
+#   chmod 700 /root/taaib-secrets
+#   openssl rand -hex 32 > /root/taaib-secrets/calculator_hmac
+#   chown 10001:10001 /root/taaib-secrets/calculator_hmac
+#   chmod 400 /root/taaib-secrets/calculator_hmac
+#   docker pull python:3.12-slim
+#   docker inspect --format '{{index .RepoDigests 0}}' python:3.12-slim
+# Put that digest in the host .env as TAAIB_APPROVED_PYTHON_BASE_DIGEST=python@sha256:...
+#
+# Package note: the upstream example used service name taaib-industrial-calculator,
+# a placeholder external network, and an external (Swarm) secret. We use
+# taaib-calculator, file-based compose secrets (our CI is not Swarm), and the
+# existing Node-RED network taaib-vcpps_default.
+
+services:
+  taaib-calculator:
+    build:
+      context: ./calculator
+      dockerfile: Dockerfile
+      args:
+        PYTHON_BASE: ${TAAIB_APPROVED_PYTHON_BASE_DIGEST:?Pin Python image digest}
+    image: taaib-calculator:0.7.2
+    container_name: taaib-calculator
+    restart: unless-stopped
+    read_only: true
+    user: "10001:10001"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    expose:
+      - "8788"
+    environment:
+      TAAIB_CALC_BIND: "0.0.0.0"
+      TAAIB_CALC_PORT: "8788"
+      TAAIB_CALC_SQLITE_PATH: /var/lib/taaib-calculator/jobs.sqlite
+      TAAIB_CALC_HMAC_SECRET_FILE: /run/secrets/taaib_calculator_hmac
+      TAAIB_CALC_INTERACTIVE_WORKERS: "2"
+      TAAIB_CALC_BACKGROUND_WORKERS: "1"
+      TAAIB_CALC_INTERACTIVE_QUEUE: "4"
+      TAAIB_CALC_SCAN_TIMEOUT_SEC: "5"
+      TAAIB_CALC_WORKER_MEM_MB: "512"
+      TAAIB_SPARK_ENABLED: "false"
+    secrets:
+      - taaib_calculator_hmac
+    volumes:
+      - taaib_calculator_job_state:/var/lib/taaib-calculator
+    networks:
+      - taaib-vcpps_default
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 96
+    mem_limit: 2g
+    cpus: "3.0"
+
+networks:
+  taaib-vcpps_default:
+    external: true
+    name: taaib-vcpps_default
+
+volumes:
+  taaib_calculator_job_state:
+
+secrets:
+  taaib_calculator_hmac:
+    file: ${TAAIB_CALC_HMAC_SECRET_PATH:-/root/taaib-secrets/calculator_hmac}

@@ -1,0 +1,16 @@
+# Never commit calculator secrets or local HMAC material
+secrets/
+*.secret
+*.hmac
+calculator_hmac
+taaib_calculator_hmac
+.env
+.env.*
+!.env.example
+
+# Local build/test leftovers
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/*.whl.bak
