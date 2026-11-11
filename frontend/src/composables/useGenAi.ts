@@ -29,7 +29,7 @@ export interface RAGTelemetryEvidence {
 
 export interface SavedTelemetryEvidence {
   context: { run_id: string; time_window: { start: string; end: string } }
-  items: Array<{ id: string; signal_id: string; machine_id: string | null; signal_type: string;
+  items: Array<{ id: string; signal_id: string; machine_id: string | null; machine_name?: string | null; signal_type: string;
     points: number; min: number; max: number; mean: number; observed_at: string }>
 }
 

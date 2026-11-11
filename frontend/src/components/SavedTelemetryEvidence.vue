@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SavedTelemetryEvidence } from '../composables/useGenAi'
+import { assetLabel } from '../utils/displayLabels'
 defineProps<{ evidence: SavedTelemetryEvidence; gaps: string[]; correlationId?: string | null }>()
 const gapLabels: Record<string, string> = {
   TELEMETRY_NO_DATA: 'No telemetry was found in the saved window.',
@@ -25,7 +26,7 @@ const gapLabels: Record<string, string> = {
         <caption class="sr-only">Recorded telemetry statistics for the saved workflow window. Units are unavailable.</caption>
         <thead><tr class="border-b dark:border-slate-700"><th class="p-2">Signal / machine</th><th class="p-2">Readings</th><th class="p-2">Min</th><th class="p-2">Max</th><th class="p-2">Mean</th><th class="p-2">Last observed</th></tr></thead>
         <tbody><tr v-for="item in evidence.items" :key="item.id" class="border-b dark:border-slate-800">
-          <th scope="row" class="p-2 font-medium">{{ item.signal_id }} / {{ item.machine_id ?? 'Unspecified machine' }} ({{ item.signal_type }})</th>
+          <th scope="row" class="p-2 font-medium">{{ item.signal_id }} / {{ assetLabel(item.machine_name, item.machine_id) || 'Unspecified machine' }} ({{ item.signal_type }})</th>
           <td class="p-2">{{ item.points }}</td><td class="p-2">{{ item.min }}</td><td class="p-2">{{ item.max }}</td><td class="p-2">{{ item.mean }}</td><td class="p-2 whitespace-nowrap">{{ item.observed_at }}</td>
         </tr></tbody>
       </table>

@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 # Live Influx data → run output persistence
+from .asset_labels import asset_display_label
 from .forecast_window import trim_phased_forecast_points
 from .run_output_store import RunOutputStore
 
@@ -1237,7 +1238,7 @@ def _query_influx_zone_rows(
     )
     if df is None or df.empty:
         return None
-    keep = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in df.columns]
+    keep = [col for col in ["time", "pa", "machine", "machineName", "sensor", "value"] if col in df.columns]
     return df[keep] if keep else df
 
 
@@ -3458,6 +3459,8 @@ def _detail_items_from_payload(value: Any, default_label_prefix: str, limit: int
                     str(raw.get("name") or raw.get("id") or raw.get("idShort") or raw.get("type") or f"{default_label_prefix} {idx + 1}"),
                     fallback=f"{default_label_prefix} {idx + 1}",
                 )
+                if raw.get("name"):
+                    label = asset_display_label(label, raw.get("id"))
                 candidate_value = raw.get("value")
                 if candidate_value is None:
                     candidate_value = raw.get("state")
@@ -3504,9 +3507,7 @@ def _operator_machine_label(machine_id: str, machine_name: str) -> str:
     normalized_label = re.sub(r"[^A-Z0-9]+", "", label.upper())
     if normalized_id and normalized_id == normalized_label:
         return f"Machine {raw_id}"
-    if re.fullmatch(r"M\d+", normalized_id):
-        return f"Machine {normalized_id}"
-    return label
+    return asset_display_label(label, raw_id)
 
 
 def _build_machine_from_submodels(
@@ -3842,7 +3843,7 @@ def build_operator_plant_hierarchy_v2_from_payload(
             machines.append(
                 PlantHierarchyV2Machine(
                     id=f"{area_id}::{machine_id}",
-                    label=machine_name,
+                    label=asset_display_label(machine_name, machine_id_raw),
                     status=status,
                     kind=_humanize_operator_label(_to_text(machine.get("machineKind") or machine.get("type")), fallback="Machine asset"),
                     sensor_count=_payload_collection_count(machine.get("sensors") or []),

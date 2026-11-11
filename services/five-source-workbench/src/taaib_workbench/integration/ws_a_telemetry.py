@@ -15,6 +15,14 @@ from taaib_workbench.domain.models import (
 from taaib_workbench.integration.ws_a_security import HostAccessError, WsASecurity
 
 
+def _machine_label(name: object, machine_id: object) -> str:
+    """Machine name with its ID next to it, or whichever of the two exists."""
+    text, key = str(name or "").strip(), str(machine_id or "").strip()
+    if not text or text.lower() == key.lower():
+        return key
+    return f"{text} ({key})" if key else text
+
+
 class WsATelemetryAdapter(SourceAdapter):
     source = SourceCode.TELEMETRY
     capabilities = ["get_current_state", "query_time_window"]
@@ -104,7 +112,8 @@ class WsATelemetryAdapter(SourceAdapter):
                 gaps.append("TELEMETRY_SERIES_LIMIT")
             if record.get("unit") is None:
                 gaps.append("TELEMETRY_UNIT_UNKNOWN")
-            summary = (f"{record['signal_type']} {record['signal_id']}: {record['points']} readings in the saved window; "
+            machine = _machine_label(record.get("machine_name"), record.get("machine_id"))
+            summary = (f"{record['signal_type']} {record['signal_id']}{f' on {machine}' if machine else ''}: {record['points']} readings in the saved window; "
                        f"min {record['min']}, max {record['max']}, mean {record['mean']}. "
                        f"Last observed {observed.isoformat()} ({'stale' if stale else 'current'}; units unknown).")
             if payload.get("truncated"):
@@ -117,7 +126,7 @@ class WsATelemetryAdapter(SourceAdapter):
                 eligibility=EligibilityState.ELIGIBLE, summary=summary, gaps=gaps,
                 structured_data={
                     **{key: record.get(key) for key in (
-                        "id", "process_area_id", "machine_id", "signal_id", "signal_type", "points",
+                        "id", "process_area_id", "machine_id", "machine_name", "signal_id", "signal_type", "points",
                         "min", "max", "mean", "unit", "first_observed_at", "observed_at",
                     )},
                     "run_id": context.run_id, "source": "timescale", "is_forecast": False,
