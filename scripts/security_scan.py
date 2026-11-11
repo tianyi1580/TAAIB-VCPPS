@@ -32,78 +32,59 @@ IGNORE_FILES = {
     ".DS_Store",
 }
 
-# Subpaths containing synthetic test fixtures where dummy tokens/IDs are expected
-FIXTURE_PATH_KEYWORDS = {
-    "testdata",
-    "fixtures",
-    "tests",
-    "test_",
-}
-
-# Regex patterns for sensitive tokens and exposed credentials
-FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    (
-        "Private Key header",
-        re.compile(r"-----BEGIN (RSA|EC|DSA|OPENSSH|PGP) PRIVATE KEY-----"),
-    ),
-    (
-        "Hardcoded bearer token string in code",
-        re.compile(r"""(?:["']Bearer\s+[A-Za-z0-9_\-\.]{25,}["'])"""),
-    ),
-    (
-        "Hardcoded LLM API raw token",
-        re.compile(r"""(?:LLM_API_TOKEN\s*=\s*["'][A-Za-z0-9_\-]{16,}["'])"""),
-    ),
-    (
-        "Hardcoded live InfluxDB apiv3_ token in source code",
-        re.compile(r"""(?:apiv3_[A-Za-z0-9_\-]{40,}={0,2})"""),
-    ),
-    (
-        "Hardcoded plaintext Mongo root password in source",
-        re.compile(r"(?:7rKxNv2m" r"PqW9dLbT3z)"),
-    ),
+# Explicit synthetic values may appear in tests; paths are never blanket-exempt.
+SYNTHETIC_VALUES = frozenset({
+    "synthetic-token",
+    "synthetic-not-a-real-token",
+    "synthetic-password",
+    "dummy-password",
+    "test-password",
+})
+FORBIDDEN_PATTERNS = [
+    ("Private Key header", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
+    ("Hardcoded bearer token", re.compile(r"[\"']Bearer\s+([A-Za-z0-9_.-]{25,})[\"']")),
+    ("Hardcoded source token", re.compile(r"(?:apiv3_[A-Za-z0-9_-]{40,}={0,2}|tsk_[A-Za-z0-9_-]{24,})")),
+    ("Credential-bearing Mongo URI", re.compile(r"mongodb(?:\+srv)?://[^\s:@]+:[^\s$@]+@")),
+    ("Literal credential assignment", re.compile(
+        r"(?i)(?:[A-Z0-9_]*(?:PASSWORD|SECRET|API_KEY|API_TOKEN|ACCESS_TOKEN|AUTH_TOKEN))[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9_+/=.-]{12,})(?=[\"\'\s,}]|$)")),
 ]
-
-
-def is_fixture_path(file_path: Path) -> bool:
-    parts = set(file_path.parts)
-    for kw in FIXTURE_PATH_KEYWORDS:
-        if kw in parts or any(part.startswith("test_") for part in parts):
-            return True
-    return False
 
 
 def scan_file(file_path: Path) -> list[str]:
     if file_path.name == "security_scan.py":
         return []
-    findings: list[str] = []
-    # Skip binary or very large files
     try:
         if file_path.stat().st_size > 2 * 1024 * 1024:
             return []
         content = file_path.read_text(encoding="utf-8", errors="ignore")
-    except Exception:
+    except (OSError, UnicodeError):
         return []
-
-    is_fixture = is_fixture_path(file_path)
-
-    for line_idx, line in enumerate(content.splitlines(), start=1):
-        if is_fixture and "apiv3_" in line:
-            continue
+    findings = []
+    for line_number, line in enumerate(content.splitlines(), 1):
         for name, pattern in FORBIDDEN_PATTERNS:
-            if is_fixture and name not in {"Private Key header"}:
-                continue
-            if pattern.search(line):
-                findings.append(f"{file_path}:{line_idx}: [{name}] {line.strip()[:100]}")
-
+            match = pattern.search(line)
+            if match:
+                value = match.group(1) if match.lastindex else ""
+                if name in {"Literal credential assignment", "Hardcoded bearer token"} and value.lower() in SYNTHETIC_VALUES:
+                    continue
+                # Never echo matched text: diagnostics are safe to retain in CI artifacts.
+                findings.append(f"{file_path}:{line_number}: [{name}]")
     return findings
 
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    targets = [repo_root / p for p in ["backend", "services", "frontend/src", "pipelines", ".gitlab-ci.yml"]]
-    if len(sys.argv) > 1:
-        targets = [Path(p).resolve() for p in sys.argv[1:]]
+    args = list(sys.argv[1:])
+    include_compose = False
+    if "--include-compose" in args:
+        include_compose = True
+        args = [a for a in args if a != "--include-compose"]
+    default_paths = ["backend", "services", "frontend/src", "pipelines", "scripts", "intelligence", ".gitlab-ci.yml"]
+    if include_compose:
+        default_paths.extend(["overrides", "docker-compose.yml"])
+    targets = [repo_root / p for p in default_paths]
+    if args:
+        targets = [Path(p).resolve() for p in args]
 
     print(f"Scanning target paths for exposed secrets: {[str(t.relative_to(repo_root) if t.is_relative_to(repo_root) else t) for t in targets]} ...")
 

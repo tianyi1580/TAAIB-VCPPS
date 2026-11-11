@@ -753,7 +753,7 @@ app.include_router(telemetry_evidence_router(
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "release_version": os.getenv("TAAIB_RELEASE_VERSION", "unreleased")}
 
 
 @app.get("/ready")

@@ -118,6 +118,7 @@ def health() -> Dict[str, Any]:
         "status": "healthy",
         "service": "ws-b",
         "component": "rag-wrapper",
+        "release_version": os.getenv("TAAIB_RELEASE_VERSION", "unreleased"),
     }
 
 

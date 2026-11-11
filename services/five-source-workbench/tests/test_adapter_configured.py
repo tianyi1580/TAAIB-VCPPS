@@ -92,7 +92,7 @@ async def test_binding_maps_the_selected_context_into_query_and_headers():
     assert adapter.static_headers == {"Accept": "application/json"}
 
 
-async def test_planner_parameters_take_precedence_over_context_query():
+async def test_authorized_context_overrides_spoofed_scope_parameters():
     transport = FakeTransport(TransportResponse(ok=True, status_code=200, data={"id": "asset-1"}))
     adapter = ConfiguredSourceAdapter(
         source=SourceCode.AAS, display_name="AAS", capabilities=["describe_context"],
@@ -104,6 +104,6 @@ async def test_planner_parameters_take_precedence_over_context_query():
     )
     await adapter.invoke(
         capability="describe_context", context=ContextSpine(tenant_id="t1", vcpps_id="v1"),
-        actor=ActorContext(), parameters={"vcppsId": "v1"}, correlation_id="c1",
+        actor=ActorContext(), parameters={"vcppsId": "unauthorized-vcpps"}, correlation_id="c1",
     )
     assert transport.requests[0].query == {"vcppsId": "v1"}

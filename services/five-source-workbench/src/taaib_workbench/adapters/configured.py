@@ -190,7 +190,7 @@ class ConfiguredSourceAdapter(SourceAdapter):
         scope = self._context_payload(context)
         for key, context_field in binding.context_query.items():
             if scope.get(context_field) not in (None, ""):
-                query.setdefault(key, scope[context_field])
+                query[key] = scope[context_field]
         headers = dict(self.static_headers)
         for name, context_field in binding.context_headers.items():
             if scope.get(context_field) not in (None, ""):

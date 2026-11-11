@@ -2952,6 +2952,7 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                 request, plan, correlation_id, self.utils)
             # Retain the original scoped evidence in the existing job, including
             # rejected observations for inspection; only permitted evidence reaches Booster.
+            self.bucket_store.retain_workbench(correlation_id, evidence, context)
             job.validation_results["source_evidence"] = [item.model_dump(mode="json") for item in evidence]
             job.add_audit_entry("helpers", "success", {"evidence_ids": [item.evidence_id for item in evidence]})
             pre_policy, pre_gaps, permitted = self.enforcement.evaluate_workbench(request, plan, evidence)

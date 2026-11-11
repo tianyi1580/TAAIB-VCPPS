@@ -1,0 +1,26 @@
+{
+  "review_date": "2026-11-05",
+  "core_python": {
+    "passed": 316,
+    "failed": 0
+  },
+  "other_python": {
+    "ws_d": 21,
+    "ingestion": 68,
+    "embeddings": 4,
+    "skipped_real_store_ingestion": 1
+  },
+  "frontend": {
+    "node": "20.20.2",
+    "clean_install": true,
+    "passed": 16,
+    "build": "passed"
+  },
+  "legacy_goldens": 12,
+  "actual_director_source_sets": 100,
+  "fixture_plans": 100,
+  "fixture_failure_scenarios": 7,
+  "python": "3.12.13",
+  "deployed": false,
+  "security_release_gate": "blocked"
+}
