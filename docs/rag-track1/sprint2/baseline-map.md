@@ -67,12 +67,12 @@ At the meeting Michael saw a machine shown as "M1" on the Intelligence screen, w
 
 Marek's ask: where a screen uses `/bp` or `/ambp`, look the name up by `id` in the matching catalog and show it next to the ID.
 
-In the code on `georgia-tech/production` (`bb87430`), not yet checked on the running screen:
+In the code on `georgia-tech/production` at `bb87430`, before the fix:
 
 - ws-a already proxies all five routes (`/api/vcpps/{vcppsId}/bp/catalog`, `/ambp/catalog`, `/plc-rules/catalog`, `/bp`, `/ambp`), and `frontend/src/api/dashboard.ts` has the fetch functions. No component calls the catalog functions.
 - The telemetry-based plant hierarchy (`/api/plant-hierarchy/v2`, also what A's `resolve_asset` returns) labels a machine with the telemetry `machineName` when the rows carry one, and otherwise with the raw telemetry machine ID. This is the likely source of "M1"; which screen Michael saw is still to confirm.
 
-Fix: task U-04 in the delivery plan.
+Fix: task U-04 in the delivery plan, on `georgia-tech/production` since 11 November (`aa671a7`). Machines are labelled "Name (ID)" from the catalogs in the plant hierarchy, the saved telemetry evidence and the Workbench telemetry source; the ID alone is shown where the catalog has no name. Not yet checked on the running screen.
 
 ## 4. Data stores (Tiemac's table)
 

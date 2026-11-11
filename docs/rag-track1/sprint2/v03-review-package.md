@@ -58,5 +58,5 @@ Source selection matched the matrix for all eight. Q010, Q093 and Q099 decline w
 
 - D (Descriptive AI + GRASP) and E (ERP) are not bound. D has open gaps in its pipelines, under audit; E waits for the runtime key.
 - Replay by another tenant was not run locally (one demo identity); the code rechecks current membership on replay.
-- Durable replay, deployment through CI from `main`, and real documents and telemetry. The CI file on `georgia-tech/production` failed to parse until 8 November (`f152294`); since then the test jobs have not yet run on a runner, so these merges have not run through the pipeline.
+- Durable replay, deployment through CI from `main`, and real documents and telemetry. The CI file on `georgia-tech/production` failed to parse until 8 November (`f152294`); the test jobs first ran on 11 November, after this package was produced, and pass on the branch since `c82bd9e`.
 - Answer quality beyond citation validity: citations are checked against the released evidence, not every free-text claim.
