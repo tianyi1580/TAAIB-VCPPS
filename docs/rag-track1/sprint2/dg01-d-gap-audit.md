@@ -26,3 +26,22 @@ Bohan, 8 November 2026, for Tianyi's review. Code on `georgia-tech/production` `
 - Input contract per model against the validated Timescale contract (MIG-15 "validated input contract"), including sparse and stale windows (MIG-16).
 - The live host's actual statuses and any model files there.
 - Accuracy of GRASP+RL recommendations against a reference, if one exists.
+
+---
+
+## Tianyi review & November 12 implementation closure (11 November 2026)
+
+Reviewed against `georgia-tech/production` (`aa671a7`) and closed in code on `feature/d01-dg02-descriptive-pipeline` (`157d04e`) and `feature/tianyi-nov12-checkin`.
+
+### 1. MIG-15 / MIG-16 input contract & trainer ownership review
+- **Trainer ownership (Open Question 1):** Confirmed `train_live_anomaly_model`, `train_live_pdm_model`, and `train_live_forecast_model` in `backend/app/` are the sole repository trainers; no external ML repository ships `.pkl` bundles into `models/live/`. Added `scripts/train_descriptive_models.py` (`DG-03`) to execute offline training, chronological holdout backtesting, and `training_manifest.json` emission (`anomaly_gold_v1`, `pdm_gold_v1`, `forecast_gold_v1`) with `provenance_mode="validated_model_artifact"`.
+- **Input contract & sparse/missing-column safety:** Verified Gold/Silver feature derivation in `live_anomaly_model.py`, `live_pdm_model.py`, and `live_forecast_model.py`. Fixed `_fit_derivation_contract` in `live_anomaly_model.py` (`_numeric_col`) so optional Spark Gold proxy columns (`instability_proxy`, `thermal_load_proxy`, `energy_stress_proxy`) degrade cleanly when absent instead of raising scalar `.replace()` errors on sparse schemas.
+- **Live host status (Open Question 2 / Q-18) & KPI field mapping (Open Question 3):** Remain tracked as external platform/client confirmations (`Q-18` with Marek; KPI document mapping with Tiemac). Until validated artifacts are mounted onto `/app/models/live/` on WebServerVM, runtime outputs now report honest provenance rather than masquerading as validated ML models.
+
+### 2. Gaps closed in code (`DG-02`, `D-01`, `DG-03`)
+
+| Ticket | Closure summary | Verification |
+|---|---|---|
+| **DG-02** | `run_compute._detect_missing_grasp_kpi_inputs` and `grasp_rl_loop.optimize_grasp_rl_recommendations` return `status="unavailable"`, `current_regime="unavailable"`, `policy_candidates=[]`, `selected_policy=None` whenever required KPI cards (`quality-yield`, `downtime`, `throughput`) are `sourceMode="unavailable"` or NaN/missing (eliminating the `0.0 -> "degraded"` fabrication). Available GRASP+RL outputs and every candidate stamp `provenance_mode="rule_based_heuristic"`. `live_forecast_model` stamps `runtime_trained_baseline` vs `validated_model_artifact` (with optional `TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT=true` strict gate) and surfaces `provenanceLabel` in `TrendAnalysis.vue`, `GenAIAssistant.vue`, `useGenAi.ts`, and `D` structured evidence. | `backend/tests/test_dg02_descriptive_provenance.py` (4/4 passed); frontend `npm run test:workbench` (25/25 passed) & `npm run build` |
+| **D-01** | Added fail-closed saved-run authorization (`backend/app/workbench_run_access.py`), `evidenceOnly=true` on `GET /api/dashboard` (never triggers compute or mutates scope), and `GET /internal/workbench/runs/{run_id}/context`. Bound `SourceCode.DESCRIPTIVE_AI` to `SavedRunDescriptiveAdapter` in `backend/app/workbench_runtime.py` and `services/ws-b-knowledge-rag/workbench_bindings/__init__.py`, preserving `provenance_modes` through `PromptPackageBuilder.build_workbench_packet`. | `backend/tests/test_workbench_run_access.py`, `services/ws-b-knowledge-rag/tests/test_saved_run_descriptive.py`, `backend/tests/test_workbench_agentic_flow.py`, and `scripts/track1-review/run_five_source_e2e_check.py` (`Q008` `A+T+D` & `Q093` `A+T+D+R` answered with citations and provenance) |
+| **DG-03** | Added `scripts/train_descriptive_models.py` (`--gold-parquet`, `--silver-long-parquet`, `--output-dir`, `--smoke-test`) producing validated `.pkl` bundles + `training_manifest.json` (`provenance_mode="validated_model_artifact"`). | `python3 scripts/train_descriptive_models.py --smoke-test` (`status="ok"`, all 3 models trained & scored) |
