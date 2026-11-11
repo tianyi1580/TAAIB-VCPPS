@@ -40,6 +40,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
   const result = ref<WorkbenchResult | null>(null)
   const status = ref<WorkbenchStatus | null>(null)
   const policies = ref<SourcePolicyProfile[]>([])
+  const policiesError = ref<string | null>(null)
   const sourceTests = ref<Partial<Record<SourceCode, SourceTestResponse>>>({})
   const busy = reactive(new Set<BusyOperation>())
   const error = ref<string | null>(null)
@@ -92,6 +93,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     clearTransaction()
     availability.value = []
     policies.value = []
+    policiesError.value = null
   }
 
   function setContext(value: ContextSpine, key?: string) {
@@ -206,9 +208,20 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
 
   async function loadPolicies() {
     if (!requireContext()) return
-    const value = await withBusy('policies', () => api.listPolicies())
-    if (value) policies.value = value
-    return value
+    // A failed read stays with the governance panel: policy administration is
+    // not bound on every deployment, and that is a state to show, not an error banner.
+    const value = await withBusy('policies', async () => {
+      try {
+        return { items: await api.listPolicies(), message: null as string | null }
+      } catch (e) {
+        return { items: null, message: e instanceof Error ? e.message : String(e) }
+      }
+    })
+    if (value) {
+      if (value.items) policies.value = value.items
+      policiesError.value = value.message
+    }
+    return value?.items ?? undefined
   }
 
   async function savePolicy(profile: SourcePolicyProfile) {
@@ -245,6 +258,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
 
   return {
     mode, context, actor, question, availability, planResult, result, status, policies, sourceTests,
+    policiesError,
     busy, loading, executing, replaying, error, lastCompletedOperation, contextReady, queryReady,
     activePlan, decisions, selectedCount, contributedCount, blockingGaps, partialGaps,
     blockedReason, setBlockedReason, setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,

@@ -193,3 +193,19 @@ test('a request left over from the previous scope neither blocks nor answers the
   assert.equal(wb.availability.value[0].state, 'line-b')
   assert.equal(wb.loading.value, false)
 })
+
+test('unbound policy administration is shown in the governance panel, not as a Workbench error', async () => {
+  let bound = false
+  const wb = useWorkbench(fakeApi({ listPolicies: async () => { if (!bound) throw new Error('Workbench API 501: Admin authorization is not bound.'); return [{ source: 'R', enabled: true }] } }))
+  wb.setContext(scope)
+  await wb.loadPolicies()
+  assert.deepEqual(wb.policies.value, [])
+  assert.match(wb.policiesError.value, /not bound/)
+  assert.equal(wb.error.value, null)
+  bound = true
+  await wb.loadPolicies()
+  assert.deepEqual(wb.policies.value.map(x => x.source), ['R'])
+  assert.equal(wb.policiesError.value, null)
+  wb.setContext({ tenant_id: 'tenant-a', vcpps_id: 'line-b' })
+  assert.equal(wb.policiesError.value, null)
+})

@@ -221,6 +221,7 @@ onMounted(async () => {
             :policies="wb.policies.value"
             :actor="wb.actor"
             :allow-mutation="Boolean(config.allowAdminPolicyMutation)"
+            :error="wb.policiesError.value"
             :disabled="wb.loading.value || !wb.contextReady.value"
             @save="wb.savePolicy"
             @reload="wb.loadPolicies"
