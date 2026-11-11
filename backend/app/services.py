@@ -1682,8 +1682,18 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     policy_info = grasp_rl_artifacts.get("policy_candidates") if isinstance(grasp_rl_artifacts.get("policy_candidates"), list) else []
     selected_policy = grasp_rl_artifacts.get("selected_policy") if isinstance(grasp_rl_artifacts.get("selected_policy"), dict) else {}
     selected_effect = selected_policy.get("expected_improvement") if isinstance(selected_policy.get("expected_improvement"), dict) else {}
-    regime_context = str(regime_info.get("current_regime") or "unknown")
-    grasp_status = "available" if grasp_rl_artifacts else "unavailable"
+    regime_context = str(regime_info.get("current_regime") or "unavailable")
+    grasp_status = (
+        "available"
+        if str(grasp_rl_artifacts.get("status") or "").strip().lower() == "available"
+        else "unavailable"
+    )
+    grasp_provenance_mode = str(grasp_rl_artifacts.get("provenance_mode") or "rule_based_heuristic")
+    forecast_provenance_mode = str(
+        forecast_block.get("provenanceMode")
+        or scope_meta.get("forecast_provenance_mode")
+        or "runtime_trained_baseline"
+    )
 
     stream_key = _normalize_token(ctx.get("streamId") or ctx.get("stream") or "")
     horizon_key = _normalize_token(ctx.get("horizon") or "")
@@ -2041,9 +2051,19 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
         "Combined action scenarios use bounded deterministic interaction logic with diminishing returns and conflict checks.",
     ]
     if grasp_status == "available":
-        assumptions.append("GRASP+RL artifacts were used as first-class evidence for action ranking and policy context.")
+        assumptions.append(
+            f"GRASP+RL-style heuristic artifacts ({grasp_provenance_mode}) were used as context for action ranking."
+        )
     else:
-        assumptions.append("GRASP+RL artifacts were unavailable in this run payload; ranking relies on forecast, anomaly, and maintenance context.")
+        missing_inputs = grasp_rl_artifacts.get("missing_inputs")
+        missing_note = (
+            f" (missing KPI inputs: {', '.join(str(x) for x in missing_inputs)})"
+            if isinstance(missing_inputs, list) and missing_inputs
+            else ""
+        )
+        assumptions.append(
+            f"GRASP+RL heuristic policy context was unavailable in this run payload{missing_note}; ranking relies on forecast, anomaly, and maintenance context."
+        )
 
     guardrails = [
         "Keep quality above the required limit.",
@@ -2087,6 +2107,7 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             assumptions=assumptions,
             executionNotes=execution_notes,
             graspRlStatus=grasp_status,
+            graspProvenanceMode=grasp_provenance_mode,
             regimeContext=regime_context,
             graspEvidence=grasp_evidence,
             policyCandidates=policy_candidates_text,
@@ -2096,7 +2117,7 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             approvalRequired=True,
             operatorSummary=scenario["operator_summary"],
             safetyStatus=safety_status,
-            sourceLabel="forecast + run-scoped model outputs",
+            sourceLabel=f"forecast ({forecast_provenance_mode}) + run-scoped outputs ({grasp_provenance_mode})",
             currentThroughput=round(current_throughput, 2),
             forecastNoActionThroughput=round(baseline_throughput, 2),
             selectedScenarioThroughput=round(scenario["throughput"], 2),

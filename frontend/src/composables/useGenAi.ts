@@ -503,9 +503,16 @@ export function useGenAi() {
         explanation,
         likelyCauses: causes,
         confidenceScore,
-        evidenceUsed: data.source_evidence ? data.source_evidence.items.map((item: { id: string; signal_id: string; observed_at: string }) => (
-          { type: 'telemetry', id: item.id, label: `${item.signal_id} · ${item.observed_at}` }
-        )) : [
+        evidenceUsed: data.source_evidence ? data.source_evidence.items.map((item: { id: string; signal_id?: string; observed_at?: string; source?: string; provenance_mode?: string; label?: string }) => {
+          const isDescriptive = item.source === 'D' || Boolean(item.provenance_mode)
+          const baseLabel = item.label || `${item.signal_id ?? item.id} · ${item.observed_at ?? ''}`
+          const label = item.provenance_mode ? `${baseLabel} (${item.provenance_mode})` : baseLabel
+          return {
+            type: isDescriptive ? 'model' : 'telemetry',
+            id: item.id,
+            label,
+          }
+        }) : [
           { type: 'plant-data', id: 'operator-summary', label: 'Plant data and model signals summarized for operators' },
         ],
         operatorSummary,

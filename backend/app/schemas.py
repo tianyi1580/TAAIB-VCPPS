@@ -89,6 +89,8 @@ class ForecastResponse(BaseModel):
     stepSeconds: Optional[int] = None
     historyPoints: Optional[int] = None
     futurePoints: Optional[int] = None
+    provenanceMode: Optional[str] = None
+    provenanceLabel: Optional[str] = None
 
 
 class ModelingContextEcho(BaseModel):
@@ -524,6 +526,7 @@ class OptimizationSummary(BaseModel):
     assumptions: List[str] = Field(default_factory=list)
     executionNotes: List[str] = Field(default_factory=list)
     graspRlStatus: str = "unavailable"
+    graspProvenanceMode: Optional[str] = None
     regimeContext: str = "unknown"
     graspEvidence: List[str] = Field(default_factory=list)
     policyCandidates: List[str] = Field(default_factory=list)

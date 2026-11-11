@@ -407,8 +407,20 @@ class PromptPackageBuilder:
             row = item.model_dump(mode="json", exclude_none=True)
             # Raw references and large raw payloads are not necessary in the prompt.
             row.pop("raw_reference", None)
-            row["structured_data"] = {key: value for key, value in row.get("structured_data", {}).items()
-                if key in {"doc_title", "doc_id", "realityClass", "reality_class", "searched_scope"}}
+            row["structured_data"] = {
+                key: value
+                for key, value in row.get("structured_data", {}).items()
+                if key in {
+                    "doc_title",
+                    "doc_id",
+                    "realityClass",
+                    "reality_class",
+                    "searched_scope",
+                    "provenance",
+                    "provenance_mode",
+                    "provenance_modes",
+                }
+            }
             candidate = [*packet["evidence"], row]
             try:
                 size = count(json.dumps(candidate, ensure_ascii=False))

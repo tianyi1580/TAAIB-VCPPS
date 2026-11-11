@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -658,7 +659,13 @@ def _backtest_report_rows(scored_df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[s
     return rows, report
 
 
-def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
+def train_live_forecast_model(
+    gold_df: pd.DataFrame,
+    *,
+    provenance_mode: str = "runtime_trained_baseline",
+) -> Dict[str, Any]:
+    if provenance_mode not in {"runtime_trained_baseline", "validated_model_artifact"}:
+        raise ValueError(f"Unsupported forecast provenance_mode: {provenance_mode}")
     _ensure_dir()
     df, target_col, target_mode = _build_training_frame(gold_df)
     if len(df) < _MIN_ROWS_FOR_BASELINE:
@@ -856,6 +863,7 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     model_bundle = {
         "model": best_model,
         "scaler": best_scaler,
+        "provenance_mode": provenance_mode,
         "feature_columns": feature_cols,
         "best_params": best_params,
         "strategy": best_strategy,
@@ -917,6 +925,7 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "best_params": best_params,
         "model_type": str(best_params.get("model_type")),
         "model_used": "LIVE_INFLUX_FORECAST_RF" if best_strategy == "rf" else f"LIVE_{best_strategy.upper()}",
+        "provenance_mode": provenance_mode,
         "target_column": target_col,
         "target_mode": target_mode,
         "signal_mode": signal_mode,
@@ -934,6 +943,26 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     return metrics
 
 
+def _forecast_provenance_label(provenance_mode: str) -> str:
+    normalized = str(provenance_mode or "").strip().lower()
+    if normalized == "validated_model_artifact":
+        return "Validated model artifact"
+    if normalized == "runtime_trained_baseline":
+        return "Runtime-trained baseline (unvalidated)"
+    if normalized == "rule_based_heuristic":
+        return "Rule-based heuristic"
+    return "Unavailable"
+
+
+def _require_validated_forecast_artifact() -> bool:
+    return str(os.getenv("TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT", "0")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def score_live_forecast_frame(
     gold_df: pd.DataFrame,
     *,
@@ -942,10 +971,19 @@ def score_live_forecast_frame(
     feature_df, target_col, target_mode = _build_feature_frame(gold_df)
     df = _to_training_rows(feature_df)
     if df.empty:
-        return None, {"status": "empty_training_frame", "detail": "Gold frame did not produce usable forecast rows."}
+        return None, {
+            "status": "empty_training_frame",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": "Gold frame did not produce usable forecast rows.",
+        }
     if len(df) < _MIN_ROWS_FOR_BASELINE:
         return None, {
             "status": "insufficient_data",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
             "detail": (
                 f"Need at least {_MIN_ROWS_FOR_BASELINE} forecast buckets for a reliable run-level forecast; "
                 f"received {len(df)}."
@@ -957,17 +995,49 @@ def score_live_forecast_frame(
     if not scoped_ok:
         return None, {
             "status": "scope_validation_failed",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
             "detail": f"Forecast input rows do not match a single scoped run context: {scoped_status}",
         }
+    require_validated = _require_validated_forecast_artifact()
     if not live_forecast_model_exists():
-        train_live_forecast_model(gold_df)
+        if require_validated:
+            return None, {
+                "status": "missing_validated_forecast_model",
+                "provenanceMode": "unavailable",
+                "provenance_mode": "unavailable",
+                "provenanceLabel": "Unavailable",
+                "detail": (
+                    "Validated forecast model artifact is required "
+                    "(TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT=1); runtime auto-training is disabled."
+                ),
+            }
+        train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
 
     bundle = joblib.load(_MODEL_PATH)
     needs_retrain, retrain_reason = _bundle_needs_retrain(bundle, feature_df, target_col)
+    bundle_provenance = str(bundle.get("provenance_mode") or "runtime_trained_baseline")
+    if require_validated and (bundle_provenance != "validated_model_artifact" or needs_retrain):
+        reason_detail = (
+            f"retrain required ({retrain_reason})"
+            if needs_retrain
+            else f"artifact provenance is '{bundle_provenance}'"
+        )
+        return None, {
+            "status": "unvalidated_or_incompatible_forecast_artifact",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": (
+                "Validated forecast model artifact is required "
+                f"(TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT=1), but {reason_detail}."
+            ),
+        }
     retrained = False
     retrain_metrics: Optional[Dict[str, Any]] = None
     if needs_retrain:
-        retrain_metrics = train_live_forecast_model(gold_df)
+        retrain_metrics = train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
         bundle = joblib.load(_MODEL_PATH)
         retrained = True
         logger.info("Live forecast model auto-retrained before scoring: reason=%s metrics=%s", retrain_reason, retrain_metrics)
@@ -975,7 +1045,14 @@ def score_live_forecast_frame(
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing feature columns: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": f"Missing feature columns: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
     strategy = str(bundle.get("strategy") or "naive_last")
     pred = _predict_with_strategy(
@@ -1041,8 +1118,13 @@ def score_live_forecast_frame(
     )
     training_start = str(feature_df["bucket_start_utc"].iloc[0]) if "bucket_start_utc" in feature_df.columns and not feature_df.empty else None
     training_end = str(feature_df["bucket_start_utc"].iloc[-1]) if "bucket_start_utc" in feature_df.columns and not feature_df.empty else None
+    provenance_mode = str(bundle.get("provenance_mode") or "runtime_trained_baseline")
+    provenance_label = _forecast_provenance_label(provenance_mode)
     summary = {
         "status": "ok",
+        "provenanceMode": provenance_mode,
+        "provenance_mode": provenance_mode,
+        "provenanceLabel": provenance_label,
         "modelUsed": "LIVE_INFLUX_FORECAST_RF" if strategy == "rf" else f"LIVE_{strategy.upper()}",
         "strategy": strategy,
         "selectedFeatureCount": len(feature_cols),

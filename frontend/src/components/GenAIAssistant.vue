@@ -493,6 +493,11 @@ function buildModelOutputsContext() {
     anomaly_score: dashboardData.value.insight?.anomalyScore ?? 0,
     anomaly_detected: dashboardData.value.insight?.isAnomaly ?? false,
     anomaly_regime: dashboardData.value.insight?.regime,
+    forecast_provenance_mode:
+      dashboardData.value.forecast?.provenanceMode ??
+      (typeof dashboardData.value.meta?.forecast_provenance_mode === 'string'
+        ? dashboardData.value.meta.forecast_provenance_mode
+        : 'runtime_trained_baseline'),
     forecast_next_hour:
       dashboardData.value.forecast?.points
         ?.map((p) => (p.predicted == null ? null : Number(p.predicted)))
@@ -532,9 +537,60 @@ function buildTelemetryContext() {
  * Build GRASP/RL artifact context from available dashboard signals.
  */
 function buildGraspRlArtifactsContext() {
+  const serverArtifacts = dashboardData.value?.meta?.grasp_rl_artifacts
+  if (serverArtifacts && typeof serverArtifacts === 'object') {
+    const status = typeof serverArtifacts.status === 'string' ? serverArtifacts.status : 'unavailable'
+    const provenanceMode =
+      typeof serverArtifacts.provenance_mode === 'string'
+        ? serverArtifacts.provenance_mode
+        : 'rule_based_heuristic'
+    const regimeSeg =
+      serverArtifacts.regime_segmentation && typeof serverArtifacts.regime_segmentation === 'object'
+        ? (serverArtifacts.regime_segmentation as Record<string, unknown>)
+        : {}
+    if (status !== 'available') {
+      return {
+        status: 'unavailable',
+        provenance_mode: provenanceMode,
+        missing_inputs: Array.isArray(serverArtifacts.missing_inputs) ? serverArtifacts.missing_inputs : [],
+        regimes: {
+          active_regime: 'unavailable',
+        },
+        feature_importance:
+          serverArtifacts.feature_importance && typeof serverArtifacts.feature_importance === 'object'
+            ? serverArtifacts.feature_importance
+            : {},
+        policies: [],
+      }
+    }
+    return {
+      status: 'available',
+      provenance_mode: provenanceMode,
+      regimes: {
+        active_regime: typeof regimeSeg.current_regime === 'string' ? regimeSeg.current_regime : 'unknown',
+      },
+      feature_importance:
+        serverArtifacts.feature_importance && typeof serverArtifacts.feature_importance === 'object'
+          ? serverArtifacts.feature_importance
+          : {},
+      policies: Array.isArray(serverArtifacts.policy_candidates) ? serverArtifacts.policy_candidates : [],
+    }
+  }
   if (!dashboardData.value?.insight) return undefined
   const insight = dashboardData.value.insight
+  const normalizedRegime = String(insight.regime ?? '').trim().toUpperCase()
+  if (!normalizedRegime || normalizedRegime === 'UNAVAILABLE' || normalizedRegime === 'N/A') {
+    return {
+      status: 'unavailable',
+      provenance_mode: 'rule_based_heuristic',
+      regimes: { active_regime: 'unavailable' },
+      feature_importance: {},
+      policies: [],
+    }
+  }
   return {
+    status: 'available',
+    provenance_mode: 'rule_based_heuristic',
     regimes: {
       active_regime: insight.regime,
       anomaly_score: insight.anomalyScore,
@@ -545,7 +601,7 @@ function buildGraspRlArtifactsContext() {
       threshold: insight.threshold,
       dqi: insight.dqi,
     },
-    policies: insight.policyProfile ? [{ name: insight.policyProfile }] : [],
+    policies: insight.policyProfile ? [{ name: insight.policyProfile, provenance_mode: 'rule_based_heuristic' }] : [],
   }
 }
 

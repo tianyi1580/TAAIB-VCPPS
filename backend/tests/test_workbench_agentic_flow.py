@@ -47,7 +47,50 @@ async def flow(monkeypatch):
         'signal_type': 'sensor', 'process_area_id': 'P1', 'machine_id': 'M1', 'points': 10,
         'min': 0, 'max': 2, 'mean': 1, 'unit': None, 'first_observed_at': start.isoformat(), 'observed_at': now.isoformat()}]}
     record = {'tenant': 'tenant-a', 'vcpps': 'line-a', 'run_id': 'run-a', 'sku_mode': 'all',
+        'stream': 'stream-1', 'horizon': 'shift', 'goals': ['anomaly_detection', 'forecasting'],
+        'sku_values': [], 'selected_descriptive_models': ['anomaly_detection', 'forecasting'],
         'time_window': {'start_utc': start.isoformat(), 'end_utc': now.isoformat()}}
+    state['descriptive_dashboard'] = {
+        'kpis': [],
+        'zoneStatus': [{'zoneId': '1', 'zoneName': 'Mixing', 'severity': 'high', 'statusLabel': 'Alert', 'updatedAt': now.isoformat(), 'alertsCount': 1, 'source': 'live'}],
+        'insight': {'zoneId': '1', 'zoneName': 'Mixing', 'timestampUtc': now.isoformat(),
+                    'summary': 'Isolation Forest detected high anomaly pressure in Mixing.',
+                    'actual': 0.85, 'predicted': 0.88, 'residual': 0.18, 'regime': 'TRANSIENT',
+                    'anomalyScore': 0.88, 'threshold': 0.70, 'isAnomaly': True, 'confidenceScore': 0.88,
+                    'evidenceUsed': [], 'modelUsed': 'LIVE_INFLUX_IF', 'policyProfile': 'balanced', 'dqi': 0.91},
+        'forecast': {'points': [], 'summary': 'Throughput may decrease over the next shift.',
+                     'avgActual': 120.0, 'avgPredicted': 108.0, 'avgResidual': -2.1, 'trend': 'decreasing',
+                     'horizon': 'shift', 'provenanceMode': 'runtime_trained_baseline',
+                     'provenanceLabel': 'Runtime-trained baseline (unvalidated)'},
+        'meta': {
+            'run_compute_status': 'completed',
+            'scope_validation_status': 'ok',
+            'evidence_saved_at': now.isoformat(),
+            'model_execution_status': {'anomaly_detection': 'executed', 'forecasting': 'executed'},
+            'forecast_provenance_mode': 'runtime_trained_baseline',
+            'anomaly_provenance_mode': 'validated_model_artifact',
+            'grasp_rl_provenance_mode': 'rule_based_heuristic',
+            'grasp_rl_artifacts': {
+                'status': 'unavailable',
+                'provenance_mode': 'rule_based_heuristic',
+                'missing_inputs': ['quality_yield'],
+                'regime_segmentation': {'current_regime': 'unavailable'},
+                'policy_candidates': [],
+                'selected_policy': None,
+            },
+        },
+    }
+    state['descriptive_pipeline'] = {
+        'tenant': 'tenant-a',
+        'vcpps': 'line-a',
+        'run_id': 'run-a',
+        'updated_at': now.isoformat(),
+        'gold': {
+            'live_anomaly_model': {'status': 'ok', 'provenance_mode': 'validated_model_artifact'},
+            'live_forecast_model': {'status': 'ok', 'provenanceMode': 'runtime_trained_baseline', 'provenance_mode': 'runtime_trained_baseline'},
+            'grasp_rl_artifacts': state['descriptive_dashboard']['meta']['grasp_rl_artifacts'],
+        },
+    }
     store = Mock()
     store.get_session.return_value = (record, 'memory', 'retrieved', [])
     reader = Mock(side_effect=lambda ctx, rec: {**deepcopy(state['telemetry_packet']), 'context': ctx.model_dump(mode='json')})
@@ -71,6 +114,16 @@ async def flow(monkeypatch):
         if request.url.path == '/api/telemetry-evidence':
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=telemetry_app), base_url='http://host') as client:
                 return await client.post('/api/telemetry-evidence', content=request.content, headers=request.headers)
+        if request.url.path == '/internal/workbench/runs/run-a/context':
+            if not state['session_ok'] or request.headers.get('authorization') != HEADERS['Authorization']:
+                return httpx.Response(401)
+            return httpx.Response(200, json=deepcopy(record))
+        if request.url.path == '/api/dashboard':
+            if request.url.params.get('evidenceOnly') != 'true':
+                return httpx.Response(422)
+            return httpx.Response(200, json=deepcopy(state['descriptive_dashboard']))
+        if request.url.path == '/api/run-pipeline':
+            return httpx.Response(200, json=deepcopy(state['descriptive_pipeline']))
         return httpx.Response(404)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(host), base_url='http://ws-a:8000') as host_client:
@@ -91,8 +144,9 @@ async def flow(monkeypatch):
         for code in (SourceCode.AAS, SourceCode.RAG_DOCUMENTS):
             infrastructure.invocation.adapters[code].transport.execute = AsyncMock(side_effect=transport)
         security = WsASecurity(client=host_client)
-        # T stays bound to the real saved-run adapter; its host transport is synthetic.
+        # T and D stay bound to the real saved-run adapters; their host transport is synthetic.
         infrastructure.invocation.adapters[SourceCode.TELEMETRY].security = security
+        infrastructure.invocation.adapters[SourceCode.DESCRIPTIVE_AI].security = security
         model = Mock(side_effect=lambda *args, **kwargs: state['model'])
         monkeypatch.setattr(service, '_call_llm', model)
         # Calling this loop would violate the production integration contract.
@@ -317,3 +371,22 @@ async def test_unverified_fine_scope_mapping_blocks_without_widening(flow, field
     assert response.json()['detail'] == 'WORKBENCH_SCOPE_MAPPING_UNAVAILABLE'
     assert not flow[3]['source_calls'] and not flow[1].bucket_store.jobs
     flow[4].assert_not_called()
+
+
+async def test_saved_descriptive_reaches_shared_workbench_flow_with_provenance(flow):
+    flow[3]['model'] = 'Throughput drop aligns with Mixing anomaly (validated_model_artifact) and runtime-trained baseline forecast [2, 3].'
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': flow[3]['window']}
+    response = await ask(flow, question='What is the root cause of the throughput drop?', context=context)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'answered', json.dumps(data['gaps'])
+    d_item = next(item for item in data['evidence'] if item['source'] == 'D')
+    assert d_item['source_ref'] == 'run:run-a'
+    assert d_item['contributed']
+    assert d_item['structured_data']['provenance_modes'] == {
+        'anomaly_detection': 'validated_model_artifact',
+        'forecasting': 'runtime_trained_baseline',
+    }
+    assert 'grasp_rl_artifacts' not in d_item['structured_data']
+    assert 'runtime_trained_baseline' in d_item['summary']
+    assert 'synthetic-identity' not in json.dumps(data)

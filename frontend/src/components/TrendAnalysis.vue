@@ -239,6 +239,9 @@ const hoveredPoint = computed(() => (hoveredIndex.value === null ? null : chartP
         <div v-if="hasChartData && plottedWindowLabel" class="mt-1 text-xs text-amber-700 dark:text-amber-300">
           {{ metricLabel }} ({{ unitLabel }}) for {{ horizonLabel }} - {{ plottedWindowLabel }}
         </div>
+        <div v-if="props.forecast?.provenanceLabel" class="mt-1 text-xs text-gray-500 dark:text-slate-400">
+          Provenance: {{ props.forecast.provenanceLabel }}
+        </div>
       </div>
       <div v-if="hasChartData" class="flex flex-wrap gap-3 text-[13px]">
         <span class="inline-flex items-center gap-1 text-gray-700 dark:text-slate-300">

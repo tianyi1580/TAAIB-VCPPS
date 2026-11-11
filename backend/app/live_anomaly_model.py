@@ -84,11 +84,17 @@ def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
     return cols[:feature_cap]
 
 
+def _numeric_col(df: pd.DataFrame, col: str) -> pd.Series:
+    if col in df.columns:
+        return pd.to_numeric(df[col], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    return pd.Series(0.0, index=df.index, dtype=float)
+
+
 def _fit_derivation_contract(train_df: pd.DataFrame) -> Dict[str, float]:
-    dqi = pd.to_numeric(train_df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    instability = pd.to_numeric(train_df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    anomaly_density = pd.to_numeric(train_df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    sensor_failures = pd.to_numeric(train_df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    dqi = _numeric_col(train_df, "dqi")
+    instability = _numeric_col(train_df, "instability_proxy")
+    anomaly_density = _numeric_col(train_df, "anomaly_density_proxy")
+    sensor_failures = _numeric_col(train_df, "sensor_failures_proxy")
     return {
         "dqi_p50": float(dqi.quantile(0.50)),
         "dqi_p80": float(dqi.quantile(0.80)),
@@ -99,11 +105,11 @@ def _fit_derivation_contract(train_df: pd.DataFrame) -> Dict[str, float]:
 
 
 def _build_proxy_labels(df: pd.DataFrame, contract: Dict[str, float]) -> np.ndarray:
-    dqi = pd.to_numeric(df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    instability = pd.to_numeric(df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    anomaly_density = pd.to_numeric(df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    sensor_failures = pd.to_numeric(df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    event_count = pd.to_numeric(df.get("real_event_count"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    dqi = _numeric_col(df, "dqi").values
+    instability = _numeric_col(df, "instability_proxy").values
+    anomaly_density = _numeric_col(df, "anomaly_density_proxy").values
+    sensor_failures = _numeric_col(df, "sensor_failures_proxy").values
+    event_count = _numeric_col(df, "real_event_count").values
     labels = (
         (dqi >= float(contract["dqi_p80"]))
         | (instability >= float(contract.get("instability_p85", 0.0)))
@@ -299,6 +305,7 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         auc = None
 
     model_bundle = {
+        "provenance_mode": "validated_model_artifact",
         "feature_columns": feature_cols,
         "model": best_model,
         "scaler": scaler,
@@ -317,6 +324,7 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     joblib.dump(model_bundle, _MODEL_PATH)
     joblib.dump(
         {
+            "provenance_mode": "validated_model_artifact",
             "feature_columns": feature_cols,
             "derivation_contract": derivation_contract,
             "base_threshold": best_threshold,
@@ -327,6 +335,7 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     )
 
     metrics = {
+        "provenance_mode": "validated_model_artifact",
         "precision": float(round(precision, 6)),
         "recall": float(round(recall, 6)),
         "f1_score": float(round(f1, 6)),
@@ -374,15 +383,28 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
 
 def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
     if not live_model_exists():
-        return None, {"status": "missing_live_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
+        return None, {
+            "status": "missing_live_model",
+            "provenance_mode": "unavailable",
+            "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}.",
+        }
     if gold_df.empty:
-        return None, {"status": "empty_gold_frame", "detail": "Gold dataframe is empty."}
+        return None, {
+            "status": "empty_gold_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe is empty.",
+        }
 
     bundle = joblib.load(_MODEL_PATH)
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in gold_df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing feature columns: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenance_mode": "unavailable",
+            "detail": f"Missing feature columns: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
     df = gold_df.copy()
     df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
@@ -404,8 +426,10 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
     df["model_used"] = "LIVE_INFLUX_IF"
 
     latest = df.sort_values("bucket_start_utc" if "bucket_start_utc" in df.columns else "bucket_ts").iloc[-1]
+    provenance_mode = str(bundle.get("provenance_mode") or "validated_model_artifact")
     summary = {
         "status": "ok",
+        "provenance_mode": provenance_mode,
         "modelUsed": "LIVE_INFLUX_IF",
         "selectedFeatureCount": len(feature_cols),
         "anomalyRate": round(float(df["is_anomaly"].mean()), 6),
