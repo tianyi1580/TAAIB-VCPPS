@@ -48,6 +48,8 @@ class Settings:
     timeout: float = 5.0
 
     def __post_init__(self):
+        if self.mongo_db.casefold() == "vcpps":
+            raise ValueError("Document data must remain outside vcpps")
         if self.dim != 384 or not 1 <= self.top_k <= 100:
             raise ValueError("DOC-03 requires 384 dimensions and RAG_TOP_K in 1..100")
         if not math.isfinite(self.min_score) or not -1 <= self.min_score <= 1:

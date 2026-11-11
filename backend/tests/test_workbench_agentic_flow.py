@@ -317,3 +317,32 @@ async def test_unverified_fine_scope_mapping_blocks_without_widening(flow, field
     assert response.json()['detail'] == 'WORKBENCH_SCOPE_MAPPING_UNAVAILABLE'
     assert not flow[3]['source_calls'] and not flow[1].bucket_store.jobs
     flow[4].assert_not_called()
+
+
+def test_bucket_store_retains_scoped_handles_and_rejects_cross_scope_reuse(monkeypatch):
+    from backend.app.rag.agentic_buckets import InMemoryBucketStore
+    from taaib_workbench.domain.models import ContextSpine, EvidenceEnvelope
+
+    store = InMemoryBucketStore()
+    ctx_a = ContextSpine(tenant_id='tenant-a', vcpps_id='line-a', run_id='run-a')
+    ctx_b = ContextSpine(tenant_id='tenant-a', vcpps_id='line-b', run_id='run-a')
+    env_a = EvidenceEnvelope(
+        evidence_id='ev-1',
+        correlation_id='corr-1',
+        source=SourceCode.AAS,
+        capability='describe_context',
+        context=ctx_a,
+        source_ref='vcpps:line-a',
+        source_record_id='line-a',
+        summary='Line A context',
+    )
+    store.retain_workbench('corr-1', [env_a], ctx_a)
+    assert store._workbench_records['corr-1']['scope'] == ('tenant-a', 'line-a', 'run-a')
+    with pytest.raises(ValueError, match='BUCKET_SCOPE_MISMATCH'):
+        store.retain_workbench('corr-1', [env_a], ctx_b)
+
+    monkeypatch.setenv('TAAIB_WORKBENCH_AUDIT_STORE', 'mongo')
+    monkeypatch.setenv('TAAIB_WORKBENCH_MONGO_URI', 'mongodb://synthetic.invalid')
+    monkeypatch.setenv('TAAIB_WORKBENCH_MONGO_DATABASE', 'vcpps')
+    with pytest.raises(ValueError, match='Invalid workbench persistence configuration'):
+        store.retain_workbench('corr-2', [env_a], ctx_a)

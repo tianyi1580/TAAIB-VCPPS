@@ -1,0 +1,31 @@
+# Review-only overlay. Not referenced by deployment CI or started automatically.
+# Apply to the root deployment stack only after Q-16; immutable image digests remain a release gate.
+services:
+  qdrant:
+    image: ${TRACK1_QDRANT_IMAGE:?Set reviewed qdrant image reference}
+    profiles: [track1-reviewed]
+    expose: ['6333']
+    volumes: [track1_qdrant_storage:/qdrant/storage]
+    restart: unless-stopped
+  embeddings:
+    build:
+      context: ../..
+      dockerfile: services/embeddings/Dockerfile
+    profiles: [track1-reviewed]
+    expose: ['8080']
+    restart: unless-stopped
+  rag-ingest:
+    build:
+      context: ../..
+      dockerfile: services/rag-ingest/Dockerfile
+    profiles: [jobs]
+    environment:
+      MONGO_URI: ${TRACK1_INGEST_MONGO_URI:?Database VM writer URI required}
+      MONGO_DB_NAME: plant_knowledge
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION: rag_chunks__bge_small_en_v1_5__384
+      EMBEDDINGS_URL: http://embeddings:8080
+      EMBEDDING_DIM: '384'
+    restart: 'no'
+volumes:
+  track1_qdrant_storage:
