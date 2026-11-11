@@ -125,6 +125,7 @@ def read_window_summaries(context: TelemetryEvidenceContext, record: dict) -> di
     # actuators stay separate, even when their IDs share a spelling.
     sql = f'''SELECT process_area_id, machine_id, signal_type,
                      CASE WHEN signal_type = 'actuator' THEN actuator_id ELSE sensor_id END AS signal_id,
+                     MAX(machine_name) AS machine_name,
                      COUNT(*) AS points, MIN(time) AS first_observed_at,
                      MAX(time) AS observed_at, MIN(signal_value) AS min_value,
                      MAX(signal_value) AS max_value, AVG(signal_value) AS mean_value
@@ -167,6 +168,7 @@ def read_window_summaries(context: TelemetryEvidenceContext, record: dict) -> di
             items.append({
                 "id": hashlib.sha256(repr(key).encode()).hexdigest(),
                 "process_area_id": row["process_area_id"], "machine_id": row["machine_id"],
+                "machine_name": str(row.get("machine_name") or "").strip() or None,
                 "signal_id": row["signal_id"], "signal_type": row["signal_type"],
                 "points": int(row["points"]), "min": _number(row["min_value"]),
                 "max": _number(row["max_value"]), "mean": _number(row["mean_value"]),

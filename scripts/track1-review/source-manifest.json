@@ -1,0 +1,299 @@
+{
+  "baseline_commit": "aa671a74e72c80c3160651c99a4a42e416591900",
+  "branch": "feature/tianyi-nov12-checkin",
+  "state": "local review branch, unpushed",
+  "files": {
+    "code": {
+      "backend/app/agentic_service.py": {
+        "sha256": "b27144cc7229606d5b38a2b1bfef8a422e24319c9ccb05e9ce368b4d38f7aec1"
+      },
+      "backend/app/grasp_rl_loop.py": {
+        "sha256": "fea943215595ff1dd0dd0fa9f0a8e74f0a94e3b3f24613fe0da779ce762eda8f"
+      },
+      "backend/app/live_anomaly_model.py": {
+        "sha256": "aee91222f1c6d7c388b1307c3d379e0159efc8bff1fdff7dde87ce23907af59d"
+      },
+      "backend/app/live_forecast_model.py": {
+        "sha256": "95a8d0545396ce020f6fdfacd014d60a69e3a2076bf319adf581791b01bcf5fb"
+      },
+      "backend/app/live_pdm_model.py": {
+        "sha256": "e01ce51ca2986dcaf052b43c5fbee6b3cf615c8c99ea38c355809238413bae72"
+      },
+      "backend/app/main.py": {
+        "sha256": "985c8858757e78c003a7b23d3fd50dae69cf32fab21ee39e4fe680adc629ab00"
+      },
+      "backend/app/rag/agentic_booster.py": {
+        "sha256": "dc4027ac60644af10338cdd87c42ee39aa7978870dbb0f80fd117d93aa21fa1a"
+      },
+      "backend/app/rag/agentic_buckets.py": {
+        "sha256": "757ee8ced3774b5fa30fb4409c58bd036bbbd5800d3b18546f71b80afc773342"
+      },
+      "backend/app/run_compute.py": {
+        "sha256": "b27761c0756762645a627b1f8261956e6fd4ab74664cc20d2dbda8652d52c780"
+      },
+      "backend/app/schemas.py": {
+        "sha256": "66685861287ccd5b0f444ff1f94a6f984aeb8fef6b84aa98f4126d093947f538"
+      },
+      "backend/app/services.py": {
+        "sha256": "368ba17014ad48b1a8f5db22ff56d269e716bd146c5b5198f923fdbf87a806e8"
+      },
+      "backend/app/workbench_run_access.py": {
+        "sha256": "d3b8880f6c9aeec981858401d167b12fcce694f6b858c213d8cadc630435ba52"
+      },
+      "backend/app/workbench_runtime.py": {
+        "sha256": "541be15413897263b6e8fa0b037f1e48379342ec943571e1dcb925e40827fb83"
+      },
+      "backend/tests/test_dg02_descriptive_provenance.py": {
+        "sha256": "15d5814b92fa4bd1ad0dd18b9f372d7fcb64c0da9e494261d379c648468ce31a"
+      },
+      "backend/tests/test_workbench_agentic_flow.py": {
+        "sha256": "e6c6074e27897c9643fd6904c3cc6720e28bda4465109d8ff489524a887fbc9e"
+      },
+      "backend/tests/test_workbench_run_access.py": {
+        "sha256": "6775b94aef05452bd8febd5e8ab21face66b5226a3fe4aa71a5a96dbb9202616"
+      },
+      "docu/baseline-audit.md": {
+        "sha256": "d8157bf0a9eca35ea64bfffc3f62f66b0c05c81fbfabd610bdde2858e6e0b0d9"
+      },
+      "frontend/dist/assets/index-BKDI3UpU.js": {
+        "sha256": "41b463a8f3f9dd874468872a35f3c0a1774173944a62a13c1d1ca074bc72a132"
+      },
+      "frontend/dist/assets/index-CQieyxYg.css": {
+        "deleted": true
+      },
+      "frontend/dist/assets/index-DYnM6j6s.js": {
+        "deleted": true
+      },
+      "frontend/dist/assets/index-mznwvfRE.css": {
+        "sha256": "8afba5d64f37d5338e8509487fc8de62dd3aaf052bcd898d53d5c2207121348a"
+      },
+      "frontend/dist/index.html": {
+        "sha256": "ce529a7d55bc78b82285a2909662d567a7b6d5892e540232b8dd7cbcc7ac9a17"
+      },
+      "frontend/src/components/GenAIAssistant.vue": {
+        "sha256": "778ba5bcfa1f2de3ace2618e1d4f5e8260eeee274cd4d253dd46914419d1518d"
+      },
+      "frontend/src/components/TrendAnalysis.vue": {
+        "sha256": "10bac3765526505c75d9b67de7ecda04ac92e2af16cd6646acfc12447ba5a19f"
+      },
+      "frontend/src/composables/useGenAi.ts": {
+        "sha256": "4c26457aaac60a544d93faf33e8e5770851ea68977b9c85f3392810e1480d66c"
+      },
+      "frontend/src/modules/five-source-workbench/services/api.ts": {
+        "sha256": "86f40760f9126ead52bbd66c1f754f3452e158402ef3fa741dc6fca4f44bea88"
+      },
+      "frontend/src/types.ts": {
+        "sha256": "38cfddad70c9bb6b545c5675afd0e2e38d152f9dbb4b5acc7cc650e29c4093db"
+      },
+      "frontend/tests/workbench.test.mjs": {
+        "sha256": "12f6f2d462448cc27133923e69f2bc82f648fbb570dfff08552b21096761b4ad"
+      },
+      "scripts/security_scan.py": {
+        "sha256": "7ff98c4072545461511bf7e9b45ba8b3922d268d6b5b341e9229b436271d4904"
+      },
+      "scripts/track1-review/README.md": {
+        "sha256": "320cb26defd8214aa9b0a81e63903c1e1d902342eb10d92fe90bc6316cb5a1e1"
+      },
+      "scripts/track1-review/bootstrap-knowledge.js": {
+        "sha256": "70bae7eb3a6f2af7418facc8b03ca6536db4181ba15f1ca83d2c5a7bfd45f18d"
+      },
+      "scripts/track1-review/compose.proposed.yml": {
+        "sha256": "6063f8e891664aaa115a1b4719a927b611c08cdbe60f88f498054e6f6563cca9"
+      },
+      "scripts/track1-review/evidence/check-summary.json": {
+        "sha256": "f69bfa4169c340d93727e1cc58d128bde8e46f39e45d171ac1b209bae579a1d7"
+      },
+      "scripts/track1-review/evidence/dependency-findings.json": {
+        "sha256": "ebb0e0436ec56479fe6de7ccdc8316e6a0b2676967ce269e6a8d56f939efaa43"
+      },
+      "scripts/track1-review/evidence/director-summary.json": {
+        "sha256": "baa363a856cad579d2889a620f8ad874487a08e87346d7454325d6ffbe976a19"
+      },
+      "scripts/track1-review/evidence/http-summary.json": {
+        "sha256": "d758c37936f3584160872cbd16b37bc34ef5b267c9a2ddccc6d0443c9db988b4"
+      },
+      "scripts/track1-review/evidence/replay-example.json": {
+        "sha256": "94407dc1d31f57f5d81ec1c269da74dc7db1ffd2cd4859ca2433780367d91d1a"
+      },
+      "scripts/track1-review/evidence/secret-findings.json": {
+        "sha256": "b1b8bf082601170671f32e7d4ac5856805af7c735ce35de156773dd738810e86"
+      },
+      "scripts/track1-review/implementation-memo.md": {
+        "sha256": "123338d0fba459330379e386fd508fbcb66fd14fbe5925519e4e68c9a9d6e79a"
+      },
+      "scripts/track1-review/inventory_licenses.py": {
+        "sha256": "3c6970d55ed3135d7fe19e3c214e4cdcffebbf2da4760a397db5307c2eda93bd"
+      },
+      "scripts/track1-review/license-inventory.csv": {
+        "sha256": "1a86fb75bc8adf31c8c7106bdd84e26aa7a21aa060a614f16471853b685c1150"
+      },
+      "scripts/track1-review/release-blockers.md": {
+        "sha256": "733414c87aab93e54cef4c2248e6705d93f35ff980f9844c513280a6451f8ba6"
+      },
+      "scripts/track1-review/run_director_matrix.py": {
+        "sha256": "3704b1b1f07542d971deca893a877790f999565b31aa98b98bdacb6a4cd3854f"
+      },
+      "scripts/track1-review/run_five_source_e2e_check.py": {
+        "sha256": "265773fcab62645aa90db6c09b467dd2c300227dce134addb697bfcdde17748e"
+      },
+      "scripts/track1-review/tests/test_secret_scan.py": {
+        "sha256": "bb3494303bc5ea4f74b6d7b31dfc117f2b15155972177598a6e43a5349d2a33d"
+      },
+      "scripts/track1-review/verification.md": {
+        "sha256": "25b8388c1afbbea45bb7a51a9aa3cb48b050c845afd02cf519f1b28ddaced85f"
+      },
+      "scripts/train_descriptive_models.py": {
+        "sha256": "5fead0f45b8280fd682e5ec3fb7793bad488a18427a0066419d4da8f423f904a"
+      },
+      "scripts/workbench-answer-check/run.py": {
+        "sha256": "27c5c05fb822a84a002fa997e4f505c061a0722a781f2cb67f4674ff2c798792"
+      },
+      "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": {
+        "sha256": "8c67eaa0a62c169e422a8667f08d468669620c6502fec26eba00b9c4b0fb021c"
+      },
+      "services/five-source-workbench/docs/baseline-audit.md": {
+        "sha256": "c85ba416eabd6146c68ffacef25590c63e5c95b4d9e6f8452ab54002b54a039b"
+      },
+      "services/five-source-workbench/src/taaib_workbench/adapters/configured.py": {
+        "sha256": "2774c6a7790c307ed68a083b3a98b5f04e3797dd51209515707941544c98b45c"
+      },
+      "services/five-source-workbench/src/taaib_workbench/api/router.py": {
+        "sha256": "842d6dc243d48dcdbf459986fdeb945cb53e0310afc548376af1b920320fab33"
+      },
+      "services/five-source-workbench/src/taaib_workbench/integration/saved_run_descriptive.py": {
+        "sha256": "b96d711ef56306b26fdcb49eba9a85506f14a213a1061cd3af42b7ab949a87d1"
+      },
+      "services/five-source-workbench/src/taaib_workbench/integration/ws_a_security.py": {
+        "sha256": "9d0c01bc33240e001290401ccc326d24136abf2eb55183b223d42c5420eda55d"
+      },
+      "services/five-source-workbench/src/taaib_workbench/orchestration/ports.py": {
+        "sha256": "736cbf0f5be090ef336ee2ba5a1d8a331c6271f1190948e7513604d451c08557"
+      },
+      "services/five-source-workbench/src/taaib_workbench/services/execution.py": {
+        "sha256": "5fd33c9425fc642bf6590d9d5700e3917fe9645c29e4b11be19696ebeda62eea"
+      },
+      "services/five-source-workbench/src/taaib_workbench/storage/mongo.py": {
+        "sha256": "860339ae378e4a4218c19c89fec3bdd71173209e223388dc51370ea2ba1d5793"
+      },
+      "services/five-source-workbench/tests/test_aas_normalizer.py": {
+        "sha256": "95f3f10e0291b27c69b15806c69eb1dbc98f79350908eeede66af0463e701f02"
+      },
+      "services/five-source-workbench/tests/test_adapter_configured.py": {
+        "sha256": "d113690569cf20d13d562b77cd5b54e5952ee343a222f21743c4c7ab85189c6e"
+      },
+      "services/five-source-workbench/tests/test_answer_record.py": {
+        "sha256": "a454aad917042f66fcb5fe95f87cb8f6bbf9bc0d2e16f8077d7deaf1c708b00c"
+      },
+      "services/five-source-workbench/tests/test_host_context_authorizer.py": {
+        "sha256": "6e45c69dd7f6370cb08709317944b6df60dc2e7ced44def90049c713d54edbd7"
+      },
+      "services/five-source-workbench/tests/test_mongo_replay_retention.py": {
+        "sha256": "b9b77d8de8dd85b689710d13680ea3443f39c0ba434a5de05227184a396569b3"
+      },
+      "services/rag-ingest/README.md": {
+        "sha256": "b1da26e4328f3b0af5270f4d03f0da3ed646c53ff23e40e712806bc31b98e851"
+      },
+      "services/rag-ingest/cli.py": {
+        "sha256": "3b82ed6b93687fdbab3d6da1a4a92a2ce90dd735f8efba22bba13a46a3505164"
+      },
+      "services/rag-ingest/registry.py": {
+        "sha256": "dc5cbb6720da99ee51a18ff8d038e692878bf9475dc775e88aa52b222789b47f"
+      },
+      "services/rag-ingest/tests/test_cli.py": {
+        "sha256": "4483d12da11a97fb76657961c5f925653effd078e6dd00bb355d6b334de1e236"
+      },
+      "services/ws-b-knowledge-rag/Dockerfile": {
+        "sha256": "4331cfc33477b820ba2a13186b21d1438fe36a31a354e26d08fa9e944d6aaaa3"
+      },
+      "services/ws-b-knowledge-rag/app.py": {
+        "sha256": "a58faf322be87d7ca4f7bef7e701b1157659c84a03038ee41de36dceb996b1ae"
+      },
+      "services/ws-b-knowledge-rag/tests/test_director_adapter.py": {
+        "sha256": "a9a87182e61ca072c661878db3bf6252284f3016b4332fe2522b5f34489d9ef0"
+      },
+      "services/ws-b-knowledge-rag/tests/test_saved_run_descriptive.py": {
+        "sha256": "928050b8f13bcf9c28767e58caff4b3afc3df81c90b219f0c573652a3e70c060"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/__init__.py": {
+        "sha256": "bef6876f46c68d2a984f7470a371c6e785fa90e189fc630cf64b9c70d3ffc38b"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/context.py": {
+        "deleted": true
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/descriptive.py": {
+        "sha256": "1add92b8902e0b8057effbe706cbc6cc870fc503de3296ded4af7d651d5415c4"
+      },
+      "services/ws-b-knowledge-rag/workbench_bindings/director.py": {
+        "deleted": true
+      },
+      "services/ws-c-agentic-orchestration/app.py": {
+        "sha256": "ad66827f9af30a5e5412719d2cb0d2654ac8c40582a96daafdf13df795b77075"
+      },
+      "services/ws-d-knowledge-rag/repository.py": {
+        "sha256": "fd45a5fe51338c5ba1cbbc3b8896e479c2e317b81f38e9a43c82e2596716342d"
+      },
+      "services/ws-d-knowledge-rag/requirements.txt": {
+        "sha256": "181f58241111f05d16653d804be03bd7451113d3fe2b69467af41ac8637e1d89"
+      }
+    },
+    "planning": {
+      "docs/rag-track1/README.md": {
+        "sha256": "024931314976dde8fce9bd85a793b544ff4150f263880c857c4b232ad224c35d"
+      },
+      "docs/rag-track1/api.md": {
+        "sha256": "474b48107beaff18323d85f364fb6a21f67ba7cd32e61d91b37c36a4db5c23d2"
+      },
+      "docs/rag-track1/architecture.md": {
+        "sha256": "cb8e256fa118905e2eb4767e98fedede804266b17456538e68cc8d1a929f6bb7"
+      },
+      "docs/rag-track1/client-access.md": {
+        "sha256": "4843e1a5fa857f59bad1fb2c443ff3b7f9436bb65138071d06b6e7203c89469a"
+      },
+      "docs/rag-track1/client-plan.md": {
+        "sha256": "74d26f497c44ec45c1225e66c0012f58dd6bb00e3ad8865d70c36b077a5db582"
+      },
+      "docs/rag-track1/data-model.md": {
+        "sha256": "b4a023f7814c31717144db8859349cf1d6b674fabffe94d8eefe6bc344ad01c8"
+      },
+      "docs/rag-track1/delivery-plan.md": {
+        "sha256": "e18a1eb9cddcf4c363b68fcaa7adc4954ba221875a541014f0fd9e22fa5fbde0"
+      },
+      "docs/rag-track1/sprint1/client-requirements-audit.md": {
+        "sha256": "ec892129a0dcbf17c836643800b2afec9383c2a5f4d63077c82d9cdc82833a28"
+      },
+      "docs/rag-track1/sprint1/closeout-status.md": {
+        "sha256": "15e3b237c77f8a27151f63fca93c43db9044db7bc0b512edd10060dd301a78c1"
+      },
+      "docs/rag-track1/sprint1/ir-01-brief.md": {
+        "sha256": "fab02612b3fcc99751fe2a3623571454b81acb7dc8d189fb5c024bef9b9215c7"
+      },
+      "docs/rag-track1/sprint1/local-validation.md": {
+        "sha256": "2237d2b0fce7897c02431e858e690d26092069d3ea6fb4bd1b09b0c58903ec96"
+      },
+      "docs/rag-track1/sprint1/workflow-baseline.md": {
+        "sha256": "a70bb6d3d8eae2552b166a70823883962a3d896c320e334d6dffdba5d64298e9"
+      },
+      "docs/rag-track1/sprint2/baseline-map.md": {
+        "sha256": "f652246a259c7318cfb4292cfe79e7e3fe8c28923db35c92a6038f426273f9ab"
+      },
+      "docs/rag-track1/sprint2/baseline-trace.md": {
+        "sha256": "da803b4c4f8c6dc141f1f13259a2c87f86be05aeda2488d2d5369e2d91a2e513"
+      },
+      "docs/rag-track1/sprint2/dg01-d-gap-audit.md": {
+        "sha256": "27da387860956aebbe077cd4a235977ae1ec7e40c6ab37a25dc209243e7d9c01"
+      },
+      "docs/rag-track1/sprint2/nov05-review-package.md": {
+        "sha256": "fb1a63ef49195e7146e3211ded84288d065cc8b970f9695c90420a7bf251619a"
+      },
+      "docs/rag-track1/sprint2/nov05-tiemac-draft.md": {
+        "sha256": "0ef454ce8b30ca741cc06cd2e9d7c6fba5797ce7c708ee8ba6282e555c687f4e"
+      },
+      "docs/rag-track1/sprint2/nov12-checkin-package.md": {
+        "sha256": "746523bf2c32fa754840e82633950922b94eb1d130204db46dedea0cdb0367ba"
+      },
+      "docs/rag-track1/sprint2/v03-review-package.md": {
+        "sha256": "dccbcb64793dbea797f6525226397c73f470790658b307e7b257c0db39511f50"
+      }
+    }
+  }
+}

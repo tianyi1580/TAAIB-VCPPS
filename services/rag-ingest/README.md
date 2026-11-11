@@ -104,3 +104,8 @@ in its own database and collection that it drops afterwards:
 docker-compose -f intelligence/docker-compose.rag-local.yml run --rm -e RAG_E2E=1 \
   --entrypoint python rag-ingest -m unittest tests.test_e2e_services -v
 ```
+
+
+## Reviewed database provisioning
+
+Normal `sync` uses a document writer and no longer creates MongoDB indexes. Before a reviewed persistent run, an administrator applies the collection validators/indexes in `scripts/track1-review/bootstrap-knowledge.js` to the approved Database VM `plant_knowledge`. The registry rejects the platform's `vcpps` database. The local lifecycle test provisions its own isolated test database explicitly; this does not authorize production provisioning. See the review runbook for the container and live-source gates.

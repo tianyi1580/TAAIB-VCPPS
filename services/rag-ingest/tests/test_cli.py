@@ -48,6 +48,28 @@ class CliArgumentTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('"unsupported": 1', stdout.getvalue())
 
+    def test_runtime_plant_database_is_rejected_before_connection(self):
+        from registry import MongoStore
+        with self.assertRaisesRegex(ValueError, "outside vcpps"):
+            MongoStore("mongodb://synthetic.invalid", "VCPPS")
+
+    def test_batch_sync_does_not_require_index_administration(self):
+        from unittest.mock import patch
+        from registry import MemoryStore
+        class WriterStore(MemoryStore):
+            def __init__(self, *args):
+                super().__init__()
+            def ping(self):
+                pass
+            def ensure_indexes(self):
+                raise PermissionError("Writer is not an index administrator")
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "manifest.json").write_text(json.dumps({
+                "tenant_id": TENANT, "vcpps_id": VCPPS, "aas_shell_id": SHELL, "documents": []}))
+            with patch("cli.MongoStore", WriterStore), patch("cli.EmbeddingsClient"), patch("cli.QdrantIndexer"), contextlib.redirect_stdout(io.StringIO()):
+                code, message = self.run_cli("sync", "--tenant", TENANT, "--vcpps", VCPPS, "--source", tmp)
+            self.assertEqual(code, 0, message)
+
     def test_fixture_for_another_vcpps_exits_with_3(self):
         with tempfile.TemporaryDirectory() as tmp:
             manifest = {"tenant_id": TENANT, "vcpps_id": "vcpps-other", "aas_shell_id": SHELL, "documents": []}

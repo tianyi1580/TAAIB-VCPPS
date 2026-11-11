@@ -41,19 +41,23 @@ test:backend-and-rag:
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
     - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic
-    - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
-    - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
-    - pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements.txt -r services/ws-d-knowledge-rag/requirements-test.txt || true
+    # ws-d pins older FastAPI, pandas and httpx than the backend, so it gets its own environment.
+    - python -m venv /opt/ws-d-venv
+    - /opt/ws-d-venv/bin/pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements-test.txt
     - mkdir -p reports
   script:
     - echo "Running backend unit and contract tests..."
-    - PYTHONPATH=. pytest backend/tests --junitxml=reports/backend-junit.xml
+    # The worker tests leave RUN_COMPUTE_EXECUTOR=worker behind; pin the in-process mode the job tests expect.
+    - RUN_COMPUTE_EXECUTOR=thread PYTHONPATH=.:services/five-source-workbench/src pytest backend/tests -o asyncio_mode=auto --junitxml=reports/backend-junit.xml
+    # These pin an older FastAPI than the backend tests need, so they are installed after the backend tests.
+    - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
+    - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
     - echo "Running RAG ingestion unit tests..."
     - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
     - echo "Running RAG embeddings unit tests..."
     - PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
     - echo "Running ws-d knowledge rag unit and retrieval tests..."
-    - pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
+    - /opt/ws-d-venv/bin/pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
   artifacts:
     when: always
     reports:
@@ -83,7 +87,8 @@ test:seed-workbench-matrix:
 
 test:frontend:
   stage: test
-  image: node:20-slim
+  # The test loader uses module.registerHooks, which needs Node 22.15 or newer.
+  image: node:22-slim
   script:
     - cd frontend
     - npm ci

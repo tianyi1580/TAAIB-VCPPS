@@ -1,0 +1,314 @@
+[
+  {
+    "scope": "shared local review environment",
+    "findings": []
+  },
+  {
+    "scope": "isolated pinned ws-d",
+    "findings": [
+      {
+        "package": "anyio",
+        "version": "3.7.1",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2026-4025",
+            "fix_versions": [
+              "4.14.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-4024",
+            "fix_versions": [
+              "4.14.2"
+            ]
+          }
+        ]
+      },
+      {
+        "package": "fastapi",
+        "version": "0.104.1",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2024-38",
+            "fix_versions": [
+              "0.109.1"
+            ]
+          }
+        ]
+      },
+      {
+        "package": "pip",
+        "version": "26.0",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2026-2875",
+            "fix_versions": [
+              "26.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2876",
+            "fix_versions": [
+              "26.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-196",
+            "fix_versions": [
+              "26.1.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-196",
+            "fix_versions": [
+              "26.1.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2875",
+            "fix_versions": [
+              "26.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2876",
+            "fix_versions": [
+              "26.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-3721",
+            "fix_versions": [
+              "26.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-3721",
+            "fix_versions": [
+              "26.2.0"
+            ]
+          }
+        ]
+      },
+      {
+        "package": "pymongo",
+        "version": "4.6.0",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2026-1826",
+            "fix_versions": [
+              "4.6.3"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-1826",
+            "fix_versions": [
+              "4.6.3"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-4295",
+            "fix_versions": [
+              "4.18.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-4294",
+            "fix_versions": [
+              "4.18.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-4297",
+            "fix_versions": [
+              "4.18.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-4296",
+            "fix_versions": [
+              "4.18.2"
+            ]
+          },
+          {
+            "id": "CVE-2026-106435",
+            "fix_versions": [
+              "4.18.3"
+            ]
+          }
+        ]
+      },
+      {
+        "package": "python-dotenv",
+        "version": "1.0.0",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2026-2270",
+            "fix_versions": [
+              "1.2.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2270",
+            "fix_versions": [
+              "1.2.2"
+            ]
+          }
+        ]
+      },
+      {
+        "package": "starlette",
+        "version": "0.27.0",
+        "advisory_records": [
+          {
+            "id": "PYSEC-2026-1943",
+            "fix_versions": [
+              "0.40.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-1941",
+            "fix_versions": [
+              "0.47.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-161",
+            "fix_versions": [
+              "1.0.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-161",
+            "fix_versions": [
+              "1.0.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2281",
+            "fix_versions": [
+              "1.1.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2280",
+            "fix_versions": [
+              "1.1.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-249",
+            "fix_versions": [
+              "1.3.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-248",
+            "fix_versions": [
+              "1.3.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-249",
+            "fix_versions": [
+              "1.3.1"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-248",
+            "fix_versions": [
+              "1.3.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-1943",
+            "fix_versions": [
+              "0.40.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-1941",
+            "fix_versions": [
+              "0.47.2"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2281",
+            "fix_versions": [
+              "1.1.0"
+            ]
+          },
+          {
+            "id": "PYSEC-2026-2280",
+            "fix_versions": [
+              "1.1.0"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "scope": "frontend lockfile",
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 4,
+      "high": 1,
+      "critical": 0,
+      "total": 5
+    },
+    "findings": [
+      {
+        "package": "@vue/language-core",
+        "severity": "moderate",
+        "range": "<=3.0.1",
+        "fix_available": {
+          "name": "vue-tsc",
+          "version": "3.3.14",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "package": "esbuild",
+        "severity": "moderate",
+        "range": "<=0.24.2",
+        "fix_available": {
+          "name": "vite",
+          "version": "8.3.5",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "package": "minimatch",
+        "severity": "moderate",
+        "range": "7.0.0 - 11.0.0",
+        "fix_available": {
+          "name": "vue-tsc",
+          "version": "3.3.14",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "package": "vite",
+        "severity": "high",
+        "range": "<=6.4.3",
+        "fix_available": {
+          "name": "vite",
+          "version": "8.3.5",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "package": "vue-tsc",
+        "severity": "moderate",
+        "range": "1.7.0-alpha.0 - 3.0.1",
+        "fix_available": {
+          "name": "vue-tsc",
+          "version": "3.3.14",
+          "isSemVerMajor": true
+        }
+      }
+    ]
+  }
+]

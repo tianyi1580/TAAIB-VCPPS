@@ -194,6 +194,29 @@ export interface SourceTestResponse {
   safe_details: Record<string, unknown>
 }
 
+/** One record of the document register for the selected vCPPS. */
+export interface RagDocumentSummary {
+  doc_id: string
+  title?: string | null
+  filename?: string | null
+  doc_type?: string | null
+  doc_version?: string | null
+  effective_date?: string | null
+  mime_type?: string | null
+  size_bytes?: number | null
+  page_count?: number | null
+  chunk_count?: number | null
+  status: string
+  approval_status?: string | null
+  failure_code?: string | null
+  searchable: boolean
+  registered_at?: string | null
+  indexed_at?: string | null
+  updated_at?: string | null
+}
+
+export type DocumentUrlBuilder = (docId: string, vcppsId: string, page?: number | null) => string | null
+
 export interface ContextOptionSet {
   tenants?: string[]
   sites?: string[]

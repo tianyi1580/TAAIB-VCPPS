@@ -190,6 +190,9 @@ export class DemoWorkbenchApi implements WorkbenchApiLike {
     this.policies = this.policies.map(x => x.source === profile.source ? clone(profile) : x)
     return clone(profile)
   }
+  // The development host has no document store: an empty register and no file links.
+  async listDocuments(): Promise<[]> { return [] }
+  documentFileUrl(): null { return null }
 }
 
 export const DEMO_CONTEXT: ContextSpine = contextDefaults

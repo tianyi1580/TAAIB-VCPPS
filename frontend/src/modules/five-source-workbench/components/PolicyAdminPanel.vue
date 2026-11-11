@@ -11,7 +11,8 @@ const props = withDefaults(defineProps<{
   actor: ActorContext
   allowMutation?: boolean
   disabled?: boolean
-}>(), { allowMutation: false, disabled: false })
+  error?: string | null
+}>(), { allowMutation: false, disabled: false, error: null })
 const emit = defineEmits<{ (e: 'save', profile: SourcePolicyProfile): void; (e: 'reload'): void }>()
 
 const drafts = reactive<Partial<Record<SourceCode, SourcePolicyProfile>>>({})
@@ -33,7 +34,12 @@ function updateCsv(source: SourceCode, field: 'allowed_roles' | 'allowed_capabil
       <StatusPill :label="allowMutation ? 'MUTATION ENABLED' : 'READ ONLY'" :tone="allowMutation ? 'warning' : 'info'" />
       <button type="button" class="reload" :disabled="disabled" @click="emit('reload')">Reload</button>
     </template>
-    <div v-if="!policies.length" class="empty-state">No source policy profiles are currently loaded.</div>
+    <div v-if="error" class="panel-note" role="status">
+      <strong>Policy profiles are not available from this deployment.</strong>
+      <span>{{ error }}</span>
+    </div>
+    <div v-if="!policies.length && !error" class="empty-state">No source policy profiles are currently loaded.</div>
+    <div v-else-if="!policies.length" />
     <div v-else class="policy-grid">
       <article v-for="policy in policies" :key="policy.source" class="policy-card" :style="{ '--accent': SOURCE_PRESENTATION[policy.source].accent }">
         <header>
@@ -59,6 +65,8 @@ function updateCsv(source: SourceCode, field: 'allowed_roles' | 'allowed_capabil
 
 <style scoped>
 .reload { height:25px; border:1px solid rgba(103,151,185,.25); border-radius:7px; padding:0 8px; background:rgba(32,62,82,.55); color:#9eb4c2; font:750 8px/1 var(--wb-font); cursor:pointer; }
+.panel-note { display:grid; gap:4px; margin-bottom:9px; padding:10px 12px; border:1px solid rgba(214,168,82,.28); border-radius:8px; background:rgba(214,168,82,.06); color:#c9b58c; font-size:9px; }
+.panel-note strong { color:#e3cf9f; }
 .empty-state { padding:24px 8px; color:#70889b; text-align:center; font-size:10px; }
 .policy-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
 .policy-card { display:grid; gap:8px; padding:11px; border:1px solid color-mix(in srgb,var(--accent) 22%,#18384d); border-radius:10px; background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 3%,rgba(8,28,44,.9)),rgba(4,19,31,.92)); }

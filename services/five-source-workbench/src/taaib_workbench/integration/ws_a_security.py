@@ -57,9 +57,13 @@ class WsASecurity:
     })
 
     def __init__(
-        self, base_url: str = "http://ws-a:8000", *,
-        timeout_seconds: float = 5.0, client: httpx.AsyncClient | None = None,
+        self, base_url: str | None = None, *,
+        timeout_seconds: float | None = None, client: httpx.AsyncClient | None = None,
     ):
+        if base_url is None:
+            base_url = os.getenv("WS_A_BASE_URL", "http://ws-a:8000")
+        if timeout_seconds is None:
+            timeout_seconds = float(os.getenv("WS_A_AUTH_TIMEOUT_SECONDS", "5"))
         parsed = urlsplit(base_url)
         if (parsed.scheme not in {"http", "https"} or not parsed.hostname
                 or parsed.username or parsed.password or parsed.query or parsed.fragment):

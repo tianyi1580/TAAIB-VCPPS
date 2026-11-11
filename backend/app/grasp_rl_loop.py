@@ -193,7 +193,7 @@ def _grasp_candidates(
                     objective_score=score,
                     constraints=constraints,
                     rationale=(
-                        f"GRASP candidate from regime={regime} balancing throughput, quality, downtime, and energy under quality floor {constraints['quality_min_pct']}%."
+                        f"Rule-based heuristic candidate for regime={regime} balancing throughput, quality, downtime, and energy under quality floor {constraints['quality_min_pct']}%."
                     ),
                 )
             )
@@ -299,6 +299,16 @@ def _choose_policy(
     return chosen_candidate, trace
 
 
+def _is_missing_kpi(value: Any) -> bool:
+    if value is None or isinstance(value, bool):
+        return True
+    try:
+        num = float(value)
+    except Exception:
+        return True
+    return math.isnan(num) or math.isinf(num)
+
+
 def optimize_grasp_rl_recommendations(
     *,
     run_id: str,
@@ -307,11 +317,40 @@ def optimize_grasp_rl_recommendations(
     stream: str,
     regime: str,
     sku_values: List[str],
-    kpi_proxy: Dict[str, float],
+    kpi_proxy: Dict[str, Any],
     maintenance_items: List[Dict[str, Any]],
     anomaly_pressure: float,
     feature_importance: Dict[str, float],
+    missing_inputs: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
+    missing: List[str] = [str(item) for item in (missing_inputs or []) if str(item).strip()]
+    for required_key in ("throughput", "quality_yield", "downtime_minutes"):
+        if required_key not in missing and _is_missing_kpi(kpi_proxy.get(required_key)):
+            missing.append(required_key)
+    if missing or regime == "unavailable":
+        if not missing:
+            missing = ["regime"]
+        reason_text = f"Required KPI inputs unavailable: {', '.join(missing)}"
+        return {
+            "status": "unavailable",
+            "provenance_mode": "rule_based_heuristic",
+            "reason": "missing_required_kpi_inputs",
+            "missing_inputs": missing,
+            "degraded_reason": reason_text,
+            "policy_candidates": [],
+            "selected_policy": None,
+            "control_mode": "recommendation_only",
+            "safety_constraints": [
+                "requires_human_approval",
+                "simulation_precheck_required",
+                "bounded_step_only",
+                "no_direct_factory_control",
+            ],
+            "evidence": [
+                f"Rule-based heuristic policy evaluation skipped because required KPI inputs are unavailable: {', '.join(missing)}."
+            ],
+        }
+
     seed = int(abs(hash(f"{run_id}|{tenant}|{vcpps}|{stream}|{regime}")) % (2**31 - 1))
     avg_health = 0.82
     if maintenance_items:
@@ -336,7 +375,10 @@ def optimize_grasp_rl_recommendations(
     if not candidates:
         return {
             "status": "unavailable",
+            "provenance_mode": "rule_based_heuristic",
             "reason": "no_grasp_candidates",
+            "missing_inputs": [],
+            "degraded_reason": "No heuristic candidates generated.",
             "policy_candidates": [],
             "selected_policy": None,
             "control_mode": "recommendation_only",
@@ -417,6 +459,7 @@ def optimize_grasp_rl_recommendations(
     candidate_payload = [
         {
             "policy_id": c.policy_id,
+            "provenance_mode": "rule_based_heuristic",
             "description": (
                 f"Bounded step {c.params['throughput_step_pct']:.2f}% with hold {c.params['hold_minutes']:.1f}m, sensitivity {c.params['sensitivity']:.2f}."
             ),
@@ -436,10 +479,11 @@ def optimize_grasp_rl_recommendations(
 
     top_features = sorted(feature_importance.items(), key=lambda item: float(item[1]), reverse=True)[:6]
     evidence = [
+        "Provenance: rule_based_heuristic (bounded heuristic parameter search with contextual bandit scoring; not a validated offline RL model).",
         f"Regime context: {regime}",
         f"Observed throughput={current_obs['throughput']:.2f} units/hr, quality={current_obs['quality_yield']:.2f}%, downtime={current_obs['downtime_minutes']:.2f} min.",
-        f"GRASP explored {n_iterations} iterations and kept {len(candidate_payload)} high-scoring constrained candidates.",
-        f"RL selected {selected.policy_id} via {selection_trace.get('selection_mode')} with contextual Q/UCB scoring.",
+        f"Heuristic search evaluated {n_iterations} parameter samples and kept {len(candidate_payload)} constrained candidates.",
+        f"Heuristic bandit scorer selected {selected.policy_id} via {selection_trace.get('selection_mode')} with contextual Q/UCB scoring.",
     ]
     if top_features:
         evidence.append(
@@ -447,17 +491,20 @@ def optimize_grasp_rl_recommendations(
         )
     if update_trace.get("updated"):
         evidence.append(
-            f"RL update: policy {update_trace['policy_id']} reward {update_trace['reward']:+.3f}, Q {update_trace['old_q']:.3f}->{update_trace['new_q']:.3f}."
+            f"Heuristic bandit update: policy {update_trace['policy_id']} reward {update_trace['reward']:+.3f}, Q {update_trace['old_q']:.3f}->{update_trace['new_q']:.3f}."
         )
 
     selected_payload = next((item for item in candidate_payload if item["policy_id"] == selected.policy_id), None)
 
     return {
         "status": "available",
+        "provenance_mode": "rule_based_heuristic",
+        "missing_inputs": [],
+        "degraded_reason": None,
         "control_mode": "recommendation_only",
         "context_key": context_key,
         "grasp_iterations": n_iterations,
-        "rl_algorithm": "contextual_bandit_ucb",
+        "rl_algorithm": "contextual_bandit_ucb_heuristic",
         "rl_update": update_trace,
         "rl_selection_trace": selection_trace,
         "policy_candidates": candidate_payload,

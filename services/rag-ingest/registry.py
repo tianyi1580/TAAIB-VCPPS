@@ -177,6 +177,8 @@ class MongoStore:
     """pymongo implementation of the store interface."""
 
     def __init__(self, uri: str, db_name: str) -> None:
+        if db_name.casefold() == "vcpps":
+            raise ValueError("Document data must remain outside vcpps")
         from pymongo import MongoClient  # imported lazily so unit tests run without pymongo
 
         self._client = MongoClient(uri, serverSelectionTimeoutMS=5000, tz_aware=True)

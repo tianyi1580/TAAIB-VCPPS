@@ -48,6 +48,8 @@ class Settings:
     timeout: float = 5.0
 
     def __post_init__(self):
+        if self.mongo_db.casefold() == "vcpps":
+            raise ValueError("Document data must remain outside vcpps")
         if self.dim != 384 or not 1 <= self.top_k <= 100:
             raise ValueError("DOC-03 requires 384 dimensions and RAG_TOP_K in 1..100")
         if not math.isfinite(self.min_score) or not -1 <= self.min_score <= 1:
@@ -109,6 +111,39 @@ def http_json(method, url, body, timeout):
     except (urllib.error.URLError, OSError, ValueError) as exc:
         # Do not echo endpoints, credentials, response bodies or document text.
         raise RepositoryUnavailable("RAG dependency request failed") from exc
+
+
+MAX_DOCUMENTS = 500
+
+
+def _iso(value):
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def document_summary(doc):
+    """Fields safe to show in the document list. No text, hashes, storage paths or uploader."""
+    meta = doc.get("basyx_meta") if isinstance(doc.get("basyx_meta"), dict) else {}
+    failure = doc.get("failure") if isinstance(doc.get("failure"), dict) else {}
+    status, approval = doc.get("status"), doc.get("approval_status")
+    return {
+        "doc_id": doc.get("_id"),
+        "title": meta.get("doc_title") or doc.get("doc_title") or doc.get("filename"),
+        "filename": doc.get("filename"),
+        "doc_type": doc.get("doc_type"),
+        "doc_version": meta.get("doc_version") or doc.get("doc_version"),
+        "effective_date": meta.get("effective_date"),
+        "mime_type": doc.get("mime_type"),
+        "size_bytes": doc.get("size_bytes"),
+        "page_count": doc.get("page_count"),
+        "chunk_count": doc.get("chunk_count"),
+        "status": status,
+        "approval_status": approval,
+        "failure_code": failure.get("code"),
+        "searchable": status == "indexed" and approval == "approved",
+        "registered_at": _iso(doc.get("registered_at")),
+        "indexed_at": _iso(doc.get("indexed_at")),
+        "updated_at": _iso(doc.get("updated_at")),
+    }
 
 
 class QdrantMongoRepository(KnowledgeRepository):
@@ -225,6 +260,32 @@ class QdrantMongoRepository(KnowledgeRepository):
                                "filters": scope, "indexed_documents": indexed, "approved_documents": approved},
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
         }
+
+    def list_documents(self, context):
+        """Document register for one tenant and vCPPS, every lifecycle state, newest first."""
+        scope = scoped_filter(context)
+        doc_scope = {k: v for k, v in scope.items() if k not in {"status", "approval_status"}}
+        try:
+            rows = [d for d in self.documents.find(doc_scope)
+                    if all(d.get(k) == v for k, v in doc_scope.items())]
+        except Exception as exc:
+            raise RepositoryUnavailable("RAG document store unavailable") from exc
+        rows.sort(key=lambda d: str(d.get("registered_at") or ""), reverse=True)
+        return [document_summary(d) for d in rows[:MAX_DOCUMENTS]]
+
+    def get_document(self, doc_id, context):
+        """One document record in scope, or None. The caller decides what may be served."""
+        scope = scoped_filter(context)
+        if not isinstance(doc_id, str) or not doc_id.strip() or len(doc_id) > 200:
+            raise ScopeError("doc_id must be a non-empty string")
+        doc_scope = {k: v for k, v in scope.items() if k not in {"status", "approval_status"}}
+        try:
+            row = self.documents.find_one({"_id": doc_id, **doc_scope})
+        except Exception as exc:
+            raise RepositoryUnavailable("RAG document store unavailable") from exc
+        if not row or row.get("_id") != doc_id or any(row.get(k) != v for k, v in doc_scope.items()):
+            return None
+        return row
 
     def semantic_search(self, query, filters, limit):
         # Legacy /rag/query already sends the selected vCPPS in plant_id (api §6).

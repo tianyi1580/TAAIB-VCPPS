@@ -431,6 +431,7 @@ def train_live_pdm_model(
     scored["probability"] = prob
 
     metrics = {
+        "provenance_mode": "validated_model_artifact",
         "precision": round(float(precision_score(y_test, pred, zero_division=0)), 6),
         "recall": round(float(recall_score(y_test, pred, zero_division=0)), 6),
         "f1": round(float(f1_score(y_test, pred, zero_division=0)), 6),
@@ -455,6 +456,7 @@ def train_live_pdm_model(
 
     joblib.dump(
         {
+            "provenance_mode": "validated_model_artifact",
             "model": model,
             "scaler": scaler,
             "feature_columns": feature_cols,
@@ -467,6 +469,7 @@ def train_live_pdm_model(
     )
     joblib.dump(
         {
+            "provenance_mode": "validated_model_artifact",
             "feature_columns": feature_cols,
             "threshold": threshold,
             "label_mode": label_mode,
@@ -485,17 +488,30 @@ def train_live_pdm_model(
 
 def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Dict[str, Any]]], Optional[Dict[str, Any]]]:
     if not live_pdm_model_exists():
-        return None, {"status": "missing_live_pdm_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
+        return None, {
+            "status": "missing_live_pdm_model",
+            "provenance_mode": "unavailable",
+            "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}.",
+        }
 
     df, _, _ = _build_machine_bucket_frame(silver_long_df, external_events_df=None)
     if df.empty:
-        return None, {"status": "empty_machine_bucket_frame", "detail": "Silver-long frame did not produce usable machine-bucket rows."}
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame did not produce usable machine-bucket rows.",
+        }
 
     bundle = joblib.load(_MODEL_PATH)
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing PdM features: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenance_mode": "unavailable",
+            "detail": f"Missing PdM features: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
     X = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0).values
     X_s = bundle["scaler"].transform(X)
@@ -535,8 +551,10 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
             }
         )
 
+    provenance_mode = str(bundle.get("provenance_mode") or "validated_model_artifact")
     summary = {
         "status": "ok",
+        "provenance_mode": provenance_mode,
         "modelUsed": "LIVE_INFLUX_PDM_LR",
         "threshold": round(float(threshold), 6),
         "itemCount": len(items),

@@ -119,6 +119,7 @@ def health() -> Dict[str, Any]:
         "status": "healthy",
         "service": "ws-c",
         "component": "agentic-wrapper",
+        "release_version": os.getenv("TAAIB_RELEASE_VERSION", "unreleased"),
     }
 
 

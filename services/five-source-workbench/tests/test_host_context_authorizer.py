@@ -1,91 +1,76 @@
-from __future__ import annotations
-
-import io
-import json
-from unittest.mock import patch
-from urllib.error import URLError
-
-import pytest
-
-from taaib_workbench.domain.models import ActorContext, ContextSpine
+"""Exercise the bound platform factory, not a disconnected authorization class."""
 import sys
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
-# Add ws-b knowledge rag to sys.path
-ws_b_path = Path(__file__).resolve().parent.parent.parent / "ws-b-knowledge-rag"
-if str(ws_b_path) not in sys.path:
-    sys.path.insert(0, str(ws_b_path))
+import httpx
+import pytest
+from fastapi import FastAPI
+from taaib_workbench.domain.models import ContextSpine
+from taaib_workbench.integration.mount import mount_workbench
+from taaib_workbench.integration.ws_a_security import WsASecurity
 
-from workbench_bindings.context import HostContextAuthorizer
-
-
-@pytest.mark.asyncio
-async def test_missing_tenant_or_vcpps_raises_permission_error():
-    from unittest.mock import Mock
-    authorizer = HostContextAuthorizer()
-    actor = ActorContext(actor_id="user-1", roles=("operator",))
-
-    mock_context = Mock()
-    mock_context.tenant_id = "tenant-a"
-    mock_context.vcpps_id = ""
-    with pytest.raises(PermissionError, match="Missing required context"):
-        await authorizer.assert_context_access(actor, mock_context, "execute")
-
-    mock_context.tenant_id = ""
-    mock_context.vcpps_id = "line-01"
-    with pytest.raises(PermissionError, match="Missing required context"):
-        await authorizer.assert_context_access(actor, mock_context, "execute")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "ws-b-knowledge-rag"))
+from workbench_bindings import build_platform_workbench_services
 
 
-@pytest.mark.asyncio
-async def test_authorized_vcpps_succeeds():
-    authorizer = HostContextAuthorizer(ws_a_url="http://mock-ws-a:8000")
-    actor = ActorContext(actor_id="user-1", roles=("operator",))
-    context = ContextSpine(tenant_id="tenant-a", vcpps_id="line-01")
+@pytest.mark.parametrize(
+    "tenant,line,status",
+    [
+        ("tenant-a", "line-01", 200),
+        ("tenant-b", "line-01", 403),
+        ("tenant-a", "Line 01", 403),
+        ("tenant-a", "line-02", 403),
+    ],
+)
+async def test_factory_authorizes_before_any_source(monkeypatch, tenant, line, status):
+    monkeypatch.setenv("TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY", "false")
+    monkeypatch.setenv("TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER", "false")
 
-    mock_response = io.BytesIO(
-        json.dumps({
-            "items": [
-                {"id": "line-01", "name": "Line 01", "tenant_id": "tenant-a"},
-                {"id": "line-02", "name": "Line 02", "tenant_id": "tenant-a"},
-            ]
-        }).encode("utf-8")
-    )
+    def host(req):
+        if req.url.path == "/api/session":
+            return httpx.Response(
+                200,
+                json={
+                    "authenticated": True,
+                    "userId": "real-user",
+                    "tenantId": "tenant-a",
+                    "tenantSource": "token_claim",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "source": "live",
+                "items": [{"id": "line-01", "name": "Line 01", "tenant_id": "tenant-a"}],
+            },
+        )
 
-    with patch("workbench_bindings.context.urlopen") as mock_urlopen:
-        mock_urlopen.return_value.__enter__.return_value = mock_response
-        await authorizer.assert_context_access(actor, context, "execute")
-
-
-@pytest.mark.asyncio
-async def test_unauthorized_cross_tenant_vcpps_fails_closed():
-    authorizer = HostContextAuthorizer(ws_a_url="http://mock-ws-a:8000")
-    actor = ActorContext(actor_id="user-1", roles=("operator",))
-    # Requesting line-03 which belongs to tenant-b, under tenant-a context
-    context = ContextSpine(tenant_id="tenant-a", vcpps_id="line-03")
-
-    mock_response = io.BytesIO(
-        json.dumps({
-            "items": [
-                {"id": "line-01", "name": "Line 01", "tenant_id": "tenant-a"},
-                {"id": "line-02", "name": "Line 02", "tenant_id": "tenant-a"},
-            ]
-        }).encode("utf-8")
-    )
-
-    with patch("workbench_bindings.context.urlopen") as mock_urlopen:
-        mock_urlopen.return_value.__enter__.return_value = mock_response
-        with pytest.raises(PermissionError, match="Access denied: vCPPS 'line-03' is not in authorized list"):
-            await authorizer.assert_context_access(actor, context, "execute")
-
-
-@pytest.mark.asyncio
-async def test_ws_a_down_strict_fails_closed():
-    authorizer = HostContextAuthorizer(ws_a_url="http://mock-ws-a:8000")
-    actor = ActorContext(actor_id="user-1", roles=("operator",))
-    context = ContextSpine(tenant_id="tenant-a", vcpps_id="line-01")
-
-    with patch("workbench_bindings.context.urlopen", side_effect=URLError("Connection refused")):
-        with patch("workbench_bindings.context.STRICT_CONTEXT_CHECK", True):
-            with pytest.raises(PermissionError, match="Context authorization unavailable"):
-                await authorizer.assert_context_access(actor, context, "execute")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(host)) as client:
+        services = build_platform_workbench_services(host_client=client)
+        assert isinstance(services.identity, WsASecurity)
+        assert services.identity is services.context_authorizer
+        assert services.settings.require_host_identity and services.settings.require_context_authorizer
+        services.query_execution = AsyncMock()
+        if status == 403:
+            services.health_service = Mock(side_effect=AssertionError("source health before authorization"))
+        app = FastAPI()
+        mount_workbench(app, prefix="/rag/workbench", services=services)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as api:
+            if status == 200:
+                actor = await services.identity.actor_from_headers({"Authorization": "Bearer synthetic"})
+                await services.context_authorizer.assert_context_access(
+                    actor, ContextSpine(tenant_id=tenant, vcpps_id=line), "execute"
+                )
+            else:
+                response = await api.post(
+                    "/rag/workbench/query/execute",
+                    headers={"Authorization": "Bearer synthetic"},
+                    json={
+                        "question": "manual",
+                        "context": {"tenant_id": tenant, "vcpps_id": line},
+                        "actor": {"user_id": "spoof", "roles": ["admin"]},
+                    },
+                )
+                assert response.status_code == status
+                services.query_execution.execute.assert_not_called()

@@ -1,0 +1,20 @@
+# Remaining release gates
+
+These are unresolved requirements, not test waivers. No integration merge, deployment, provisioning, client ingestion or external message is authorized by a local functional pass.
+
+| Gate | Evidence / next action |
+|---|---|
+| Existing credential literals | Expanded redacted repository scan reports 52 rule matches, principally root compose and its local override. Per user direction, broader platform credential migration remains outside this change. Platform administrators must provision approved secret variables, remove literals and rotate historically exposed values. Raw values are not retained in review artifacts. |
+| Frontend dependency audit | Current lockfile: 1 high and 4 moderate affected dependency entries. Review compatible upgrades and rerun UI tests/build/audit. No automatic major-version migration or waiver is applied. |
+| Pinned ws-d dependency audit | Isolated ws-d environment reports 34 advisory records in 6 packages, including tooling. Advisory counts may overlap. See retained audit JSON in the local evidence directory. Remediate compatible runtime/tool pins and rebuild/audit the actual image; a clean mixed test environment does not clear this gate. |
+| Hosted validation | YAML and every job's shell syntax validate locally. GitLab CI Lint, runner/account availability, actual hosted job execution and artifact links have not been verified. Main-only deploy restrictions remain. |
+| Database/container review | Database VM `plant_knowledge`, five collections and 90-day replay/bucket TTL are the team's decision. Client review, least-privilege credentials, real Mongo validators/TTL deletion, Qdrant persistence, model image verification and source permissions precede real writes. Review overlay is inactive. |
+| Scope/identity ingress | Source code assumes a trusted service network and verified ingress. Confirm outer ingress replaces spoofable identity headers and validates session/token identity. Public run reads now resolve the existing session instead of requiring browser-supplied identity headers; private source hops forward identity in request-local headers only. Deployed OIDC verification and ingress header replacement still require platform validation. |
+| Real source acceptance | T/E remain unbound without their owning integrations/credentials. D requires authorized, completed saved artifacts. Real model availability is separate platform work. No fabricated live scores or previous-run substitution. |
+| Retrieval/coverage | Fake-store/fake-LLM HTTP run: all 20 questions select R; 17 answer/cite the expected page; three are conservatively refused. This is not real top-five recall. Validate >=80% correct-page recall, precision/coverage and zero-call refusals against approved real documents before release. |
+| Representative execution | Plan selection is 100/100 against the actual Director, with synthetic availability. Execute Q001/Q006/Q093/Q010/Q099 through reviewed bindings and retain approved deviations. The source-selection result is not five-source live execution acceptance. |
+| Admin/signoff authority | Policy Admin reads/writes remain blocked without a host-authorized AdminAuthorizerPort. The workbench cannot approve plant changes; signoff/authority questions remain gated pending the approved control workflow. No browser role invention. |
+| License/notice review | `license-inventory.csv` lists declared components and available metadata. UNKNOWN entries, transitive dependency notices, container OS packages and the pinned model's license must be resolved before release. |
+| Environment and review | ERP runtime credentials/deployment mapping and pre-merge environment remain open. Obtain the revised diagram/map/replay/regression review before merging integration. Real document processing requires the existing data-handling approvals. |
+
+Keep platform T1-temp/G1/I1-I3/S7-S9 with their existing owners. Restore the Timescale development allowlist at the agreed end of development; do not change network controls from these local tests. Formal platform acceptance and hierarchy/throughput ownership remain separate.

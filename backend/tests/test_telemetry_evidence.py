@@ -212,3 +212,15 @@ def test_unbound_backend_is_an_explicit_gap(monkeypatch, database, backend):
         read()
     assert exc.value.status_code == 503
     database[2].assert_not_called()
+
+
+def test_machine_name_is_returned_with_the_machine_id(database):
+    database[1].description = [(name,) for name in COLUMNS + ["machine_name"]]
+    database[1].fetchall.return_value = [ROW + ["Rotary Rinser"]]
+    item = read()["items"][0]
+    assert "MAX(machine_name) AS machine_name" in database[1].execute.call_args.args[0]
+    assert (item["machine_id"], item["machine_name"]) == ("M1", "Rotary Rinser")
+
+
+def test_missing_machine_name_is_reported_as_none(database):
+    assert read()["items"][0]["machine_name"] is None
