@@ -11,6 +11,7 @@ from taaib_workbench.core.source_registry import SourceRegistry
 from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
+from taaib_workbench.integration.saved_run_descriptive import SavedRunDescriptiveAdapter
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
 from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
 from .utils import normalize_source_code
@@ -61,6 +62,7 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     # host_client is caller-owned and permits isolated transport tests of this factory.
     security = bind_ws_a_security(services, client=host_client)
     services.adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
+    services.adapters[SourceCode.DESCRIPTIVE_AI] = SavedRunDescriptiveAdapter(security)
     from .execution import ExistingAgenticExecution
     services.query_execution = ExistingAgenticExecution(client=agentic_client)
     # Source diagnostics stay local; query plan/execute/replay delegate to ws-c.

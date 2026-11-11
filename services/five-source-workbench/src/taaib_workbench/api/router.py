@@ -166,10 +166,12 @@ def build_router(services: WorkbenchServices) -> APIRouter:
         plant_id: str | None = None,
         aas_shell_id: str | None = None,
         aas_path: str | None = None,
+        run_id: str | None = None,
     ) -> list[SourceAvailability]:
         context = ContextSpine(
             tenant_id=tenant_id,
             vcpps_id=vcpps_id,
+            run_id=run_id,
             site_id=site_id,
             plant_id=plant_id,
             aas_shell_id=aas_shell_id,

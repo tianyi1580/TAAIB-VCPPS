@@ -58,6 +58,7 @@ export class WorkbenchApi implements WorkbenchApiLike {
       tenant_id: context.tenant_id,
       vcpps_id: context.vcpps_id
     }
+    if (context.run_id) params.run_id = context.run_id
     if (context.site_id) params.site_id = context.site_id
     if (context.plant_id) params.plant_id = context.plant_id
     if (context.aas_shell_id) params.aas_shell_id = context.aas_shell_id

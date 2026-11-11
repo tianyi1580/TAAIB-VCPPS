@@ -204,6 +204,14 @@ test('the document register is read for the selected vCPPS only; tenant is never
   assert.equal(calls[0].init.body, undefined)
 })
 
+test('source health passes the selected tenant_id, vcpps_id and run_id', async () => {
+  const calls = []
+  const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench', fetchImpl: async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify([{ source: 'D', state: 'connected' }]), { status: 200, headers: { 'content-type': 'application/json' } }) } })
+  const availability = await api.health(scope)
+  assert.equal(availability[0].source, 'D')
+  assert.equal(calls[0].url, '/intelligence/rag/workbench/sources/health?tenant_id=tenant-a&vcpps_id=line-a&run_id=run-a')
+})
+
 test('citation links open the stored PDF at the cited page and are only built for document IDs', () => {
   const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench' })
   assert.equal(api.documentFileUrl('doc-1', 'line a', 4), '/intelligence/rag/documents/doc-1/file?vcpps_id=line+a#page=4')

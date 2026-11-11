@@ -22,6 +22,7 @@ def build_workbench_infrastructure():
     from taaib_workbench.core.settings import AppSettings
     from taaib_workbench.core.source_registry import SourceRegistry
     from taaib_workbench.domain.enums import SourceCode
+    from taaib_workbench.integration.saved_run_descriptive import SavedRunDescriptiveAdapter
     from taaib_workbench.integration.ws_a_security import WsASecurity
     from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
     from taaib_workbench.services.health import SourceHealthService
@@ -42,9 +43,10 @@ def build_workbench_infrastructure():
     settings = replace(settings, source_base_urls=urls, source_capability_bindings=bindings)
     registry = SourceRegistry()
     adapters = build_configured_adapters(settings, registry)
-    adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(WsASecurity())
-    # These sources need their own verified saved-artifact / ERP contracts.
-    adapters.pop(SourceCode.DESCRIPTIVE_AI, None)
+    security = WsASecurity()
+    adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
+    adapters[SourceCode.DESCRIPTIVE_AI] = SavedRunDescriptiveAdapter(security)
+    # ERP still needs its own verified contract before binding.
     adapters.pop(SourceCode.ERP, None)
     store = InMemoryPolicyStore()
     policy = SourcePolicyService(store)
