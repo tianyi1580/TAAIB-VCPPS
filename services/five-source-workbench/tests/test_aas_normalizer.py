@@ -70,3 +70,4 @@ def test_hierarchy_becomes_one_record_per_process_area_with_its_machines():
 def test_unknown_shapes_fall_back_to_the_generic_rules():
     [evidence] = normalize({"id": "asset-1", "name": "Mixer 1"}, "resolve_asset")
     assert evidence.summary == "Mixer 1"
+

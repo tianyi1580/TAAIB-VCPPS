@@ -195,3 +195,4 @@ def test_other_payload_shapes_are_unchanged():
     evidence = normalize({"results": [{"id": "x", "text": "plain", "page": 2}]})
     assert evidence[0].summary == "plain"
     assert evidence[0].citations[0].page == 2
+
