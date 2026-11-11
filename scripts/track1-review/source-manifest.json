@@ -47,7 +47,7 @@
         "sha256": "15d5814b92fa4bd1ad0dd18b9f372d7fcb64c0da9e494261d379c648468ce31a"
       },
       "backend/tests/test_workbench_agentic_flow.py": {
-        "sha256": "a39e80ef3c1a31da5d1f523d1071b6d9995142adc06aae94a2f2fc5ccd6ca272"
+        "sha256": "e6c6074e27897c9643fd6904c3cc6720e28bda4465109d8ff489524a887fbc9e"
       },
       "backend/tests/test_workbench_run_access.py": {
         "sha256": "6775b94aef05452bd8febd5e8ab21face66b5226a3fe4aa71a5a96dbb9202616"
@@ -209,7 +209,7 @@
         "sha256": "a58faf322be87d7ca4f7bef7e701b1157659c84a03038ee41de36dceb996b1ae"
       },
       "services/ws-b-knowledge-rag/tests/test_director_adapter.py": {
-        "sha256": "bc93f4043bd109d51130dc769c53ecea5b11f2f656868a8e272139106a6a5305"
+        "sha256": "a9a87182e61ca072c661878db3bf6252284f3016b4332fe2522b5f34489d9ef0"
       },
       "services/ws-b-knowledge-rag/tests/test_saved_run_descriptive.py": {
         "sha256": "928050b8f13bcf9c28767e58caff4b3afc3df81c90b219f0c573652a3e70c060"
@@ -289,7 +289,7 @@
         "sha256": "0ef454ce8b30ca741cc06cd2e9d7c6fba5797ce7c708ee8ba6282e555c687f4e"
       },
       "docs/rag-track1/sprint2/nov12-checkin-package.md": {
-        "sha256": "12dab8ed51ef41d2621d5e6cbb37fed8bd3c5c3a8c0755765ebe6b7646943e9d"
+        "sha256": "746523bf2c32fa754840e82633950922b94eb1d130204db46dedea0cdb0367ba"
       },
       "docs/rag-track1/sprint2/v03-review-package.md": {
         "sha256": "dccbcb64793dbea797f6525226397c73f470790658b307e7b257c0db39511f50"
