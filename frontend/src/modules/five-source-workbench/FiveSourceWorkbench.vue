@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import type { ActorContext, ContextSpine, SourceCode, WorkbenchUiConfig } from './types'
+import type { ActorContext, ContextSpine, DocumentUrlBuilder, SourceCode, WorkbenchUiConfig } from './types'
 import type { WorkbenchApiLike } from './services/api'
 import { WorkbenchApi } from './services/api'
 import { useWorkbench } from './composables/useWorkbench'
@@ -17,6 +17,7 @@ import SourceDecisionTable from './components/SourceDecisionTable.vue'
 import ReplayAuditPanel from './components/ReplayAuditPanel.vue'
 import SourceReadinessPanel from './components/SourceReadinessPanel.vue'
 import PolicyAdminPanel from './components/PolicyAdminPanel.vue'
+import DocumentsPanel from './components/DocumentsPanel.vue'
 import GapPolicyPanel from './components/GapPolicyPanel.vue'
 import AnswerEvidencePanel from './components/AnswerEvidencePanel.vue'
 import StatusPill from './components/StatusPill.vue'
@@ -44,6 +45,7 @@ const wb = useWorkbench(api, {
   allowPolicyMutation: () => props.config?.allowAdminPolicyMutation === true,
   reloadOnScopeChange: true,
 })
+const documentUrl: DocumentUrlBuilder = (docId, vcppsId, page) => api.documentFileUrl(docId, vcppsId, page)
 const selectedSource = ref<SourceCode | null>(null)
 const initialized = ref(false)
 
@@ -96,6 +98,7 @@ watch(() => wb.error.value, (value: string | null) => {
 
 watch(() => wb.mode.value, (value: 'operator' | 'developer' | 'admin' | 'evidence') => {
   if (value === 'admin' && !wb.policies.value.length) void wb.loadPolicies()
+  if (value === 'admin' && !wb.documents.value) void wb.loadDocuments()
 })
 
 async function execute() {
@@ -192,16 +195,16 @@ onMounted(async () => {
 
         <section v-if="mode === 'operator'" class="dashboard-grid dashboard-grid--operator">
           <WhySourcesPanel :decisions="decisions" />
-          <AnswerEvidencePanel :result="wb.result.value" />
+          <AnswerEvidencePanel :result="wb.result.value" :document-url="documentUrl" />
           <ExecutionTraceTimeline class="grid-span-2" :traces="trace" :correlation-id="wb.result.value?.correlation_id" />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
-          <EvidenceInspector :evidence="evidence" :selected-source="selectedSource" @clear-source-filter="selectedSource = null" />
+          <EvidenceInspector :evidence="evidence" :selected-source="selectedSource" :document-url="documentUrl" @clear-source-filter="selectedSource = null" />
         </section>
 
         <section v-else-if="mode === 'developer'" class="dashboard-grid dashboard-grid--developer">
           <ExecutionTraceTimeline class="grid-span-2" :traces="trace" :correlation-id="wb.result.value?.correlation_id" />
           <WhySourcesPanel :decisions="decisions" />
-          <EvidenceInspector :evidence="evidence" :selected-source="selectedSource" @clear-source-filter="selectedSource = null" />
+          <EvidenceInspector :evidence="evidence" :selected-source="selectedSource" :document-url="documentUrl" @clear-source-filter="selectedSource = null" />
           <SourceDecisionTable class="grid-span-2" :decisions="decisions" />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
           <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
@@ -226,15 +229,25 @@ onMounted(async () => {
             @save="wb.savePolicy"
             @reload="wb.loadPolicies"
           />
+          <DocumentsPanel
+            class="grid-span-2"
+            :documents="wb.documents.value"
+            :vcpps-id="wb.context.vcpps_id"
+            :error="wb.documentsError.value"
+            :loading="wb.busy.has('documents')"
+            :disabled="!wb.contextReady.value"
+            :document-url="documentUrl"
+            @reload="wb.loadDocuments"
+          />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
           <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
         </section>
 
         <section v-else class="dashboard-grid dashboard-grid--evidence">
-          <EvidenceInspector class="grid-span-2" :evidence="evidence" :selected-source="selectedSource" @clear-source-filter="selectedSource = null" />
+          <EvidenceInspector class="grid-span-2" :evidence="evidence" :selected-source="selectedSource" :document-url="documentUrl" @clear-source-filter="selectedSource = null" />
           <SourceDecisionTable class="grid-span-2" :decisions="decisions" />
           <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />
-          <AnswerEvidencePanel :result="wb.result.value" />
+          <AnswerEvidencePanel :result="wb.result.value" :document-url="documentUrl" />
         </section>
       </main>
     </div>

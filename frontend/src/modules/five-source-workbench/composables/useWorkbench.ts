@@ -2,6 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import type {
   ActorContext,
   ContextSpine,
+  RagDocumentSummary,
   SourceAvailability,
   SourceCode,
   SourcePolicyProfile,
@@ -13,7 +14,7 @@ import type {
 } from '../types'
 import { WorkbenchApi, type WorkbenchApiLike } from '../services/api'
 
-export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | `test-${SourceCode}`
+export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | 'documents' | `test-${SourceCode}`
 
 export interface UseWorkbenchOptions {
   /** Policy writes stay off unless the host has bound admin authorization. */
@@ -40,6 +41,9 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
   const result = ref<WorkbenchResult | null>(null)
   const status = ref<WorkbenchStatus | null>(null)
   const policies = ref<SourcePolicyProfile[]>([])
+  // null: not loaded for this scope. The register's own error stays with its panel.
+  const documents = ref<RagDocumentSummary[] | null>(null)
+  const documentsError = ref<string | null>(null)
   const policiesError = ref<string | null>(null)
   const sourceTests = ref<Partial<Record<SourceCode, SourceTestResponse>>>({})
   const busy = reactive(new Set<BusyOperation>())
@@ -93,6 +97,8 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     clearTransaction()
     availability.value = []
     policies.value = []
+    documents.value = null
+    documentsError.value = null
     policiesError.value = null
   }
 
@@ -240,6 +246,22 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     return value
   }
 
+  async function loadDocuments() {
+    if (!requireContext()) return
+    const value = await withBusy('documents', async () => {
+      try {
+        return { items: await api.listDocuments(context), message: null as string | null }
+      } catch (e) {
+        return { items: null, message: e instanceof Error ? e.message : String(e) }
+      }
+    })
+    if (value) {
+      documents.value = value.items
+      documentsError.value = value.message
+    }
+    return value?.items ?? undefined
+  }
+
   function clearError() { error.value = null }
   function clearTransaction() {
     planResult.value = null
@@ -252,13 +274,16 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     watch([contextVersion, contextReady], ([, ready]) => {
       if (!ready) return
       void refreshHealth()
-      if (mode.value === 'admin') void loadPolicies()
+      if (mode.value === 'admin') {
+        void loadPolicies()
+        void loadDocuments()
+      }
     })
   }
 
   return {
     mode, context, actor, question, availability, planResult, result, status, policies, sourceTests,
-    policiesError,
+    documents, documentsError, loadDocuments, policiesError,
     busy, loading, executing, replaying, error, lastCompletedOperation, contextReady, queryReady,
     activePlan, decisions, selectedCount, contributedCount, blockingGaps, partialGaps,
     blockedReason, setBlockedReason, setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,

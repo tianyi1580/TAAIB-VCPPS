@@ -1,6 +1,7 @@
 import type {
   ActorContext,
   ContextSpine,
+  RagDocumentSummary,
   SourceAvailability,
   SourceCode,
   SourcePolicyProfile,
@@ -10,6 +11,7 @@ import type {
   WorkbenchResult,
   WorkbenchStatus
 } from '../types'
+import { documentFileUrl, documentsBaseUrl } from '../utils/documents'
 
 export interface WorkbenchApiOptions {
   baseUrl?: string
@@ -27,16 +29,20 @@ export interface WorkbenchApiLike {
   testSource(source: SourceCode, context: ContextSpine, capability?: string, actor?: ActorContext, parameters?: Record<string, unknown>): Promise<SourceTestResponse>
   listPolicies(): Promise<SourcePolicyProfile[]>
   updatePolicy(profile: SourcePolicyProfile, actor: ActorContext): Promise<SourcePolicyProfile>
+  listDocuments(context: ContextSpine): Promise<RagDocumentSummary[]>
+  documentFileUrl(docId: string, vcppsId: string, page?: number | null): string | null
 }
 
 export class WorkbenchApi implements WorkbenchApiLike {
   private readonly baseUrl: string
+  private readonly documentsUrl: string
   private readonly fetchImpl: typeof fetch
   private readonly customHeaders?: WorkbenchApiOptions['headers']
   private readonly credentials?: RequestCredentials
 
   constructor(options: WorkbenchApiOptions = {}) {
     this.baseUrl = (options.baseUrl ?? '/api/intelligence').replace(/\/$/, '')
+    this.documentsUrl = documentsBaseUrl(this.baseUrl)
     // Bound: calling the global fetch as a method of this object throws "Illegal invocation" in browsers.
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
     this.customHeaders = options.headers
@@ -112,13 +118,24 @@ export class WorkbenchApi implements WorkbenchApiLike {
     })
   }
 
+  /** Tenant comes from the platform session on the server; only the selected vCPPS is sent. */
+  async listDocuments(context: ContextSpine): Promise<RagDocumentSummary[]> {
+    const q = new URLSearchParams({ vcpps_id: context.vcpps_id })
+    const body = await this.request<{ documents?: RagDocumentSummary[] }>(`?${q.toString()}`, {}, this.documentsUrl)
+    return Array.isArray(body?.documents) ? body.documents : []
+  }
+
+  documentFileUrl(docId: string, vcppsId: string, page?: number | null): string | null {
+    return documentFileUrl(this.documentsUrl, docId, vcppsId, page)
+  }
+
   private headers(): Record<string, string> {
     const extra = typeof this.customHeaders === 'function' ? this.customHeaders() : (this.customHeaders ?? {})
     return { 'content-type': 'application/json', accept: 'application/json', ...extra }
   }
 
-  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+  private async request<T>(path: string, init: RequestInit = {}, baseUrl: string = this.baseUrl): Promise<T> {
+    const response = await this.fetchImpl(`${baseUrl}${path}`, {
       ...init,
       credentials: init.credentials ?? this.credentials,
       headers: { ...this.headers(), ...(init.headers ?? {}) }

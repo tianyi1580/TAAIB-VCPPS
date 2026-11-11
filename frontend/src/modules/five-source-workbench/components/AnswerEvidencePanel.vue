@@ -1,17 +1,26 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { AnswerRecord, EvidenceEnvelope, GapRecord, WorkbenchResult } from '../types'
+import type { AnswerRecord, DocumentUrlBuilder, EvidenceEnvelope, GapRecord, WorkbenchResult } from '../types'
 import { SOURCE_PRESENTATION } from '../utils/sourcePresentation'
 import PanelShell from './PanelShell.vue'
 import StatusPill from './StatusPill.vue'
 
-const props = defineProps<{ result?: WorkbenchResult | null }>()
+const props = defineProps<{ result?: WorkbenchResult | null; documentUrl?: DocumentUrlBuilder }>()
 const answer = computed<AnswerRecord | undefined>(() => props.result?.answer)
 const cited = computed<EvidenceEnvelope[]>(() => {
   if (!props.result?.answer) return []
   const ids = new Set(props.result.answer.cited_evidence_ids)
   return props.result.evidence.filter(x => ids.has(x.evidence_id))
 })
+// A cited document opens at the first cited page.
+function citedUrl(item: EvidenceEnvelope): string | null {
+  if (item.source !== 'R') return null
+  const citation = item.citations[0]
+  return props.documentUrl?.(citation?.source_ref ?? item.source_ref, item.context.vcpps_id, citation?.page) ?? null
+}
+function citedPage(item: EvidenceEnvelope): number | undefined {
+  return item.source === 'R' ? item.citations[0]?.page : undefined
+}
 const outcomeLabels: Record<string, string> = { answered: 'Cited answer', extractive: 'Source passages · generated answer unavailable', clarification: 'Document choice needed', no_evidence: 'No answer released' }
 const requiredGaps = computed<GapRecord[]>(() => props.result?.gaps.filter(x => x.required) ?? [])
 </script>
@@ -34,9 +43,16 @@ const requiredGaps = computed<GapRecord[]>(() => props.result?.gaps.filter(x => 
       </div>
       <div v-if="cited.length" class="citation-strip">
         <span class="citation-strip__label">Cited evidence</span>
-        <span v-for="item in cited" :key="item.evidence_id" class="citation-chip" :style="{ '--accent': SOURCE_PRESENTATION[item.source].accent }">
-          <b>{{ item.source }}</b>{{ item.source_ref }}
-        </span>
+        <component
+          :is="citedUrl(item) ? 'a' : 'span'"
+          v-for="item in cited"
+          :key="item.evidence_id"
+          class="citation-chip"
+          :style="{ '--accent': SOURCE_PRESENTATION[item.source].accent }"
+          v-bind="citedUrl(item) ? { href: citedUrl(item), target: '_blank', rel: 'noopener noreferrer', title: 'Open the document at the cited page' } : {}"
+        >
+          <b>{{ item.source }}</b>{{ item.source_ref }}<template v-if="citedPage(item)"> · p.{{ citedPage(item) }}</template>
+        </component>
       </div>
     </template>
   </PanelShell>
@@ -56,4 +72,6 @@ const requiredGaps = computed<GapRecord[]>(() => props.result?.gaps.filter(x => 
 .citation-strip__label { color:#647f93; font-size:7px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
 .citation-chip { display:inline-flex; align-items:center; gap:5px; max-width:260px; padding:5px 7px; border:1px solid color-mix(in srgb,var(--accent) 24%,transparent); border-radius:7px; color:#8099aa; background:color-mix(in srgb,var(--accent) 5%,transparent); font-size:7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .citation-chip b { color:var(--accent); }
+a.citation-chip { text-decoration:none; cursor:pointer; }
+a.citation-chip:hover { color:#d7f5fb; border-color:var(--accent); }
 </style>

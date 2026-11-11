@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { EvidenceEnvelope, SourceCode } from '../types'
+import type { DocumentUrlBuilder, EvidenceEnvelope, SourceCode } from '../types'
 import { formatAge, formatDateTime, formatPercent, stringifySafe } from '../utils/format'
 import { SOURCE_PRESENTATION } from '../utils/sourcePresentation'
 import PanelShell from './PanelShell.vue'
 import SourceGlyph from './SourceGlyph.vue'
 import StatusPill from './StatusPill.vue'
 
-const props = defineProps<{ evidence: EvidenceEnvelope[]; selectedSource?: SourceCode | null }>()
+const props = defineProps<{ evidence: EvidenceEnvelope[]; selectedSource?: SourceCode | null; documentUrl?: DocumentUrlBuilder }>()
 const emit = defineEmits<{ (e: 'clear-source-filter'): void }>()
 const expanded = ref<string | null>(null)
 const query = ref('')
@@ -20,6 +20,12 @@ const filtered = computed(() => {
     return [item.summary, item.source_ref, item.capability, item.approval_status, ...item.gaps].filter(Boolean).join(' ').toLowerCase().includes(q)
   })
 })
+
+// Only document (R) citations open a file; the link carries the vCPPS the evidence was recorded for.
+function citationUrl(item: EvidenceEnvelope, citation: EvidenceEnvelope['citations'][number]): string | null {
+  if (item.source !== 'R') return null
+  return props.documentUrl?.(citation.source_ref, item.context.vcpps_id, citation.page) ?? null
+}
 
 const redactionCount = computed(() => props.evidence.filter(x => x.policy_result === 'redacted' || x.redaction_state).length)
 </script>
@@ -68,7 +74,7 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
             <div><dt>Freshness</dt><dd>{{ item.freshness_class }}</dd></div>
             <div><dt>Contributed</dt><dd>{{ item.contributed ? 'Yes' : 'No' }}</dd></div>
           </dl>
-          <div v-if="item.citations.length" class="citations"><b>Citations</b><span v-for="c in item.citations" :key="`${c.source_ref}-${c.page ?? 0}`">{{ c.label }} · {{ c.source_ref }}<template v-if="c.page"> · p.{{ c.page }}</template></span></div>
+          <div v-if="item.citations.length" class="citations"><b>Citations</b><span v-for="c in item.citations" :key="`${c.source_ref}-${c.page ?? 0}`">{{ c.label }} · {{ c.source_ref }}<template v-if="c.page"> · p.{{ c.page }}</template><a v-if="citationUrl(item, c)" :href="citationUrl(item, c)!" target="_blank" rel="noopener noreferrer">{{ c.page ? `Open page ${c.page}` : 'Open PDF' }}</a></span></div>
           <div v-if="item.gaps.length" class="gaps"><b>Evidence gaps</b><span v-for="g in item.gaps" :key="g">{{ g }}</span></div>
           <details><summary>Normalized structured data</summary><pre>{{ stringifySafe(item.structured_data) }}</pre></details>
         </div>
@@ -102,6 +108,8 @@ dd { margin:0; color:#b5c7d2; font-size:8px; overflow:hidden; text-overflow:elli
 code { font:650 7px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; }
 .citations,.gaps { display:grid; gap:4px; margin:8px 0; color:#879dac; font-size:8px; }
 .citations b,.gaps b { color:#c2d2dc; font-size:8px; }
+.citations a { margin-left:7px; color:#6fd6f5; font-weight:700; text-decoration:none; }
+.citations a:hover { text-decoration:underline; }
 .gaps span { color:#ffcf72; }
 details { margin-top:8px; }
 summary { color:#7ca7be; font-size:8px; cursor:pointer; }

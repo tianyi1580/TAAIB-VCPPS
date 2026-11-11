@@ -23,6 +23,7 @@ try:
     from .config import RAGConfig
     from .helpers import RetrievalError
     from .retrieval_api import build_router, retrieval_http_error
+    from .documents_api import build_documents_router
     from .repository import QdrantMongoRepository
 except ImportError:
     # Support running as a top-level module (e.g. `uvicorn app:app`).
@@ -30,6 +31,7 @@ except ImportError:
     from config import RAGConfig
     from helpers import RetrievalError
     from retrieval_api import build_router, retrieval_http_error
+    from documents_api import build_documents_router
     from repository import QdrantMongoRepository
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,7 @@ if FASTAPI_AVAILABLE:
     )
 
     app.include_router(build_router(lambda: orchestrator.helpers.repository if orchestrator else None))
+    app.include_router(build_documents_router(lambda: orchestrator.helpers.repository if orchestrator else None))
 
     # ==================== Request / Response Models ====================
 

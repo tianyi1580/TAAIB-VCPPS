@@ -236,6 +236,11 @@ try:
 
     workbench_services = build_platform_workbench_services()
     mount_workbench(app, workbench_services, prefix="/rag/workbench")
+    try:
+        from .documents import mount_documents
+    except ImportError:
+        from documents import mount_documents
+    mount_documents(app, workbench_services, WS_D_BASE_URL, WS_B_TIMEOUT_SECONDS)
     logging.getLogger(__name__).info("Five-Source Adapter Workbench successfully mounted at /rag/workbench")
 except Exception as _wb_exc:
     import logging

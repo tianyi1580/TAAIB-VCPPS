@@ -194,6 +194,43 @@ test('a request left over from the previous scope neither blocks nor answers the
   assert.equal(wb.loading.value, false)
 })
 
+test('the document register is read for the selected vCPPS only; tenant is never sent by the browser', async () => {
+  const calls = []
+  const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench', fetchImpl: async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify({ vcpps_id: 'line-a', documents: [{ doc_id: 'doc-1', status: 'indexed', searchable: true }] }), { status: 200, headers: { 'content-type': 'application/json' } }) } })
+  const documents = await api.listDocuments(scope)
+  assert.deepEqual(documents.map(x => x.doc_id), ['doc-1'])
+  assert.equal(calls[0].url, '/intelligence/rag/documents?vcpps_id=line-a')
+  assert.ok(!calls[0].url.includes('tenant'))
+  assert.equal(calls[0].init.body, undefined)
+})
+
+test('citation links open the stored PDF at the cited page and are only built for document IDs', () => {
+  const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench' })
+  assert.equal(api.documentFileUrl('doc-1', 'line a', 4), '/intelligence/rag/documents/doc-1/file?vcpps_id=line+a#page=4')
+  assert.equal(api.documentFileUrl('doc-1', 'line-a'), '/intelligence/rag/documents/doc-1/file?vcpps_id=line-a')
+  assert.equal(api.documentFileUrl('doc-1', 'line-a', 0), '/intelligence/rag/documents/doc-1/file?vcpps_id=line-a')
+  for (const bad of ['', 'Operating manual', '../x', 'a/b', 'javascript:alert(1)//', 'x?y']) assert.equal(api.documentFileUrl(bad, 'line-a', 1), null, bad)
+  assert.equal(api.documentFileUrl('doc-1', ' ', 1), null)
+})
+
+test('a failed document register stays with its panel and a scope change clears the list', async () => {
+  let fail = false
+  const wb = useWorkbench(fakeApi({ listDocuments: async context => { if (fail) throw new Error('Workbench API 503: DOCUMENTS_UNAVAILABLE'); return [{ doc_id: `doc-${context.vcpps_id}`, status: 'indexed', searchable: true }] } }))
+  wb.setContext(scope)
+  await wb.loadDocuments()
+  assert.deepEqual(wb.documents.value.map(x => x.doc_id), ['doc-line-a'])
+  fail = true
+  await wb.loadDocuments()
+  assert.equal(wb.documents.value, null)
+  assert.match(wb.documentsError.value, /DOCUMENTS_UNAVAILABLE/)
+  assert.equal(wb.error.value, null)
+  wb.setContext({ tenant_id: 'tenant-a', vcpps_id: 'line-b' })
+  assert.equal(wb.documents.value, null)
+  assert.equal(wb.documentsError.value, null)
+  wb.setBlockedReason('Workflow incomplete')
+  assert.equal(await wb.loadDocuments(), undefined)
+})
+
 test('unbound policy administration is shown in the governance panel, not as a Workbench error', async () => {
   let bound = false
   const wb = useWorkbench(fakeApi({ listPolicies: async () => { if (!bound) throw new Error('Workbench API 501: Admin authorization is not bound.'); return [{ source: 'R', enabled: true }] } }))
