@@ -27,3 +27,4 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "taaib_workbench.regression" = ["data/*.json"]
+"taaib_workbench.integration" = ["erp_routes.json"]

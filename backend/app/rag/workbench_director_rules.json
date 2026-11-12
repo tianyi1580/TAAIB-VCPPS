@@ -458,5 +458,89 @@
       ],
       "none": []
     }
+  ],
+  "erp_capability_rules": [
+    {
+      "capability": "get_scenario_context",
+      "cues": [
+        "scenario",
+        "hypothetical",
+        "projected impact"
+      ]
+    },
+    {
+      "capability": "get_knowledge_context",
+      "cues": [
+        "document authority",
+        "ai eligibility",
+        "knowledge governance"
+      ]
+    },
+    {
+      "capability": "get_project_context",
+      "cues": [
+        "project delivery",
+        "project status",
+        "project risk"
+      ]
+    },
+    {
+      "capability": "get_maintenance_context",
+      "cues": [
+        "maintenance",
+        "work order",
+        "service history"
+      ]
+    },
+    {
+      "capability": "get_quality_context",
+      "cues": [
+        "quality hold",
+        "nonconformance",
+        "ncr",
+        "quality records"
+      ]
+    },
+    {
+      "capability": "get_financial_context",
+      "cues": [
+        "cost",
+        "costs",
+        "margin",
+        "financial",
+        "profitability"
+      ]
+    },
+    {
+      "capability": "get_inventory_context",
+      "cues": [
+        "inventory",
+        "wip",
+        "stock",
+        "material availability"
+      ]
+    },
+    {
+      "capability": "get_customer_context",
+      "cues": [
+        "customer identity",
+        "customer relationship"
+      ]
+    },
+    {
+      "capability": "get_production_context",
+      "cues": [
+        "production run",
+        "genealogy"
+      ]
+    },
+    {
+      "capability": "get_enterprise_context",
+      "cues": [
+        "enterprise context",
+        "business scope",
+        "legal entity"
+      ]
+    }
   ]
 }

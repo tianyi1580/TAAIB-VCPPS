@@ -25,6 +25,7 @@ def build_workbench_infrastructure():
     from taaib_workbench.integration.saved_run_descriptive import SavedRunDescriptiveAdapter
     from taaib_workbench.integration.ws_a_security import WsASecurity
     from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
+    from taaib_workbench.integration.erp_source5 import build_source5_adapter
     from taaib_workbench.services.health import SourceHealthService
     from taaib_workbench.services.invocation import SourceInvocationManager
     from taaib_workbench.services.policy import InMemoryPolicyStore, SourcePolicyService
@@ -46,8 +47,11 @@ def build_workbench_infrastructure():
     security = WsASecurity()
     adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
     adapters[SourceCode.DESCRIPTIVE_AI] = SavedRunDescriptiveAdapter(security)
-    # ERP still needs its own verified contract before binding.
+    # A server-approved deployment/key mapping is mandatory for ERP activation.
     adapters.pop(SourceCode.ERP, None)
+    erp = build_source5_adapter(security)
+    if erp is not None:
+        adapters[SourceCode.ERP] = erp
     store = InMemoryPolicyStore()
     policy = SourcePolicyService(store)
     return WorkbenchInfrastructure(settings, SourceHealthService(registry, adapters, store),

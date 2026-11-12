@@ -436,12 +436,18 @@ class AgenticDirector:
             source = SourceCode[name]
             use = name in selected
             state = ready.get(source)
+            capability = rule.get("capability")
+            if use and source == SourceCode.ERP:
+                for capability_rule in rules.get("erp_capability_rules", []):
+                    if any(cue_matches(cue) for cue in capability_rule["cues"]):
+                        capability = capability_rule["capability"]
+                        break
             decisions.append(SourceDecision(
                 source=source, selected=use, required=use,
                 eligible=state.eligible if state else EligibilityState.UNKNOWN,
                 reason_code=("SIGNOFF_ALL_SOURCES" if intent == "high_stakes_signoff" else rule["selected"]) if use else rule["skipped"],
                 rationale=f"{intent}: {rule['selected'] if use else rule['skipped']}",
-                capability=rule.get("capability") if use else None,
+                capability=capability if use else None,
                 parameters={"question": request.question} if use else {},
                 state="ready" if use else "skipped",
             ))

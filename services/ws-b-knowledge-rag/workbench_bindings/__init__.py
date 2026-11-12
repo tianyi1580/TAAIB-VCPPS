@@ -14,6 +14,7 @@ from taaib_workbench.domain.enums import SourceCode
 from taaib_workbench.services.container import WorkbenchServices
 from taaib_workbench.services.factory import build_seed_services
 from taaib_workbench.integration.saved_run_descriptive import SavedRunDescriptiveAdapter
+from taaib_workbench.integration.erp_source5 import build_source5_adapter
 from taaib_workbench.integration.ws_a_security import bind_ws_a_security
 from taaib_workbench.integration.ws_a_telemetry import WsATelemetryAdapter
 from .utils import normalize_source_code
@@ -90,6 +91,10 @@ def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None =
     security = bind_ws_a_security(services, client=host_client)
     services.adapters[SourceCode.TELEMETRY] = WsATelemetryAdapter(security)
     services.adapters[SourceCode.DESCRIPTIVE_AI] = SavedRunDescriptiveAdapter(security)
+    services.adapters.pop(SourceCode.ERP, None)
+    erp = build_source5_adapter(security)
+    if erp is not None:
+        services.adapters[SourceCode.ERP] = erp
     from .execution import ExistingAgenticExecution
     services.query_execution = ExistingAgenticExecution(client=agentic_client)
     # Source diagnostics stay local; query plan/execute/replay delegate to ws-c.
