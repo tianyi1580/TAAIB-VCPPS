@@ -42,6 +42,30 @@ _REAL_EVENT_CANDIDATES = (
     "failure_flag",
 )
 _GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id", "pa", "machine")
+_MIN_BUCKETS_FOR_PDM_SCORING = 2
+_MIN_SIGNAL_COVERAGE = 0.25
+_PDM_SIGNAL_COLUMNS = (
+    "value_mean",
+    "value_std",
+    "row_rate_per_hour",
+    "delta_abs_mean",
+    "flatline_ratio",
+    "instability_component",
+)
+
+
+def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
+    invariant_cols = ("tenant_id", "vcpps_id", "stream_id", "run_id")
+    for col in invariant_cols:
+        if col not in df.columns:
+            continue
+        tokens = df[col].dropna().astype(str).str.strip()
+        if tokens.empty:
+            continue
+        distinct = tokens[tokens != ""].drop_duplicates()
+        if len(distinct) > 1:
+            return False, f"scope_mismatch:{col}:{len(distinct)}"
+    return True, "ok"
 
 
 def live_pdm_model_exists() -> bool:
@@ -79,10 +103,17 @@ def _build_machine_bucket_frame(
         working["stream_id"] = ""
     if "run_id" not in working.columns:
         working["run_id"] = "unknown_run"
-    if "bucket_ts" not in working.columns and "bucket_start_utc" in working.columns:
+    if "bucket_ts" not in working.columns and "bucket_start_utc" not in working.columns:
+        return pd.DataFrame(), "none", None
+    if "bucket_ts" in working.columns:
+        working["bucket_ts"] = pd.to_datetime(working["bucket_ts"], utc=True, errors="coerce")
+    elif "bucket_start_utc" in working.columns:
         working["bucket_ts"] = pd.to_datetime(working["bucket_start_utc"], utc=True, errors="coerce")
-    if "bucket_start_utc" not in working.columns and "bucket_ts" in working.columns:
-        working["bucket_start_utc"] = pd.to_datetime(working["bucket_ts"], utc=True, errors="coerce").map(
+    working = working[working["bucket_ts"].notna()].copy()
+    if working.empty:
+        return pd.DataFrame(), "none", None
+    if "bucket_start_utc" not in working.columns:
+        working["bucket_start_utc"] = working["bucket_ts"].map(
             lambda ts: ts.isoformat() if not pd.isna(ts) else None
         )
     if "pa" not in working.columns:
@@ -492,6 +523,74 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
             "status": "missing_live_pdm_model",
             "provenance_mode": "unavailable",
             "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}.",
+        }
+    if silver_long_df.empty:
+        return None, {
+            "status": "empty_silver_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long dataframe is empty.",
+        }
+
+    scoped_ok, scoped_status = _validate_scoped_frame(silver_long_df)
+    if not scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenance_mode": "unavailable",
+            "detail": f"PdM input rows do not match a single scoped run context: {scoped_status}",
+        }
+
+    present_signals = [col for col in _PDM_SIGNAL_COLUMNS if col in silver_long_df.columns]
+    if not present_signals:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long dataframe contains none of the required numeric PdM signal columns.",
+        }
+    signal_frame = silver_long_df[present_signals].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    max_col_coverage = float(signal_frame.notna().mean().max()) if not signal_frame.empty else 0.0
+    mean_missing_ratio = (
+        float(pd.to_numeric(silver_long_df["missing_ratio"], errors="coerce").dropna().mean())
+        if "missing_ratio" in silver_long_df.columns
+        and bool(pd.to_numeric(silver_long_df["missing_ratio"], errors="coerce").notna().any())
+        else 0.0
+    )
+    if max_col_coverage < _MIN_SIGNAL_COVERAGE or mean_missing_ratio >= 0.90:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Silver-long window is too sparse to score PdM safely "
+                f"(maxSignalCoverage={max_col_coverage:.3f}, meanMissingRatio={mean_missing_ratio:.3f})."
+            ),
+            "maxSignalCoverage": round(max_col_coverage, 6),
+            "meanMissingRatio": round(mean_missing_ratio, 6),
+        }
+
+    ts_col = "bucket_ts" if "bucket_ts" in silver_long_df.columns else ("bucket_start_utc" if "bucket_start_utc" in silver_long_df.columns else None)
+    if ts_col is None:
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame lacks bucket_ts and bucket_start_utc columns.",
+        }
+    parsed_raw_ts = pd.to_datetime(silver_long_df[ts_col], utc=True, errors="coerce").dropna()
+    if parsed_raw_ts.empty:
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame contains no parseable UTC bucket timestamps.",
+        }
+    raw_distinct_buckets = int(parsed_raw_ts.nunique())
+    if raw_distinct_buckets < _MIN_BUCKETS_FOR_PDM_SCORING:
+        return None, {
+            "status": "insufficient_data",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Need at least {_MIN_BUCKETS_FOR_PDM_SCORING} distinct time buckets to score PdM; "
+                f"received {raw_distinct_buckets}."
+            ),
+            "requiredBuckets": _MIN_BUCKETS_FOR_PDM_SCORING,
+            "receivedBuckets": raw_distinct_buckets,
         }
 
     df, _, _ = _build_machine_bucket_frame(silver_long_df, external_events_df=None)

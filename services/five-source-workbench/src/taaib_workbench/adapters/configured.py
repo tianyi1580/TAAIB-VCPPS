@@ -232,4 +232,23 @@ class ConfiguredSourceAdapter(SourceAdapter):
         if evidence:
             ages = [e.data_age_seconds for e in evidence if e.data_age_seconds is not None]
             trace.freshness_seconds = max(ages) if ages else None
+        elif self.source == SourceCode.RAG_DOCUMENTS and isinstance(response.data, dict):
+            searched_scope = response.data.get("searched_scope")
+            if isinstance(searched_scope, dict) and (
+                "approved_documents" in searched_scope or "indexed_documents" in searched_scope
+            ):
+                indexed_docs = int(searched_scope.get("indexed_documents") or 0)
+                approved_docs = int(searched_scope.get("approved_documents") or 0)
+                if approved_docs == 0:
+                    trace.error_code = "R_NO_SCOPED_EVIDENCE"
+                    trace.safe_message = (
+                        f"No approved documents in scope "
+                        f"(indexed_documents={indexed_docs}, approved_documents={approved_docs})."
+                    )
+                else:
+                    trace.error_code = "R_NO_MATCH"
+                    trace.safe_message = (
+                        f"No passage met retrieval threshold across {approved_docs} approved document(s) "
+                        f"({indexed_docs} indexed)."
+                    )
         return evidence, trace

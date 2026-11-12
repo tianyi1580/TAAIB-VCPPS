@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "purpose": "Reviewed source-selection waivers for the 100-question Track 1 matrix (QA-3 / Stretch S2).",
+  "notes": [
+    "Zero source-selection waivers are required: ws-c AgenticDirector achieves 100/100 exact source-set agreement across A, T, D, R, and E on question_matrix_v2.json.",
+    "Pre-Q-07 execution note: until Tiemac issues live ERP Source-5 runtime credentials (Q-07) and E-01/E-02 bind SourceCode.ERP, live HTTP execution truthfully withholds E-requiring rows with SOURCE_UNAVAILABLE and 0 LLM calls; labelled Seed simulator outputs (realityClass=SIMULATED) are emitted separately in test-only mode."
+  ],
+  "waivers": []
+}
+

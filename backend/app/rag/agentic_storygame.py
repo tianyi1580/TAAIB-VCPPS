@@ -444,8 +444,14 @@ class AgenticStoryGame:
             return GroundedAnswer(outcome="no_evidence", text=" ".join(gap.get("message", "") for gap in boundary_gaps),
                 uncertainty="No generated answer was released.", safe_next_step="Use the approved workflow or narrow the question.")
         source_gaps = [gap for gap in gaps if gap.get("source")]
-        documents_searched = any(gap.get("source") == "R" and gap.get("code") in NO_DOCUMENT_GAP_CODES for gap in source_gaps)
-        if source_gaps and not documents_searched:
+        doc_no_data_gaps = [
+            gap for gap in source_gaps if gap.get("source") == "R" and gap.get("code") in NO_DOCUMENT_GAP_CODES
+        ]
+        non_doc_required_gaps = [
+            gap for gap in source_gaps
+            if gap.get("required") and not (gap.get("source") == "R" and gap.get("code") in NO_DOCUMENT_GAP_CODES)
+        ]
+        if (source_gaps and not doc_no_data_gaps) or non_doc_required_gaps:
             reasons = " ".join(gap.get("message", "") for gap in source_gaps)
             text = f"No evidence is available for this question. Searched: {searched}. {reasons}".strip()
             return GroundedAnswer(
@@ -455,7 +461,25 @@ class AgenticStoryGame:
                 safe_next_step="Check the sources listed, then ask again.",
                 gaps=[{"code": "NO_EVIDENCE_AVAILABLE", "message": text, "required": True, "severity": "error"}],
             )
-        text = f"No approved document covers this question. Searched: {searched}."
+        if any(gap.get("code") == "R_NO_MATCH" for gap in doc_no_data_gaps):
+            match_gap = next(gap for gap in doc_no_data_gaps if gap.get("code") == "R_NO_MATCH")
+            detail = str(match_gap.get("message") or "").strip()
+            text = f"No passage in the approved documents matched this question. Searched: {searched}."
+            if detail:
+                text = f"{text} {detail}"
+            return GroundedAnswer(
+                outcome="no_evidence",
+                text=text,
+                uncertainty="Approved documents exist in scope, but no passage met the retrieval threshold; no answer was generated.",
+                safe_next_step="Rephrase the question, or upload or approve the relevant document.",
+                gaps=[{"code": "R_NO_MATCH", "message": text, "source": "R", "required": True, "severity": "error"}],
+            )
+        scoped_detail = ""
+        if doc_no_data_gaps:
+            msg = str(doc_no_data_gaps[0].get("message") or "")
+            if "indexed_documents=" in msg or "approved_documents=" in msg:
+                scoped_detail = f" {msg}"
+        text = f"No approved document covers this question. Searched: {searched}.{scoped_detail}"
         return GroundedAnswer(
             outcome="no_evidence",
             text=text,

@@ -124,3 +124,34 @@ async def test_actual_replay_uses_stored_context_and_checks_current_membership(m
     state['session']['tenantId'] = 'tenant-a'
     state['listing']['items'] = []
     assert (await api.get(path, headers=headers)).status_code == 403
+
+
+def test_dead_host_identity_fallback_module_is_removed():
+    assert not (SERVICE / 'workbench_bindings' / 'identity.py').exists()
+
+
+@pytest.mark.parametrize('missing_switch', workbench_bindings.REQUIRED_PRODUCTION_SWITCHES)
+def test_production_startup_requires_all_cp05_security_switches(monkeypatch, missing_switch):
+    monkeypatch.setenv('TAAIB_WORKBENCH_ENVIRONMENT', 'production')
+    monkeypatch.setenv('TAAIB_WORKBENCH_AUDIT_STORE', 'memory')
+    for switch in workbench_bindings.REQUIRED_PRODUCTION_SWITCHES:
+        monkeypatch.setenv(switch, 'true')
+    monkeypatch.setenv(missing_switch, 'false')
+    with pytest.raises(RuntimeError, match=missing_switch):
+        workbench_bindings.build_platform_workbench_services()
+
+
+def test_production_app_import_fails_closed_when_workbench_mount_raises(monkeypatch):
+    monkeypatch.setenv('TAAIB_WORKBENCH_ENVIRONMENT', 'production')
+    for switch in workbench_bindings.REQUIRED_PRODUCTION_SWITCHES:
+        monkeypatch.setenv(switch, 'true')
+
+    def _boom():
+        raise RuntimeError('simulated workbench startup failure')
+
+    monkeypatch.setattr(workbench_bindings, 'build_platform_workbench_services', _boom)
+    spec = importlib.util.spec_from_file_location('ws_b_prod_mount_fail', SERVICE / 'app.py')
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    with pytest.raises(RuntimeError, match='simulated workbench startup failure'):
+        spec.loader.exec_module(module)

@@ -245,4 +245,6 @@ try:
     logging.getLogger(__name__).info("Five-Source Adapter Workbench successfully mounted at /rag/workbench")
 except Exception as _wb_exc:
     import logging
+    if (os.getenv("TAAIB_WORKBENCH_ENVIRONMENT") or "").strip().lower() == "production":
+        raise
     logging.getLogger(__name__).warning("Five-Source Adapter Workbench mount skipped: %s", _wb_exc)
