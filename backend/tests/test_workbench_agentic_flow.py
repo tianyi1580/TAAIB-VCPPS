@@ -416,6 +416,122 @@ async def test_saved_telemetry_replay_retains_exact_window_without_source_or_mod
     assert (flow[3]['telemetry_reader'].call_count, flow[4].call_count) == counts
 
 
+@pytest.fixture
+async def erp_flow(flow):
+    from backend.tests.erp_source_fixture import FakeERP, binding
+    from taaib_workbench.integration.erp_source5 import Source5Adapter
+    selected = binding().model_copy(update={'run_business_keys': {'run-a': binding().business_keys}})
+    server = FakeERP(selected)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server.handle)) as http:
+        adapter = Source5Adapter([selected], flow[2].identity, client=http)
+        infrastructure = flow[1].helpers.workbench_infrastructure()
+        infrastructure.invocation.adapters[SourceCode.ERP] = adapter
+        infrastructure.health.adapters[SourceCode.ERP] = adapter
+        yield flow, server
+
+
+async def test_erp_business_answer_uses_existing_agentic_path_and_audits_only_final_citations(erp_flow):
+    flow, server = erp_flow
+    flow[3]['model'] = 'The ERP demand record reports an open customer commitment [2].'
+    response = await ask(flow, question='What customer commitments does ERP report?')
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'answered', data['gaps']
+    item = next(item for item in data['evidence'] if item['source'] == 'E')
+    assert item['contributed'] and item['structured_data']['deploymentCode'] == 'SYNTHETIC-ERP'
+    assert item['structured_data']['realityClass'] == 'ACTUAL'
+    assert [trace['action'] for trace in data['trace'] if trace['source'] == 'E'] == ['invoke', 'rag-audit', 'usage']
+    callback = json.loads(next(req for req in server.requests if req.url.path.endswith('/rag-audit')).content)
+    assert callback['correlationId'] == data['correlation_id']
+    assert callback['evidenceReferences'] == [item['source_ref']]
+    assert 'What customer commitments' not in json.dumps(callback)
+    assert 'synthetic-erp-key' not in response.text
+    count, model_count = len(server.requests), flow[4].call_count
+    replay = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert replay.status_code == 200 and replay.json()['answer'] == data['answer']
+    assert len(server.requests) == count and flow[4].call_count == model_count
+    flow[3]['tenant'] = 'tenant-b'
+    assert (await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)).status_code == 403
+    assert len(server.requests) == count
+
+
+@pytest.mark.parametrize('failure', ['rag-audit', 'usage'])
+async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(erp_flow, failure):
+    flow, server = erp_flow
+    server.errors[failure] = 503
+    flow[3]['model'] = 'The demand record reports a customer commitment [2].'
+    response = await ask(flow, question='What customer commitments does ERP report?')
+    assert response.status_code == 200
+    data = response.json()
+    assert data['answer']['outcome'] == 'no_evidence'
+    assert not data['answer']['cited_evidence_ids']
+    assert not any(item['contributed'] for item in data['evidence'])
+    assert any(gap['code'] == 'ERP_AUDIT_FAILED' for gap in data['gaps'])
+    assert sum(req.url.path.endswith('/' + failure) for req in server.requests) == 1
+
+
+async def test_unused_erp_evidence_sends_no_callback(erp_flow):
+    flow, server = erp_flow
+    flow[3]['model'] = 'The selected line identity is available [1].'
+    response = await ask(flow, question='What customer commitments does ERP report?')
+    assert response.status_code == 200 and response.json()['answer']['outcome'] == 'no_evidence'
+    assert any(gap['code'] == 'ERP_REQUIRED_CITATION_MISSING' for gap in response.json()['gaps'])
+    assert not any(req.url.path.endswith(('/rag-audit', '/usage')) for req in server.requests)
+
+
+async def test_erp_local_field_policy_also_removes_summary_and_citation_copies(erp_flow):
+    from taaib_workbench.domain.models import SourcePolicyProfile
+    flow, server = erp_flow
+    infrastructure = flow[1].helpers.workbench_infrastructure()
+    await infrastructure.policy.store.put(SourcePolicyProfile(source=SourceCode.ERP, redact_fields=['OrderedQuantity']))
+    response = await ask(flow, question='What customer commitments does ERP report?')
+    assert response.status_code == 200
+    data = response.json()
+    assert data['answer']['outcome'] == 'no_evidence'
+    item = next(item for item in data['evidence'] if item['source'] == 'E')
+    assert item['rejected_reason'] == 'ERP_FIELD_POLICY_BLOCK'
+    assert item['citations'] == [] and 'SYNTHETIC-RECORD' not in json.dumps(item)
+    flow[4].assert_not_called()
+    assert not any(req.url.path.endswith(('/rag-audit', '/usage')) for req in server.requests)
+
+
+async def test_erp_policy_denial_is_blocked_not_reported_as_an_outage(erp_flow):
+    flow, server = erp_flow
+    server.errors['resources'] = 403
+    response = await ask(flow, question='What customer commitments does ERP report?')
+    data = response.json()
+    decision = next(item for item in data['plan']['decisions'] if item['source'] == 'E')
+    assert decision['state'] == 'blocked' and decision['policy_result'] == 'blocked'
+    assert any(gap['code'] == 'SOURCE_BLOCKED' and gap['source'] == 'E' for gap in data['gaps'])
+    flow[4].assert_not_called()
+
+
+async def test_q010_saved_run_includes_erp_demand_and_confirms_evidence_use(erp_flow):
+    flow, server = erp_flow
+    flow[3]['model'] = 'The ERP demand record provides customer commitments [4].'
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': flow[3]['window']}
+    response = await ask(flow, question='Is current plant operation putting business commitments at risk?', context=context)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'answered', data['gaps']
+    assert {item['source'] for item in data['evidence']} == {'A', 'T', 'D', 'E'}
+    assert any(item['source'] == 'E' and item['contributed'] for item in data['evidence'])
+    assert any(trace['action'] == 'rag-audit' and trace['status'] == 'success' for trace in data['trace'])
+
+
+@pytest.mark.parametrize('question,capability', [
+    ('What is the cost impact on business commitments?', 'get_financial_context'),
+    ('What inventory is available for our business commitments?', 'get_inventory_context'),
+    ('What maintenance work orders affect customer commitments?', 'get_maintenance_context'),
+])
+async def test_existing_director_selects_specific_erp_capability(flow, question, capability):
+    response = await flow[0].post('/rag/workbench/query/plan', headers=HEADERS,
+        json={'question': question, 'context': CONTEXT})
+    assert response.status_code == 200, response.text
+    decision = next(item for item in response.json()['plan']['decisions'] if item['source'] == 'E')
+    assert decision['selected'] and decision['capability'] == capability
+
+
 async def test_bucket_capacity_fails_closed_and_expires_only_workbench_jobs(flow, monkeypatch):
     monkeypatch.setenv('WORKBENCH_MAX_ACTIVE_JOBS', '1')
     first = (await ask(flow)).json()

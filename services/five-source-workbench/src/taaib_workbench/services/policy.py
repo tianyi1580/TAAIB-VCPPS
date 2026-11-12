@@ -151,6 +151,15 @@ class SourcePolicyService:
             if redacted:
                 clone.redaction_state = "redacted"
                 clone.policy_result = PolicyResultState.REDACTED
+                if item.source == SourceCode.ERP and item.structured_data.get("contractVersion") == "1.1":
+                    # Source-5 summaries/citations repeat business fields. A data-only
+                    # redaction must not leave those values in prompts or replay.
+                    clone.summary = "ERP evidence was withheld by the local field policy."
+                    clone.structured_data = {"contractVersion": "1.1"}
+                    clone.source_ref = "erp-source5:redacted"
+                    clone.source_record_id = clone.raw_reference = None
+                    clone.citations = []
+                    clone.rejected_reason = "ERP_FIELD_POLICY_BLOCK"
                 policy_events.append(PolicyDecision(
                     policy_id=f"source:{item.source.value}:redaction",
                     source=item.source,

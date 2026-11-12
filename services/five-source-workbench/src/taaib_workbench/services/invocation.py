@@ -148,6 +148,13 @@ class SourceInvocationManager:
                 source=decision.source, required=decision.required,
                 severity="error" if decision.required else "warning",
             ))
+        elif decision.source == SourceCode.ERP and trace.status == "blocked":
+            policy_decision.state = SourceLifecycleState.BLOCKED
+            policy_decision.policy_result = PolicyResultState.BLOCKED
+            policy_decision.eligible = EligibilityState.INELIGIBLE
+            gaps.append(GapRecord(code="SOURCE_BLOCKED", source=decision.source, required=decision.required,
+                message="ERP invocation was blocked by its binding or effective policy.",
+                severity="error" if decision.required else "warning"))
         else:
             policy_decision.state = SourceLifecycleState.UNAVAILABLE
             gaps.append(GapRecord(

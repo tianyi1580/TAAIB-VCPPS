@@ -2999,6 +2999,16 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                 gaps.extend(GapRecord.model_validate(g) for g in result.get("gaps", []))
             job.update_stage(WorkflowStage.ENFORCE.value)
             passed = self.enforcement.validate_workbench_answer(answer, released_ids)
+            from taaib_workbench.domain.enums import SourceCode
+            infrastructure = self.helpers.workbench_infrastructure()
+            erp = infrastructure.invocation.adapters.get(SourceCode.ERP)
+            if (passed and answer.outcome in {"answered", "extractive"}
+                    and callable(getattr(erp, "record_use", None))
+                    and any(decision.source == SourceCode.ERP and decision.selected and decision.required for decision in plan.decisions)
+                    and not any(item.source == SourceCode.ERP and item.evidence_id in answer.cited_evidence_ids for item in released)):
+                passed = False
+                gaps.append(GapRecord(code="ERP_REQUIRED_CITATION_MISSING", source=SourceCode.ERP,
+                    required=True, severity="error", message="The answer did not cite its required ERP business evidence."))
             policies.append(PolicyDecision(policy_id="existing-agentic-post-answer",
                 result="allowed" if passed else "blocked", reason_code="POST_ANSWER_ALLOWED" if passed else "POST_ANSWER_BLOCKED",
                 message="Existing Enforcement checked released answer references."))
@@ -3011,7 +3021,24 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                 item.contributed = item.evidence_id in cited
             for decision in plan.decisions:
                 decision.contributed = any(e.source == decision.source and e.contributed for e in evidence)
-            infrastructure = self.helpers.workbench_infrastructure()
+            # ERP callbacks record only the final validated cited set. Replay
+            # returns the retained record and never repeats external callbacks.
+            erp_evidence = [item for item in evidence if item.source == SourceCode.ERP and item.contributed]
+            if erp_evidence and callable(getattr(erp, "record_use", None)):
+                audit_traces, audit_gaps = await erp.record_use(context=context, actor=request.actor,
+                    correlation_id=correlation_id, evidence=erp_evidence)
+                traces.extend(audit_traces)
+                gaps.extend(audit_gaps)
+                policies.append(PolicyDecision(policy_id="erp-evidence-use", source=SourceCode.ERP,
+                    result="blocked" if audit_gaps else "allowed",
+                    reason_code="ERP_AUDIT_FAILED" if audit_gaps else "ERP_AUDIT_CONFIRMED",
+                    message="ERP evidence-use callbacks checked before answer release."))
+                if audit_gaps:
+                    answer = AnswerRecord(text="The answer was withheld because ERP evidence-use recording was not confirmed.", outcome="no_evidence")
+                    for item in evidence:
+                        item.contributed = False
+                    for decision in plan.decisions:
+                        decision.contributed = False
             response = QueryExecutionResponse(correlation_id=correlation_id,
                 request_id=request.request_id or new_request_id(), context=context,
                 availability=availability, plan=plan, trace=traces, evidence=evidence,
