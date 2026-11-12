@@ -433,6 +433,14 @@ async def _execute_against_client(
         "all_answered_citations_subset_of_evidence": all(
             r["citations_valid"] and r["cited_count"] >= 1 for r in answered_rows
         ),
+        # A valid synthetic saved window must answer Q006. Generic matrix
+        # assertions also accept safe refusals, which can hide a broken T binding.
+        # External environments may legitimately have no telemetry available.
+        "synthetic_q006_answered_with_telemetry": llm_calls is None or (
+            canonical_replays.get("Q006", {}).get("outcome") == "answered"
+            and canonical_replays["Q006"]["evidence_sources"] == ["A", "T"]
+            and canonical_replays["Q006"]["cited_count"] >= 1
+        ),
         "answered_count": len(answered_rows),
         "refused_with_explicit_gap_count": len(refusal_rows),
         "canonical_same_tenant_replay_200": all(

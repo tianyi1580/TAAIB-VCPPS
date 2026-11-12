@@ -57,7 +57,7 @@ def _ids(value) -> list[str]:
 
 def _number(value):
     if value is None:
-        return None
+        raise ValueError("Missing telemetry aggregate")
     number = float(value)
     if not math.isfinite(number):
         raise ValueError("Non-finite telemetry aggregate")
@@ -165,13 +165,16 @@ def read_window_summaries(context: TelemetryEvidenceContext, record: dict) -> di
                    row["process_area_id"], row["machine_id"], row["signal_type"], row["signal_id"]]
             if not row["signal_id"] or int(row["points"]) <= 0:
                 raise ValueError("Invalid telemetry series")
+            minimum, maximum, mean = (_number(row[key]) for key in ("min_value", "max_value", "mean_value"))
+            if not minimum <= mean <= maximum:
+                raise ValueError("Inconsistent telemetry aggregate")
             items.append({
                 "id": hashlib.sha256(repr(key).encode()).hexdigest(),
                 "process_area_id": row["process_area_id"], "machine_id": row["machine_id"],
                 "machine_name": str(row.get("machine_name") or "").strip() or None,
                 "signal_id": row["signal_id"], "signal_type": row["signal_type"],
-                "points": int(row["points"]), "min": _number(row["min_value"]),
-                "max": _number(row["max_value"]), "mean": _number(row["mean_value"]),
+                "points": int(row["points"]), "min": minimum,
+                "max": maximum, "mean": mean,
                 "unit": None, "first_observed_at": first.isoformat(), "observed_at": observed.isoformat(),
                 "data_age_seconds": age, "freshness_status": "stale" if age > max_age else "current",
             })

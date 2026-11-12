@@ -141,7 +141,8 @@ async def test_source_gaps_stop_before_reasoning_and_remain_inspectable(flow, ca
     assert flow[0].bucket_store.get_job(result["job_id"])
 
 
-@pytest.mark.parametrize("case", ["wrong_source", "wrong_context", "future", "duplicate", "invalid_mean", "nan"])
+@pytest.mark.parametrize("case", ["wrong_source", "wrong_context", "future", "duplicate", "invalid_mean", "nan",
+    "duplicate_id", "boolean_count", "boolean_measurement", "blank_id", "string_truncation", "invalid_scope"])
 async def test_invalid_upstream_evidence_never_reaches_reasoning(flow, case):
     payload = flow[1]["packet"]
     if case == "wrong_source": payload["source"] = "unknown"
@@ -149,12 +150,26 @@ async def test_invalid_upstream_evidence_never_reaches_reasoning(flow, case):
     elif case == "future": payload["items"][0]["observed_at"] = (NOW+timedelta(days=1)).isoformat()
     elif case == "duplicate": payload["items"] *= 2
     elif case == "invalid_mean": payload["items"][0]["mean"] = 100
+    elif case == "duplicate_id": payload["items"].append({**payload["items"][0], "signal_id": "other-signal"})
+    elif case == "boolean_count": payload["items"][0]["points"] = True
+    elif case == "boolean_measurement": payload["items"][0]["mean"] = True
+    elif case == "blank_id": payload["items"][0]["id"] = " "
+    elif case == "string_truncation": payload["truncated"] = "false"
+    elif case == "invalid_scope": payload["scope"] = {"machine_ids": [" "]}
     else: payload["items"][0]["mean"] = "NaN"
     with pytest.raises(HTTPException) as exc:
         await explain(flow)
     assert exc.value.status_code == 502
     flow[3].assert_not_called()
     assert not flow[0].bucket_store.jobs
+
+
+async def test_verified_machine_name_is_preserved_in_saved_explain_evidence(flow):
+    flow[1]["packet"]["items"][0]["machine_name"] = "Synthetic Rinser"
+    result = await explain(flow)
+    assert result["success"]
+    item = result["source_evidence"]["items"][0]
+    assert (item["machine_id"], item["machine_name"]) == ("M1", "Synthetic Rinser")
 
 
 @pytest.mark.parametrize("patch", [{"cited_evidence_ids": []}, {"cited_evidence_ids": ["unknown"]},
