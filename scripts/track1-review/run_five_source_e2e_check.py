@@ -83,7 +83,8 @@ def build_multi_source_host_app(
                 "min": 41.2,
                 "max": 48.6,
                 "mean": 44.5,
-                "unit": "degC",
+                # Production telemetry has no approved engineering-unit mapping.
+                "unit": None,
                 "first_observed_at": start.isoformat(),
                 "observed_at": now.isoformat(),
             }

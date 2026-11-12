@@ -186,7 +186,7 @@ def test_unresolved_saved_scope_never_reads_database(database, patch):
 
 
 @pytest.mark.parametrize("index,value", [(6, START - timedelta(seconds=1)), (6, NOW + timedelta(days=1)),
-    (9, float("nan")), (3, ""), (4, 0)])
+    (9, float("nan")), (9, None), (7, None), (8, None), (9, 100.0), (8, -1.0), (3, ""), (4, 0)])
 def test_malformed_evidence_is_not_released(database, index, value):
     row = deepcopy(ROW)
     row[index] = value

@@ -20,6 +20,7 @@ from backend.app.workbench_api import mount_agentic_workbench
 from backend.app.workbench_runtime import build_workbench_infrastructure
 from taaib_workbench.adapters.transport import TransportResponse
 from taaib_workbench.domain.enums import SourceCode
+from taaib_workbench.domain.models import ContextSpine
 from taaib_workbench.integration.mount import mount_workbench
 from taaib_workbench.integration.ws_a_security import WsASecurity
 from taaib_workbench.services.execution import WorkbenchExecutionService
@@ -349,6 +350,70 @@ async def test_saved_telemetry_failure_blocks_answer_in_shared_flow(flow, case):
     flow[4].assert_not_called()
     if case == 'window_mismatch':
         flow[3]['telemetry_reader'].assert_not_called()
+
+
+@pytest.mark.parametrize('case', [
+    'invalid_mean', 'duplicate_series', 'duplicate_id', 'first_outside_window',
+    'first_after_last', 'fractional_count', 'boolean_count', 'boolean_measurement',
+    'blank_id', 'invalid_scope', 'string_truncation', 'unknown_unit',
+])
+async def test_invalid_saved_telemetry_is_withheld_before_workbench_model(flow, case):
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': deepcopy(flow[3]['window'])}
+    packet = flow[3]['telemetry_packet']
+    item = packet['items'][0]
+    if case == 'invalid_mean':
+        item['mean'] = 100
+    elif case == 'duplicate_series':
+        packet['items'].append({**item, 'id': 'series-b'})
+    elif case == 'duplicate_id':
+        packet['items'].append({**item, 'signal_id': 'other-signal'})
+    elif case == 'first_outside_window':
+        item['first_observed_at'] = (datetime.fromisoformat(context['time_window']['start']) - timedelta(seconds=1)).isoformat()
+    elif case == 'first_after_last':
+        item['first_observed_at'] = (datetime.fromisoformat(item['observed_at']) + timedelta(seconds=1)).isoformat()
+    elif case == 'fractional_count':
+        item['points'] = 1.5
+    elif case == 'boolean_count':
+        item['points'] = True
+    elif case == 'boolean_measurement':
+        item['mean'] = True
+    elif case == 'blank_id':
+        item['id'] = ' '
+    elif case == 'invalid_scope':
+        packet['scope'] = {'machine_ids': 'M1'}
+    elif case == 'string_truncation':
+        packet['truncated'] = 'false'
+    else:
+        item['unit'] = 'invented-unit'
+    response = await ask(flow, question='What is happening right now?', context=context)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['answer']['outcome'] == 'no_evidence'
+    assert not any(item['source'] == 'T' for item in data['evidence'])
+    trace = next(item for item in data['trace'] if item['source'] == 'T')
+    assert trace['error_code'] == 'TELEMETRY_INVALID_EVIDENCE'
+    flow[4].assert_not_called()
+
+
+async def test_saved_telemetry_replay_retains_exact_window_without_source_or_model_reread(flow):
+    flow[3]['model'] = 'Observed mean 1 with unknown units [2].'
+    context = {**CONTEXT, 'run_id': 'run-a', 'time_window': deepcopy(flow[3]['window'])}
+    data = (await ask(flow, question='What is happening right now?', context=context)).json()
+    assert data['answer']['outcome'] == 'answered'
+    item = next(item for item in data['evidence'] if item['source'] == 'T')
+    expected = ContextSpine.model_validate(context).model_dump(mode='json')
+    assert item['context'] == expected
+    assert item['structured_data']['time_window'] == expected['time_window']
+    assert item['structured_data']['min'] == 0
+    counts = (flow[3]['telemetry_reader'].call_count, flow[4].call_count)
+    replay = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert replay.status_code == 200
+    assert replay.json()['evidence'] == data['evidence']
+    assert replay.json()['answer'] == data['answer']
+    assert (flow[3]['telemetry_reader'].call_count, flow[4].call_count) == counts
+    flow[3]['lines'] = []
+    assert (await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)).status_code == 403
+    assert (flow[3]['telemetry_reader'].call_count, flow[4].call_count) == counts
 
 
 async def test_bucket_capacity_fails_closed_and_expires_only_workbench_jobs(flow, monkeypatch):

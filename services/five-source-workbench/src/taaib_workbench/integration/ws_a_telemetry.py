@@ -91,22 +91,49 @@ class WsATelemetryAdapter(SourceAdapter):
             raise ValueError("Invalid evidence list")
         if payload["status"] not in {"returned", "no_data"} or (payload["status"] == "no_data") != (not records):
             raise ValueError("Invalid evidence status")
+        if not isinstance(payload["truncated"], bool):
+            raise ValueError("Invalid coverage flag")
+        scope = payload["scope"]
+        if not isinstance(scope, dict) or any(
+            not isinstance(values, list) or any(not isinstance(value, str) or not value.strip() for value in values)
+            for values in scope.values()
+        ):
+            raise ValueError("Invalid saved scope")
+        if isinstance(payload["freshness_limit_seconds"], bool):
+            raise ValueError("Invalid freshness policy")
         limit = float(payload["freshness_limit_seconds"])
         if not math.isfinite(limit) or limit <= 0:
             raise ValueError("Invalid freshness policy")
         now = datetime.now(timezone.utc)
         output = []
+        seen_ids, seen_series = set(), set()
         for record in records:
+            if any(not isinstance(record[key], str) or not record[key].strip()
+                   for key in ("id", "signal_id", "observed_at", "first_observed_at")):
+                raise ValueError("Invalid series identity or timestamp")
             observed = datetime.fromisoformat(record["observed_at"].replace("Z", "+00:00"))
-            if observed.utcoffset() is None or not context.time_window.start <= observed <= context.time_window.end or observed > now:
+            first = datetime.fromisoformat(record["first_observed_at"].replace("Z", "+00:00"))
+            if (first.utcoffset() is None or observed.utcoffset() is None
+                    or not context.time_window.start <= first <= observed <= context.time_window.end or observed > now):
                 raise ValueError("Invalid observation time")
             age = (now - observed).total_seconds()
             stale = age > limit
-            if record["signal_type"] not in {"sensor", "actuator"} or not record["signal_id"] or int(record["points"]) <= 0:
+            if (record["signal_type"] not in {"sensor", "actuator"}
+                    or type(record["points"]) is not int or record["points"] <= 0):
                 raise ValueError("Invalid series")
+            for key in ("process_area_id", "machine_id"):
+                if record.get(key) is not None and (not isinstance(record[key], str) or not record[key].strip()):
+                    raise ValueError("Invalid series scope")
+            series = (record.get("process_area_id"), record.get("machine_id"), record["signal_type"], record["signal_id"])
+            if record["id"] in seen_ids or series in seen_series:
+                raise ValueError("Duplicate series identity")
+            seen_ids.add(record["id"])
+            seen_series.add(series)
             for key in ("min", "max", "mean"):
-                if record[key] is None or not math.isfinite(float(record[key])):
+                if type(record[key]) not in {int, float} or not math.isfinite(record[key]):
                     raise ValueError("Invalid measurement")
+            if not record["min"] <= record["mean"] <= record["max"] or record.get("unit") is not None:
+                raise ValueError("Invalid aggregate or unverified unit")
             gaps = ["STALE_TELEMETRY"] if stale else []
             if payload.get("truncated"):
                 gaps.append("TELEMETRY_SERIES_LIMIT")

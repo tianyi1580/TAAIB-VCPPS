@@ -16,15 +16,16 @@ from .agentic_helpers import Helper
 
 class SavedSeries(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    id: str = Field(min_length=1)
-    signal_id: str = Field(min_length=1)
+    id: str = Field(min_length=1, pattern=r"\S")
+    signal_id: str = Field(min_length=1, pattern=r"\S")
     signal_type: Literal["sensor", "actuator"]
     process_area_id: str | None = None
     machine_id: str | None = None
-    points: int = Field(gt=0)
-    min: float
-    max: float
-    mean: float
+    machine_name: str | None = None
+    points: int = Field(gt=0, strict=True)
+    min: float = Field(strict=True)
+    max: float = Field(strict=True)
+    mean: float = Field(strict=True)
     unit: None = None  # The source has no established engineering-unit mapping.
     first_observed_at: AwareDatetime
     observed_at: AwareDatetime
@@ -37,8 +38,8 @@ class SavedTelemetryPacket(BaseModel):
     source_ref: Literal["sensor_telemetry"]
     status: Literal["returned", "no_data"]
     items: list[SavedSeries] = Field(max_length=50)
-    truncated: bool
-    freshness_limit_seconds: float = Field(gt=0)
+    truncated: bool = Field(strict=True)
+    freshness_limit_seconds: float = Field(gt=0, strict=True)
     scope: dict[str, list[str]]
 
     def gaps(self) -> list[str]:
@@ -106,8 +107,10 @@ class SavedTelemetryHelper(Helper):
                    or item.observed_at > now or not item.min <= item.mean <= item.max for item in packet.items):
                 raise ValueError("Invalid observation")
             keys = [(item.process_area_id, item.machine_id, item.signal_type, item.signal_id) for item in packet.items]
-            if len(keys) != len(set(keys)):
+            if len(keys) != len(set(keys)) or len({item.id for item in packet.items}) != len(packet.items):
                 raise ValueError("Duplicate series identity")
+            if any(not value.strip() for values in packet.scope.values() for value in values):
+                raise ValueError("Invalid saved scope")
             return packet
         except (ValueError, TypeError, KeyError) as exc:
             raise HTTPException(502, detail="TELEMETRY_INVALID_EVIDENCE") from exc
