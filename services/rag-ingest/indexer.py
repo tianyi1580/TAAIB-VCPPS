@@ -52,6 +52,10 @@ class QdrantIndexer:
         for start in range(0, len(points), UPSERT_BATCH):
             self._request("PUT", self._path("/points") + "?wait=true", {"points": points[start:start + UPSERT_BATCH]})
 
+    def set_approval(self, doc_id: str, approval: str) -> None:
+        self._request("POST", self._path("/points/payload") + "?wait=true",
+                      {"payload": {"approval_status": approval}, "filter": _doc_filter(doc_id)})
+
     def delete_doc(self, doc_id: str) -> None:
         self._request("POST", self._path("/points/delete") + "?wait=true", {"filter": _doc_filter(doc_id)})
 

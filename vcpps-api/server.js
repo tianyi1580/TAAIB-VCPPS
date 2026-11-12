@@ -538,11 +538,12 @@ function resolveDocTypeRoute(docType, skuId) {
     return { route: 'machinery', idShort: safeIdShort || 'Document' };
 }
 
-async function fetchSubmodelFiles(submodelId) {
+async function fetchSubmodelFiles(submodelId, strict = false) {
     try {
         const encodedSmId = encodeBase64Url(submodelId);
         const res = await axios.get(`${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements`);
         const elements = Array.isArray(res.data && res.data.result) ? res.data.result : (Array.isArray(res.data) ? res.data : []);
+        if (strict && !Array.isArray(res.data) && !Array.isArray(res.data?.result)) throw new Error("Invalid BaSyx listing");
         const metaMap = {};
 
         for (const el of elements) {
@@ -579,6 +580,7 @@ async function fetchSubmodelFiles(submodelId) {
                 };
             });
     } catch (_err) {
+        if (strict) throw _err;
         return [];
     }
 }
@@ -2002,7 +2004,7 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
         const grouped = {};
         const all = [];
         for (const entry of entries) {
-            const docsForSubmodel = await fetchSubmodelFiles(entry.submodelId);
+            const docsForSubmodel = await fetchSubmodelFiles(entry.submodelId, req.query.strict === "true");
             const mapped = docsForSubmodel.map((d) => ({ ...d, section: entry.section, skuId: entry.skuId || null }));
             grouped[entry.submodelId] = mapped;
             all.push(...mapped);
@@ -2010,6 +2012,11 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
 
         return res.json({
             vcppsId,
+            ...(req.query.strict === "true" ? {
+                complete: true,
+                tenantId: doc.payload.tenantId,
+                aasShellId: `https://tiemaccorporation.com/ids/AAS/SimulationAAS_${submodels.suffix}`,
+            } : {}),
             availableSkuIds: skuList,
             submodels: entries,
             count: all.length,

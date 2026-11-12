@@ -1,8 +1,7 @@
 """
 rag-ingest command line.
 
-This version implements `sync` in fixture mode (`--source`) and `status`. The live
-vcpps-api source and the `approve`, `retire` and `reindex` commands follow later.
+Sync fixture or live documents, inspect status and manage document reviews.
 
 Exit codes: 0 OK, 1 at least one document failed, 2 configuration or service error,
 3 the source belongs to another tenant or vCPPS.
@@ -24,6 +23,8 @@ from parser_odl import OdlParser
 from pipeline import sync
 from registry import MemoryStore, MongoStore
 from source_fixture import ScopeError, load_fixture
+from source_live import load_live
+from registry import utc_now
 from tokens import ApproxTokenCounter
 
 EXIT_CONFIG = 2
@@ -54,6 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
     status_cmd = commands.add_parser("status", help="print the document registry of one vCPPS")
     status_cmd.add_argument("--vcpps", required=True)
     status_cmd.add_argument("--tenant")
+    for name in ("approve", "retire"):
+        command = commands.add_parser(name)
+        command.add_argument("--doc", required=True)
+        command.add_argument("--by", required=True)
+        if name == "approve":
+            command.add_argument("--reject", action="store_true")
     return parser
 
 
@@ -63,7 +70,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         settings = Settings.from_env()
         if args.command == "sync":
             return _sync(args, settings)
-        return _status(args, settings)
+        if args.command == "status":
+            return _status(args, settings)
+        return _review(args, settings)
     except ScopeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_SCOPE
@@ -77,10 +86,8 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
         raise ConfigError("--approve needs --by <email>")
     if (args.approx_tokens or args.offline) and not args.dry_run:
         raise ConfigError("--approx-tokens and --offline are only allowed with --dry-run")
-    if args.source is None:
-        raise ConfigError("the live vcpps-api source is not implemented yet; pass --source <fixture folder>")
-
-    sources = load_fixture(args.source, args.tenant, args.vcpps)
+    sources = (load_fixture(args.source, args.tenant, args.vcpps) if args.source is not None
+               else load_live(args.tenant, args.vcpps, settings.max_file_mb * 1024 * 1024))
     store = MemoryStore() if args.offline else _mongo(settings)
     embedder = EmbeddingsClient(settings.embeddings_url, settings.embedding_dim)
     indexer = QdrantIndexer(settings.qdrant_url, settings.qdrant_collection, settings.embedding_dim)
@@ -106,6 +113,34 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
     print(json.dumps(result.counts))
     _print_table(result.documents)
     return result.exit_code
+
+
+def _review(args, settings):
+    store = _mongo(settings)
+    index = QdrantIndexer(settings.qdrant_url, settings.qdrant_collection, settings.embedding_dim)
+    doc = store.get_document(args.doc)
+    if not args.by.strip() or not doc:
+        raise ConfigError("an existing document and reviewer are required")
+    now = utc_now()
+    if args.command == "retire":
+        if doc["status"] == "superseded":
+            raise ConfigError("document is already superseded")
+        store.update_document(args.doc, {"status": "retired", "retired_by": args.by, "updated_at": now})
+        store.update_cards(args.doc, {"status": "retired"})
+        index.delete_doc(args.doc)
+    else:
+        if doc["status"] != "indexed":
+            raise ConfigError("only indexed documents can be reviewed")
+        approval = "rejected" if args.reject else "approved"
+        fields = {"approval_status": approval, "approved_by": args.by, "approved_at": now, "updated_at": now}
+        if args.reject:
+            store.update_document(args.doc, fields)
+        store.update_cards(args.doc, {"approval_status": approval})
+        index.set_approval(args.doc, approval)
+        if not args.reject:
+            store.update_document(args.doc, fields)
+    print(f"{args.command} completed for {args.doc}")
+    return 0
 
 
 def _status(args: argparse.Namespace, settings: Settings) -> int:
