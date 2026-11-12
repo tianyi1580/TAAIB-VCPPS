@@ -968,7 +968,33 @@ def score_live_forecast_frame(
     *,
     horizon_seconds: Optional[int] = None,
 ) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
-    feature_df, target_col, target_mode = _build_feature_frame(gold_df)
+    if gold_df.empty:
+        return None, {
+            "status": "empty_gold_frame",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": "Gold dataframe is empty.",
+        }
+    raw_scoped_ok, raw_scoped_status = _validate_scoped_frame(gold_df)
+    if not raw_scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": f"Forecast input rows do not match a single scoped run context: {raw_scoped_status}",
+        }
+    try:
+        feature_df, target_col, target_mode = _build_feature_frame(gold_df)
+    except ValueError as exc:
+        return None, {
+            "status": "sparse_or_invalid_target_window",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": str(exc),
+        }
     df = _to_training_rows(feature_df)
     if df.empty:
         return None, {

@@ -119,6 +119,16 @@ def _summarize_descriptive_data(
     return " ".join(parts)
 
 
+DEFAULT_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS = 86400.0
+
+
+def _env_truthy(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
     """Read-only saved-run adapter for Source D across Anomaly, Forecast, PdM, and GRASP+RL artifacts."""
 
@@ -128,6 +138,8 @@ class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
         *,
         client: httpx.AsyncClient | None = None,
         base_url: str | None = None,
+        freshness_limit_seconds: float | None = None,
+        reject_stale: bool | None = None,
     ) -> None:
         if isinstance(security_or_client, WsASecurity):
             self.security: WsASecurity | None = security_or_client
@@ -137,6 +149,17 @@ class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
             self.security = None
             self.client = security_or_client if isinstance(security_or_client, httpx.AsyncClient) else client
             resolved_base_url = base_url or os.getenv("WS_A_BASE_URL", "http://ws-a:8000")
+        env_limit = os.getenv("TAAIB_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS")
+        self.freshness_limit_seconds: float = (
+            float(freshness_limit_seconds)
+            if freshness_limit_seconds is not None
+            else (float(env_limit) if env_limit not in (None, "") else DEFAULT_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS)
+        )
+        self.reject_stale: bool = (
+            bool(reject_stale)
+            if reject_stale is not None
+            else _env_truthy("TAAIB_DESCRIPTIVE_REJECT_STALE", default=False)
+        )
         super().__init__(transport=HttpJsonTransport(), base_url=resolved_base_url)
 
     def _active_endpoint(self) -> tuple[httpx.AsyncClient | None, str]:
@@ -309,7 +332,19 @@ class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
             trace.error_code = exc.code
             trace.safe_message = exc.code
             return [], trace
-        except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        except ValueError as exc:
+            if str(exc) == "D_SAVED_RUN_STALE":
+                trace.status = "unavailable"
+                trace.error_code = "D_SAVED_RUN_STALE"
+                trace.safe_message = (
+                    f"Selected saved descriptive run exceeded freshness limit ({int(self.freshness_limit_seconds)}s)"
+                )
+                return [], trace
+            trace.status = "unavailable"
+            trace.error_code = "D_SAVED_EVIDENCE_UNAVAILABLE"
+            trace.safe_message = "Selected-run evidence is missing, unavailable or unauthorized"
+            return [], trace
+        except (httpx.HTTPError, TypeError, KeyError):
             trace.status = "unavailable"
             trace.error_code = "D_SAVED_EVIDENCE_UNAVAILABLE"
             trace.safe_message = "Selected-run evidence is missing, unavailable or unauthorized"
@@ -507,12 +542,23 @@ class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
         observed = _parse_dt(pipeline.get("updated_at") if pipeline else meta.get("evidence_saved_at"))
         if observed is None or observed.tzinfo is None:
             raise ValueError("D_PROVENANCE_TIME_REQUIRED")
+        data_age_seconds = max(0.0, (utc_now() - observed).total_seconds())
+        is_stale = data_age_seconds > self.freshness_limit_seconds
+        data["freshness_limit_seconds"] = int(self.freshness_limit_seconds)
+        data["freshness_status"] = "stale" if is_stale else "fresh"
+        if is_stale and self.reject_stale:
+            raise ValueError("D_SAVED_RUN_STALE")
         summary_text = _summarize_descriptive_data(
             run_id=context.run_id,
             capability=capability,
             data=data,
             provenance_modes=provenance_modes,
         )
+        if is_stale:
+            summary_text = (
+                f"{summary_text} Freshness: stale saved run "
+                f"(age={int(data_age_seconds)}s > limit={int(self.freshness_limit_seconds)}s)."
+            )
         return [
             EvidenceEnvelope(
                 evidence_id=new_evidence_id(),
@@ -524,7 +570,7 @@ class SavedRunDescriptiveAdapter(DescriptiveAIAdapter):
                 context=context,
                 freshness_class=FreshnessClass.CACHED,
                 observed_at=observed,
-                data_age_seconds=max(0.0, (utc_now() - observed).total_seconds()),
+                data_age_seconds=data_age_seconds,
                 eligibility=EligibilityState.ELIGIBLE,
                 summary=summary_text,
                 structured_data=data,

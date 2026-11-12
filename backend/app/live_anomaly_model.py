@@ -35,6 +35,22 @@ _METADATA_COLUMNS = {
     "schema_version",
 }
 _GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id")
+_MIN_ROWS_FOR_ANOMALY_SCORING = 3
+_MIN_FEATURE_COVERAGE = 0.25
+
+
+def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
+    invariant_cols = ("tenant_id", "vcpps_id", "stream_id", "run_id")
+    for col in invariant_cols:
+        if col not in df.columns:
+            continue
+        tokens = df[col].dropna().astype(str).str.strip()
+        if tokens.empty:
+            continue
+        distinct = tokens[tokens != ""].drop_duplicates()
+        if len(distinct) > 1:
+            return False, f"scope_mismatch:{col}:{len(distinct)}"
+    return True, "ok"
 
 
 def live_model_exists() -> bool:
@@ -395,6 +411,41 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "detail": "Gold dataframe is empty.",
         }
 
+    scoped_ok, scoped_status = _validate_scoped_frame(gold_df)
+    if not scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenance_mode": "unavailable",
+            "detail": f"Anomaly input rows do not match a single scoped run context: {scoped_status}",
+        }
+
+    ts_col = "bucket_start_utc" if "bucket_start_utc" in gold_df.columns else ("bucket_ts" if "bucket_ts" in gold_df.columns else None)
+    if ts_col is None:
+        return None, {
+            "status": "no_valid_time_rows",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe lacks bucket_start_utc and bucket_ts columns.",
+        }
+    parsed_ts = pd.to_datetime(gold_df[ts_col], utc=True, errors="coerce")
+    valid_mask = parsed_ts.notna()
+    if not bool(valid_mask.any()):
+        return None, {
+            "status": "no_valid_time_rows",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe contains no parseable UTC bucket timestamps.",
+        }
+    if int(valid_mask.sum()) < _MIN_ROWS_FOR_ANOMALY_SCORING:
+        return None, {
+            "status": "insufficient_data",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Need at least {_MIN_ROWS_FOR_ANOMALY_SCORING} valid Gold buckets to score anomaly detection; "
+                f"received {int(valid_mask.sum())}."
+            ),
+            "requiredRows": _MIN_ROWS_FOR_ANOMALY_SCORING,
+            "receivedRows": int(valid_mask.sum()),
+        }
+
     bundle = joblib.load(_MODEL_PATH)
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in gold_df.columns]
@@ -406,8 +457,26 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "missingCount": len(missing),
         }
 
-    df = gold_df.copy()
-    df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    df = gold_df.loc[valid_mask].copy()
+    df["_bucket_sort_ts"] = parsed_ts.loc[valid_mask]
+    numeric_features = df[feature_cols].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    coverage = float(numeric_features.notna().mean().mean()) if feature_cols else 0.0
+    if coverage < _MIN_FEATURE_COVERAGE:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Insufficient non-null anomaly feature coverage ({coverage:.3f} < {_MIN_FEATURE_COVERAGE:.3f}); "
+                "refusing to fabricate zero-filled scores."
+            ),
+            "featureCoverage": round(coverage, 6),
+        }
+
+    df[feature_cols] = numeric_features.fillna(0.0)
+    if "regime" not in df.columns:
+        df["regime"] = "TRANSIENT"
+    else:
+        df["regime"] = df["regime"].fillna("TRANSIENT").astype(str)
     scaler: StandardScaler = bundle["scaler"]
     X = scaler.transform(df[feature_cols].values)
     scores = bundle["model"].score_samples(X)
@@ -425,7 +494,8 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
     df["is_anomaly"] = (df["anomaly_prob"] >= df["threshold"]).astype(int)
     df["model_used"] = "LIVE_INFLUX_IF"
 
-    latest = df.sort_values("bucket_start_utc" if "bucket_start_utc" in df.columns else "bucket_ts").iloc[-1]
+    latest = df.sort_values("_bucket_sort_ts").iloc[-1]
+    df = df.drop(columns=["_bucket_sort_ts"])
     provenance_mode = str(bundle.get("provenance_mode") or "validated_model_artifact")
     summary = {
         "status": "ok",

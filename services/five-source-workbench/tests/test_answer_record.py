@@ -196,3 +196,78 @@ def test_other_payload_shapes_are_unchanged():
     assert evidence[0].summary == "plain"
     assert evidence[0].citations[0].page == 2
 
+
+def test_rag_normalizer_populates_document_file_uri_with_page_anchor():
+    evidence = normalize(
+        {
+            "results": [{"chunk_id": "chunk-1", "doc_id": "doc-1", "score": 0.81, "card": CARD}],
+            "searched_scope": {"tenant_id": "tenant-a", "vcpps_id": CONTEXT.vcpps_id},
+        }
+    )
+    assert evidence[0].citations[0].uri == f"/intelligence/rag/documents/doc-1/file?vcpps_id={CONTEXT.vcpps_id}#page=3"
+    assert evidence[0].citations[1].uri == f"/intelligence/rag/documents/doc-1/file?vcpps_id={CONTEXT.vcpps_id}#page=4"
+
+
+async def test_configured_rag_adapter_distinguishes_no_scoped_evidence_vs_no_match():
+    from taaib_workbench.adapters.configured import CapabilityBinding, ConfiguredSourceAdapter
+    from taaib_workbench.adapters.transport import TransportResponse
+    from taaib_workbench.domain.enums import EligibilityState, SourceCode
+    from taaib_workbench.domain.models import ActorContext, SourceDecision
+    from taaib_workbench.services.invocation import SourceInvocationManager
+    from taaib_workbench.services.policy import InMemoryPolicyStore, SourcePolicyService
+
+    class _FakeTransport:
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def execute(self, _req):
+            return TransportResponse(ok=True, status_code=200, data=self.payload)
+
+    binding = CapabilityBinding(capability="search", method="POST", path="/rag/search")
+    decision = SourceDecision(
+        source=SourceCode.RAG_DOCUMENTS,
+        selected=True,
+        required=True,
+        capability="search",
+        eligible=EligibilityState.ELIGIBLE,
+        reason_code="R_REQUIRED_MANUAL",
+        rationale="Manual lookup requires approved plant documents.",
+    )
+    policy = SourcePolicyService(InMemoryPolicyStore())
+
+    empty_scope_adapter = ConfiguredSourceAdapter(
+        source=SourceCode.RAG_DOCUMENTS,
+        display_name="RAG Documents",
+        capabilities=["search"],
+        base_url="http://ws-d:8000",
+        transport=_FakeTransport({"results": [], "searched_scope": {"indexed_documents": 0, "approved_documents": 0}}),
+        normalizer=RAGDocumentNormalizer(),
+        bindings={"search": binding},
+    )
+    mgr_empty = SourceInvocationManager({SourceCode.RAG_DOCUMENTS: empty_scope_adapter}, policy)
+    _, ev_empty, trace_empty, _, gaps_empty = await mgr_empty._invoke_one(
+        decision, context=CONTEXT, actor=ActorContext(user_id="u1"), correlation_id="c1"
+    )
+    assert ev_empty == []
+    assert trace_empty.error_code == "R_NO_SCOPED_EVIDENCE"
+    assert gaps_empty[0].code == "R_NO_SCOPED_EVIDENCE"
+    assert "approved_documents=0" in gaps_empty[0].message
+
+    no_match_adapter = ConfiguredSourceAdapter(
+        source=SourceCode.RAG_DOCUMENTS,
+        display_name="RAG Documents",
+        capabilities=["search"],
+        base_url="http://ws-d:8000",
+        transport=_FakeTransport({"results": [], "searched_scope": {"indexed_documents": 3, "approved_documents": 2}}),
+        normalizer=RAGDocumentNormalizer(),
+        bindings={"search": binding},
+    )
+    mgr_nomatch = SourceInvocationManager({SourceCode.RAG_DOCUMENTS: no_match_adapter}, policy)
+    _, ev_nomatch, trace_nomatch, _, gaps_nomatch = await mgr_nomatch._invoke_one(
+        decision, context=CONTEXT, actor=ActorContext(user_id="u1"), correlation_id="c2"
+    )
+    assert ev_nomatch == []
+    assert trace_nomatch.error_code == "R_NO_MATCH"
+    assert gaps_nomatch[0].code == "R_NO_MATCH"
+    assert "2 approved document(s)" in gaps_nomatch[0].message
+

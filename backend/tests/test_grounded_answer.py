@@ -66,6 +66,22 @@ def test_required_document_miss_makes_no_llm_call_even_with_other_evidence(servi
     assert answer.outcome == "no_evidence"
 
 
+def test_r_no_match_gap_preserves_approved_document_counts_without_llm_call(service):
+    gaps = [
+        {
+            "code": "R_NO_MATCH",
+            "source": "R",
+            "required": True,
+            "message": "Selected source RAG_DOCUMENTS returned no matching passage: No passage met retrieval threshold across 2 approved document(s) (3 indexed).",
+        }
+    ]
+    answer, generate = compose(service, [AAS], gaps)
+    generate.assert_not_called()
+    assert answer.outcome == "no_evidence"
+    assert answer.gaps[0]["code"] == "R_NO_MATCH"
+    assert "2 approved document(s)" in answer.text
+
+
 def test_required_document_miss_blocks_even_with_other_plant_evidence(service):
     telemetry = {"evidence_id": "t1", "source": "T", "summary": "Pressure rose at 10:00."}
     gaps = [{"code": "SOURCE_NO_DATA", "source": "R", "required": True, "message": "Documents returned no evidence"}]

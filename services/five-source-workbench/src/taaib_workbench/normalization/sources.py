@@ -1,3 +1,9 @@
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import quote, urlencode
+
 from taaib_workbench.domain.enums import FreshnessClass, SourceCode
 from .base import FlexibleEvidenceNormalizer
 
@@ -76,13 +82,27 @@ class DescriptiveAINormalizer(FlexibleEvidenceNormalizer):
     default_freshness = FreshnessClass.NEAR_REAL_TIME
 
 
+_DOC_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$")
+
+
+def _document_citation_uri(doc_id: Any, vcpps_id: str | None, page: Any) -> str | None:
+    raw_doc = str(doc_id or "").strip()
+    raw_vcpps = str(vcpps_id or "").strip()
+    if not raw_doc or not raw_vcpps or not _DOC_ID_RE.match(raw_doc):
+        return None
+    query = urlencode({"vcpps_id": raw_vcpps})
+    anchor = f"#page={page}" if isinstance(page, int) and not isinstance(page, bool) and page > 0 else ""
+    return f"/intelligence/rag/documents/{quote(raw_doc, safe='')}/file?{query}{anchor}"
+
+
 class RAGDocumentNormalizer(FlexibleEvidenceNormalizer):
     source = SourceCode.RAG_DOCUMENTS
     default_freshness = FreshnessClass.INDEXED
 
     def normalize(self, *, payload, capability, context, correlation_id, source_ref):
+        vcpps_id = getattr(context, "vcpps_id", None)
         return super().normalize(
-            payload=self._flatten_passages(payload),
+            payload=self._flatten_passages(payload, vcpps_id=vcpps_id),
             capability=capability,
             context=context,
             correlation_id=correlation_id,
@@ -90,7 +110,7 @@ class RAGDocumentNormalizer(FlexibleEvidenceNormalizer):
         )
 
     @classmethod
-    def _flatten_passages(cls, payload):
+    def _flatten_passages(cls, payload, *, vcpps_id: str | None = None):
         """Lift passage text, score and page citations out of the retrieval response.
 
         `/rag/search` nests each passage under `card`; `/rag/cards` returns the cards directly.
@@ -99,28 +119,48 @@ class RAGDocumentNormalizer(FlexibleEvidenceNormalizer):
             return payload
         flattened = dict(payload)
         if isinstance(payload.get("results"), list):
-            flattened["results"] = [cls._flatten_hit(hit) for hit in payload["results"]]
+            flattened["results"] = [cls._flatten_hit(hit, vcpps_id=vcpps_id) for hit in payload["results"]]
         if isinstance(payload.get("cards"), list):
-            flattened["cards"] = [cls._passage(card) if isinstance(card, dict) else card for card in payload["cards"]]
+            flattened["cards"] = [
+                cls._passage(card, vcpps_id=vcpps_id) if isinstance(card, dict) else card
+                for card in payload["cards"]
+            ]
         return flattened
 
     @classmethod
-    def _flatten_hit(cls, hit):
+    def _flatten_hit(cls, hit, *, vcpps_id: str | None = None):
         if not isinstance(hit, dict) or not isinstance(hit.get("card"), dict):
             return hit
-        return cls._passage(hit["card"], chunk_id=hit.get("chunk_id"), score=hit.get("score"))
+        return cls._passage(
+            hit["card"],
+            chunk_id=hit.get("chunk_id"),
+            score=hit.get("score"),
+            vcpps_id=vcpps_id,
+        )
 
     @staticmethod
-    def _passage(card, *, chunk_id=None, score=None):
+    def _passage(card, *, chunk_id=None, score=None, vcpps_id: str | None = None):
         title = str(card.get("doc_title") or card.get("filename") or "document")
         version = card.get("doc_version")
         label = f"{title} {version}" if version else title
-        source_ref = str(card.get("doc_id") or title)
-        citations = [
-            {"label": label, "source_ref": source_ref, "page": location.get("page"), "bbox": location.get("bbox")}
-            for location in card.get("locations") or []
-            if isinstance(location, dict)
-        ] or [{"label": label, "source_ref": source_ref}]
+        raw_doc_id = card.get("doc_id")
+        source_ref = str(raw_doc_id or title)
+        citations = []
+        for location in card.get("locations") or []:
+            if not isinstance(location, dict):
+                continue
+            page = location.get("page")
+            uri = _document_citation_uri(raw_doc_id, vcpps_id, page)
+            entry = {"label": label, "source_ref": source_ref, "page": page, "bbox": location.get("bbox")}
+            if uri:
+                entry["uri"] = uri
+            citations.append(entry)
+        if not citations:
+            uri = _document_citation_uri(raw_doc_id, vcpps_id, None)
+            fallback = {"label": label, "source_ref": source_ref}
+            if uri:
+                fallback["uri"] = uri
+            citations = [fallback]
         passage = {**card, "citations": citations, "id": chunk_id or card.get("_id") or card.get("chunk_id")}
         if score is not None:
             passage["score"] = score

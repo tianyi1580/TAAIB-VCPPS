@@ -131,9 +131,20 @@ class SourceInvocationManager:
                 item.returned = True
         elif trace.status == "no_data":
             policy_decision.state = SourceLifecycleState.NO_DATA
+            gap_code = (
+                trace.error_code
+                if decision.source == SourceCode.RAG_DOCUMENTS and trace.error_code in {"R_NO_SCOPED_EVIDENCE", "R_NO_MATCH"}
+                else "SOURCE_NO_DATA"
+            )
+            if gap_code == "R_NO_MATCH" and trace.safe_message:
+                gap_message = f"Selected source {decision.source.name} returned no matching passage: {trace.safe_message}"
+            elif gap_code == "R_NO_SCOPED_EVIDENCE" and trace.safe_message:
+                gap_message = f"Selected source {decision.source.name} returned no scoped evidence: {trace.safe_message}"
+            else:
+                gap_message = f"Selected source {decision.source.name} returned no scoped evidence."
             gaps.append(GapRecord(
-                code="SOURCE_NO_DATA",
-                message=f"Selected source {decision.source.name} returned no scoped evidence.",
+                code=gap_code,
+                message=gap_message,
                 source=decision.source, required=decision.required,
                 severity="error" if decision.required else "warning",
             ))

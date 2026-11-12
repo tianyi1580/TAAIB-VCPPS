@@ -6,7 +6,6 @@ variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
   MONGO_ADMIN_USER: "taaib-mongo-admin"
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
-  MONGO_ADMIN_USER: "taaib-mongo-admin"
 
 # ==========================================
 # Automated Test & Security Stage (W-03)
@@ -29,7 +28,13 @@ security:dependency-scan:
   script:
     - mkdir -p reports
     - pip-audit -r backend/requirements.txt --format json -o reports/pip-audit-backend.json || true
-    - cd frontend && npm audit --json > ../reports/npm-audit.json 2>&1 || true
+    - pip-audit -r services/ws-b-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-b.json || true
+    - pip-audit -r services/ws-c-agentic-orchestration/requirements.txt --format json -o reports/pip-audit-ws-c.json || true
+    - pip-audit -r services/ws-d-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-d.json || true
+    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/pip-audit-rag-ingest.json || true
+    - pip-audit -r services/embeddings/requirements.txt --format json -o reports/pip-audit-embeddings.json || true
+    - cd frontend && npm audit --omit=dev --json > ../reports/npm-audit-prod.json || true
+    - npm audit --json > ../reports/npm-audit.json 2>&1 || true
   artifacts:
     when: always
     paths:
@@ -40,7 +45,7 @@ test:backend-and-rag:
   image: python:3.11-slim
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
-    - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic
+    - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic mongomock
     # ws-d pins older FastAPI, pandas and httpx than the backend, so it gets its own environment.
     - python -m venv /opt/ws-d-venv
     - /opt/ws-d-venv/bin/pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements-test.txt
@@ -48,18 +53,32 @@ test:backend-and-rag:
   script:
     - echo "Running backend unit and contract tests..."
     # The worker tests leave RUN_COMPUTE_EXECUTOR=worker behind; pin the in-process mode the job tests expect.
-    - RUN_COMPUTE_EXECUTOR=thread PYTHONPATH=.:services/five-source-workbench/src pytest backend/tests -o asyncio_mode=auto --junitxml=reports/backend-junit.xml
-    # These pin an older FastAPI than the backend tests need, so they are installed after the backend tests.
+    - PYTHON_DOTENV_DISABLED=1 RUN_COMPUTE_EXECUTOR=thread PYTHONPATH=.:services/five-source-workbench/src pytest backend/tests -o asyncio_mode=auto --junitxml=reports/backend-junit.xml
+    - echo "Running ws-b boundary and startup tests..."
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=.:services/five-source-workbench/src:services/ws-b-knowledge-rag pytest services/ws-b-knowledge-rag/tests -o asyncio_mode=auto --junitxml=reports/ws-b-junit.xml
+    - echo "Running Track 1 review scanner and license inventory tests..."
+    - PYTHON_DOTENV_DISABLED=1 pytest scripts/track1-review/tests --junitxml=reports/track1-review-junit.xml
+    - echo "Running W-05 offline legacy route golden regression (12/12)..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-regression/run.py
+    - echo "Running actual ws-c 100-row Director source-selection matrix..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_director_matrix.py --out-dir reports/director
+    - echo "Running DG-03 offline model trainer smoke test and MIG-15/MIG-16 contract checks..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts
+    - echo "Running representative 5-source end-to-end HTTP verification..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_five_source_e2e_check.py --out reports/five-source-e2e
+    # These pin an older FastAPI than the backend tests need, so they are installed after the backend/ws-b/E2E suites.
     - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
     - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
     - echo "Running RAG ingestion unit tests..."
-    - PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
     - echo "Running RAG embeddings unit tests..."
-    - PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
     - echo "Running ws-d knowledge rag unit and retrieval tests..."
-    - /opt/ws-d-venv/bin/pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
+    - PYTHON_DOTENV_DISABLED=1 /opt/ws-d-venv/bin/pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
   artifacts:
     when: always
+    paths:
+      - reports/
     reports:
       junit: reports/*.xml
 
@@ -94,6 +113,7 @@ test:frontend:
     - npm ci
     - npm run test:workbench
     - npm run build
+    - npm audit --omit=dev
   artifacts:
     paths:
       - frontend/dist/

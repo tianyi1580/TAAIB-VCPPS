@@ -116,3 +116,68 @@ async def test_missing_saved_run_is_not_replaced_by_latest():
             correlation_id="c",
         )
     assert not ev and trace.status == "unavailable"
+
+
+async def test_stale_saved_run_attribution_and_strict_reject_mode():
+    def host(req):
+        if req.url.path.startswith("/internal/"):
+            return httpx.Response(200, json=SAVED)
+        if req.url.path == "/api/dashboard":
+            return httpx.Response(
+                200,
+                json={
+                    "zoneStatus": [{"severity": "high", "zoneName": "Mixing"}],
+                    "insight": {"summary": "Anomaly detected in Mixing."},
+                    "meta": {
+                        "run_compute_partial": False,
+                        "model_execution_status": {"anomaly_detection": "executed"},
+                        "evidence_saved_at": "2025-01-01T00:00:00Z",
+                        "grasp_rl_artifacts": ARTIFACT,
+                    },
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "tenant": "tenant-a",
+                "vcpps": "line-01",
+                "run_id": "run-1",
+                "updated_at": "2025-01-01T00:00:00Z",
+                "gold": {
+                    "grasp_rl_artifacts": ARTIFACT,
+                    "live_anomaly_model": {
+                        "status": "ok",
+                        "provenance_mode": "validated_model_artifact",
+                    },
+                },
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(host)) as client:
+        # Default mode attributes staleness honestly in structured_data and summary without hiding historical runs.
+        adapter = SavedRunDescriptiveAdapter(client, freshness_limit_seconds=3600, reject_stale=False)
+        ev, trace = await adapter.invoke(
+            capability="describe_behavior",
+            context=CONTEXT,
+            actor=ActorContext(user_id="user"),
+            parameters={},
+            correlation_id="corr-stale-attr",
+        )
+        assert len(ev) == 1
+        assert trace.status == "success"
+        assert ev[0].structured_data["freshness_status"] == "stale"
+        assert ev[0].structured_data["freshness_limit_seconds"] == 3600
+        assert "stale saved run" in ev[0].summary
+
+        # Strict mode rejects stale saved runs with explicit D_SAVED_RUN_STALE error code.
+        strict_adapter = SavedRunDescriptiveAdapter(client, freshness_limit_seconds=3600, reject_stale=True)
+        ev_strict, trace_strict = await strict_adapter.invoke(
+            capability="describe_behavior",
+            context=CONTEXT,
+            actor=ActorContext(user_id="user"),
+            parameters={},
+            correlation_id="corr-stale-reject",
+        )
+        assert ev_strict == []
+        assert trace_strict.status == "unavailable"
+        assert trace_strict.error_code == "D_SAVED_RUN_STALE"

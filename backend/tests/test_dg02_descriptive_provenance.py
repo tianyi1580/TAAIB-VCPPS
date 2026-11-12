@@ -150,10 +150,19 @@ def test_forecast_runtime_baseline_vs_validated_artifact_and_strict_gate(tmp_pat
     assert scored_df is None
     assert summary["status"] == "unvalidated_or_incompatible_forecast_artifact"
 
-    # DG-03 offline CLI validates all three models with validated_model_artifact provenance.
+    # DG-03 offline CLI validates all three models with validated_model_artifact provenance
+    # and verifies MIG-15/MIG-16 empty, sparse, missing-timestamp, and multi-scope contracts.
     cli_out = tmp_path / "offline_validated"
-    manifest = run_training_pipeline(gold_df=gold_df, silver_long_df=silver_long_df, output_dir=cli_out)
+    manifest = run_training_pipeline(
+        gold_df=gold_df,
+        silver_long_df=silver_long_df,
+        output_dir=cli_out,
+        verify_contracts=True,
+    )
     assert manifest["provenance_mode"] == "validated_model_artifact"
     for name in ("anomaly_detection", "predictive_maintenance", "forecasting"):
         assert manifest["models"][name]["provenance_mode"] == "validated_model_artifact"
         assert manifest["models"][name]["score_status"] == "ok"
+    contract_checks = manifest["mig15_mig16_contract_checks"]
+    assert contract_checks["passed"] is True
+    assert contract_checks["checked_cases"] == 15

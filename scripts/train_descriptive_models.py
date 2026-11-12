@@ -138,11 +138,82 @@ def _restore_model_paths(module: Any, originals: dict[str, Any]) -> None:
             setattr(module, attr, value)
 
 
+def _verify_mig15_mig16_contracts(
+    *,
+    gold_df: pd.DataFrame,
+    silver_long_df: pd.DataFrame,
+    live_anomaly_model: Any,
+    live_pdm_model: Any,
+    live_forecast_model: Any,
+) -> dict[str, Any]:
+    """Exercise MIG-15/MIG-16 empty, sparse, missing-timestamp, and multi-scope contracts."""
+    empty_gold = gold_df.iloc[0:0].copy()
+    empty_silver = silver_long_df.iloc[0:0].copy()
+
+    multi_gold = gold_df.copy()
+    multi_gold.loc[multi_gold.index[-1], "vcpps_id"] = "foreign-line"
+    multi_silver = silver_long_df.copy()
+    multi_silver.loc[multi_silver.index[-1], "vcpps_id"] = "foreign-line"
+
+    sparse_gold = gold_df.iloc[:2].copy()
+    nan_feature_gold = gold_df.copy()
+    for col in nan_feature_gold.columns:
+        if col not in {"tenant_id", "vcpps_id", "stream_id", "run_id", "bucket_ts", "bucket_start_utc", "regime"}:
+            nan_feature_gold[col] = np.nan
+
+    sparse_silver = silver_long_df.copy()
+    sparse_silver["missing_ratio"] = 0.96
+    one_bucket_silver = silver_long_df[silver_long_df["bucket_ts"] == silver_long_df["bucket_ts"].iloc[0]].copy()
+
+    no_ts_gold = gold_df.drop(columns=["bucket_ts", "bucket_start_utc"], errors="ignore")
+    no_ts_silver = silver_long_df.drop(columns=["bucket_ts", "bucket_start_utc"], errors="ignore")
+
+    checks = {
+        "anomaly_empty": live_anomaly_model.score_live_gold_frame(empty_gold)[1]["status"],
+        "anomaly_scope_mismatch": live_anomaly_model.score_live_gold_frame(multi_gold)[1]["status"],
+        "anomaly_no_timestamps": live_anomaly_model.score_live_gold_frame(no_ts_gold)[1]["status"],
+        "anomaly_too_few_rows": live_anomaly_model.score_live_gold_frame(sparse_gold)[1]["status"],
+        "anomaly_sparse_features": live_anomaly_model.score_live_gold_frame(nan_feature_gold)[1]["status"],
+        "pdm_empty": live_pdm_model.score_live_pdm_frame(empty_silver)[1]["status"],
+        "pdm_scope_mismatch": live_pdm_model.score_live_pdm_frame(multi_silver)[1]["status"],
+        "pdm_no_timestamps": live_pdm_model.score_live_pdm_frame(no_ts_silver)[1]["status"],
+        "pdm_sparse_signals": live_pdm_model.score_live_pdm_frame(sparse_silver)[1]["status"],
+        "pdm_single_bucket": live_pdm_model.score_live_pdm_frame(one_bucket_silver)[1]["status"],
+        "forecast_empty": live_forecast_model.score_live_forecast_frame(empty_gold)[1]["status"],
+        "forecast_scope_mismatch": live_forecast_model.score_live_forecast_frame(multi_gold)[1]["status"],
+        "forecast_no_timestamps": live_forecast_model.score_live_forecast_frame(no_ts_gold)[1]["status"],
+        "forecast_too_few_rows": live_forecast_model.score_live_forecast_frame(sparse_gold)[1]["status"],
+        "forecast_sparse_target": live_forecast_model.score_live_forecast_frame(nan_feature_gold)[1]["status"],
+    }
+    expected = {
+        "anomaly_empty": "empty_gold_frame",
+        "anomaly_scope_mismatch": "scope_validation_failed",
+        "anomaly_no_timestamps": "no_valid_time_rows",
+        "anomaly_too_few_rows": "insufficient_data",
+        "anomaly_sparse_features": "sparse_feature_coverage",
+        "pdm_empty": "empty_silver_frame",
+        "pdm_scope_mismatch": "scope_validation_failed",
+        "pdm_no_timestamps": "empty_machine_bucket_frame",
+        "pdm_sparse_signals": "sparse_feature_coverage",
+        "pdm_single_bucket": "insufficient_data",
+        "forecast_empty": "empty_gold_frame",
+        "forecast_scope_mismatch": "scope_validation_failed",
+        "forecast_no_timestamps": "sparse_or_invalid_target_window",
+        "forecast_too_few_rows": "insufficient_data",
+        "forecast_sparse_target": "sparse_or_invalid_target_window",
+    }
+    mismatches = {k: {"actual": checks[k], "expected": expected[k]} for k in expected if checks[k] != expected[k]}
+    if mismatches:
+        raise RuntimeError(f"MIG-15/MIG-16 contract verification failed: {mismatches}")
+    return {"passed": True, "checked_cases": len(expected), "statuses": checks}
+
+
 def run_training_pipeline(
     *,
     gold_df: pd.DataFrame,
     silver_long_df: pd.DataFrame,
     output_dir: Path | None = None,
+    verify_contracts: bool = False,
 ) -> dict[str, Any]:
     from backend.app import live_anomaly_model, live_forecast_model, live_pdm_model
 
@@ -173,6 +244,17 @@ def run_training_pipeline(
             gold_df,
             horizon_seconds=3600,
         )
+        contract_report = (
+            _verify_mig15_mig16_contracts(
+                gold_df=gold_df,
+                silver_long_df=silver_long_df,
+                live_anomaly_model=live_anomaly_model,
+                live_pdm_model=live_pdm_model,
+                live_forecast_model=live_forecast_model,
+            )
+            if verify_contracts
+            else None
+        )
 
         manifest = {
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -196,6 +278,8 @@ def run_training_pipeline(
                 },
             },
         }
+        if contract_report is not None:
+            manifest["mig15_mig16_contract_checks"] = contract_report
         manifest_dir = output_dir if output_dir is not None else (REPO_ROOT / "backend" / "models")
         manifest_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = manifest_dir / "training_manifest.json"
@@ -224,23 +308,42 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run offline training + validation against a deterministic synthetic dataset in an isolated directory.",
     )
+    parser.add_argument(
+        "--verify-contracts",
+        action="store_true",
+        help="Verify MIG-15/MIG-16 empty, sparse, missing-timestamp, and multi-scope input contracts on all 3 models.",
+    )
     args = parser.parse_args(argv)
 
     if args.smoke_test:
         gold_df, silver_long_df = _build_synthetic_frames()
         if args.output_dir is not None:
-            manifest = run_training_pipeline(gold_df=gold_df, silver_long_df=silver_long_df, output_dir=args.output_dir)
+            manifest = run_training_pipeline(
+                gold_df=gold_df,
+                silver_long_df=silver_long_df,
+                output_dir=args.output_dir,
+                verify_contracts=args.verify_contracts,
+            )
         else:
             with tempfile.TemporaryDirectory(prefix="dg03_smoke_") as tmp:
                 manifest = run_training_pipeline(
                     gold_df=gold_df,
                     silver_long_df=silver_long_df,
                     output_dir=Path(tmp),
+                    verify_contracts=args.verify_contracts,
                 )
-        print(json.dumps({"status": "ok", "mode": "smoke_test", "provenance_mode": manifest["provenance_mode"], "models": {
-            name: {"provenance_mode": info["provenance_mode"], "score_status": info["score_status"]}
-            for name, info in manifest["models"].items()
-        }}, indent=2))
+        payload: dict[str, Any] = {
+            "status": "ok",
+            "mode": "smoke_test",
+            "provenance_mode": manifest["provenance_mode"],
+            "models": {
+                name: {"provenance_mode": info["provenance_mode"], "score_status": info["score_status"]}
+                for name, info in manifest["models"].items()
+            },
+        }
+        if "mig15_mig16_contract_checks" in manifest:
+            payload["mig15_mig16_contract_checks"] = manifest["mig15_mig16_contract_checks"]
+        print(json.dumps(payload, indent=2))
         return 0
 
     if not args.gold_parquet or not args.silver_long_parquet:
@@ -248,7 +351,12 @@ def main(argv: list[str] | None = None) -> int:
 
     gold_df = pd.read_parquet(args.gold_parquet)
     silver_long_df = pd.read_parquet(args.silver_long_parquet)
-    manifest = run_training_pipeline(gold_df=gold_df, silver_long_df=silver_long_df, output_dir=args.output_dir)
+    manifest = run_training_pipeline(
+        gold_df=gold_df,
+        silver_long_df=silver_long_df,
+        output_dir=args.output_dir,
+        verify_contracts=args.verify_contracts,
+    )
     print(json.dumps({"status": "ok", "manifest_path": manifest["manifest_path"], "provenance_mode": manifest["provenance_mode"]}, indent=2))
     return 0
 

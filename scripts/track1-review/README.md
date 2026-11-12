@@ -34,7 +34,8 @@ D resolves `ContextSpine.run_id` to an authorized saved contract, then reads `/a
 - Source URL overrides and `TAAIB_SOURCE_CAPABILITY_BINDINGS_JSON` are applied in ws-c. Existing A/R defaults remain in the shared bindings JSON. T/E remain unconfigured until their owning integrations supply reviewed bindings.
 - `WORKBENCH_EVIDENCE_TOKEN_BUDGET=4096`. If ws-c `EMBEDDINGS_URL` is configured, Booster uses its `/tokenize`; on tokenizer failure it rebuilds the packet under a conservative UTF-8 byte budget and labels the unit honestly. This is an evidence budget, not a promise about the full LLM context window.
 - `LLM_VERIFY_TLS=true` controls the existing LLM call. Workbench source TLS must also remain verified.
-- Set `TAAIB_WORKBENCH_ENVIRONMENT=production` in ws-b to make a failed mount a startup error. Factory identity/context checks are always required. Set both documented REQUIRE flags and `TAAIB_WORKBENCH_VERIFY_TLS=true` explicitly for production review.
+- Set `TAAIB_WORKBENCH_ENVIRONMENT=production` in ws-b to make a failed mount or any unset/false `CP05 §9` security switch (`TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER`, `TAAIB_WORKBENCH_VERIFY_TLS`) a fail-closed startup error (`assert_production_security_switches`). Factory identity/context checks are always required, and the legacy unbound `workbench_bindings/identity.py` fallback has been removed.
+- `SavedRunDescriptiveAdapter` (`D`) stamps `freshness_status` (`fresh` vs `stale` against `TAAIB_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS`, default `86400`s) and supports strict stale rejection (`TAAIB_DESCRIPTIVE_REJECT_STALE=true` -> `D_SAVED_RUN_STALE`). Offline model training (`scripts/train_descriptive_models.py --smoke-test --verify-contracts`) validates 15 `MIG-15`/`MIG-16` empty, sparse, missing-timestamp, and multi-scope input contracts across Anomaly, PdM, and Forecasting.
 - Set `TAAIB_RELEASE_VERSION` on ws-a and the corresponding `TAAIB_WORKBENCH_RELEASE_VERSION` on ws-b to the reviewed release label. `/intelligence/health` forwards ws-a's additive release field; default `unreleased` never claims a deployment release.
 - Replay and workbench Buckets: `TAAIB_WORKBENCH_AUDIT_STORE=mongo`, `TAAIB_WORKBENCH_MONGO_DATABASE=plant_knowledge`, service-specific `TAAIB_WORKBENCH_MONGO_URI` credentials. Bootstrap indexes/validators after review; ordinary ingestion sync no longer creates Mongo indexes or requires index-administrator privileges.
 
@@ -65,12 +66,17 @@ PYTHONPATH=services/embeddings /tmp/track1-wsd/bin/python -m pytest services/emb
 
 /tmp/track1-implementation/bin/python scripts/track1-regression/run.py
 /tmp/track1-implementation/bin/python scripts/track1-review/run_director_matrix.py --out-dir /tmp/track1-reports/director
+/tmp/track1-implementation/bin/python scripts/train_descriptive_models.py --smoke-test --verify-contracts
+/tmp/track1-implementation/bin/python scripts/track1-review/run_five_source_e2e_check.py --out /tmp/track1-reports/five-source-e2e
+/tmp/track1-implementation/bin/python scripts/track1-review/run_full_matrix_execute.py --include-seed-erp-sim --out-dir /tmp/track1-reports/matrix-100-http
+/tmp/track1-implementation/bin/python scripts/track1-review/verify_tianyi_sprint3_gates.py --out-dir /tmp/track1-reports/tianyi-gates
 /tmp/track1-implementation/bin/python services/five-source-workbench/scripts/run_question_matrix.py --mode fixture --out-dir /tmp/track1-reports/matrix
 /tmp/track1-implementation/bin/python services/five-source-workbench/scripts/run_failure_permutations.py --out-dir /tmp/track1-reports/failures
 /tmp/track1-implementation/bin/python scripts/workbench-answer-check/run.py --out /tmp/track1-http-review
 python scripts/security_scan.py
+python scripts/track1-review/inventory_licenses.py
 /tmp/track1-implementation/bin/python services/five-source-workbench/scripts/security_audit.py
-(cd frontend && npm ci && npm run test:workbench && npm run build)
+(cd frontend && npm ci && npm run test:workbench && npm run build && npm audit --omit=dev)
 ```
 
 The HTTP harness binds localhost ports 19000-19003 and runs temporary processes and stand-in stores, never Docker provisioning. Its default LLM and embeddings are fake; `--real-stores` and `--real-llm` require separately approved environments. Do not use those modes automatically. The 20-question stand-in result does not establish real document recall or live LLM correctness.

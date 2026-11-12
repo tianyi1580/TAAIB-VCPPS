@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
+from typing import Mapping
 
 import httpx
 
@@ -18,9 +20,34 @@ from .utils import normalize_source_code
 
 logger = logging.getLogger(__name__)
 
+REQUIRED_PRODUCTION_SWITCHES = (
+    "TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY",
+    "TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER",
+    "TAAIB_WORKBENCH_VERIFY_TLS",
+)
+
+
+def assert_production_security_switches(environ: Mapping[str, str] | None = None) -> None:
+    """Enforce CP05 §9 / DEP-01 fail-closed startup switches when running in production."""
+    env = os.environ if environ is None else environ
+    env_mode = (env.get("TAAIB_WORKBENCH_ENVIRONMENT") or "").strip().lower()
+    if env_mode != "production":
+        return
+    missing = [
+        name
+        for name in REQUIRED_PRODUCTION_SWITCHES
+        if (env.get(name) or "").strip().lower() not in {"1", "true", "yes", "on"}
+    ]
+    if missing:
+        raise RuntimeError(
+            "Production startup requires explicit true CP05 §9 security switches: "
+            + ", ".join(missing)
+        )
+
 
 def build_platform_workbench_services(*, host_client: httpx.AsyncClient | None = None, agentic_client: httpx.AsyncClient | None = None) -> WorkbenchServices:
     """Build WorkbenchServices configured for the TAAIB platform stack."""
+    assert_production_security_switches()
     bindings_file = Path(__file__).resolve().parent / "bindings.json"
     source_bindings = {}
     base_urls = {}
