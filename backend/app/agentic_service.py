@@ -2682,13 +2682,23 @@ Respond with ONLY valid JSON (no markdown, no extra text):
   "next_checks": ["follow-up action"]
 }}"""
 
-        saved_ids = [getattr(item, "source_record_id", "") for item in getattr(evidence, "telemetry_summaries", [])]
-        saved_ids = [item for item in saved_ids if item]
+        saved_refs = {
+            f"T{index}": (getattr(item, "source_record_id", ""), getattr(item, "sensor_id", ""))
+            for index, item in enumerate(
+                (item for item in getattr(evidence, "telemetry_summaries", []) if getattr(item, "source_record_id", "")), start=1)
+        }
+        saved_ids = [record_id for record_id, _ in saved_refs.values()]
         if saved_ids:
+            # The answer model cuts long replies off, and a cut-off reply is rejected below. Record IDs are long,
+            # so the model cites short references, which are mapped back to the record IDs before Enforcement.
             prompt += (
                 "\nThis request has verified observation aggregates only. Describe these observations and their saved window; "
                 "units, standard deviation, trend, health and cause are unknown. Return likely_causes as an empty list. "
-                "Include cited_evidence_ids as a non-empty list selected only from: " + json.dumps(saved_ids)
+                "Long replies are cut off and rejected, so keep the whole JSON under 900 characters: what_happened at most "
+                "3 sentences, each evidence_summary value at most 20 words, at most 2 assumptions and 2 next_checks of one "
+                "short sentence each. Include cited_evidence_ids as a non-empty list of the short references of the "
+                "observations you used, never the long record IDs. Short reference of each source_record_id: "
+                + json.dumps({ref: {"source_record_id": record_id, "signal": signal} for ref, (record_id, signal) in saved_refs.items()})
             )
 
         response_text = self._call_llm(prompt)
@@ -2700,6 +2710,11 @@ Respond with ONLY valid JSON (no markdown, no extra text):
             result = json.loads(text)
             if not isinstance(result, dict):
                 raise ValueError("Saved telemetry requires an output object")
+            cited = result.get("cited_evidence_ids")
+            if isinstance(cited, list):
+                # An unknown reference is kept as it is, so Enforcement still rejects it.
+                mapped = [saved_refs[item][0] if isinstance(item, str) and item in saved_refs else item for item in cited]
+                result["cited_evidence_ids"] = [item for index, item in enumerate(mapped) if item not in mapped[:index]]
             return result
         return self._parse_json_from_response(response_text)
 

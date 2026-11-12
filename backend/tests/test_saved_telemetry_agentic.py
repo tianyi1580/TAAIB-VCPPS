@@ -167,6 +167,24 @@ async def test_existing_enforcement_rejects_bad_citations_or_unsupported_diagnos
     flow[0].storygame.format_final_response.assert_not_called()
 
 
+async def test_model_cites_short_references_that_map_to_record_ids(flow):
+    service, state, reader, model, enforce = flow
+    state["answer"]["cited_evidence_ids"] = ["T1", "T1"]
+    result = await explain(flow)
+    assert result["success"], result
+    assert result["output"]["cited_evidence_ids"] == ["series-a"]
+    assert result["output"]["technical_details"]["evidence_ids"] == ["series-a"]
+    prompt = model.call_args.args[0]
+    assert '"T1": {"source_record_id": "series-a"' in prompt and "never the long record IDs" in prompt
+
+
+async def test_unknown_short_reference_is_rejected_by_enforcement(flow):
+    flow[1]["answer"]["cited_evidence_ids"] = ["T9"]
+    result = await explain(flow)
+    assert result["success"] is False and result["output"]["stage"] == "enforce"
+    assert any(check["check"] == "saved_telemetry_grounding" for check in result["output"]["enforcement_report"]["failed_checks"])
+
+
 async def test_model_outage_releases_no_fabricated_diagnosis(flow):
     flow[3].side_effect = RuntimeError("synthetic-secret-should-not-escape")
     result = await explain(flow)
