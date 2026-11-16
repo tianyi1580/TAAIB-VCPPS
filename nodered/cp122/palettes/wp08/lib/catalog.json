@@ -1,0 +1,326 @@
+[
+  {
+    "id": "D01",
+    "category": "EDGE_CASE",
+    "label": "Two components required, one missing",
+    "requirement": "No production; unmet component visible; no alternative substitution"
+  },
+  {
+    "id": "D02",
+    "category": "EDGE_CASE",
+    "label": "Integer SKU output with fractional solver proposal",
+    "requirement": "Reject or valid bounded rounding with ledger-safe remainder"
+  },
+  {
+    "id": "D03",
+    "category": "EDGE_CASE",
+    "label": "Two finished SKUs produced by one assembly operation",
+    "requirement": "Distinct SKU histories and one atomic transition"
+  },
+  {
+    "id": "D04",
+    "category": "EDGE_CASE",
+    "label": "Two SKU orders share one machine/group",
+    "requirement": "No double capacity; stable priority/fair-share"
+  },
+  {
+    "id": "D05",
+    "category": "EDGE_CASE",
+    "label": "Partial lot, scrap, rework and resend",
+    "requirement": "No duplicate lot or double accounting"
+  },
+  {
+    "id": "D06",
+    "category": "EDGE_CASE",
+    "label": "Batch gate interrupted at threshold",
+    "requirement": "No early/repeated release; existing legacy test preserved"
+  },
+  {
+    "id": "D07",
+    "category": "EDGE_CASE",
+    "label": "Grouped serial equipment requires all members",
+    "requirement": "A stage fault blocks release only as policy specifies"
+  },
+  {
+    "id": "D08",
+    "category": "EDGE_CASE",
+    "label": "Flexible alternate equipment with changeover",
+    "requirement": "Only eligible member receives work; changeover cost counted"
+  },
+  {
+    "id": "C01",
+    "category": "EDGE_CASE",
+    "label": "Two required fluids at controlled blend ratio",
+    "requirement": "Each feed rate independently constrained; correct output blend"
+  },
+  {
+    "id": "C02",
+    "category": "EDGE_CASE",
+    "label": "Variable density with volume and mass units",
+    "requirement": "No invalid dimension summation; explicit conversions"
+  },
+  {
+    "id": "C03",
+    "category": "EDGE_CASE",
+    "label": "Joint product and byproduct outlet with different IDs",
+    "requirement": "Distinct balanced outputs, independent destinations"
+  },
+  {
+    "id": "C04",
+    "category": "EDGE_CASE",
+    "label": "Full product tank, open byproduct outlet",
+    "requirement": "Process hold/diversion per approved rule; no lost material"
+  },
+  {
+    "id": "C05",
+    "category": "EDGE_CASE",
+    "label": "Recycle loop with zero delay and excess feedback",
+    "requirement": "Reject unbounded loop; bounded convergence/inventory"
+  },
+  {
+    "id": "C06",
+    "category": "EDGE_CASE",
+    "label": "Source starvation mid scan",
+    "requirement": "Substep to event; correct partial output and WIP"
+  },
+  {
+    "id": "C07",
+    "category": "EDGE_CASE",
+    "label": "Splitter with ratio change and outlet limits",
+    "requirement": "Conservation, cap and output-priority honored"
+  },
+  {
+    "id": "C08",
+    "category": "EDGE_CASE",
+    "label": "Pump derating affects multiple streams",
+    "requirement": "Shared effective capacity allocated once"
+  },
+  {
+    "id": "H01",
+    "category": "EDGE_CASE",
+    "label": "Batch blending feeds continuous filler",
+    "requirement": "Buffer gates, unit conversion and event-order consistency"
+  },
+  {
+    "id": "H02",
+    "category": "EDGE_CASE",
+    "label": "Two simultaneous outputs during recipe phase",
+    "requirement": "Distinct SKU outputs, atomic transition"
+  },
+  {
+    "id": "H03",
+    "category": "EDGE_CASE",
+    "label": "CIP occupies group while upstream flows",
+    "requirement": "No incompatible equipment use; buffer/backpressure correct"
+  },
+  {
+    "id": "H04",
+    "category": "EDGE_CASE",
+    "label": "Controller interlock arrives late",
+    "requirement": "No premature effect; proper stale-signal behavior"
+  },
+  {
+    "id": "H05",
+    "category": "EDGE_CASE",
+    "label": "Recipe requires output A and return B routing",
+    "requirement": "Buffer and recycle policies jointly validated"
+  },
+  {
+    "id": "H06",
+    "category": "EDGE_CASE",
+    "label": "Multiple process areas share one reusable skid",
+    "requirement": "Reservation conflict detected and reported"
+  },
+  {
+    "id": "H07",
+    "category": "EDGE_CASE",
+    "label": "Group-member failure and recovery",
+    "requirement": "AMBP status propagated; no double release"
+  },
+  {
+    "id": "H08",
+    "category": "EDGE_CASE",
+    "label": "Event loop at same virtual timestamp",
+    "requirement": "Stable order, cycle detector, deterministic replay"
+  },
+  {
+    "id": "P01",
+    "category": "EDGE_CASE",
+    "label": "Legacy machine 2+ sources priority pool",
+    "requirement": "Byte-equivalent committed legacy behavior"
+  },
+  {
+    "id": "P02",
+    "category": "EDGE_CASE",
+    "label": "Legacy single SKU to multiple destinations",
+    "requirement": "Same SKU semantics; historical dashboard consistency"
+  },
+  {
+    "id": "P03",
+    "category": "EDGE_CASE",
+    "label": "Old Addendum 2 16-sheet imports",
+    "requirement": "No new mandatory sheets; same guarded promotion"
+  },
+  {
+    "id": "P04",
+    "category": "EDGE_CASE",
+    "label": "Front-end copied scaffold new vCPPS",
+    "requirement": "Distinct identity, bindings and no lost old simulation"
+  },
+  {
+    "id": "P05",
+    "category": "EDGE_CASE",
+    "label": "Smart Manufacturing corrects AAS structure",
+    "requirement": "Sync and revision/cache invalidation before run"
+  },
+  {
+    "id": "P06",
+    "category": "EDGE_CASE",
+    "label": "Python timeout during advanced transition",
+    "requirement": "Fail closed; no invalid legacy fallback or partial commit"
+  },
+  {
+    "id": "P07",
+    "category": "EDGE_CASE",
+    "label": "Duplicate/off-order calc response",
+    "requirement": "At-most-once accepted production effect"
+  },
+  {
+    "id": "P08",
+    "category": "EDGE_CASE",
+    "label": "Spark unavailable",
+    "requirement": "All core five features and local scenarios remain operable"
+  },
+  {
+    "id": "P09",
+    "category": "EDGE_CASE",
+    "label": "Concurrent vCPPS users / tenants",
+    "requirement": "No cross-scope exposure or unauthorized actions"
+  },
+  {
+    "id": "P10",
+    "category": "EDGE_CASE",
+    "label": "Eight Node-RED outputs + dashboard projections",
+    "requirement": "Existing contract invariant; truthful advanced detail"
+  },
+  {
+    "id": "P11",
+    "category": "EDGE_CASE",
+    "label": "Telemetry outage and journal recovery",
+    "requirement": "No rewritten production; explicit evidence gaps"
+  },
+  {
+    "id": "P12",
+    "category": "EDGE_CASE",
+    "label": "Production commit partially fails",
+    "requirement": "No orphaned co-product entry; recoverable full logical delta"
+  },
+  {
+    "id": "P13",
+    "category": "EDGE_CASE",
+    "label": "UI reconnect, replay, paused state",
+    "requirement": "No fake live animation; accurate last committed time"
+  },
+  {
+    "id": "P14",
+    "category": "EDGE_CASE",
+    "label": "Model revision changes during async solve",
+    "requirement": "Stale result rejected, recompile and revalidate"
+  },
+  {
+    "id": "P15",
+    "category": "EDGE_CASE",
+    "label": "Configuration workbench misconfigured endpoint",
+    "requirement": "Actionable diagnosis; no unsafe automatic remapping"
+  },
+  {
+    "id": "P16",
+    "category": "EDGE_CASE",
+    "label": "Downgrade/rollback advanced feature",
+    "requirement": "Existing legacy production remains valid; preserved evidence"
+  },
+  {
+    "id": "IND-CCPP",
+    "category": "INDUSTRY",
+    "label": "Combined-cycle power plant",
+    "requirement": "Actual approved AAS/model and four-part source-qualified U1-U5 multi-stream/event/control/calibration/scenario evidence; no synthetic pass"
+  },
+  {
+    "id": "IND-TIRE",
+    "category": "INDUSTRY",
+    "label": "Automotive tire production",
+    "requirement": "Actual approved AAS/model and four-part source-qualified U1-U5 multi-stream/event/control/calibration/scenario evidence; no synthetic pass"
+  },
+  {
+    "id": "IND-CPG",
+    "category": "INDUSTRY",
+    "label": "Grain and cereal",
+    "requirement": "Actual approved AAS/model and four-part source-qualified U1-U5 multi-stream/event/control/calibration/scenario evidence; no synthetic pass"
+  },
+  {
+    "id": "IND-DAIRY",
+    "category": "INDUSTRY",
+    "label": "Dairy and beverage",
+    "requirement": "Actual approved AAS/model and four-part source-qualified U1-U5 multi-stream/event/control/calibration/scenario evidence; no synthetic pass"
+  },
+  {
+    "id": "IND-WATER",
+    "category": "INDUSTRY",
+    "label": "Water/wastewater treatment",
+    "requirement": "Actual approved AAS/model and four-part source-qualified U1-U5 multi-stream/event/control/calibration/scenario evidence; no synthetic pass"
+  },
+  {
+    "id": "G0",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G0",
+    "requirement": "Frozen accepted source + 50/200/2000 cycle legacy golden, activeSku priority, batch group and 8-port actual parity"
+  },
+  {
+    "id": "G1",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G1",
+    "requirement": "Typed schemas, copied Scaffolding and Smart Manufacturing authorized AAS changes, manual and 16-sheet selective Excel/JSON import and source revisions"
+  },
+  {
+    "id": "G2",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G2",
+    "requirement": "2+ joint required feedstocks and 2+ distinct outputs, genuine shared-capacity concurrency, U2 event timing and restoration under one production writer"
+  },
+  {
+    "id": "G3",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G3",
+    "requirement": "Controller-specific scan/latency/drop/watchdog and multi-scan safe-state evidence, virtual-only physical I/O isolation and SME reviews"
+  },
+  {
+    "id": "G4",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G4",
+    "requirement": "Timescale windows and actual quality/production observations with forward holdout, per-stream errors, uncertainty, drift, revision-pinned model card approval"
+  },
+  {
+    "id": "G5",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G5",
+    "requirement": "Python-local scenario jobs, 3 branches, deterministic reruns, cancellation/restart, provenance; Spark worker parity only if enabled"
+  },
+  {
+    "id": "G6",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G6",
+    "requirement": "Authenticated U1–U5 post-commit workbenches in existing UI Builder, process-area chunking, actual committed flow animations, keyboard/reduced motion, large-plant load"
+  },
+  {
+    "id": "G7",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G7",
+    "requirement": "One host writer, Mongo CAS/transaction/effect/outbox atomicity, all 8 real consumer delivery contracts, AAS/Timescale and outage recovery"
+  },
+  {
+    "id": "G8",
+    "category": "HOST_GATE",
+    "label": "Governing Blueprint v3.0 host gate G8",
+    "requirement": "Full 40 cases, independent signoff, validated backup/restore and one consolidated host change window; no partial capability cutover"
+  }
+]

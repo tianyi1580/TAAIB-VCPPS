@@ -1,0 +1,77 @@
+# Used by the deploy-application job in .gitlab-ci.yml, added with -f:
+#   docker compose -f docker-compose.yml \
+#     -f overrides/application/docker-compose.override.yml \
+#     -f calculator/compose.calculator.yml \
+#     up -d taaib-calculator
+#
+# Only CALCULATOR_HMAC is required in the server .env. Never commit it.
+#
+# Package note: the upstream example used service name taaib-industrial-calculator,
+# a placeholder external network, and an external (Swarm) secret. We use
+# taaib-calculator and the existing Node-RED network taaib-vcpps_default.
+#
+# HMAC: Compose cannot create an environment-sourced secret for a read_only
+# service ("`file` is the sole supported option"). So CALCULATOR_HMAC from the
+# server .env is passed as an env var, written at start into the in-memory /tmp
+# (tmpfs, mode 600), removed from the process environment, and the service
+# reads it via TAAIB_CALC_HMAC_SECRET_FILE. Nothing is written to the host disk.
+#
+# nodered: the CP12.2 calculator client (nodered/cp122/calculator-client.js)
+# signs requests with process.env.CALCULATOR_HMAC (same .env value) and
+# defaults to http://taaib-calculator:8788/. Merged into the base nodered service.
+
+services:
+  nodered:
+    environment:
+      CALCULATOR_HMAC: ${CALCULATOR_HMAC:?Set CALCULATOR_HMAC in the server .env}
+
+  taaib-calculator:
+    build:
+      context: ./calculator
+      dockerfile: Dockerfile
+      args:
+        PYTHON_BASE: ${TAAIB_APPROVED_PYTHON_BASE_DIGEST:-python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b}
+    image: taaib-calculator:0.7.2
+    container_name: taaib-calculator
+    restart: unless-stopped
+    read_only: true
+    user: "10001:10001"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    expose:
+      - "8788"
+    environment:
+      TAAIB_CALC_BIND: "0.0.0.0"
+      TAAIB_CALC_PORT: "8788"
+      TAAIB_CALC_SQLITE_PATH: /var/lib/taaib-calculator/jobs.sqlite
+      TAAIB_CALC_HMAC_SECRET_FILE: /tmp/taaib_calculator_hmac
+      CALCULATOR_HMAC: ${CALCULATOR_HMAC:?Set CALCULATOR_HMAC in the server .env}
+      TAAIB_CALC_INTERACTIVE_WORKERS: "2"
+      TAAIB_CALC_BACKGROUND_WORKERS: "1"
+      TAAIB_CALC_INTERACTIVE_QUEUE: "4"
+      TAAIB_CALC_SCAN_TIMEOUT_SEC: "5"
+      TAAIB_CALC_WORKER_MEM_MB: "512"
+      TAAIB_SPARK_ENABLED: "false"
+    command:
+      - sh
+      - -c
+      - 'umask 077 && printf "%s" "$$CALCULATOR_HMAC" > /tmp/taaib_calculator_hmac && unset CALCULATOR_HMAC && exec taaib-calculator'
+    volumes:
+      - taaib_calculator_job_state:/var/lib/taaib-calculator
+    networks:
+      - taaib-vcpps_default
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 96
+    mem_limit: 2g
+    cpus: "3.0"
+
+networks:
+  taaib-vcpps_default:
+    external: true
+    name: taaib-vcpps_default
+
+volumes:
+  taaib_calculator_job_state:

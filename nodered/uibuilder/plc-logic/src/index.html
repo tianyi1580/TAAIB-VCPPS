@@ -28,7 +28,7 @@
             <button class="panel-toggle" @click="toggleLeftPanel" :title="leftPanelCollapsed ? 'Show Left Panel' : 'Hide Left Panel'">
                 {{ leftPanelCollapsed ? '☰ Show' : '✕ Hide' }}
             </button>
-            
+
             <!-- Left Panel: vCPPS Hierarchy -->
             <div class="left-panel">
                 <h2>vCPPS Hierarchy (ID: {{ vcppsId }})</h2>
@@ -59,7 +59,7 @@
                         </div>
                         <!-- Process Areas for Selected SKU -->
                         <div v-for="processArea in leftPanelAreas" :key="processArea.id">
-                            <h4>{{ processArea.id }} - {{ processArea.name }} 
+                            <h4>{{ processArea.id }} - {{ processArea.name }}
                                 <span style="font-size: 0.8em; color: #666;">({{ processArea.skuDisplayName }})</span>
                             </h4>
                             <div class="sub-section">
@@ -71,12 +71,16 @@
                                             <span>{{ machinery.name }}</span>
                                         </div>
                                         <ul>
-                                            <li v-for="sensor in machinery.sensors" :key="sensor.name" class="sensor-item">
-                                                <strong>Sensor:</strong> {{ formatComponentDisplayName(sensor, machinery.id) }}
+                                            <li v-for="sensor in machinery.sensors" :key="sensor.name"
+                                                class="sensor-item">
+                                                <strong>Sensor:</strong> {{ formatComponentDisplayName(sensor,
+                                                machinery.id) }}
                                                 <span class="sensor-details">(Range: {{ sensor.from }} to {{ sensor.to }}, Randomness: {{ sensor.randomness }}%, Error Rate: {{ sensor.errorRate }}%, Unit: {{ sensor.unit || '-' }})</span>
                                             </li>
-                                            <li v-for="actuator in machinery.actuators" :key="actuator.name" class="actuator-item">
-                                                <strong>Actuator:</strong> {{ formatComponentDisplayName(actuator, machinery.id) }}
+                                            <li v-for="actuator in machinery.actuators" :key="actuator.name"
+                                                class="actuator-item">
+                                                <strong>Actuator:</strong> {{ formatComponentDisplayName(actuator,
+                                                machinery.id) }}
                                                 <span class="actuator-details">
                                                     (Unit: {{ actuator.unit || '-' }}
                                                     <template v-if="actuator.motionType === 'linear' && actuator.motionParams && actuator.motionParams.start != null && actuator.motionParams.end != null">
@@ -95,7 +99,8 @@
                             <div class="sub-section">
                                 <h5>SKU Information</h5>
                                 <p>This process area configuration is for: <strong>{{ leftPanelViewSku }}</strong></p>
-                                <p>Display Name: {{ vcppsData.skuProduction?.[leftPanelViewSku]?.name || leftPanelViewSku }}</p>
+                                <p>Display Name: {{ vcppsData.skuProduction?.[leftPanelViewSku]?.name ||
+                                    leftPanelViewSku }}</p>
                             </div>
                         </div>
                     </div>
@@ -120,30 +125,6 @@
             <!-- Right Panel: PLC Logic Editor -->
             <div class="right-panel">
                 <h2>PLC Logic Editor ({{ getCurrentSku()?.name || 'Loading SKU' }})</h2>
-                <div
-                    v-if="canPrefillTireStarter"
-                    class="starter-prefill-banner"
-                >
-                    <div class="starter-prefill-copy">
-                        <p class="starter-prefill-title">Industry Starter Smart Manufacturing pack</p>
-                        <p>
-                            <strong>Export EMPTY</strong> builds a catalog Excel from this open plant (for AI fill of Flow / Rules / BP / AMBP).
-                            Then Import the filled file back and click <strong>Save Final Configuration</strong>.
-                        </p>
-                    </div>
-                    <div class="starter-prefill-actions">
-                        <button type="button" class="starter-prefill-btn" @click="exportSmPackEmptyForAi">
-                            Export EMPTY for AI
-                        </button>
-                        <button type="button" class="starter-prefill-btn" @click="exportSmPackCurrent">
-                            Export current
-                        </button>
-                        <label class="starter-prefill-import">
-                            Import Excel/JSON
-                            <input type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="importSmPackFile($event)" />
-                        </label>
-                    </div>
-                </div>
                 <div class="rule-editor">
                     <!-- Tabs for Configuration Flow -->
                     <div class="tabs">
@@ -154,8 +135,127 @@
                         <button :class="{ active: currentTab === 'ambp' }" @click="currentTab = 'ambp'" :disabled="!behaviorProfileConfigured">AMBP Analytics</button>
                         <button :class="{ active: currentTab === 'protocol' }" @click="currentTab = 'protocol'" :disabled="!ambpConfigured">Protocol</button>
                         <button :class="{ active: currentTab === 'review' }" @click="currentTab = 'review'" :disabled="!protocolConfigured">Review & Edit</button>
+                        <!-- CP06: additive eighth tab; existing seven tabs remain untouched. -->
+                        <button type="button" :class="{ active: currentTab === 'executionEngine' }" @click="currentTab = 'executionEngine'">Execution Engine</button>
                     </div>
-                    <div class="draft-action-bar">
+                    <!-- CP05: Additional import workflow; does not replace any existing tab or legacy import. -->
+                    <section class="addendum2-import" v-show="currentTab !== 'executionEngine'"
+                        aria-label="Addendum 2 advanced import">
+                        <button type="button" class="addendum2-toggle" @click="addendumWizard.toggle()" :aria-expanded="addendumWizard.state.open">
+                        {{ addendumWizard.state.open ? 'Hide' : 'Open' }} Addendum 2 Advanced Import (Excel / JSON)
+                      </button>
+                        <div v-if="addendumWizard.state.open" class="addendum2-body">
+                            <p class="addendum2-info">Select any worksheets to import. This workflow stages and
+                                validates on the server; existing manual editing and legacy Smart Manufacturing pack
+                                imports remain available.</p>
+                            <div class="addendum2-toolbar">
+                                <label>Upload Addendum 2 (.xlsx/.json): <input type="file" accept=".xlsx,.json" @change="addendumWizard.upload($event)" :disabled="addendumWizard.state.isBusy" /></label>
+                                <span v-if="addendumWizard.state.filename">{{ addendumWizard.state.filename }} ({{ addendumWizard.state.fileBytes }} bytes; upload {{ addendumWizard.state.uploadProgress }}%)</span>
+                            </div>
+                            <div v-if="addendumWizard.state.error" class="addendum2-error" role="alert">{{
+                                addendumWizard.state.error }}</div>
+                            <div v-if="addendumWizard.state.info" class="addendum2-notice" role="status">{{
+                                addendumWizard.state.info }}</div>
+                            <div v-if="addendumWizard.state.stageToken && addendumWizard.state.step !== 'complete'">
+                                <div class="addendum2-toolbar">
+                                    <label>Merge behavior:
+                              <select v-model="addendumWizard.state.mergeMode" :disabled="addendumWizard.state.isBusy">
+                                <option value="merge">Merge changes</option>
+                                <option value="add-only">Add only (no updates)</option>
+                                <option value="replace-selected">Replace selected (requires deletion review)</option>
+                              </select>
+                            </label>
+                                    <button type="button" @click="addendumWizard.selectAll(true)" :disabled="addendumWizard.state.isBusy">Select all sheets</button>
+                                    <button type="button" @click="addendumWizard.selectAll(false)" :disabled="addendumWizard.state.isBusy">Clear sheets</button>
+                                    <button type="button" @click="addendumWizard.cancel()" :disabled="addendumWizard.state.isBusy">Cancel import</button>
+                                </div>
+                                <div class="addendum2-sheets">
+                                    <label v-for="sheet in addendumWizard.state.availableSheets" :key="sheet" class="addendum2-sheet">
+                              <input type="checkbox" :checked="addendumWizard.state.selectedSheets.includes(sheet)" @change="addendumWizard.toggleSheet(sheet,$event.target.checked)" :disabled="addendumWizard.state.isBusy" /> {{ sheet }}
+                            </label>
+                                </div>
+                                <button class="addendum2-primary" type="button" @click="addendumWizard.preview()" :disabled="addendumWizard.state.isBusy || !addendumWizard.state.selectedSheets.length">Preview selected worksheets</button>
+                            </div>
+                            <div v-if="addendumWizard.state.preview" class="addendum2-review">
+                                <h4>Import impact & semantic validation</h4>
+                                <div class="addendum2-stats">
+                                    <span>Added: {{ addendumWizard.state.preview.summary.add }}</span>
+                                    <span>Updated: {{ addendumWizard.state.preview.summary.update }}</span>
+                                    <span>Unchanged: {{ addendumWizard.state.preview.summary.unchanged }}</span>
+                                    <span>Proposed deletions: {{ addendumWizard.state.preview.summary.deleteProposed }}</span>
+                                    <strong>Blocking/review: {{ addendumWizard.state.preview.gate.blocking }}</strong>
+                                </div>
+                                <p>Base: {{ addendumWizard.state.preview.baselineHash }} | Scaffold revision: {{
+                                    addendumWizard.state.preview.scaffoldRevision }}</p>
+                                <h5>Validation issues ({{ addendumWizard.state.issuesTotal }})</h5>
+                                <div class="addendum2-table-wrap">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>Severity</th>
+                                                <th>Code</th>
+                                                <th>Worksheet</th>
+                                                <th>Source row</th>
+                                                <th>Explanation</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="(d,i) in addendumWizard.state.issues" :key="i">
+                                                <td>{{ d.severity }}</td>
+                                                <td>{{ d.code }}</td>
+                                                <td>{{ d.sheet || '-' }}</td>
+                                                <td>{{ d.row || '-' }}</td>
+                                                <td>{{ d.message }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="addendum2-pager">
+                                    <button type="button" @click="addendumWizard.page('issues',Math.max(0,addendumWizard.state.issuesOffset-30))" :disabled="addendumWizard.state.isBusy || addendumWizard.state.issuesOffset===0">Previous issues</button>
+                                    <span>{{ addendumWizard.state.issuesOffset+1 }}–{{ Math.min(addendumWizard.state.issuesTotal,addendumWizard.state.issuesOffset+addendumWizard.state.issues.length) }} / {{ addendumWizard.state.issuesTotal }}</span>
+                                    <button type="button" @click="addendumWizard.page('issues',addendumWizard.state.issuesOffset+30)" :disabled="addendumWizard.state.isBusy || addendumWizard.state.issuesOffset+30>=addendumWizard.state.issuesTotal">Next issues</button>
+                                </div>
+                                <h5>Proposed field-level changes ({{ addendumWizard.state.changesTotal }})</h5>
+                                <div class="addendum2-table-wrap">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>Worksheet</th>
+                                                <th>Identity</th>
+                                                <th>Operation</th>
+                                                <th>Field differences</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr v-for="(c,i) in addendumWizard.state.changes" :key="i">
+                                                <td>{{ c.sheet }}</td>
+                                                <td>{{ c.identity }}</td>
+                                                <td>{{ c.op }}</td>
+                                                <td><span v-for="d in (c.fieldDiff || [])" :key="d.field">{{ d.field }}: {{ d.before }} → {{ d.after }}; </span>
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="addendum2-pager">
+                                    <button type="button" @click="addendumWizard.page('diff',Math.max(0,addendumWizard.state.changesOffset-30))" :disabled="addendumWizard.state.isBusy || addendumWizard.state.changesOffset===0">Previous changes</button>
+                                    <span>{{ addendumWizard.state.changesOffset+1 }}–{{ Math.min(addendumWizard.state.changesTotal,addendumWizard.state.changesOffset+addendumWizard.state.changes.length) }} / {{ addendumWizard.state.changesTotal }}</span>
+                                    <button type="button" @click="addendumWizard.page('diff',addendumWizard.state.changesOffset+30)" :disabled="addendumWizard.state.isBusy || addendumWizard.state.changesOffset+30>=addendumWizard.state.changesTotal">Next changes</button>
+                                </div>
+                                <div class="addendum2-toolbar">
+                                    <button type="button" v-if="addendumWizard.state.preview.summary.deleteProposed > 0 && !addendumWizard.state.preview.gate.commitPossible" @click="addendumWizard.approveDeletions()" :disabled="addendumWizard.state.isBusy">Request explicit destructive-change approval</button>
+                                    <button type="button" @click="addendumWizard.acknowledge()" :disabled="addendumWizard.state.isBusy || !addendumWizard.state.preview.gate.commitPossible">Acknowledge reviewed changes</button>
+                                    <button type="button" class="addendum2-primary" @click="addendumWizard.commit()" :disabled="addendumWizard.state.isBusy || !addendumWizard.state.reviewAcknowledged || !addendumWizard.state.preview.gate.commitPossible">Commit validated import</button>
+                                </div>
+                                <p class="addendum2-info">All unresolved PLC rules, asset bindings, duplicate identities
+                                    or destructive conflicts block commit. Approval does not override errors. The
+                                    verified server must perform atomic compare-and-swap and audit, then reload the
+                                    existing host state.</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="draft-action-bar" v-show="currentTab !== 'executionEngine'">
                         <label class="draft-sku-jump-label">Edit SKU:</label>
                         <select class="draft-sku-jump-select" v-model="quickEditSku" @change="jumpToSkuForEditing(quickEditSku)">
                             <option v-for="sku in allUniqueSkus" :key="sku.name" :value="sku.name">
@@ -167,9 +267,29 @@
                         </button>
                         <span v-if="draftStatusMessage" class="draft-status-message">{{ draftStatusMessage }}</span>
                     </div>
+                    <!-- CP06: only new tab content; Shadow DOM prevents styles touching existing editor. -->
+                    <div v-if="currentTab === 'executionEngine'" class="tab-content taaib-group2-host-tab">
+                        <div id="taaib-group2-engine-container" aria-label="Execution Engine workspace"></div>
+                    </div>
                     <!-- Tab 1: SKUs -->
                     <div v-if="currentTab === 'skus'" class="tab-content">
-                        <h3>Configure SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
+                        <h3>Configure SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}
+                        </h3>
+
+                        <div v-if="canPrefillTireStarter" class="mb-4"
+                            style="background:#f0f8ff; padding:12px; border-radius:6px;">
+                            <p style="margin:0 0 8px 0;"><strong>Industry Starter Smart Manufacturing pack</strong></p>
+                            <p style="margin:0 0 10px 0; font-size:0.9em; color:#555;">
+                                <strong>Export EMPTY</strong> builds a catalog Excel from this open plant (for AI fill
+                                of Flow / Rules / BP / AMBP), then Import back.
+                            </p>
+                            <button type="button" @click="exportSmPackEmptyForAi">Export EMPTY for AI</button>
+                            <button type="button" style="margin-left:8px;" @click="exportSmPackCurrent">Export current</button>
+                            <label style="margin-left:12px; font-size:0.9em;">
+                                Import xlsx/json
+                                <input type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" @change="importSmPackFile($event)" />
+                            </label>
+                        </div>
 
                         <!-- SKU Switching Mode (only shown for first SKU) -->
                         <div v-if="isFirstSku" class="mb-4">
@@ -185,7 +305,8 @@
                                 </label>
                             </div>
                             <p class="mode-description">
-                                <strong>Current Mode:</strong> {{ vcppsData.skuSwitchingMode === 'daily' ? 'Daily Mode' : 'Total Mode' }}
+                                <strong>Current Mode:</strong> {{ vcppsData.skuSwitchingMode === 'daily' ? 'Daily Mode'
+                                : 'Total Mode' }}
                             </p>
                         </div>
 
@@ -193,7 +314,9 @@
                         <div v-if="!isFirstSku" class="copy-settings-prompt mb-4">
                             <div class="copy-prompt-box">
                                 <h4>Copy Settings from First SKU?</h4>
-                                <p>Do you want to copy the settings from <strong>{{ allUniqueSkus[0].name }} ({{ allUniqueSkus[0].displayName }})</strong>?</p>
+                                <p>Do you want to copy the settings from
+                                    <strong>{{ allUniqueSkus[0].name }} ({{ allUniqueSkus[0].displayName }})</strong>?
+                                </p>
                                 <div class="copy-buttons">
                                     <button @click="promptCopyFromFirstSku()" class="copy-yes-btn">Yes, Copy Settings</button>
                                     <button class="copy-no-btn">No, Configure Manually</button>
@@ -207,11 +330,12 @@
                         <!-- Current SKU Configuration -->
                         <div v-if="getCurrentSku()" class="current-sku-config">
                             <h4>Configuring: {{ getCurrentSku().name }} - {{ getCurrentSku().displayName }}</h4>
-                            
+
                             <!-- Progress Indicator -->
                             <div class="sku-progress mb-3">
                                 <div class="progress-bar">
-                                    <div class="progress-fill" :style="{ width: (currentSkuNumber / totalSkuCount) * 100 + '%' }"></div>
+                                    <div class="progress-fill"
+                                        :style="{ width: (currentSkuNumber / totalSkuCount) * 100 + '%' }"></div>
                                 </div>
                                 <span class="progress-text">SKU {{ currentSkuNumber }} of {{ totalSkuCount }}</span>
                             </div>
@@ -228,7 +352,8 @@
                                 </div>
                             </div>
 
-                            <p v-else>Loading SKU data... (Found {{ allUniqueSkus ? allUniqueSkus.length : 0 }} SKUs)</p>
+                            <p v-else>Loading SKU data... (Found {{ allUniqueSkus ? allUniqueSkus.length : 0 }} SKUs)
+                            </p>
 
                             <!-- Navigation Buttons -->
                             <div class="sku-navigation mt-4">
@@ -238,7 +363,7 @@
                                 </button>
                             </div>
                         </div>
-                        
+
                         <!-- Fallback when no SKUs available -->
                         <div v-else class="no-skus-message">
                             <p>Loading SKU data... (Found {{ allUniqueSkus ? allUniqueSkus.length : 0 }} SKUs)</p>
@@ -249,7 +374,8 @@
                             <h5>Configuration History</h5>
                             <ul class="history-list">
                                 <li v-for="entry in skuConfigHistory" :key="entry.skuName" class="history-item">
-                                    ✓ {{ entry.skuName }} configured at {{ new Date(entry.timestamp).toLocaleTimeString() }}
+                                    ✓ {{ entry.skuName }} configured at {{ new
+                                    Date(entry.timestamp).toLocaleTimeString() }}
                                 </li>
                             </ul>
                         </div>
@@ -282,7 +408,8 @@
                             <!-- Machineries Configuration -->
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machinery">
-                                <h5><span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}</h5>
+                                <h5><span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span>
+                                    {{ machine.name }}</h5>
                                 <!-- Basic Machine Settings -->
                                 <div class="settings">
                                     <div>
@@ -400,10 +527,12 @@
                     <!-- Tab 3: Rules -->
                     <div v-if="currentTab === 'rules'" class="tab-content">
                         <h3>Add PLC Logic Rule</h3>
-                        
+
                         <!-- Current SKU Info -->
-                        <div class="current-sku-info" style="background: #f0f8ff; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
-                            <p><strong>Creating rules for current SKU: {{ getCurrentSku()?.name }} - {{ getCurrentSku()?.displayName }}</strong></p>
+                        <div class="current-sku-info"
+                            style="background: #f0f8ff; padding: 10px; border-radius: 5px; margin-bottom: 20px;">
+                            <p><strong>Creating rules for current SKU: {{ getCurrentSku()?.name }} - {{ getCurrentSku()?.displayName }}</strong>
+                            </p>
                             <p style="margin: 5px 0 0 0; font-size: 0.9em; color: #666;">
                                 Rules will only apply to process areas and machines available for this SKU.
                             </p>
@@ -411,13 +540,14 @@
 
                         <div v-if="showGatewayTestRuleDefaults" style="margin-bottom: 16px;">
                             <button type="button" @click="applyDefaultGatewayTestRules">
-                                Apply default production rules ({{ getCurrentSku()?.name }})
+                                Apply Gateway Test Default Rules ({{ getCurrentSku()?.name }})
                             </button>
                             <p style="margin: 8px 0 0 0; font-size: 0.85em; color: #666;">
-                                Adds 4 production-enable rules for the current SKU and replaces any existing rules for that SKU.
+                                Adds 4 production-enable rules for the current SKU and replaces any existing rules for
+                                that SKU.
                             </p>
                         </div>
-                        
+
                         <div class="rule-form">
                             <!-- Rule Group for Nested Conditions -->
                             <div class="rule-group">
@@ -470,7 +600,8 @@
                                     <input v-model.number="condition.hysteresis" type="number" min="0" />
                                     <label v-if="condition.comparison === 'eq'">Fuzzy Threshold (0-1):</label>
                                     <input v-if="condition.comparison === 'eq'" v-model.number="condition.fuzzyThreshold" type="number" min="0" max="1" step="0.01" />
-                                    <div v-if="condition.comparison === 'eq'" style="display:block;width:100%;color:#666;font-size:0.9em;line-height:1.4;margin:6px 0 12px 0;">
+                                    <div v-if="condition.comparison === 'eq'"
+                                        style="display:block;width:100%;color:#666;font-size:0.9em;line-height:1.4;margin:6px 0 12px 0;">
                                         Applies only to Equal To comparison. Use 0 to disable fuzzy behavior.
                                     </div>
                                     <label>SPC Rule:</label>
@@ -528,7 +659,8 @@
                             <!-- Rule Metadata -->
                             <div class="rule-metadata">
                                 <label>SKU: {{ getCurrentSku()?.name || 'None' }}</label>
-                                <p class="sku-info">Rules will be automatically assigned to the current SKU: <strong>{{ getCurrentSku()?.name }}</strong></p>
+                                <p class="sku-info">Rules will be automatically assigned to the current SKU:
+                                    <strong>{{ getCurrentSku()?.name }}</strong></p>
                             </div>
                             <label>PLC (Optional):</label>
                             <select v-model="newRule.plc">
@@ -604,7 +736,8 @@
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machine-behavior">
                                 <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span>
+                                    {{ machine.name }}
                                     <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
                                 </h5>
 
@@ -878,7 +1011,8 @@
                             <div v-for="(machine, mIndex) in processArea.machineries" :key="machine.name"
                                 class="machine-behavior">
                                 <h5 @click="toggleMachineCollapse(paIndex, mIndex)">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span>
+                                    {{ machine.name }}
                                     <button class="collapse-toggle" :class="{ collapsed: machine.isCollapsed }"></button>
                                 </h5>
 
@@ -904,7 +1038,7 @@
                                             </div>
                                             <div class="param-row">
                                                 <label>Machine MTTF Target (cycles):</label>
-                                                <input v-model.number="machine.ambp.mttf.eta" type="number" placeholder="15000" 
+                                                <input v-model.number="machine.ambp.mttf.eta" type="number" placeholder="15000"
                                                        title="Target MTTF for entire machine - components will automatically scale" />
                                                 <small class="info-text">Components automatically scale from templates to achieve this machine-level target</small>
                                             </div>
@@ -1116,36 +1250,41 @@
                     </div>
                     <!-- Tab 6: Review & Edit -->
                     <div v-if="currentTab === 'review'" class="tab-content">
-                        <h3>Review & Edit - SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name }}</h3>
-                        
+                        <h3>Review & Edit - SKU {{ currentSkuNumber }} of {{ totalSkuCount }}: {{ getCurrentSku()?.name
+                            }}</h3>
+
                         <div class="review-notice mb-4">
-                            <p v-if="starterPrefillApplied"><strong>Prefill applied.</strong> All SKUs, rules and protocol are filled. Click <em>Save Final Configuration</em>.</p>
-                            <p v-else><strong>Note:</strong> You are reviewing configuration for <em>{{ getCurrentSku()?.name }}</em> only. {{ isLastSku ? 'This is the final SKU.' : 'After saving, you will configure the next SKU.' }}</p>
+                            <p><strong>Note:</strong> You are reviewing configuration for
+                                <em>{{ getCurrentSku()?.name }}</em> only. {{ isLastSku ? 'This is the final SKU.' :
+                                'After saving, you will configure the next SKU.' }}</p>
                         </div>
-                        
+
                         <h4>Current SKU Details</h4>
                         <div v-if="getCurrentSku()">
                             <p><strong>{{ getCurrentSku().name }}</strong> - {{ getCurrentSku().displayName }}</p>
                             <p>Min Simulation Volume: {{ getCurrentSku().minSimulationVolume }}</p>
                             <p>Daily Min Volume: {{ getCurrentSku().dailyMinSimulationVolume }}</p>
                         </div>
-                        
+
                         <h4>Process Areas</h4>
                         <div v-for="processArea in currentSkuAreas" :key="processArea.id">
                             <h5>{{ processArea.id }} - {{ processArea.name }}</h5>
                             <p>Output Type: {{ processArea.outputType }}</p>
-                            <p>WIP Bin Capacity: {{ processArea.wipBinCapacity }} ({{ processArea.outputType === 'discrete' ? 'Quantity' : 'Volume' }})</p>
+                            <p>WIP Bin Capacity: {{ processArea.wipBinCapacity }} ({{ processArea.outputType ===
+                                'discrete' ? 'Quantity' : 'Volume' }})</p>
                             <h6>Machineries:</h6>
                             <ul>
                                 <li v-for="machine in processArea.machineries" :key="machine.name">
-                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span> {{ machine.name }}
+                                    <span v-if="machine.id" class="machine-id-chip">{{ formatShortId(machine, processArea.id) }}</span>
+                                    {{ machine.name }}
                                     <span v-if="machine.isGrouped"> - Grouped with {{ formatMachineInArea(processArea.id, machine.groupWith) }} (Batch Size: {{ machine.batchSize }})</span>
                                 </li>
                             </ul>
                         </div>
                         <h4>PLC Logic Rules for {{ getCurrentSku()?.name }}</h4>
                         <ul>
-                            <li v-for="rule in plcLogic.filter(r => !r.sku || r.sku === getCurrentSku()?.name)" :key="rule.id">
+                            <li v-for="rule in plcLogic.filter(r => !r.sku || r.sku === getCurrentSku()?.name)"
+                                :key="rule.id">
                                 If {{ rule.groupLogic }} (
                                 <span v-for="(condition, cIndex) in rule.conditions" :key="cIndex">
                                     {{ getProcessAreaDisplayName(condition.processArea) }}/{{ formatMachineInArea(condition.processArea, condition.machine) }}/{{ formatSensorDisplayName(condition.processArea, condition.machine, condition.sensor) }}

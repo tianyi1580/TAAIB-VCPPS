@@ -1,0 +1,8 @@
+{
+  "name":"node-red-contrib-taaib-group2-promotion",
+  "version":"0.0.1-cp001",
+  "private":true,
+  "description":"Disabled-by-default trusted Group 2 canonical promotion; extends existing Node-RED only",
+  "node-red":{"nodes":{"taaib-group2-promotion-gateway":"code/integrations/group2/promotion-gateway/node-red.js"}},
+  "dependencies":{}
+}

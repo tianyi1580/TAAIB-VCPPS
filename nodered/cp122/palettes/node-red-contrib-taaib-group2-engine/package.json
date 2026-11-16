@@ -1,0 +1,7 @@
+{
+ "name":"node-red-contrib-taaib-group2-engine",
+ "version":"0.6.0",
+ "private":true,
+ "description":"Read-only host evidence collector + authorized UI gateway for existing TAAIB Smart Manufacturing",
+ "node-red":{"nodes":{"taaib-group2-engine-ui":"code/integrations/group2/ui/node-red.js"}}
+}

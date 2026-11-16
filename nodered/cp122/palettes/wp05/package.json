@@ -1,0 +1,1 @@
+{"name":"node-red-contrib-taaib-wp05-calculator","version":"0.5.0","description":"Fail-closed, default-disabled guided Industrial Calculator readiness; no production authority","license":"UNLICENSED","private":true,"engines":{"node":">=18"},"node-red":{"nodes":{"taaib-wp05-readiness":"nodes/wp05-gateway.js"}}}

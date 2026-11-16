@@ -1,0 +1,1 @@
+{"name":"node-red-contrib-taaib-wp04-readiness","version":"0.4.0","private":true,"description":"CP12.2 WP04 source-scoped five-workbench guided readiness gateway (disabled by default)","main":"nodes/wp04-readiness.js","engines":{"node":">=18"},"node-red":{"nodes":{"taaib-wp04-readiness":"nodes/wp04-readiness.js"}},"license":"UNLICENSED"}
