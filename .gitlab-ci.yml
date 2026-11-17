@@ -67,13 +67,19 @@ diag-application:
         started=$(docker inspect --format '{{.State.StartedAt}}' "$C" 2>/dev/null || true)
         echo "StartedAt=$started"
         docker inspect --format 'Running={{.State.Running}} Restarts={{.RestartCount}} Image={{.Image}}' "$C" || true
-        section "nodered logs since start: cp122|taaib|error (BaSyx excluded, last 300)"
+        section "CP12.2 runtime readiness marker (written by the running Node-RED process)"
+        docker exec "$C" sh -c 'cat /data/cp122/.runtime-ready.json 2>/dev/null || echo "no marker yet (written on next Node-RED start with the new hooks)"' || true
         if [ -n "$started" ]; then
+          section "nodered logs since start: [taaib-cp122] lines"
+          docker logs --since "$started" "$C" 2>&1 | grep -F '[taaib-cp122]' | tail -n 50 || true
+          section "nodered logs since start: gateway / foundation / missing node types"
+          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'Operator Gateway|CP08|CP122|wp08-foundation|taaib-wp0|missing types|Waiting for missing|unknown type' | grep -vF '[taaib-cp122]' | tail -n 50 || true
+          section "nodered logs since start: errors (BaSyx and Timescale INSERT info excluded, last 100)"
           echo "BaSyx lines since start: $(docker logs --since "$started" "$C" 2>&1 | grep -ci basyx || true)"
-          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'cp122|taaib|error' | grep -vi basyx | tail -n 300 || true
+          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'error|\[warn\]' | grep -vi basyx | grep -v 'batch INSERT' | tail -n 100 || true
         fi
         section "/data/flows.json (hash and size only) and backups"
-        docker exec "$C" sh -c 'for f in /data/flows.json /data/flows_cred.json; do if [ -f "$f" ]; then echo "$(sha256sum "$f" | cut -d" " -f1)  $(stat -c %s "$f") bytes  $f"; else echo "missing $f"; fi; done; ls -la /data/flows.json.bak-* /data/flows_cred.json.bak-* 2>/dev/null || echo "no timestamped flows backups yet"' || true
+        docker exec "$C" sh -c 'for f in /data/flows.json /data/flows_cred.json; do if [ -f "$f" ]; then echo "$(sha256sum "$f" | cut -d" " -f1)  $(stat -c %s "$f") bytes  $f"; else echo "missing $f"; fi; done; ls -la /data/flows.json.bak-* /data/flows_cred.json.bak-* 2>/dev/null || echo "no timestamped flows backups yet"; echo "nodes of type taaib-wp08-foundation: $(grep -o "\"type\": *\"taaib-wp08-foundation\"" /data/flows.json | wc -l)"; echo "nodes named CP12.2 Operator Gateway: $(grep -o "CP12.2 Operator Gateway" /data/flows.json | wc -l)"' || true
         section "/data/settings.js (hash, CP12.2 require line, host hooks marker)"
         docker exec "$C" sh -c 'sha256sum /data/settings.js; stat -c "%s bytes" /data/settings.js; echo "cp122 require lines: $(grep -c "cp122/settings-hooks" /data/settings.js)"; grep -n "cp122/settings-hooks" /data/settings.js; echo "createTaaibHostHooks present: $(grep -c createTaaibHostHooks /data/settings.js)"; ls -la /data/settings.js.pre-* 2>/dev/null || true' || true
         section "/data/cp122 vs baked /opt/taaib-cp122"
