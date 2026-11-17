@@ -16,7 +16,7 @@ set -eu
 
 CONTAINER="${NODERED_CONTAINER:-nodered}"
 HOOKS_SRC="/opt/taaib-cp122/settings-hooks.candidate.js"
-WAIT_SECS="${CP122_VERIFY_WAIT_SECS:-90}"
+WAIT_SECS="${CP122_VERIFY_WAIT_SECS:-180}"
 
 log() { echo "[cp122-apply] $*"; }
 
@@ -38,42 +38,87 @@ wait_running() {
 }
 
 filtered_logs() {
-    since_arg="${1:-}"
-    if [ -n "$since_arg" ]; then
-        docker logs --since "$since_arg" "$CONTAINER" 2>&1 || true
-    else
-        docker logs --tail 4000 "$CONTAINER" 2>&1 || true
-    fi | grep -E '\[taaib-cp122\]|Started flows|Error loading settings|host hooks' | grep -v BaSyx || true
+    # Logs since a given container start only (never a tail window).
+    docker logs --since "$1" "$CONTAINER" 2>&1 | grep -E '\[taaib-cp122\]|Started flows|Error loading settings|host hooks' | grep -v BaSyx || true
 }
 
-verify_hooks() {
-    mode="$1"
+# --- runtime verification (no log tail dependency) ---
+# settings-hooks.candidate.js writes /data/cp122/.runtime-ready.json from inside
+# the Node-RED process when settings.js loads. We accept it only if:
+#   - the pid in the marker is alive in the container, is node-red, and its
+#     kernel start time equals the recorded one (so a marker from an earlier
+#     process or container start can never pass),
+#   - the hooks file hash it loaded equals the file now on disk,
+#   - hooks and the read-only operator gateway registered,
+# plus Docker health = healthy, plus (after a restart) 'Started flows' in the
+# logs since this container start. Works after restart, without restart,
+# after editor flow deploys, on a fresh volume, and after log rotation.
+runtime_check() {
+    docker exec -i "$CONTAINER" node - <<'NODE'
+const fs = require('fs');
+const crypto = require('crypto');
+const out = (ok, msg) => { console.log((ok ? 'RUNTIME_OK ' : 'RUNTIME_FAIL ') + msg); process.exit(ok ? 0 : 1); };
+try {
+    const dir = '/data/cp122';
+    const settings = fs.readFileSync('/data/settings.js', 'utf8');
+    if (!/require\(["']\.\/cp122\/settings-hooks\.candidate\.js["']\)\(module\.exports\)/.test(settings)) out(false, 'settings.js does not require cp122 hooks');
+    let m;
+    try { m = JSON.parse(fs.readFileSync(dir + '/.runtime-ready.json', 'utf8')); } catch (_) { out(false, 'readiness marker missing or unreadable (hooks not loaded by the running process)'); }
+    if (!m || m.schema !== 'taaib.cp122.runtime-ready.v1' || !Number.isSafeInteger(m.pid) || typeof m.procStart !== 'string') out(false, 'readiness marker invalid');
+    let stat, cmd;
+    try {
+        stat = fs.readFileSync('/proc/' + m.pid + '/stat', 'utf8');
+        cmd = fs.readFileSync('/proc/' + m.pid + '/cmdline', 'utf8').replace(/\0/g, ' ');
+    } catch (_) { out(false, 'marker pid ' + m.pid + ' is not running (stale marker from an earlier start)'); }
+    const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+    if (start !== m.procStart) out(false, 'marker pid ' + m.pid + ' was reused by another process (stale marker)');
+    if (!/node-red/.test(cmd)) out(false, 'marker pid ' + m.pid + ' is not the node-red process');
+    const sha = crypto.createHash('sha256').update(fs.readFileSync(dir + '/settings-hooks.candidate.js')).digest('hex');
+    if (sha !== m.hooksSha256) out(false, 'running process loaded an older hooks file (restart required)');
+    if (m.hooksRegistered !== true) out(false, 'hooks not registered: ' + (m.reason || 'unknown'));
+    if (m.operatorGateway !== true) out(false, 'operator gateway not registered: ' + (m.reason || 'unknown'));
+    out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' : 'NOT mapped'));
+} catch (e) { out(false, 'check error: ' + String((e && e.message) || e).slice(0, 200)); }
+NODE
+}
+
+health_status() {
+    docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$CONTAINER" 2>/dev/null || echo unknown
+}
+
+# $1 = max seconds to wait; $2 = container StartedAt to also require
+# 'Started flows' since that start (used after a restart), or empty.
+verify_runtime() {
+    max="$1"
     since_arg="${2:-}"
-    if [ "$mode" = "recent" ]; then
-        [ -n "$since_arg" ] || die "restart verification requires a since-timestamp (container StartedAt)"
-        elapsed=0
-        lines=""
-        while [ "$elapsed" -lt "$WAIT_SECS" ]; do
+    elapsed=0
+    while :; do
+        rc=0
+        out=$(runtime_check 2>&1) || rc=$?
+        health=$(health_status)
+        flows_ok=1
+        if [ -n "$since_arg" ]; then
             lines=$(filtered_logs "$since_arg")
-            if echo "$lines" | grep -q '\[taaib-cp122\] host hooks registered' \
-                && echo "$lines" | grep -q 'Started flows'; then
-                echo "$lines" | grep -E '\[taaib-cp122\] host hooks registered|Started flows|Error loading settings' | head -20
-                log "verified: CP12.2 host hooks registered and flows started (logs since $since_arg)"
-                return 0
-            fi
             if echo "$lines" | grep -q 'Error loading settings'; then
-                echo "$lines" | grep -E 'Error loading settings|\[taaib-cp122\]|host hooks' | head -20
+                echo "$lines" | grep -E 'Error loading settings|\[taaib-cp122\]' | head -20
+                log "runtime check: Node-RED reported 'Error loading settings'"
                 return 1
             fi
-            sleep 5
-            elapsed=$((elapsed + 5))
-        done
-        echo "$lines" | grep -E '\[taaib-cp122\]|Started flows|Error loading settings|host hooks' | head -20
-        return 1
-    fi
-    lines=$(filtered_logs)
-    echo "$lines" | grep -E '\[taaib-cp122\] host hooks registered|Started flows|Error loading settings' | tail -10
-    echo "$lines" | grep -q '\[taaib-cp122\] host hooks registered'
+            echo "$lines" | grep -q 'Started flows' || flows_ok=0
+        fi
+        if [ "$rc" -eq 0 ] && [ "$health" = "healthy" ] && [ "$flows_ok" -eq 1 ]; then
+            log "$out"
+            log "verified: CP12.2 hooks live in the running Node-RED (health=$health)"
+            return 0
+        fi
+        if [ "$elapsed" -ge "$max" ]; then
+            log "$out"
+            log "runtime check failed after ${elapsed}s (health=$health flowsStarted=$flows_ok)"
+            return 1
+        fi
+        sleep 5
+        elapsed=$((elapsed + 5))
+    done
 }
 
 rollback_settings() {
@@ -307,25 +352,40 @@ if ! valid_flag "${CHANGED:-}" || ! valid_flag "${RESTART:-}" || ! valid_flag "$
     die "inner apply did not emit CHANGED/RESTART/SETTINGS_TOUCHED=0|1 markers (got CHANGED=${CHANGED:-missing} RESTART=${RESTART:-missing} SETTINGS_TOUCHED=${SETTINGS_TOUCHED:-missing})"
 fi
 
-if [ "$RESTART" = "1" ]; then
-    log "restarting $CONTAINER because settings, hooks, or host-service.js changed"
+restart_and_verify() {
+    log "restarting $CONTAINER ($1)"
     docker restart "$CONTAINER" >/dev/null
     wait_running
     started=$(docker inspect --format='{{.State.StartedAt}}' "$CONTAINER")
     [ -n "$started" ] || die "could not read $CONTAINER StartedAt after restart"
-    if ! verify_hooks recent "$started"; then
-        log "verification failed after restart (checked logs since $started)"
-        if [ "$SETTINGS_TOUCHED" = "1" ] || [ "$RESTART" = "1" ]; then
-            rollback_settings || true
-        fi
-        die "did not see '[taaib-cp122] host hooks registered' and 'Started flows' after restart; settings.js rolled back if a backup existed"
+    if ! verify_runtime "$WAIT_SECS" "$started"; then
+        log "verification failed after restart (container start $started)"
+        rollback_settings || true
+        die "CP12.2 hooks are not live after restart; settings.js rolled back if a backup existed"
     fi
+}
+
+if [ "$RESTART" = "1" ]; then
+    restart_and_verify "settings, hooks, or host-service.js changed"
 else
-    log "no Node-RED restart needed"
-    if ! verify_hooks historical; then
-        die "CP12.2 files are in place but logs do not show '[taaib-cp122] host hooks registered'"
-    fi
-    log "verified from existing logs: CP12.2 host hooks were registered"
+    log "no Node-RED restart needed; verifying the running process"
+    rc=0
+    out=$(runtime_check 2>&1) || rc=$?
+    case "$out" in
+        *"restart required"*|*"stale marker"*|*"marker missing"*)
+            # Files on disk are correct but the running process did not load
+            # them (e.g. it predates this check). Self-heal with one verified
+            # restart instead of skipping verification.
+            log "$out"
+            RESTART=1
+            restart_and_verify "running process has not loaded the current CP12.2 hooks"
+            ;;
+        *)
+            if ! verify_runtime "$WAIT_SECS" ""; then
+                die "CP12.2 hooks are not live in the running Node-RED (see runtime check above)"
+            fi
+            ;;
+    esac
 fi
 
 log "done (changed=$CHANGED restart=$RESTART)"

@@ -11,9 +11,47 @@
 // Missing stores, evidence readers, probes and analysis adapters fail closed.
 // This file does not open Mongo, Keycloak, AAS or Timescale connections.
 
+// Runtime readiness marker. Written by THIS Node-RED process when settings.js
+// loads, so apply-host.sh can prove the hooks are live in the running runtime
+// (pid + kernel process start time + hooks file hash), independent of logs,
+// log rotation, editor flow deploys, or restarts. Contains no secrets.
+const READY_MARKER = '.runtime-ready.json';
+
+function writeReadyMarker(state) {
+    try {
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const crypto = require('node:crypto');
+        let procStart = null;
+        try {
+            const stat = fs.readFileSync('/proc/self/stat', 'utf8');
+            procStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] || null;
+        } catch (_) { /* non-Linux: verification will fail closed */ }
+        const hooksSha256 = crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex');
+        const marker = {
+            schema: 'taaib.cp122.runtime-ready.v1',
+            pid: process.pid,
+            procStart,
+            writtenAt: new Date().toISOString(),
+            hooksSha256,
+            hooksRegistered: state.hooksRegistered === true,
+            operatorGateway: state.operatorGateway === true,
+            evidenceReaderMapped: state.evidenceReaderMapped === true,
+            reason: state.reason ? String(state.reason).slice(0, 200) : null,
+        };
+        const dst = path.join(__dirname, READY_MARKER);
+        const tmp = dst + '.' + process.pid + '.tmp';
+        fs.writeFileSync(tmp, JSON.stringify(marker) + '\n', { mode: 0o644 });
+        fs.renameSync(tmp, dst);
+    } catch (e) {
+        console.error('[taaib-cp122] readiness marker not written: ' + String((e && e.message) || e).slice(0, 200));
+    }
+}
+
 module.exports = function registerTaaibCp122HostHooks(settings) {
     const log = (m) => console.log('[taaib-cp122] ' + m);
     const warn = (m) => console.error('[taaib-cp122] ' + m);
+    const ready = { hooksRegistered: false, operatorGateway: false, evidenceReaderMapped: false, reason: null };
     try {
         if (!settings || typeof settings !== 'object') throw new Error('settings object required');
         const resolveActor = settings.taaibAddendumResolveActor;
@@ -144,13 +182,19 @@ module.exports = function registerTaaibCp122HostHooks(settings) {
                 },
                 authorizeAnalysis: async (x) => typeof settings.taaibOperatorAuthorizeAnalysis === 'function' && settings.taaibOperatorAuthorizeAnalysis(x),
             });
-            log('operator gateway registered (read-only; evidence reader ' + (typeof settings.taaibOperatorReadEvidence === 'function' ? 'mapped' : 'NOT mapped') + ')');
+            ready.operatorGateway = true;
+            ready.evidenceReaderMapped = typeof settings.taaibOperatorReadEvidence === 'function';
+            log('operator gateway registered (read-only; evidence reader ' + (ready.evidenceReaderMapped ? 'mapped' : 'NOT mapped') + ')');
         } catch (e) {
-            warn('operator gateway not registered: ' + String((e && e.message) || e));
+            ready.reason = 'operator gateway not registered: ' + String((e && e.message) || e);
+            warn(ready.reason);
         }
 
+        ready.hooksRegistered = true;
         log('host hooks registered (fail-closed stubs for unmapped stores/probes)');
     } catch (e) {
-        console.error('[taaib-cp122] Host hooks blocked: ' + String((e && e.message) || 'INTEGRATION_UNAVAILABLE'));
+        ready.reason = 'Host hooks blocked: ' + String((e && e.message) || 'INTEGRATION_UNAVAILABLE');
+        console.error('[taaib-cp122] ' + ready.reason);
     }
+    writeReadyMarker(ready);
 };
