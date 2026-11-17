@@ -36,6 +36,24 @@ function normalizeObserved(items,scope,currentHash,now){
   return {id:x.id,status,source:x.source==='TRUSTED_HOST_PROBE'?'TRUSTED_HOST_PROBE':'UNVERIFIED',observedAt:typeof x.observedAt==='string'?x.observedAt:null,reason:String(x.reason||'No validated matching current revision').slice(0,300)};
  });
 }
+// Read-only host discovery (optional): typed setting values the server found itself, plus
+// display-only fact lines. Values pass the same validation as typed candidates and are never
+// saved unless an administrator stages them (stageCandidate, CAS + audit).
+const FACT_STATUS=new Set(['VERIFIED','BLOCKED','INFO']);
+const DOMAIN_IDS=new Set(DOMAINS.map(d=>d.id));
+const CHECK_IDS=new Set([...CONFIG_REQUIREMENTS.map(x=>x.id),...CARRYFORWARD.map(x=>x.id)]);
+const line=(v,max)=>String(v??'').replace(/[\x00-\x1f]/g,' ').slice(0,max);
+function normalizeDiscovery(raw){
+ if(!raw||typeof raw!=='object')return null;
+ const discovered={};
+ if(raw.discovered&&typeof raw.discovered==='object')for(const [id,x] of Object.entries(raw.discovered).slice(0,SETTINGS.length)){
+  const d=SETTING_MAP.get(id);if(!d||!x||typeof x!=='object')continue;
+  try{const value=sanitizeValue(d,typeof x.value==='string'?x.value:String(x.value??''));if(value!==null)discovered[id]={value,source:line(x.source,120)};}catch(_){/* invalid discovered value: dropped */}
+ }
+ const facts=Array.isArray(raw.facts)?raw.facts.slice(0,60).filter(f=>f&&DOMAIN_IDS.has(f.domain)).map(f=>({domain:f.domain,label:line(f.label,60),value:line(f.value,220),status:FACT_STATUS.has(f.status)?f.status:'INFO'})):[];
+ const humanOnly=Array.isArray(raw.humanOnly)?raw.humanOnly.filter(id=>CHECK_IDS.has(id)):[];
+ return {observedAt:typeof raw.observedAt==='string'?raw.observedAt.slice(0,40):null,durationMs:Number.isFinite(raw.durationMs)?raw.durationMs:null,discovered,facts,humanOnly};
+}
 function createStartupService({resolveActor,resolveTarget,store,probe=async()=>[],now=()=>new Date().toISOString()}={}){
  if(typeof resolveActor!=='function'||typeof resolveTarget!=='function'||!store||typeof store.read!=='function'||typeof store.casCandidate!=='function'||typeof store.audit!=='function'||typeof probe!=='function')fail('HOST_HOOKS','Trusted admin, durable store, and read-only probe callbacks required');
  async function handle(msg){
@@ -61,7 +79,9 @@ function createStartupService({resolveActor,resolveTarget,store,probe=async()=>[
    return {target,requestId:input.requestId,operation:op,data:{revision:result.revision,candidate:updated,productionActivated:false}};
   }
   const source=op==='runChecks'?'RUN_CHECKS':'READ_DASHBOARD';
-  const observed=normalizeObserved(await probe({scope,actor,configurationHash:ch,candidate:clone(candidate),reason:source}),scope,ch,now());
+  const raw=await probe({scope,actor,configurationHash:ch,candidate:clone(candidate),reason:source});
+  const observed=normalizeObserved(Array.isArray(raw)?raw:(raw&&Array.isArray(raw.observations)?raw.observations:[]),scope,ch,now());
+  const discovery=Array.isArray(raw)?null:normalizeDiscovery(raw);
   const observations=new Map(observed.map(x=>[x.id,x]));
   const blockers=CARRYFORWARD.map(x=>({...x,status:observations.get(x.id)?.status||x.status,observation:observations.get(x.id)||null}));
   const requirements=CONFIG_REQUIREMENTS.map(x=>({...x,status:observations.get(x.id)?.status||(x.id==='CFG-07'?'OPTIONAL_DISABLED':'UNKNOWN'),observation:observations.get(x.id)||null}));
@@ -72,6 +92,7 @@ function createStartupService({resolveActor,resolveTarget,store,probe=async()=>[
    readiness:{state:'BLOCKED',mandatoryUnverified,activationEnabled:false,reason:'CP01 is contract foundation only; G0–G8 and approvals are not qualified'},
    spipac:{clockOwner:'existing-node-red',expectedOutputPortCount:8,existingWriterPreserved:true,hostSeamApproval:'PENDING',advancedEnabled:false},
    deployment:{cp001BaselinePreserved:true,productionChangesApplied:false,pythonService:'CP02_PENDING',spark:'OPTIONAL_OFF'},
+   discovery,
    nextActions:['Marek: verify running Group 2 hashes','Approve typed rule/binding mappings for a non-live fixture','Run N9, AAS sync, eight-port and rollback checks','Proceed through CP02–CP11 and gated CP12 release']};
   if(op==='runChecks')await store.audit({operation:'CP01_READ_ONLY_DIAGNOSTIC',scope,actor:actor.userId,probeCount:observed.length});
   if(op==='exportSanitized')return {target,requestId:input.requestId,operation:op,data:{...dashboard,candidate:clone(candidate),sanitized:true}};
@@ -79,4 +100,4 @@ function createStartupService({resolveActor,resolveTarget,store,probe=async()=>[
  }
  return Object.freeze({handle});
 }
-module.exports={createStartupService,validatePatch,normalizeObserved};
+module.exports={createStartupService,validatePatch,normalizeObserved,normalizeDiscovery};

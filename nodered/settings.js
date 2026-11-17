@@ -611,7 +611,8 @@ function createTaaibHostHooks(opts) {
         drafts: env.TAAIB_DRAFTS_COLLECTION || 'taaib_addendum2_drafts',
         audit: env.TAAIB_AUDIT_COLLECTION || 'taaib_audit_log',
         mappings: env.TAAIB_MAPPINGS_COLLECTION || 'taaib_rule_mappings',
-        approvals: env.TAAIB_APPROVALS_COLLECTION || 'taaib_group2_approvals'
+        approvals: env.TAAIB_APPROVALS_COLLECTION || 'taaib_group2_approvals',
+        startup: env.TAAIB_STARTUP_CANDIDATES_COLLECTION || 'taaib_startup_candidates'
     };
     const GROUP2_FIELDS = ['group2ExecutionPack', 'group2OperationalPack', 'group2ConfigHash', 'group2ScaffoldRevision', 'group2PromotionEvidence'];
     const RUNTIME_FIELDS = new Set(['currentValue', 'lastUpdated', 'directionState', 'lastValue', 'updatedAt']);
@@ -1102,6 +1103,33 @@ function createTaaibHostHooks(opts) {
         if (d.can.del) permissions.push(PERM.importDelete);
         return { tenantId: d.scope.tenantId, vcppsId: d.scope.vcppsId, userId: d.userId, username: d.username, clientId: s.clientId, permissions };
     }
+    /* ---- CP12.2 Startup Configuration (CP01/CP10): server-verified administrator ---- */
+    // Docs: MAREK_CP10_INSTALL_CONFIG_TEST_ROLLBACK.md "taaibNextgenResolveAdminActor: existing
+    // Keycloak/server-verified admin identity hook; no URL-derived identity".
+    // Same session and decide() as every other caller. verified=true ONLY when this socket carries
+    // a Keycloak access token checked against JWKS; the keycloak-prefer vcpps-url fallback (no
+    // token, or the 1 h socket session aged out) is never an admin identity. role is decide()'s
+    // perm ('super_admin' | 'role:<tenant role>' | 'legacy_owner'); the CP01 service itself
+    // only accepts 'super_admin' and 'role:tenant_admin'. Nothing here grants new permissions.
+    const STARTUP_ADMIN_PERMS = new Set(['super_admin', 'role:tenant_admin']);
+    async function adminActorFromMsg(msg) {
+        guard();
+        const s = sessionOf(msg);
+        if (!s) throw fail('AUTH_REQUIRED', 'No verified session');
+        if (!FILTER.test(s.clientId)) throw fail('AUTH_REQUIRED', 'uibuilder clientId missing');
+        const d = await decide(s, s.vcppsId);
+        if (!d.can.read) throw fail('FORBIDDEN', 'No read access');
+        const verified = d.source === 'token';
+        if (!verified) idLog(s, 'startup-config: not a verified Keycloak session (source=' + d.source + ') - admin refused');
+        else if (!STARTUP_ADMIN_PERMS.has(d.perm)) idLog(s, 'startup-config: refused perm=' + d.perm + ' user=' + d.userId);
+        const permissions = [PERM.importRead, PERM.engineRead];
+        if (d.can.commit) permissions.push(PERM.importCommit);
+        if (d.can.del) permissions.push(PERM.importDelete);
+        return {
+            tenantId: d.scope.tenantId, vcppsId: d.scope.vcppsId, userId: d.userId, username: d.username, clientId: s.clientId,
+            role: d.perm, verified, identitySource: d.source, permissions
+        };
+    }
     // For the "TAAIB auth gate" function node in front of PLC Logic Router.
     // op: 'read' | 'commit'. Never throws. { ok:true, bypass } means "behave as before".
     async function authorize(msg, op, vcppsId) {
@@ -1169,6 +1197,59 @@ function createTaaibHostHooks(opts) {
     const settings = {};
     settings.taaibAddendumResolveActor = (transport) => actorFromMsg(transport);
     settings.taaibAddendumTrustedUiTarget = (msg) => trustedTarget(msg);
+    settings.taaibNextgenResolveAdminActor = (msg) => adminActorFromMsg(msg);
+    // Durable candidate store for the CP01 Startup Configuration panel (taaibWp08Foundation.store).
+    // Candidate-only: inactive typed aliases with a revision check (compare-and-swap) and an
+    // audit row. It never touches the vcpps document, flows, PLC, AAS or production.
+    // Off switch: TAAIB_STARTUP_STORE=off (the panel then reports CP122_STORE_NOT_MAPPED).
+    if (env.TAAIB_STARTUP_STORE !== 'off') {
+        const startupKey = (scope) => {
+            const t = clean(scope && scope.tenantId), v = clean(scope && scope.vcppsId);
+            if (!FILTER.test(t) || !FILTER.test(v)) throw fail('SCOPE_REQUIRED', 'Verified tenant/vCPPS scope required');
+            return { _id: t + '\u0000' + v, tenantId: t, vcppsId: v };
+        };
+        settings.taaibNextgenStartupStore = Object.freeze({
+            async read(scope) {
+                guard();
+                const k = startupKey(scope);
+                const row = await (await col(COL.startup)).findOne({ _id: k._id });
+                if (!row) return { revision: 0, candidate: {} };
+                return { revision: Number.isSafeInteger(row.revision) ? row.revision : 0, candidate: isObj(row.candidate) ? row.candidate : {}, status: row.status || 'CANDIDATE_ONLY' };
+            },
+            async casCandidate(scope, expectedRevision, doc) {
+                guard();
+                const k = startupKey(scope);
+                if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw fail('CAS_INVALID', 'Expected revision required');
+                if (!isObj(doc) || !isObj(doc.candidate)) throw fail('CAS_INVALID', 'Candidate object required');
+                const next = expectedRevision + 1;
+                const set = {
+                    tenantId: k.tenantId, vcppsId: k.vcppsId, revision: next, status: 'CANDIDATE_ONLY',
+                    candidate: JSON.parse(JSON.stringify(doc.candidate)), updatedAt: new Date(now()), updatedBy: clean(doc.updatedBy)
+                };
+                const c = await col(COL.startup);
+                if (expectedRevision === 0) {
+                    try { await c.insertOne(Object.assign({ _id: k._id }, set)); } catch (e) {
+                        if (e && e.code === 11000) return { applied: false, revision: expectedRevision };
+                        throw e;
+                    }
+                    return { applied: true, revision: next };
+                }
+                const r = await c.updateOne({ _id: k._id, revision: expectedRevision }, { $set: set });
+                return r && r.matchedCount === 1 ? { applied: true, revision: next } : { applied: false, revision: expectedRevision };
+            },
+            async audit(entry) {
+                guard();
+                const e = isObj(entry) ? entry : {};
+                const k = startupKey(e.scope);
+                await audit('STARTUP_CONFIG', { tenantId: k.tenantId, vcppsId: k.vcppsId, userId: clean(e.actor) }, {
+                    operation: clean(e.operation), revision: Number.isSafeInteger(e.revision) ? e.revision : null,
+                    changedKeys: Array.isArray(e.changedKeys) ? e.changedKeys.map(clean).slice(0, 100) : undefined,
+                    probeCount: Number.isSafeInteger(e.probeCount) ? e.probeCount : undefined
+                });
+                return true;
+            }
+        });
+    }
     settings.taaibAddendumResolveAsBuilt = async (actor) => {
         guard();
         const { scaffold } = await asBuiltFor(actor);
@@ -1182,7 +1263,7 @@ function createTaaibHostHooks(opts) {
     };
     settings.taaibAddendumApprovedRuleMappings = async (actor) => {
         guard();
-        const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true } }).limit(20000).toArray();
+        const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true }, kind: { $ne: 'priority-label' } }).limit(20000).toArray();
         const out = {};
         for (const r of rows) {
             const id = clean(r.ruleId);
@@ -1191,6 +1272,130 @@ function createTaaibHostHooks(opts) {
         }
         return out;
     };
+    /* ---- CP12.2 Rule review (Addendum 2 PLC rules): engineer proposal + independent approval ---- */
+    // Docs: CP12_FINAL_STOP_SHIP_AND_GATES.md (no Excel narrative-to-code guess; unapproved mappings
+    // are stop-ship), MAREK_WP03_GUIDED_DASHBOARD.md ("approve named thresholds/PLC/BP/AMBP mappings
+    // with engineering reviewer"; "narrative PLC rules remain blocked until typed and independently
+    // reviewed"), WP03_REVISED_ACCEPTANCE.md item 6 (row hash independently approved).
+    // Records live in taaib_rule_mappings, one document per rule (or priority label) and vCPPS:
+    //   status PROPOSED -> APPROVED | REJECTED, revision compare-and-swap, proposer != approver,
+    //   sourceHash = SHA-256 of the exact workbook row. Only approved=true rows are read by
+    //   taaibAddendumApprovedRuleMappings (unchanged contract) and taaibAddendumCompilerTyping.
+    // Nothing here writes the vcpps document, flows, PLC, AAS or runtime state, and nothing activates.
+    // Off switch: TAAIB_RULE_REVIEW=off (preview and wizard then behave exactly as before).
+    if (env.TAAIB_RULE_REVIEW !== 'off') {
+        const REVIEW_PERMS = new Set(String(env.TAAIB_RULE_REVIEW_ROLES || 'super_admin,role:tenant_admin').split(',').map((x) => x.trim()).filter(Boolean));
+        const RULE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+        const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        const okLabel = (l) => typeof l === 'string' && l.length > 0 && l.length <= 32 && !BAD_KEYS.has(l);
+        const mapKey = (r, kind, key) => kind + '\u0000' + r.tenantId + '\u0000' + r.vcppsId + '\u0000' + key;
+        const pub = (row) => row && {
+            status: row.status, revision: row.revision, sourceHash: row.sourceHash, ast: row.ast, assetTypes: row.assetTypes, value: row.value,
+            proposedBy: row.proposedBy, approvedBy: row.approvedBy, decidedBy: row.decidedBy, note: row.note, decisionNote: row.decisionNote
+        };
+        settings.taaibAddendumCompilerTyping = async (actor) => {
+            guard();
+            const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true } }).limit(20000).toArray();
+            const actuators = {}, conflicts = {}, priorities = {};
+            for (const r of rows) {
+                if (r.kind === 'priority-label') { if (okLabel(r.label) && Number.isSafeInteger(r.value)) priorities[r.label] = r.value; continue; }
+                if (!isObj(r.assetTypes)) continue;
+                for (const [id, t] of Object.entries(r.assetTypes)) {
+                    if (!RULE_ID.test(id) || BAD_KEYS.has(id) || !isObj(t)) continue;
+                    const prev = actuators[id];
+                    if (prev && stable(prev) !== stable(t)) conflicts[id] = true; else actuators[id] = t;
+                }
+            }
+            for (const id of Object.keys(conflicts)) delete actuators[id];
+            return { actuators, priorities, conflicts: Object.keys(conflicts) };
+        };
+        const reviewAudit = (r, op, details) => audit('RULE_MAPPING', r, Object.assign({ op }, details), 'pending');
+        settings.taaibAddendumRuleReview = Object.freeze({
+            // Same verified identity as Startup Configuration; only verified Keycloak sessions with a
+            // reviewer role (default: platform super admin, tenant admin of this vCPPS) may review.
+            async resolveReviewer(msg) {
+                const a = await adminActorFromMsg(msg);
+                if (!a.verified) throw fail('FORBIDDEN', 'Rule review needs a Keycloak-verified session: log in again or reload the page');
+                if (!REVIEW_PERMS.has(a.role)) {
+                    const s = sessionOf(msg); if (s) idLog(s, 'rule-review: refused perm=' + a.role + ' user=' + a.userId);
+                    throw fail('FORBIDDEN', 'Only an engineering reviewer (platform super admin or tenant admin of this vCPPS) can review rules');
+                }
+                return Object.assign({}, a, { canReview: true });
+            },
+            async read(r, q) {
+                guard();
+                const ids = [];
+                for (const id of (q && Array.isArray(q.ruleIds) ? q.ruleIds : []).slice(0, 5000)) if (RULE_ID.test(id) && !BAD_KEYS.has(id)) ids.push(mapKey(r, 'rule', id));
+                for (const l of (q && Array.isArray(q.labels) ? q.labels : []).slice(0, 100)) if (okLabel(l)) ids.push(mapKey(r, 'priority-label', l));
+                const out = { rules: {}, priorities: {} };
+                if (!ids.length) return out;
+                const rows = await (await col(COL.mappings)).find({ _id: { $in: ids }, tenantId: r.tenantId, vcppsId: r.vcppsId }).limit(10000).toArray();
+                for (const row of rows) {
+                    if (row.kind === 'priority-label') out.priorities[row.label] = pub(row);
+                    else if (row.ruleId) out.rules[row.ruleId] = pub(row);
+                }
+                return out;
+            },
+            async propose(r, p) {
+                guard();
+                const isPrio = p && p.kind === 'priority';
+                const key = isPrio ? p.label : p && p.ruleId;
+                if (isPrio ? !okLabel(key) : !(RULE_ID.test(key || '') && !BAD_KEYS.has(key))) throw fail('INVALID_KEY', 'Invalid rule or label');
+                if (!Number.isSafeInteger(p.expectedRevision) || p.expectedRevision < 0) throw fail('CAS_INVALID', 'Expected revision required');
+                const _id = mapKey(r, isPrio ? 'priority-label' : 'rule', key);
+                const next = p.expectedRevision + 1, at = new Date(now());
+                const set = {
+                    tenantId: r.tenantId, vcppsId: r.vcppsId, kind: isPrio ? 'priority-label' : 'rule', revision: next, status: 'PROPOSED',
+                    approved: false, revoked: false, approvedBy: '', approvedAt: null, decidedBy: '', decidedAt: null, decisionNote: '',
+                    proposedBy: r.userId, proposedByName: clean(r.username), proposedAt: at, note: clean(p.note).slice(0, 500)
+                };
+                if (isPrio) Object.assign(set, { label: key, value: p.value });
+                else Object.assign(set, { ruleId: key, plcId: clean(p.plcId), sourceHash: clean(p.sourceHash), ast: JSON.parse(JSON.stringify(p.ast)), assetTypes: JSON.parse(JSON.stringify(p.assetTypes || {})) });
+                const auditId = await reviewAudit(r, 'propose', { kind: set.kind, key, sourceHash: set.sourceHash || null, revision: next, requestId: p.requestId });
+                try {
+                    const c = await col(COL.mappings);
+                    if (p.expectedRevision === 0) {
+                        try { await c.insertOne(Object.assign({ _id }, set)); } catch (e) {
+                            if (e && e.code === 11000) throw fail('CONCURRENT_CHANGE', 'Someone else proposed first - reload the list');
+                            throw e;
+                        }
+                    } else {
+                        const u = await c.updateOne({ _id, revision: p.expectedRevision }, { $set: set });
+                        if (!u || u.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'The record changed - reload the list');
+                    }
+                    await markAudit(auditId, { status: 'committed' });
+                    return { revision: next, auditId };
+                } catch (e) { await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' }); throw e; }
+            },
+            async decide(r, d) {
+                guard();
+                const isPrio = d && d.kind === 'priority';
+                const key = isPrio ? d.label : d && d.ruleId;
+                if (isPrio ? !okLabel(key) : !(RULE_ID.test(key || '') && !BAD_KEYS.has(key))) throw fail('INVALID_KEY', 'Invalid rule or label');
+                if (!['approve', 'reject'].includes(d.decision)) throw fail('INVALID_DECISION', 'approve or reject');
+                const _id = mapKey(r, isPrio ? 'priority-label' : 'rule', key);
+                const c = await col(COL.mappings);
+                const cur = await c.findOne({ _id });
+                if (!cur || cur.status !== 'PROPOSED' || cur.revision !== d.expectedRevision) throw fail('CONCURRENT_CHANGE', 'No open proposal at this revision - reload the list');
+                // Independent review: the approver/rejecter must not be the author of the proposal.
+                if (cur.proposedBy === r.userId) throw fail('INDEPENDENT_REVIEW_REQUIRED', 'The author of a proposal cannot approve or reject it; another reviewer must decide');
+                if (!isPrio && cur.sourceHash !== clean(d.sourceHash)) throw fail('STALE_SOURCE', 'The workbook row changed after the proposal; a new proposal is required');
+                const approve = d.decision === 'approve', next = cur.revision + 1, at = new Date(now());
+                const set = {
+                    revision: next, status: approve ? 'APPROVED' : 'REJECTED', approved: approve,
+                    approvedBy: approve ? r.userId : '', approvedByName: approve ? clean(r.username) : '', approvedAt: approve ? at : null,
+                    decidedBy: r.userId, decidedAt: at, decisionNote: clean(d.note).slice(0, 500)
+                };
+                const auditId = await reviewAudit(r, approve ? 'approve' : 'reject', { kind: cur.kind, key, sourceHash: cur.sourceHash || null, revision: next, proposedBy: cur.proposedBy, requestId: d.requestId });
+                try {
+                    const u = await c.updateOne({ _id, revision: d.expectedRevision, status: 'PROPOSED' }, { $set: set });
+                    if (!u || u.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'The record changed - reload the list');
+                    await markAudit(auditId, { status: 'committed' });
+                    return { revision: next, status: set.status, auditId };
+                } catch (e) { await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' }); throw e; }
+            }
+        });
+    }
     settings.taaibAddendumVerifyReviewAcknowledgement = async (actor, info) => {
         guard();
         if (!has(actor, PERM.importCommit)) return false;
@@ -1459,7 +1664,7 @@ function createTaaibHostHooks(opts) {
     };
 
     const taaibAuth = Object.freeze({ authorize });
-    return { settings, uibuilderHooks, taaibUnicast, taaibAuth, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes, actorFromMsg, createSession } };
+    return { settings, uibuilderHooks, taaibUnicast, taaibAuth, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes, actorFromMsg, adminActorFromMsg, createSession } };
 }
 
 try {

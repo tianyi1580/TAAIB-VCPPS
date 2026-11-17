@@ -409,6 +409,9 @@ services:
       - TAAIB_SESSION_MAX_AGE_MS=${TAAIB_SESSION_MAX_AGE_MS:-3600000}
       - TAAIB_JWT_AZP=${TAAIB_JWT_AZP:-taaib-vcpps}
       - TAAIB_SUPERADMIN_ANY_VCPPS=${TAAIB_SUPERADMIN_ANY_VCPPS:-true}
+      # uibuilder URL names (comma-separated, no leading slash) that get the P0 session ticket. Without
+      # "dashboard" the CP12.2 operator gateway cannot find the requesting tab there and never replies.
+      - TAAIB_UIB_URLS=${TAAIB_UIB_URLS:-plc-logic,dashboard}
     ports:
       - "127.0.0.1:1880:1880"
     volumes:

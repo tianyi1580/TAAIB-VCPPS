@@ -7,6 +7,11 @@ import {renderVerifiedNetwork,renderVerifiedTransfers,branchCoverage,renderBranc
  */
 const escapeHtml=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>typeof x==='number'&&Number.isFinite(x)?new Intl.NumberFormat('en-US',{maximumFractionDigits:3}).format(x):'—';
+const isEpochMs=t=>Number.isFinite(t)&&t>=1e12&&t<1e14;
+const fmtClock=t=>{const d=new Date(t);return Number.isNaN(d.getTime())?'—':d.toLocaleTimeString(undefined,{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});};
+const fmtDay=t=>{const d=new Date(t);return Number.isNaN(d.getTime())?'—':d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});};
+const sameLocalDay=(a,b)=>{const da=new Date(a),db=new Date(b);return da.getFullYear()===db.getFullYear()&&da.getMonth()===db.getMonth()&&da.getDate()===db.getDate();};
+const fmtTimeRange=(a,b)=>{if(!isEpochMs(a)||!isEpochMs(b))return `${fmt(a)} — ${fmt(b)}`;return sameLocalDay(a,b)?`${fmtClock(a)} — ${fmtClock(b)}`:`${fmtDay(a)} ${fmtClock(a)} — ${fmtDay(b)} ${fmtClock(b)}`;};
 const unit=(n,u)=>n===null||n===undefined?'—':`${fmt(n)} ${escapeHtml(u||'')}`;
 const L=(x,k='label')=>escapeHtml(x?.[k]||x?.id||'Unnamed');
 const status=v=>`<span class="cx-status ${/^(GOOD|OK|VALIDATED|RUNNING|APPROVED|ACTIVE|PASS)$/i.test(v)?'pass':/^(BLOCKED|FAILED|DENIED|FAULT|CONFLICT|REJECTED)$/i.test(v)?'fail':'wait'}">${escapeHtml(v||'UNVERIFIED')}</span>`;
@@ -33,7 +38,7 @@ function plotSeries(series,{bands=false}={}){
   const xy=(p,y=p.v)=>[45+(p.t-minX)/dx*675,192-(y-minY)/dy*158];
   const line=pts.map(p=>xy(p).map(v=>v.toFixed(2)).join(',')).join(' ');
   const band=bands&&pts.every(p=>Number.isFinite(p.lower)&&Number.isFinite(p.upper))?`<polygon fill="#218ca244" stroke="none" points="${[...pts.map(p=>xy(p,p.upper)),...pts.slice().reverse().map(p=>xy(p,p.lower))].map(x=>x.join(',')).join(' ')}"/>`:'';
-  return `<div class="cx-chart"><strong>${L(s)} · ${escapeHtml(s.unit||'')}</strong><svg viewBox="0 0 760 225" width="100%" role="img" aria-label="Measured ${escapeHtml(s.label||s.id)} line trend with ${bands?'available approved uncertainty band':'source evidence'}">${axes()}${band}<polyline fill="none" stroke="#45d5c1" stroke-width="2.5" points="${line}"/><text x="45" y="215" fill="#abc9d9" font-size="12">${fmt(minX)} — ${fmt(maxX)} · ${fmt(minY)} to ${fmt(maxY)} ${escapeHtml(s.unit||'')}</text></svg></div>`;
+  return `<div class="cx-chart"><strong>${L(s)} · ${escapeHtml(s.unit||'')}</strong><svg viewBox="0 0 760 225" width="100%" role="img" aria-label="Measured ${escapeHtml(s.label||s.id)} line trend with ${bands?'available approved uncertainty band':'source evidence'}">${axes()}${band}<polyline fill="none" stroke="#45d5c1" stroke-width="2.5" points="${line}"/><text x="45" y="215" fill="#abc9d9" font-size="12">${escapeHtml(fmtTimeRange(minX,maxX))} · ${fmt(minY)} to ${fmt(maxY)} ${escapeHtml(s.unit||'')}</text></svg></div>`;
  }).join('');
 }
 function bars(rows){
@@ -112,6 +117,7 @@ export function renderExtendedView(view,s,motion=false){
  if(!s?.data||!s.meta)return '';
  const d=s.data,viewRender={u1:renderU1,u2:renderU2,u3:renderU3,u4:renderU4,u5:renderU5}[view];
  if(!viewRender)return '';
+ const sim=s.meta.aasRevision==='SIMULATION-UNAPPROVED'&&s.meta.commitVerified!==true;
  const live=motion===true&&s.meta.source==='HOST_COMMITTED'&&s.meta.lifecycle==='RUNNING'&&s.meta.commitVerified===true&&s.meta.canAnimate===true&&s.meta.stale!==true;
- return `<section class="cx121" aria-label="CP12.2 source-qualified industrial workbench">${style}<h2>Verified Industrial Operating Evidence</h2><p>Blueprint v3.0 evidence-bound workbench containers · ${escapeHtml(s.meta.source||'UNKNOWN')} · ${escapeHtml(s.meta.commitId||'No commit')} · ${live?'Committed motion qualified':'Motion paused/unqualified'}</p>${viewRender(d,live)}</section>`;
+ return `<section class="cx121" aria-label="CP12.2 source-qualified industrial workbench">${style}<h2>${sim?'Simulation Evidence — unapproved, not verified plant evidence':'Verified Industrial Operating Evidence'}</h2><p>Blueprint v3.0 evidence-bound workbench containers · ${escapeHtml(s.meta.source||'UNKNOWN')} · ${escapeHtml(s.meta.commitId||'No commit')} · ${live?'Committed motion qualified':'Motion paused/unqualified'}</p>${viewRender(d,live)}</section>`;
 }

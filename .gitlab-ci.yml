@@ -158,6 +158,319 @@ deploy-database:
     - main
 
 
+# Manual, read-only diagnostics for the Application VM (.82).
+# GIT_STRATEGY none: no checkout/clean, so the deploy working tree is untouched.
+# Prints status, hashes, sizes and filtered logs only; never file contents of
+# flows.json, flows_cred.json, settings.js or .env. All output is redacted.
+diag-application:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|key|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      C=nodered
+      section() { echo; echo "===== $* ====="; }
+      {
+        section "docker ps"
+        docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}' || true
+        section "nodered container"
+        started=$(docker inspect --format '{{.State.StartedAt}}' "$C" 2>/dev/null || true)
+        echo "StartedAt=$started"
+        docker inspect --format 'Running={{.State.Running}} Restarts={{.RestartCount}} Image={{.Image}}' "$C" || true
+        section "nodered processes, healthcheck, settings.js mount, /data/cp122 ownership"
+        docker inspect --format 'Healthcheck={{if .Config.Healthcheck}}{{json .Config.Healthcheck.Test}} every {{.Config.Healthcheck.Interval}}{{else}}none{{end}}' "$C" || true
+        docker exec "$C" sh -c 'for p in /proc/[0-9]*; do [ -r "$p/cmdline" ] || continue; c=$(tr "\000" " " < "$p/cmdline" 2>/dev/null | cut -c1-160); [ -n "$c" ] && echo "pid=${p#/proc/} $c"; done' || true
+        docker exec "$C" sh -c 'awk "\$5 == \"/data/settings.js\" {print \"settings.js mount:\", \$4, \$5, \$9}" /proc/self/mountinfo; echo "settings.js mounts: $(awk "\$5 == \"/data/settings.js\"" /proc/self/mountinfo | wc -l)"; stat -c "%U:%G %a %n" /data/cp122 /data/cp122/* /data/cp122/.runtime-ready.json 2>/dev/null' || true
+        docker exec "$C" sh -c 'grep -n "red.js" /usr/src/node-red/entrypoint.sh /usr/src/node-red/package.json 2>/dev/null | cut -c1-200' || true
+        section "CP12.2 runtime readiness marker (written by the running Node-RED process)"
+        docker exec "$C" sh -c 'cat /data/cp122/.runtime-ready.json 2>/dev/null || echo "no marker yet (written on next Node-RED start with the new hooks)"' || true
+        if [ -n "$started" ]; then
+          section "nodered logs since start: [taaib-cp122] lines"
+          docker logs --since "$started" "$C" 2>&1 | grep -F '[taaib-cp122]' | tail -n 50 || true
+          section "nodered logs since start: gateway / foundation / missing node types"
+          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'Operator Gateway|CP08|CP122|wp08-foundation|taaib-wp0|missing types|Waiting for missing|unknown type' | grep -vF '[taaib-cp122]' | tail -n 50 || true
+          section "nodered logs since start: errors (BaSyx and Timescale INSERT info excluded, last 100)"
+          echo "BaSyx lines since start: $(docker logs --since "$started" "$C" 2>&1 | grep -ci basyx || true)"
+          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'error|\[warn\]' | grep -vi basyx | grep -v 'batch INSERT' | tail -n 100 || true
+        fi
+        section "/data/flows.json (hash and size only) and backups"
+        docker exec "$C" sh -c 'for f in /data/flows.json /data/flows_cred.json; do if [ -f "$f" ]; then echo "$(sha256sum "$f" | cut -d" " -f1)  $(stat -c %s "$f") bytes  $f"; else echo "missing $f"; fi; done; ls -la /data/flows.json.bak-* /data/flows_cred.json.bak-* 2>/dev/null || echo "no timestamped flows backups yet"; echo "nodes of type taaib-wp08-foundation: $(grep -o "\"type\": *\"taaib-wp08-foundation\"" /data/flows.json | wc -l)"; echo "nodes named CP12.2 Operator Gateway: $(grep -o "CP12.2 Operator Gateway" /data/flows.json | wc -l)"' || true
+        section "uibuilder session gate (TAAIB_UIB_URLS) and flows that depend on it (names and counts only)"
+        echo "TAAIB_UIB_URLS in container: $(docker exec "$C" printenv TAAIB_UIB_URLS 2>/dev/null || echo "(unset, default plc-logic)")"
+        docker exec "$C" node -e 'const f=JSON.parse(require("fs").readFileSync("/data/flows.json","utf8"));const tabs={};for(const n of f)if(n.type==="tab")tabs[n.id]=n.label;const out={};for(const n of f){if(n.type==="uibuilder")console.log("uibuilder url="+n.url+" tab="+(tabs[n.z]||n.z));const s=JSON.stringify(n);for(const k of ["taaibAuth","_client","taaibOperatorGateway","taaibAddendum","taaibGroup2"]){if(s.includes(k)){const t=(tabs[n.z]||"(no tab)")+" :: "+k;out[t]=(out[t]||0)+1;}}}for(const k of Object.keys(out).sort())console.log("nodes referencing "+k+": "+out[k]);' || true
+        section "Startup Configuration (CP01/CP10): foundation node wiring and identity log lines (read-only)"
+        docker exec "$C" node -e 'const f=JSON.parse(require("fs").readFileSync("/data/flows.json","utf8"));const by={};for(const n of f)by[n.id]=n;const tabs={};for(const n of f)if(n.type==="tab")tabs[n.id]=n.label;const d=(id)=>{const n=by[id];return n?(n.type+(n.type==="uibuilder"?" url="+n.url:"")+(n.name?" \""+n.name+"\"":"")):"missing "+id;};for(const n of f.filter((x)=>x.type==="taaib-wp08-foundation")){const ins=f.filter((x)=>Array.isArray(x.wires)&&x.wires.some((o,i)=>Array.isArray(o)&&o.includes(n.id))).map((x)=>d(x.id)+" port "+x.wires.findIndex((o)=>Array.isArray(o)&&o.includes(n.id)));const outs=(n.wires||[]).flat().map(d);console.log("foundation "+n.id+" tab="+(tabs[n.z]||n.z)+" enabled="+n.enabled+" disabled="+(n.d===true)+"\n  in:  "+(ins.join("; ")||"NONE")+"\n  out: "+(outs.join("; ")||"NONE"));}' || true
+        if [ -n "$started" ]; then
+          echo "identity lines since start (startup-config / fallback / refused), last 30:"
+          docker logs --since "$started" "$C" 2>&1 | grep -F '[taaib] identity:' | grep -E 'startup-config|fallback=|refused' | tail -n 30 || true
+          echo "count of identity fallback=vcpps-url lines since start: $(docker logs --since "$started" "$C" 2>&1 | grep -c 'fallback=vcpps-url' || true)"
+        fi
+        section "simulator data inventory (read-only: Mongo shapes and flow node names, no values)"
+        docker exec "$C" node -e 'const f=JSON.parse(require("fs").readFileSync("/data/flows.json","utf8"));const tabs={};for(const n of f)if(n.type==="tab"||n.type==="subflow")tabs[n.id]=n.label||n.name;for(const n of f){if(n.type==="mongodb4-client"||n.type==="mongodb4")console.log(n.type+" | "+(tabs[n.z]||"-")+" | "+(n.name||"")+" | collection="+(n.collection||"")+" op="+(n.operation||"")+(n.dbName?" db="+n.dbName:""));}const keys={};for(const n of f){const s=typeof n.func==="string"?n.func:"";const re=/(global|flow)\.set\(\s*["\x27`]([A-Za-z0-9_.$-]{1,60})/g;let m;while((m=re.exec(s)))keys[(tabs[n.z]||"-")+" :: "+m[1]+"."+m[2]]=1;}for(const k of Object.keys(keys).sort())console.log("context set: "+k);' || true
+        docker exec -i "$C" node - <<'PROBE' || true
+      // read-only shape probe: keys, types and counts only; values only for whitelisted enum-like keys
+      const path = require('path');
+      let mp = null;
+      for (const b of ['/usr/src/node-red/node_modules/node-red-contrib-mongodb4', '/usr/src/node-red/node_modules', '/data/node_modules']) { try { mp = require.resolve('mongodb', { paths: [b] }); break; } catch (e) {} }
+      if (!mp) { console.log('mongodb driver not found'); process.exit(0); }
+      const { MongoClient } = require(mp);
+      const uri = process.env.TAAIB_MONGO_URI || '';
+      if (!uri) { console.log('TAAIB_MONGO_URI not set'); process.exit(0); }
+      const SHOW = new Set(['status', 'unit', 'type', 'dataType', 'kind', 'direction', 'sensorType', 'actuatorType', 'valueType', 'protocol', 'mode']);
+      function shape(v, d, k) {
+        if (v === null || v === undefined) return String(v);
+        if (typeof v === 'number') return 'num';
+        if (typeof v === 'boolean') return 'bool';
+        if (typeof v === 'string') return SHOW.has(k) && v.length <= 40 ? 'str=' + JSON.stringify(v) : 'str';
+        if (v instanceof Date) return 'date';
+        if (v && v._bsontype) return v._bsontype;
+        if (Array.isArray(v)) return v.length ? ['arr' + v.length, d > 0 ? shape(v[0], d - 1, k) : '…'] : 'arr0';
+        if (d <= 0) return '{' + Object.keys(v).length + ' keys}';
+        const o = {}, ks = Object.keys(v);
+        ks.slice(0, 40).forEach((kk, i) => { o[i < 3 || ks.length <= 40 ? kk : kk] = shape(v[kk], d - 1, kk); });
+        if (ks.length > 40) o['…'] = (ks.length - 40) + ' more keys';
+        return o;
+      }
+      (async () => {
+        const c = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, appName: 'taaib-cp122-diag-ro', readPreference: 'secondaryPreferred' });
+        await c.connect();
+        try {
+          const db = c.db(process.env.TAAIB_MONGO_DB || 'vcpps');
+          const v = db.collection('vcpps'), st = db.collection('vcpps_states');
+          const byStatus = await v.aggregate([{ $group: { _id: '$payload.status', n: { $sum: 1 } } }]).toArray();
+          console.log('vcpps docs by payload.status: ' + JSON.stringify(byStatus.map((x) => [x._id, x.n])));
+          console.log('vcpps_states docs: ' + await st.estimatedDocumentCount());
+          const doc = await v.find({ 'payload.status': 'running' }).sort({ _id: -1 }).limit(1).next();
+          if (!doc) { console.log('no running vcpps'); return; }
+          console.log('running vcpps document shape (payload, depth 7):');
+          console.log('(payload shape printed in the previous diag run)');
+          const pa = doc.payload.data && doc.payload.data.processAreas;
+          const firstSku = pa && typeof pa === 'object' ? Object.keys(pa)[0] : null;
+          const m0 = firstSku && Array.isArray(pa[firstSku]) && pa[firstSku][0] && Array.isArray(pa[firstSku][0].machineries) ? pa[firstSku][0].machineries[0] : null;
+          if (m0) { console.log('first machine shape (depth 5):'); console.log(JSON.stringify(shape(m0, 5, 'machine'), null, 1).slice(0, 6000)); }
+          console.log('machine id equals name in first area: ' + (m0 ? String(m0.id === m0.name) : 'n/a') + '; area ids per sku: ' + JSON.stringify(Object.fromEntries(Object.entries(pa || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : []).map((a) => a && a.id)]))));
+          const now = Date.now(), fresh = { lt30: 0, lt120: 0, older: 0, none: 0 };
+          const runIds = (await v.find({ 'payload.status': 'running' }, { projection: { 'payload.vcppsId': 1 } }).toArray()).map((d) => d.payload && d.payload.vcppsId);
+          for (const id of runIds) { const x = await st.findOne({ vcppsId: id }, { projection: { lastUpdated: 1 } }); const t = x && Date.parse(x.lastUpdated); if (!t) fresh.none++; else if (now - t < 30000) fresh.lt30++; else if (now - t < 120000) fresh.lt120++; else fresh.older++; }
+          console.log('running vcpps states freshness: ' + JSON.stringify(fresh));
+          const s = await st.findOne({ vcppsId: doc.payload.vcppsId }, { projection: { _id: 0 } });
+          if (!s) { console.log('no vcpps_states doc for it'); return; }
+          console.log('vcpps_states shape (depth 6):');
+          const h = s.sensorStates && Object.values(s.sensorStates)[0]; const h2 = h && Object.values(h)[0]; const h3 = h2 && Object.values(h2)[0]; const e = h3 && Array.isArray(h3.history) ? h3.history[0] : null; console.log('history element: ' + JSON.stringify(shape(e, 2, 'h')) + ' timestamp ISO: ' + String(!!(e && /^\d{4}-\d\d-\d\dT/.test(e.timestamp))) + ' newest first: ' + String(!!(h3 && h3.history.length > 1 && Date.parse(h3.history[0].timestamp) >= Date.parse(h3.history[1].timestamp))));
+          const ts = (s.lastUpdated && Date.parse(s.lastUpdated)) || 0;
+          console.log('vcpps_states lastUpdated age seconds: ' + (ts ? Math.round((Date.now() - ts) / 1000) : 'n/a'));
+        } finally { await c.close(); }
+      })().catch((e) => console.log('probe error: ' + (e && e.code || '') + ' ' + String(e && e.message || e).replace(/\/\/[^@\s]*@/g, '//***@')));
+      PROBE
+        section "/data/settings.js (hash, CP12.2 require line, host hooks marker)"
+        docker exec "$C" sh -c 'sha256sum /data/settings.js; stat -c "%s bytes" /data/settings.js; echo "cp122 require lines: $(grep -c "cp122/settings-hooks" /data/settings.js)"; grep -n "cp122/settings-hooks" /data/settings.js; echo "createTaaibHostHooks present: $(grep -c createTaaibHostHooks /data/settings.js)"; ls -la /data/settings.js.pre-* 2>/dev/null || true' || true
+        section "/data/cp122 vs baked /opt/taaib-cp122"
+        docker exec "$C" sh -c 'ls -la /data/cp122; sha256sum /data/cp122/*.js /opt/taaib-cp122/*.js 2>/dev/null' || true
+        section "uibuilder src hashes (volume vs baked)"
+        docker exec "$C" sh -c 'for p in plc-logic dashboard; do for f in /data/uibuilder/$p/src/index.* /data/uibuilder/$p/src/*.mjs; do [ -f "$f" ] || continue; b=/opt/taaib-cp122/ui/$p/$(basename "$f"); h=$(sha256sum "$f" | cut -d" " -f1); if [ -f "$b" ]; then hb=$(sha256sum "$b" | cut -d" " -f1); [ "$h" = "$hb" ] && s=match || s=DIFF; else s=not-baked; fi; echo "$h  $s  $f"; done; done' || true
+        section "group2-engine host-service.js (volume vs baked)"
+        docker exec "$C" sh -c 'sha256sum /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js /opt/taaib-cp122-palettes/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js 2>&1; ls -la /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/ 2>/dev/null | grep -i bak || true' || true
+        section "calculator"
+        docker inspect --format 'Running={{.State.Running}} Health={{if .State.Health}}{{.State.Health.Status}}{{else}}n/a{{end}}' taaib-calculator || true
+        docker exec "$C" node -e "fetch('http://taaib-calculator:8788/readyz').then(async r=>console.log('readyz HTTP',r.status,(await r.text()).slice(0,500))).catch(e=>console.log('readyz ERR',e.message))" || true
+        section "installed palettes (image /usr/src/node-red and volume /data)"
+        docker exec "$C" sh -c 'cd /usr/src/node-red && npm ls --depth=0 2>/dev/null; cd /data && npm ls --depth=0 2>/dev/null' || true
+      } 2>&1 | redact
+
+# Manual, read-only dry run of the CP12.2 simulation evidence reader from THIS
+# branch (not deployed): the branch hooks file is piped into the running
+# nodered container and its reader is called through the real wp04 gateway
+# validators against live Mongo (find/findOne with projection only). No
+# deploy, restart, file change or write. Never runs on main. Output redacted;
+# prints codes, counts, machine/sensor names and simulator numbers, no ids.
+sim-evidence-dryrun:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  except:
+    - main
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|key|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      T=$(mktemp -d)
+      trap 'rm -rf "$T"' EXIT
+      git clone --quiet --depth 1 --branch "$CI_COMMIT_REF_NAME" "$CI_REPOSITORY_URL" "$T/repo" >/dev/null 2>&1 || { echo "branch clone failed"; exit 1; }
+      echo "branch commit under test: $(git -C "$T/repo" rev-parse --short HEAD) (pipeline $(echo "$CI_COMMIT_SHA" | cut -c1-8))"
+      H="$T/repo/nodered/cp122/settings-hooks.candidate.js"
+      echo "hooks file under test: sha256 $(sha256sum "$H" | cut -c1-12), deployed: $(docker exec nodered sha256sum /data/cp122/settings-hooks.candidate.js | cut -c1-12)"
+      {
+        printf 'const __m={exports:{}};(function(module,exports){\n'
+        cat "$H"
+        printf '\n})(__m,__m.exports);\n'
+        cat <<'HARNESS'
+      // ---- CP12.2 simulation evidence reader: live READ-ONLY dry run (branch code, not deployed) ----
+      // Prints counts, codes, simulator numbers and machine/sensor names only. No ids, URIs or tokens.
+      (async () => {
+        const path = require('path');
+        const hooks = __m.exports;
+        const LIB = process.env.DRY_LIB || '/usr/src/node-red/node_modules/node-red-contrib-taaib-wp04-readiness/lib';
+        const { createGateway } = require(LIB + '/operator-gateway');
+        const { inspect } = require(LIB + '/industrial-evidence-integrity');
+        const uri = process.env.TAAIB_CP122_EVIDENCE_MONGO_URI || process.env.TAAIB_MONGO_URI;
+        if (!uri) { console.log('no Mongo URI in the nodered environment: reader would stay NOT mapped'); process.exit(0); }
+        let mp = null;
+        for (const d of [process.env.DRY_MONGO || '/usr/src/node-red/node_modules/node-red-contrib-mongodb4', '/usr/src/node-red', '/data']) { try { mp = require.resolve('mongodb', { paths: [d] }); break; } catch (_) {} }
+        const { MongoClient } = require(mp);
+        const client = new MongoClient(uri, { maxPoolSize: 2, serverSelectionTimeoutMS: 5000, appName: 'taaib-cp122-sim-dryrun-ro' });
+        await client.connect();
+        const db = client.db(process.env.TAAIB_MONGO_DB || 'vcpps');
+        // Read-only facade handed to the reader: findOne/find only.
+        const ro = { collection: (n) => { const c = db.collection(n); return { findOne: (q, o) => c.findOne(q, o), find: (q, o) => c.find(q, o) }; } };
+        const clean = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+        const FILTER = /^[a-zA-Z0-9_.:|-]{1,128}$/;
+        const tenantOf = (p) => { const t = clean(p.tenantId); if (FILTER.test(t)) return t; const c = clean(p.companyId); if (FILTER.test(c) && c.toUpperCase() !== 'N/A') return c; const u = clean(p.userId); return u ? 'owner:' + u : ''; };
+        const pick = async (filter, n) => (await db.collection('vcpps').find(filter, { projection: { 'payload.vcppsId': 1, 'payload.tenantId': 1, 'payload.companyId': 1, 'payload.userId': 1, 'payload.status': 1 }, maxTimeMS: 5000 }).limit(n).toArray()).filter((d) => d.payload && FILTER.test(clean(d.payload.vcppsId)));
+        const running = await pick({ 'payload.status': 'running' }, 3);
+        const other = await pick({ 'payload.status': { $ne: 'running' } }, 2);
+        const reader = hooks.createSimulationEvidenceReader({ db: ro, warn: (m) => console.log('reader warn: ' + m) });
+        const viewsAll = ['u1', 'u2', 'u3', 'u4', 'u5'];
+        let n = 0;
+        function mkAsk(d) {
+          const actor = { tenantId: tenantOf(d.payload), vcppsId: clean(d.payload.vcppsId), userId: 'dryrun', permissions: ['smart-manufacturing:engine:read'] };
+          const gw = createGateway({ resolveActor: async () => actor, trustedTarget: () => 'dryrun-socket', readEvidence: reader });
+          return async (operation, extra) => { const t0 = Date.now(); const r = (await gw.handle({ topic: 'taaib.operator.request', payload: { requestId: 'dryrun-' + (++n), operation, ...(extra || {}) } })).payload; r.ms = Date.now() - t0; return r; };
+        }
+        async function run(label, d, detail) {
+          const ask = mkAsk(d);
+          console.log('\n--- ' + label + ' (status ' + clean(d.payload.status) + ')');
+          const m = await ask('manifest');
+          if (!m.ok) { console.log('manifest: ' + m.error.code + ' "' + m.error.message + '" ' + m.ms + 'ms'); }
+          else console.log('manifest: OK areas=' + m.result.areas.map((a) => a.id + ' "' + a.name + '"').join(', ') + ' stale=' + m.result.stale + ' ' + m.ms + 'ms');
+          const areas = m.ok ? m.result.areas.map((a) => a.id) : ['P1'];
+          for (const area of areas.slice(0, 3)) for (const v of viewsAll) {
+            const r = await ask('view', { view: v, areaId: area });
+            if (!r.ok) { console.log(area + ' ' + v + ': ' + r.error.code + ' "' + r.error.message + '" ' + r.ms + 'ms'); continue; }
+            const me = r.result.meta, dd = r.result.record.data;
+            const counts = Object.entries(dd).map(([k, x]) => k + '=' + (Array.isArray(x) ? x.length : typeof x)).join(' ');
+            const integ = inspect(v, dd);
+            console.log(area + ' ' + v + ': OK ' + r.ms + 'ms source=' + me.source + ' lifecycle=' + me.lifecycle + ' stale=' + me.stale + ' canAnimate=' + me.canAnimate + ' aas=' + me.aasRevision + ' commit=' + me.commitId + ' seq=' + me.epoch + '/' + me.sequence + ' cfg=' + me.configHash.slice(0, 12) + ' observedAt=' + me.observedAt + ' bytes=' + Buffer.byteLength(JSON.stringify(r)));
+            console.log('   rows: ' + counts + ' | integrity issues: ' + (integ.issues.map((i) => i.code).join(',') || 'none'));
+            if (detail && dd.metrics) console.log('   metrics: ' + dd.metrics.map((x) => x.id + '=' + x.value + ' ' + x.unit).join('; '));
+            if (detail && v === 'u1') console.log('   machines: ' + dd.machineCells.map((x) => x.label + ' ' + x.status + ' occ ' + x.used + '/' + x.capacity).join('; ') + ' | buffers: ' + (dd.buffers || []).map((b) => b.label + ' ' + b.quantity + '/' + b.capacity).join('; ') + ' | links: ' + (dd.branches || []).length);
+            if (detail && v === 'u3') console.log('   PLCs: ' + dd.controllers.map((c) => c.label).join('; ') + ' | sample variables: ' + dd.variables.slice(0, 6).map((x) => x.label + ' = ' + x.value + ' ' + (x.unit || '')).join('; ') + ' | signal ages ms: ' + dd.signals.slice(0, 6).map((s) => s.ageMs).join(','));
+            if (detail && v === 'u4') console.log('   series: ' + dd.series.length + ' (observed points ' + dd.series.reduce((s, x) => s + x.observed.length, 0) + ', simulator points ' + dd.series.reduce((s, x) => s + x.predicted.length, 0) + ') parameters=' + dd.parameters.length + ' warnings=' + dd.warnings.map((w) => w.severity).join(','));
+          }
+        }
+        for (let i = 0; i < running.length; i++) await run('running vcpps #' + (i + 1), running[i], i === 0);
+        for (let i = 0; i < other.length; i++) await run('non-running vcpps #' + (i + 1), other[i], false);
+        if (running[0]) {
+          // configHash stability and update cadence on the first running vcpps (cache is 3 s)
+          const ask = mkAsk(running[0]);
+          const area = ((await ask('manifest')).result || { areas: [{ id: 'P1' }] }).areas[0].id;
+          const r1 = await ask('view', { view: 'u1', areaId: area });
+          await new Promise((r) => setTimeout(r, 11000));
+          const r2 = await ask('view', { view: 'u1', areaId: area });
+          if (r1.ok && r2.ok) console.log('\nconfigHash stable over 11 s: ' + (r1.result.meta.configHash === r2.result.meta.configHash) + '; observedAt A=' + r1.result.meta.observedAt + ' B=' + r2.result.meta.observedAt);
+          // Raw source sample for one simulated sensor (names, unit and values only) + history cadence
+          const vid = clean(running[0].payload.vcppsId);
+          const doc = await db.collection('vcpps').findOne({ 'payload.vcppsId': vid }, { projection: { 'payload.activeSku': 1, 'payload.data.processAreas': 1, 'payload.userId': 1 }, maxTimeMS: 5000 });
+          const sku = doc.payload.activeSku; const pa = doc.payload.data.processAreas[sku][0]; const mach = pa.machineries[0]; const sen = mach.sensors[0];
+          const st = await db.collection('vcpps_states').findOne({ vcppsId: vid, userId: doc.payload.userId }, { projection: { _id: 0, lastUpdated: 1, ['sensorStates.' + pa.id]: 1 }, maxTimeMS: 5000 });
+          const ss = st && st.sensorStates && st.sensorStates[pa.id] && st.sensorStates[pa.id][mach.name] && st.sensorStates[pa.id][mach.name][sen.id];
+          console.log('\nSOURCE SAMPLE (running vcpps #1, active SKU ' + sku + ')');
+          console.log('vcpps.payload.data.processAreas.' + sku + '[0] = {id:' + JSON.stringify(pa.id) + ', name:' + JSON.stringify(pa.name) + '} .machineries[0] = {name:' + JSON.stringify(mach.name) + '} .sensors[0] = ' + JSON.stringify({ id: sen.id, name: sen.name, type: sen.type, unit: sen.unit, minRange: sen.minRange, maxRange: sen.maxRange, currentValue: sen.currentValue, lastUpdated: sen.lastUpdated }));
+          if (ss) {
+            const h = ss.history || [];
+            const steps = []; for (let i = 1; i < Math.min(h.length, 60); i++) steps.push(Date.parse(h[i - 1].timestamp) - Date.parse(h[i].timestamp));
+            steps.sort((a, b) => a - b);
+            console.log('vcpps_states.sensorStates.' + pa.id + '[' + JSON.stringify(mach.name) + '].' + sen.id + ' = ' + JSON.stringify({ currentValue: ss.currentValue, unit: ss.unit, historyLength: h.length, newest3: h.slice(0, 3) }));
+            console.log('vcpps_states.lastUpdated = ' + st.lastUpdated + '; history step median ' + (steps[Math.floor(steps.length / 2)] || 'n/a') + ' ms (min ' + steps[0] + ', max ' + steps[steps.length - 1] + ')');
+          } else console.log('no vcpps_states sensor entry for that sensor');
+        }
+        await client.close();
+        process.exit(0);
+      })().catch((e) => { console.log('dry run error: ' + String((e && e.name) || 'Error') + ' ' + String((e && e.code) || '')); process.exit(0); });
+      HARNESS
+      } | docker exec -i nodered node - 2>&1 | redact
+
+startup-discovery-dryrun:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  except:
+    - main
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      # Read-only: runs the BRANCH discovery code once inside the running nodered container and prints
+      # statuses, reasons and discovered aliases (no URIs, tokens or secrets). Writes nothing anywhere:
+      # host facts are built in memory (same host_facts_doc as apply-host.sh) and passed via env.
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      T=$(mktemp -d)
+      trap 'rm -rf "$T"' EXIT
+      git clone --quiet --depth 1 --branch "$CI_COMMIT_REF_NAME" "$CI_REPOSITORY_URL" "$T/repo" >/dev/null 2>&1 || { echo "branch clone failed"; exit 1; }
+      echo "branch commit under test: $(git -C "$T/repo" rev-parse --short HEAD)"
+      awk '/^host_facts_doc\(\) \{/,/^}/' "$T/repo/nodered/cp122/apply-host.sh" > "$T/facts.sh"
+      . "$T/facts.sh"
+      FACTS=$(host_facts_doc || true)
+      H="$T/repo/nodered/cp122/settings-hooks.candidate.js"
+      {
+        printf 'const __m={exports:{}};(function(module,exports){\n'
+        cat "$H"
+        printf '\n})(__m,__m.exports);\n'
+        cat <<'HARNESS'
+      (async () => {
+        const fs = require('fs'), os = require('os'), path = require('path');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp10dry-'));
+        const factsPath = path.join(dir, 'host-facts.json');
+        try {
+          if (process.env.DRY_FACTS) fs.writeFileSync(factsPath, process.env.DRY_FACTS);
+          const d = __m.exports.createStartupDiscovery({ cacheMs: 0, requireRootOwnedFacts: false,
+            paths: { hooksDir: '/data/cp122', marker: '/data/cp122/.runtime-ready.json', hostFacts: factsPath } });
+          const actor = { tenantId: 'dryrun', vcppsId: 'dryrun', role: 'super_admin', verified: true };
+          const ctx = { scope: { tenantId: 'dryrun', vcppsId: 'dryrun' }, actor, configurationHash: 'dry', candidate: {} };
+          const p = await d.probe(ctx);
+          console.log('discovery ' + p.durationMs + ' ms at ' + p.observedAt + ' (host facts: in-memory, not root-owned in this dry run)');
+          for (const f of p.facts) console.log('FACT  ' + f.domain.padEnd(9) + ' ' + f.status.padEnd(8) + ' ' + f.label + ': ' + f.value);
+          for (const o of p.observations) console.log('CHECK ' + o.id.padEnd(7) + ' ' + o.status.padEnd(17) + ' ' + o.reason);
+          for (const [k, v] of Object.entries(p.discovered)) console.log('VALUE ' + k + ' = ' + v.value + '  (' + v.source + ')');
+          const pinned = await d.probe(Object.assign({}, ctx, { candidate: { expectedFlowSha256: (p.discovered.expectedFlowSha256 || {}).value } }));
+          const c2 = pinned.observations.find((o) => o.id === 'CFG-02');
+          console.log('after one-click approval of discovered values: CFG-02 ' + c2.status + ' - ' + c2.reason);
+          const insp = await d.inspect({ actor });
+          for (const c of insp.checks) console.log('CP10  ' + c.id + ' ' + c.status + ' | collected: ' + (c.collected.join('; ') || '-') + ' | missing: ' + c.remediation);
+          console.log('CP10 proof signed=' + insp.proof.signed + ' (' + insp.proof.note + ')');
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+        process.exit(0);
+      })().catch((e) => { console.log('dry run error: ' + String((e && e.name) || 'Error') + ' ' + String((e && e.code) || '')); process.exit(0); });
+      HARNESS
+      } | docker exec -i -e DRY_FACTS="$FACTS" nodered node - 2>&1 | redact
+
 deploy-application:
   stage: deploy
   tags:
