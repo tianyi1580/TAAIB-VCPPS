@@ -46,6 +46,7 @@ test:backend-and-rag:
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
     - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic mongomock
+    - pip install --no-cache-dir -r scripts/scoped-evidence-isolation/requirements.txt
     # ws-d pins older FastAPI, pandas and httpx than the backend, so it gets its own environment.
     - python -m venv /opt/ws-d-venv
     - /opt/ws-d-venv/bin/pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements-test.txt
@@ -66,6 +67,7 @@ test:backend-and-rag:
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts
     - echo "Running representative 5-source end-to-end HTTP verification..."
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_five_source_e2e_check.py --out reports/five-source-e2e
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/scoped-evidence-isolation/run.py --out-dir reports/scoped-isolation
     # These pin an older FastAPI than the backend tests need, so they are installed after the backend/ws-b/E2E suites.
     - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
     - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
@@ -80,7 +82,9 @@ test:backend-and-rag:
     paths:
       - reports/
     reports:
-      junit: reports/*.xml
+      junit:
+        - reports/*.xml
+        - reports/scoped-isolation/*.xml
 
 test:seed-workbench-matrix:
   stage: test
