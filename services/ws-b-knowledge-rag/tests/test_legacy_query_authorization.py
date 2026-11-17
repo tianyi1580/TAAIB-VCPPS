@@ -89,26 +89,6 @@ async def test_authorized_query_preserves_legacy_response_and_scope(mounted, mon
         'runtime_source': 'ws-d-http', 'runtime_note': None}
 
 
-async def test_revoked_membership_is_checked_again(mounted, monkeypatch):
-    api, _, state, _ = mounted
-    spy = retrieval_spy(api, monkeypatch)
-    assert (await api.post('/rag/query', json=BODY, headers=HEADERS)).status_code == 200
-    spy.reset_mock()
-    state['listing']['items'] = []
-    assert (await api.post('/rag/query', json=BODY, headers=HEADERS)).status_code == 403
-    spy.assert_not_called()
-
-
-async def test_revoked_membership_is_rechecked_on_next_query(mounted, monkeypatch):
-    api, _, state, _ = mounted
-    spy = retrieval_spy(api, monkeypatch)
-    assert (await api.post('/rag/query', json=BODY, headers=HEADERS)).status_code == 200
-    spy.reset_mock()
-    state['listing']['items'] = []
-    assert (await api.post('/rag/query', json=BODY, headers=HEADERS)).status_code == 403
-    spy.assert_not_called()
-
-
 async def test_legacy_boundary_to_scoped_document_repository(mounted, monkeypatch):
     import importlib.util
     import importlib

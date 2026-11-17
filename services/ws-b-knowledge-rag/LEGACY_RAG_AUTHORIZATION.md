@@ -24,7 +24,9 @@ other legacy status/session endpoints.
 
 Authorized calls retain the ws-d retrieval contract. Both older raw cards and
 packaged ws-d evidence (document title and procedural steps) are mapped to the
-existing `mongo_evidence` fields. No LLM call is added to this wrapper.
+existing `mongo_evidence` fields. No LLM call is added to this wrapper. The legacy frontend question handler clears
+the previous answer and reports failures without substituting hard-coded cached
+causes or evidence, including after authorization denials.
 
 Offline checks:
 
