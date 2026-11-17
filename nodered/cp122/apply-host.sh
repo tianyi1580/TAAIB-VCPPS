@@ -86,7 +86,7 @@ try {
     // A reader that the hooks tried to map but could not is a failed deploy (older markers lack the field).
     if (m.evidenceReaderError) out(false, 'evidence reader failed to register: ' + String(m.evidenceReaderError).slice(0, 160));
     out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' + (m.evidenceReader ? ' (' + m.evidenceReader + ')' : '') : 'NOT mapped') +
-        ' startupAdmin=' + (m.startupAdmin ? 'mapped' : 'NOT mapped') + ' startupStore=' + (m.startupStore ? 'mapped' : 'NOT mapped'));
+        ' startupAdmin=' + (m.startupAdmin ? 'mapped' : 'NOT mapped') + ' startupStore=' + (m.startupStore ? 'mapped' : 'NOT mapped') + ' startupDiscovery=' + (m.startupDiscovery ? 'mapped' : 'NOT mapped'));
 } catch (e) { out(false, 'check error: ' + String((e && e.message) || e).slice(0, 200)); }
 NODE
 }
@@ -435,6 +435,57 @@ echo "SETTINGS_TOUCHED=$SETTINGS_TOUCHED"
 INNER
 }
 
+# --- deploy-time host facts for Startup Configuration discovery (read-only) ---
+# Facts Node-RED cannot see from inside its container: the calculator wheel
+# SHA-256 and worker counts, Spark containers, the deployed git commit. Read with
+# docker inspect / sha256sum only; the calculator env is filtered by an allowlist
+# BEFORE it is stored, so CALCULATOR_HMAC is never read into a variable or printed.
+# Written to /data/cp122-host/host-facts.json, owned by root (Node-RED runs as
+# node-red and can read but not change it). Rewritten only when the facts change.
+# Never fails the deploy; a missing file just leaves the discovery item open.
+# host_facts_doc prints the JSON document (also used by the read-only
+# startup-discovery-dryrun CI job); collect_host_facts stores it.
+host_facts_doc() {
+    calc="${CALCULATOR_CONTAINER:-taaib-calculator}"
+    running=false; health=missing; image=""; iw=""; bw=""; iq=""; spark_en=""; wheel_sha=""; wheel_name=""
+    if docker inspect "$calc" >/dev/null 2>&1; then
+        running=$(docker inspect --format '{{.State.Running}}' "$calc" 2>/dev/null | tr -cd 'a-z')
+        health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$calc" 2>/dev/null | tr -cd 'a-z')
+        image=$(docker inspect --format '{{.Config.Image}}' "$calc" 2>/dev/null | tr -cd 'A-Za-z0-9._:/@-' | cut -c1-80)
+        envs=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$calc" 2>/dev/null \
+            | grep -E '^(TAAIB_CALC_INTERACTIVE_WORKERS|TAAIB_CALC_BACKGROUND_WORKERS|TAAIB_CALC_INTERACTIVE_QUEUE|TAAIB_SPARK_ENABLED)=' || true)
+        iw=$(printf '%s\n' "$envs" | sed -n 's/^TAAIB_CALC_INTERACTIVE_WORKERS=\([0-9]\{1,5\}\)$/\1/p' | head -1)
+        bw=$(printf '%s\n' "$envs" | sed -n 's/^TAAIB_CALC_BACKGROUND_WORKERS=\([0-9]\{1,5\}\)$/\1/p' | head -1)
+        iq=$(printf '%s\n' "$envs" | sed -n 's/^TAAIB_CALC_INTERACTIVE_QUEUE=\([0-9]\{1,5\}\)$/\1/p' | head -1)
+        spark_en=$(printf '%s\n' "$envs" | sed -n 's/^TAAIB_SPARK_ENABLED=\([a-z]\{4,5\}\)$/\1/p' | head -1)
+        whl=$(docker exec "$calc" sh -c 'for f in /opt/taaib/calculator/dist/*.whl; do [ -f "$f" ] && sha256sum "$f"; done' 2>/dev/null | head -1 || true)
+        wheel_sha=$(printf '%s' "$whl" | awk '{print $1}' | grep -E '^[a-f0-9]{64}$' || true)
+        wheel_name=$(printf '%s' "$whl" | awk '{print $2}' | sed 's#.*/##' | tr -cd 'A-Za-z0-9._-' | cut -c1-80)
+    fi
+    spark=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E '^spark' | tr -cd 'a-z0-9_.\n-' | head -5 | sed 's/.*/"&"/' | paste -sd, - || true)
+    commit=$(printf '%s' "${CI_COMMIT_SHA:-}" | grep -E '^[a-f0-9]{40}$' || true)
+    # Canonical JSON (sorted keys, no spaces, string values) so Node-RED can re-check factsSha256.
+    facts=$(printf '{"calculator":{"backgroundWorkers":"%s","health":"%s","image":"%s","interactiveQueue":"%s","interactiveWorkers":"%s","running":"%s","sparkEnabled":"%s","wheelName":"%s","wheelSha256":"%s"},"commitSha":"%s","sparkContainers":[%s]}' \
+        "$bw" "$health" "$image" "$iq" "$iw" "$running" "$spark_en" "$wheel_name" "$wheel_sha" "$commit" "$spark")
+    fsha=$(printf '%s' "$facts" | sha256sum | awk '{print $1}')
+    printf '{"schema":"taaib.cp122.host-facts.v1","collectedAt":"%s","factsSha256":"%s","facts":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$fsha" "$facts"
+}
+
+collect_host_facts() {
+    doc=$(host_facts_doc) || return 1
+    fsha=$(printf '%s' "$doc" | sed -n 's/.*"factsSha256":"\([a-f0-9]\{64\}\)".*/\1/p')
+    [ -n "$fsha" ] || return 1
+    printf '%s\n' "$doc" | docker exec -i -u 0 -e FSHA="$fsha" "$CONTAINER" sh -c '
+set -eu
+d=/data/cp122-host; f=$d/host-facts.json
+mkdir -p "$d"; chown 0:0 "$d"; chmod 755 "$d"
+if [ -f "$f" ] && grep -q "\"factsSha256\":\"$FSHA\"" "$f"; then cat >/dev/null; echo "[cp122-apply] host facts unchanged"; exit 0; fi
+cat > "$f.tmp"; chown 0:0 "$f.tmp"; chmod 644 "$f.tmp"; mv "$f.tmp" "$f"
+echo "[cp122-apply] host facts written to $f"
+'
+    log "host facts: $(printf '%s' "$doc" | sed -n 's/.*"backgroundWorkers":"\([0-9]*\)".*"interactiveWorkers":"\([0-9]*\)".*"wheelSha256":"\([a-f0-9]\{0,12\}\).*/calculator workers=\2\/\1 wheel=\3/p')"
+}
+
 parse_flag() {
     # $1 = name, $2 = file
     awk -F= -v name="$1" '$0 ~ "^" name "=" {print $2; exit}' "$2"
@@ -470,6 +521,8 @@ else
     log "inner apply produced no stdout"
 fi
 [ "$inner_rc" -eq 0 ] || die "inner apply failed (exit $inner_rc)"
+
+collect_host_facts || log "WARN: host facts not collected (Startup Configuration keeps those items open)"
 
 CHANGED=$(parse_flag CHANGED "$inner_out")
 RESTART=$(parse_flag RESTART "$inner_out")

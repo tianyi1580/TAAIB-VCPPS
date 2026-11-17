@@ -288,6 +288,68 @@ sim-evidence-dryrun:
       HARNESS
       } | docker exec -i nodered node - 2>&1 | redact
 
+startup-discovery-dryrun:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  except:
+    - main
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      # Read-only: runs the BRANCH discovery code once inside the running nodered container and prints
+      # statuses, reasons and discovered aliases (no URIs, tokens or secrets). Writes nothing anywhere:
+      # host facts are built in memory (same host_facts_doc as apply-host.sh) and passed via env.
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      T=$(mktemp -d)
+      trap 'rm -rf "$T"' EXIT
+      git clone --quiet --depth 1 --branch "$CI_COMMIT_REF_NAME" "$CI_REPOSITORY_URL" "$T/repo" >/dev/null 2>&1 || { echo "branch clone failed"; exit 1; }
+      echo "branch commit under test: $(git -C "$T/repo" rev-parse --short HEAD)"
+      awk '/^host_facts_doc\(\) \{/,/^}/' "$T/repo/nodered/cp122/apply-host.sh" > "$T/facts.sh"
+      . "$T/facts.sh"
+      FACTS=$(host_facts_doc || true)
+      H="$T/repo/nodered/cp122/settings-hooks.candidate.js"
+      {
+        printf 'const __m={exports:{}};(function(module,exports){\n'
+        cat "$H"
+        printf '\n})(__m,__m.exports);\n'
+        cat <<'HARNESS'
+      (async () => {
+        const fs = require('fs'), os = require('os'), path = require('path');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp10dry-'));
+        const factsPath = path.join(dir, 'host-facts.json');
+        try {
+          if (process.env.DRY_FACTS) fs.writeFileSync(factsPath, process.env.DRY_FACTS);
+          const d = __m.exports.createStartupDiscovery({ cacheMs: 0, requireRootOwnedFacts: false,
+            paths: { hooksDir: '/data/cp122', marker: '/data/cp122/.runtime-ready.json', hostFacts: factsPath } });
+          const actor = { tenantId: 'dryrun', vcppsId: 'dryrun', role: 'super_admin', verified: true };
+          const ctx = { scope: { tenantId: 'dryrun', vcppsId: 'dryrun' }, actor, configurationHash: 'dry', candidate: {} };
+          const p = await d.probe(ctx);
+          console.log('discovery ' + p.durationMs + ' ms at ' + p.observedAt + ' (host facts: in-memory, not root-owned in this dry run)');
+          for (const f of p.facts) console.log('FACT  ' + f.domain.padEnd(9) + ' ' + f.status.padEnd(8) + ' ' + f.label + ': ' + f.value);
+          for (const o of p.observations) console.log('CHECK ' + o.id.padEnd(7) + ' ' + o.status.padEnd(17) + ' ' + o.reason);
+          for (const [k, v] of Object.entries(p.discovered)) console.log('VALUE ' + k + ' = ' + v.value + '  (' + v.source + ')');
+          const pinned = await d.probe(Object.assign({}, ctx, { candidate: { expectedFlowSha256: (p.discovered.expectedFlowSha256 || {}).value } }));
+          const c2 = pinned.observations.find((o) => o.id === 'CFG-02');
+          console.log('after one-click approval of discovered values: CFG-02 ' + c2.status + ' - ' + c2.reason);
+          const insp = await d.inspect({ actor });
+          for (const c of insp.checks) console.log('CP10  ' + c.id + ' ' + c.status + ' | collected: ' + (c.collected.join('; ') || '-') + ' | missing: ' + c.remediation);
+          console.log('CP10 proof signed=' + insp.proof.signed + ' (' + insp.proof.note + ')');
+        } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+        process.exit(0);
+      })().catch((e) => { console.log('dry run error: ' + String((e && e.name) || 'Error') + ' ' + String((e && e.code) || '')); process.exit(0); });
+      HARNESS
+      } | docker exec -i -e DRY_FACTS="$FACTS" nodered node - 2>&1 | redact
+
 deploy-application:
   stage: deploy
   tags:

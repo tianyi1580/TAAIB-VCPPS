@@ -9,9 +9,11 @@
 // existing session hook succeeds. WP08 trustedTarget returns { socketId }.
 //
 // Missing stores, evidence readers, probes and analysis adapters fail closed.
-// This file does not open Keycloak, AAS or Timescale connections. The only
-// Mongo access is the lazy, read-only simulation evidence reader below
-// (opened on the first operator-panel request, never at startup).
+// Nothing is opened at startup. Lazily, on request only: the read-only
+// simulation evidence reader (Mongo, first operator-panel request) and the
+// read-only startup discovery (Mongo hello/listIndexes, Timescale READ ONLY,
+// Keycloak/BaSyx public GET, signed calculator GET; only for a verified
+// Startup Configuration admin).
 
 // Runtime readiness marker. Written by THIS Node-RED process when settings.js
 // loads, so apply-host.sh can prove the hooks are live in the running runtime
@@ -59,6 +61,7 @@ function writeReadyMarker(state) {
             evidenceReaderError: state.evidenceReaderError ? String(state.evidenceReaderError).slice(0, 200) : null,
             startupAdmin: state.startupAdmin === true,
             startupStore: state.startupStore === true,
+            startupDiscovery: state.startupDiscovery === true,
             reason: state.reason ? String(state.reason).slice(0, 200) : null,
         };
         const dst = path.join(__dirname, READY_MARKER);
@@ -73,7 +76,7 @@ function writeReadyMarker(state) {
 module.exports = function registerTaaibCp122HostHooks(settings) {
     const log = (m) => console.log('[taaib-cp122] ' + m);
     const warn = (m) => console.error('[taaib-cp122] ' + m);
-    const ready = { hooksRegistered: false, operatorGateway: false, evidenceReaderMapped: false, evidenceReader: null, evidenceReaderError: null, startupAdmin: false, startupStore: false, reason: null };
+    const ready = { hooksRegistered: false, operatorGateway: false, evidenceReaderMapped: false, evidenceReader: null, evidenceReaderError: null, startupAdmin: false, startupStore: false, startupDiscovery: false, reason: null };
     try {
         if (!settings || typeof settings !== 'object') throw new Error('settings object required');
         const resolveActor = settings.taaibAddendumResolveActor;
@@ -128,12 +131,22 @@ module.exports = function registerTaaibCp122HostHooks(settings) {
         log('startup configuration: admin identity ' + (adminActor ? 'mapped (Keycloak-verified super_admin / tenant_admin)' : 'NOT mapped') +
             ', candidate store ' + (startupStore ? 'mapped' : 'NOT mapped'));
 
+        // Automatic read-only host discovery (createStartupDiscovery below): fills the CP01 checks
+        // and candidate values from what the running host proves. Only for the verified admin actor;
+        // TAAIB_STARTUP_DISCOVERY=off restores the empty probe (everything UNKNOWN).
+        let discovery = null;
+        if (adminActor && process.env.TAAIB_STARTUP_DISCOVERY !== 'off') {
+            try { discovery = createStartupDiscovery({ settings, warn }); } catch (e) { warn('startup discovery not mapped: ' + String((e && e.message) || e).slice(0, 160)); }
+        }
+        ready.startupDiscovery = !!discovery;
+        log('startup configuration: automatic read-only discovery ' + (discovery ? 'mapped' : 'NOT mapped'));
+
         settings.taaibWp08Foundation = {
             resolveActor: adminActor || resolveActor,
             resolveTarget: socketTarget,
             store: startupStore || unmappedStore,
-            probe: async () => [],
-            cp10ReadOnlyInspect: notMapped('CP10_READ_ONLY_NOT_INSTALLED', 'CP10 host inspect is not mapped'),
+            probe: discovery ? discovery.probe : async () => [],
+            cp10ReadOnlyInspect: discovery ? discovery.inspect : notMapped('CP10_READ_ONLY_NOT_INSTALLED', 'CP10 host inspect is not mapped'),
         };
 
         settings.taaibWp04ResolveActor = resolveActor;
@@ -769,3 +782,540 @@ function createSimulationEvidenceReader(opts) {
 }
 
 module.exports.createSimulationEvidenceReader = createSimulationEvidenceReader;
+
+// ---------------------------------------------------------------------------
+// CP10 Startup Configuration: automatic, read-only host discovery.
+//
+// Docs: CP10_STARTUP_CONFIGURATION_AND_GATE_MATRIX.md, MAREK_CP10_INSTALL_CONFIG_TEST_ROLLBACK.md,
+// CP09_STARTUP_DASHBOARD_CONFIGURATION_AND_GATE_MATRIX.md. The CP01 service calls probe() for a
+// Keycloak-verified super_admin / tenant_admin only and accepts an item as VERIFIED only when it
+// carries source TRUSTED_HOST_PROBE, the current configuration hash, the caller's tenant/vCPPS
+// and is at most five minutes old. This probe therefore runs server-side on every dashboard read
+// (results cached CACHE_MS) and only reports what the running host itself proves:
+//   - Node-RED: version, flows.json SHA-256 / node count / the 8-output PLC subflow (read-only
+//     parse, never written), foundation node count, the runtime readiness marker;
+//   - palettes: every CP12.2 palette baked into the image (/opt/taaib-cp122-palettes) compared
+//     file by file with the installed copy; group2 engine tree hash in the volume;
+//   - UI: every /opt/taaib-cp122/ui/<view>/*.mjs compared with the deployed uibuilder copy;
+//   - Mongo: hello/buildInfo/listIndexes only (topology: standalone vs replica set);
+//   - Timescale: one read-only transaction (version, hypertable count);
+//   - Keycloak: public OpenID discovery document + JWKS (issuer match, key count);
+//   - Python calculator: /readyz, HMAC-signed /v1/capabilities and /v1/selftest with the
+//     existing CALCULATOR_HMAC (never logged or returned);
+//   - BaSyx: public GET /description on the host the flows already use;
+//   - deploy-time host facts written by apply-host.sh into the root-owned
+//     /data/cp122-host/host-facts.json (calculator wheel SHA-256 and worker counts, Spark
+//     containers, git commit). Node-RED cannot write that directory.
+// Nothing here writes Mongo, Timescale, AAS, flows, PLC or files. Anything that needs a person
+// (independent reviewer, approvals, G0-G8, rollback rehearsal, live negative tests, signed
+// acceptance) is reported BLOCKED with the reason; nothing is ever passed by assumption.
+// Disable with TAAIB_STARTUP_DISCOVERY=off (the panel then shows UNKNOWN as before).
+// ---------------------------------------------------------------------------
+function createStartupDiscovery(opts) {
+    opts = opts || {};
+    const fs = opts.fs || require('node:fs');
+    const path = require('node:path');
+    const crypto = require('node:crypto');
+    const env = opts.env || process.env;
+    const settings = opts.settings || {};
+    const nowMs = typeof opts.now === 'function' ? opts.now : Date.now;
+    const warn = typeof opts.warn === 'function' ? opts.warn : () => {};
+    const CACHE_MS = Number(opts.cacheMs) >= 0 ? Number(opts.cacheMs) : 30000;
+    const STEP_MS = Number(opts.stepTimeoutMs) > 0 ? Number(opts.stepTimeoutMs) : 5000;
+    const BUDGET_MS = 12000;
+    const P = Object.assign({
+        flows: '/data/flows.json',
+        settingsJs: '/data/settings.js',
+        hooksDir: __dirname,
+        marker: path.join(__dirname, '.runtime-ready.json'),
+        paletteSrc: '/opt/taaib-cp122-palettes',
+        paletteInstalled: '/usr/src/node-red/node_modules',
+        volumeModules: '/data/node_modules',
+        uiSrc: '/opt/taaib-cp122/ui',
+        uiLive: '/data/uibuilder',
+        hostFacts: '/data/cp122-host/host-facts.json',
+        nodeRedPkg: '/usr/src/node-red/node_modules/node-red/package.json',
+    }, opts.paths || {});
+    const APPROVERS = new Set(['super_admin', 'role:tenant_admin']);
+    const HEX = /^[a-f0-9]{64}$/;
+    const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const txt = (v, max) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 160);
+    const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+    const short = (h) => (typeof h === 'string' ? h.slice(0, 12) : 'n/a');
+    function stable(v) {
+        if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+        if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + stable(v[k])).join(',') + '}';
+        return JSON.stringify(v === undefined ? null : v);
+    }
+    const errCode = (e) => txt((e && (e.code || e.message)) || 'ERROR', 60).replace(/[^\w.:\-]/g, '_');
+    function withTimeout(promise, ms, code) {
+        let t;
+        return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(code), { code })), ms); })])
+            .finally(() => clearTimeout(t));
+    }
+    const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+    const fileSha = (p) => sha(fs.readFileSync(p));
+
+    // ---- file-system facts (bounded) ----
+    function listFiles(root, max) {
+        const out = [];
+        (function walk(rel) {
+            if (out.length >= max) return;
+            let ents = [];
+            try { ents = fs.readdirSync(path.join(root, rel), { withFileTypes: true }); } catch (_) { return; }
+            ents.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+            for (const e of ents) {
+                if (out.length >= max) return;
+                if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+                const r = rel ? rel + '/' + e.name : e.name;
+                if (e.isDirectory()) walk(r); else if (e.isFile()) out.push(r);
+            }
+        })('');
+        return out;
+    }
+    function treeSha(root, max) {
+        const files = listFiles(root, max || 3000);
+        if (!files.length) return null;
+        return { files: files.length, sha256: sha(files.map((f) => f + ':' + fileSha(path.join(root, f))).join('\n')) };
+    }
+    function nodeRedFacts() {
+        const out = { ok: false };
+        try { out.version = txt(readJson(P.nodeRedPkg).version, 20); } catch (_) { out.version = null; }
+        const buf = fs.readFileSync(P.flows);
+        out.flowsSha256 = sha(buf);
+        const flows = JSON.parse(buf.toString('utf8'));
+        const nodes = Array.isArray(flows) ? flows : (isObj(flows) && Array.isArray(flows.flows) ? flows.flows : []);
+        out.nodeCount = nodes.length;
+        out.tabs = nodes.filter((n) => n && n.type === 'tab').length;
+        const subflows = nodes.filter((n) => n && n.type === 'subflow');
+        const eight = subflows.filter((s) => Array.isArray(s.out) && s.out.length === 8);
+        out.eightOutputSubflows = eight.map((s) => ({ name: txt(s.name, 80), instances: nodes.filter((n) => n && n.type === 'subflow:' + s.id).length }));
+        out.foundationNodes = nodes.filter((n) => n && n.type === 'taaib-wp08-foundation').length;
+        out.cp122Nodes = nodes.filter((n) => n && typeof n.type === 'string' && /^taaib-(wp0[3-8]|cp09|cp10)/.test(n.type)).map((n) => n.type).sort();
+        out.uibuilderUrls = nodes.filter((n) => n && n.type === 'uibuilder').map((n) => txt(n.url, 40)).filter(Boolean).sort();
+        const hosts = new Map();
+        for (const n of nodes) {
+            if (!n || typeof n !== 'object') continue;
+            const s = typeof n.url === 'string' ? n.url : typeof n.func === 'string' ? n.func : '';
+            const re = /https?:\/\/([a-z0-9.-]+)(?::\d+)?\/(?:shells|submodels|lookup|description)/gi;
+            let m; while ((m = re.exec(s))) hosts.set(m[1].toLowerCase(), (hosts.get(m[1].toLowerCase()) || 0) + 1);
+        }
+        out.basyxHosts = [...hosts.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]).slice(0, 3);
+        try { out.settingsSha256 = fileSha(P.settingsJs); } catch (_) { out.settingsSha256 = null; }
+        try { out.hooksSha256 = fileSha(path.join(P.hooksDir, 'settings-hooks.candidate.js')); } catch (_) { out.hooksSha256 = null; }
+        try {
+            const m = readJson(P.marker);
+            out.marker = { ok: m.hooksRegistered === true && m.hooksSha256 === out.hooksSha256 && (!m.settingsSha256 || m.settingsSha256 === out.settingsSha256),
+                startupAdmin: m.startupAdmin === true, startupStore: m.startupStore === true, operatorGateway: m.operatorGateway === true,
+                evidenceReader: txt(m.evidenceReader, 40) || null, writtenAt: txt(m.writtenAt, 40) };
+        } catch (_) { out.marker = { ok: false }; }
+        out.ok = true;
+        return out;
+    }
+    function paletteFacts() {
+        const out = { checked: [], allMatch: false };
+        let dirs = [];
+        try { dirs = fs.readdirSync(P.paletteSrc, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch (_) { dirs = []; }
+        for (const d of dirs.slice(0, 20)) {
+            const src = path.join(P.paletteSrc, d);
+            let pkg;
+            try { pkg = readJson(path.join(src, 'package.json')); } catch (_) { continue; }
+            const name = txt(pkg.name, 80);
+            if (!/^node-red-contrib-taaib-[a-z0-9-]+$/.test(name)) continue;
+            const inst = path.join(P.paletteInstalled, name);
+            if (!fs.existsSync(inst)) continue; // e.g. addendum2-import lives in the volume, group2-promotion is not installed
+            const files = listFiles(src, 2000);
+            let mismatch = 0;
+            for (const f of files) {
+                if (f === 'package.json') continue; // npm may normalise package.json on install
+                try { if (fileSha(path.join(src, f)) !== fileSha(path.join(inst, f))) mismatch++; } catch (_) { mismatch++; }
+            }
+            out.checked.push({ name, version: txt(pkg.version, 20), files: files.length, mismatch });
+        }
+        out.allMatch = out.checked.length > 0 && out.checked.every((x) => x.mismatch === 0);
+        out.sourceSha256 = out.checked.length ? sha(stable(out.checked)) : null;
+        const g2 = path.join(P.volumeModules, 'node-red-contrib-taaib-group2-engine');
+        try { out.group2 = Object.assign({ version: txt(readJson(path.join(g2, 'package.json')).version, 20) }, treeSha(g2, 4000)); } catch (_) { out.group2 = null; }
+        try { out.addendum = { version: txt(readJson(path.join(P.volumeModules, 'node-red-contrib-taaib-addendum2-import', 'package.json')).version, 20) }; } catch (_) { out.addendum = null; }
+        return out;
+    }
+    function uiFacts() {
+        const out = { pairs: [], allMatch: false };
+        for (const view of ['plc-logic', 'dashboard']) {
+            let files = [];
+            try { files = fs.readdirSync(path.join(P.uiSrc, view)).filter((f) => /\.mjs$/.test(f)).sort(); } catch (_) { files = []; }
+            for (const f of files.slice(0, 30)) {
+                let match = false;
+                try { match = fileSha(path.join(P.uiSrc, view, f)) === fileSha(path.join(P.uiLive, view, 'src', f)); } catch (_) { match = false; }
+                out.pairs.push({ view, file: f, match });
+            }
+        }
+        out.allMatch = out.pairs.length > 0 && out.pairs.every((x) => x.match);
+        out.workbenchViews = ['plc-logic', 'dashboard'].filter((v) => out.pairs.some((x) => x.view === v && x.file === 'nextgen-operator-workbenches.mjs' && x.match));
+        try {
+            out.sha256 = sha(out.pairs.map((x) => x.view + '/' + x.file + ':' + fileSha(path.join(P.uiSrc, x.view, x.file))).join('\n'));
+        } catch (_) { out.sha256 = null; }
+        return out;
+    }
+    function hostFacts() {
+        let st;
+        try { st = fs.statSync(P.hostFacts); } catch (_) { return { present: false }; }
+        const f = readJson(P.hostFacts);
+        if (!isObj(f) || f.schema !== 'taaib.cp122.host-facts.v1' || !isObj(f.facts)) return { present: false, invalid: true };
+        const ok = sha(stable(f.facts)) === f.factsSha256;
+        const c = isObj(f.facts.calculator) ? f.facts.calculator : {};
+        const int = (v) => (/^[0-9]{1,5}$/.test(String(v)) ? Number(v) : null);
+        return {
+            present: true, intact: ok, rootOwned: st.uid === 0 && (st.mode & 0o022) === 0,
+            collectedAt: txt(f.collectedAt, 40), commitSha: /^[a-f0-9]{40}$/.test(String(f.facts.commitSha)) ? f.facts.commitSha : null,
+            calculator: {
+                running: c.running === 'true', health: txt(c.health, 20), image: txt(c.image, 80),
+                wheelSha256: HEX.test(String(c.wheelSha256)) ? c.wheelSha256 : null, wheelName: txt(c.wheelName, 80),
+                interactiveWorkers: int(c.interactiveWorkers), backgroundWorkers: int(c.backgroundWorkers), interactiveQueue: int(c.interactiveQueue),
+                sparkEnabled: txt(c.sparkEnabled, 10),
+            },
+            sparkContainers: Array.isArray(f.facts.sparkContainers) ? f.facts.sparkContainers.map((x) => txt(x, 60)).slice(0, 10) : [],
+        };
+    }
+
+    // ---- network facts (all bounded, read-only) ----
+    const httpGet = opts.httpGet || function httpGet(url, ms) {
+        return new Promise((resolve, reject) => {
+            let u;
+            try { u = new URL(url); } catch (_) { return reject(Object.assign(new Error('BAD_URL'), { code: 'BAD_URL' })); }
+            const lib = u.protocol === 'https:' ? require('node:https') : require('node:http');
+            const req = lib.request(u, { method: 'GET', headers: { accept: 'application/json', 'user-agent': 'taaib-cp10-discovery' } }, (res) => {
+                let body = '';
+                res.setEncoding('utf8');
+                res.on('data', (c) => { body += c; if (body.length > 256 * 1024) req.destroy(Object.assign(new Error('TOO_LARGE'), { code: 'TOO_LARGE' })); });
+                res.on('end', () => { let json = null; try { json = JSON.parse(body); } catch (_) { json = null; } resolve({ status: res.statusCode, json }); });
+            });
+            req.setTimeout(ms || 3000, () => req.destroy(Object.assign(new Error('TIMEOUT'), { code: 'TIMEOUT' })));
+            req.on('error', reject);
+            req.end();
+        });
+    };
+    async function keycloakFacts() {
+        const issuer = (env.KEYCLOAK_ISSUER_URL || 'https://keycloak.tiemac.com/realms/TAAIBRealm').replace(/\/+$/, '');
+        const jwksUrl = env.TAAIB_JWKS_URL || issuer + '/protocol/openid-connect/certs';
+        const out = { issuer, identityMode: txt(env.TAAIB_IDENTITY_MODE || 'keycloak-prefer', 30), azp: txt(env.TAAIB_JWT_AZP, 120).split(',').map((x) => x.trim()).filter(Boolean),
+            superRole: txt(env.TAAIB_SUPER_ROLE || 'platform_super_admin', 60) };
+        const d = await httpGet(issuer + '/.well-known/openid-configuration', 3000);
+        out.discoveryStatus = d.status;
+        out.issuerMatch = !!(d.json && d.json.issuer === issuer);
+        const j = await httpGet(jwksUrl, 3000);
+        const keys = j.json && Array.isArray(j.json.keys) ? j.json.keys : [];
+        out.jwksKeys = keys.filter((k) => k && k.use !== 'enc').length;
+        out.algs = [...new Set(keys.map((k) => txt(k && k.alg, 10)).filter(Boolean))].sort();
+        out.ok = d.status === 200 && out.issuerMatch && out.jwksKeys > 0;
+        return out;
+    }
+    let calcClient = null;
+    function calculator() {
+        if (opts.calculator) return opts.calculator;
+        if (!calcClient) {
+            const { createHostCalculatorClient } = require(path.join(P.hooksDir, 'calculator-client.js'));
+            calcClient = createHostCalculatorClient({ timeoutMs: 4000 });
+        }
+        return calcClient;
+    }
+    async function calculatorFacts(scope) {
+        const out = { ready: false, capabilitiesOk: false, selftestOk: false };
+        const base = (env.TAAIB_CALC_URL || 'http://taaib-calculator:8788/').replace(/\/?$/, '/');
+        try { out.alias = new URL(base).host; } catch (_) { out.alias = null; }
+        try { const r = await httpGet(base + 'readyz', 3000); out.ready = r.status === 200 && r.json && r.json.status === 'READY'; out.readyStatus = r.status; }
+        catch (e) { out.readyError = errCode(e); }
+        try {
+            const c = await calculator().capabilities(scope);
+            out.capabilitiesOk = isObj(c);
+            out.kernelVersion = txt(c.latestKernelVersion || c.kernelVersion, 20);
+            out.executionMode = txt(c.executionMode, 30);
+            out.authority = isObj(c.authority) ? { scheduler: txt(c.authority.scheduler, 20), productionWriter: txt(c.authority.productionWriter, 20), physicalIO: txt(c.authority.physicalIO, 20) } : null;
+            out.limits = isObj(c.limits) ? { maxInteractiveSeconds: Number(c.limits.maxInteractiveSeconds) || null, backgroundWorkers: Number(c.limits.backgroundWorkers) || null } : null;
+            out.spark = isObj(c.spark) ? { status: txt(c.spark.status, 30), required: c.spark.required === true, newSparkContainer: c.spark.newSparkContainer === true } : null;
+        } catch (e) { out.capabilitiesError = errCode(e); }
+        try {
+            const s = await calculator().selftest(scope);
+            // taaib_calculator/selftest.py: {status:'SELF_TEST_PASSED', productionWrites:0, kernelVersion, ...}
+            out.selftestOk = isObj(s) && s.status === 'SELF_TEST_PASSED' && s.productionWrites === 0;
+            out.selftestStatus = txt(isObj(s) ? s.status : '', 30);
+        } catch (e) { out.selftestError = errCode(e); }
+        return out;
+    }
+    let mongoP = null;
+    function loadMongo() {
+        const pref = ['/usr/src/node-red/node_modules/node-red-contrib-mongodb4', '/data/node_modules/node-red-contrib-mongodb4', '/usr/src/node-red', '/data'];
+        for (const d of pref) { try { return require(require.resolve('mongodb', { paths: [d] })); } catch (_) { /* next */ } }
+        throw Object.assign(new Error('mongodb driver not found'), { code: 'DEPENDENCY_MISSING' });
+    }
+    function mongoAdmin() {
+        if (opts.mongo) return Promise.resolve(opts.mongo);
+        const uri = env.TAAIB_CP122_EVIDENCE_MONGO_URI || env.TAAIB_MONGO_URI || '';
+        if (!uri) return Promise.reject(Object.assign(new Error('MONGO_NOT_CONFIGURED'), { code: 'MONGO_NOT_CONFIGURED' }));
+        if (!mongoP) {
+            mongoP = (async () => {
+                const { MongoClient } = loadMongo();
+                const client = new MongoClient(uri, { maxPoolSize: 1, serverSelectionTimeoutMS: 4000, appName: 'taaib-cp10-discovery-ro' });
+                await client.connect();
+                const db = client.db(env.TAAIB_MONGO_DB || 'vcpps');
+                // The only operations available here: two admin read commands and listIndexes.
+                return Object.freeze({
+                    hello: () => db.admin().command({ hello: 1 }),
+                    buildInfo: () => db.admin().command({ buildInfo: 1 }),
+                    listIndexes: (name) => db.collection(name).listIndexes().toArray().catch((e) => (e && (e.code === 26 || e.codeName === 'NamespaceNotFound') ? [] : Promise.reject(e))),
+                });
+            })();
+            mongoP.catch(() => { mongoP = null; });
+        }
+        return mongoP;
+    }
+    async function mongoFacts() {
+        const m = await mongoAdmin();
+        const h = await m.hello();
+        const out = { ok: true };
+        out.topology = h.msg === 'isdbgrid' ? 'sharded' : h.setName ? 'replicaSet' : 'standalone';
+        out.setName = h.setName ? txt(h.setName, 40) : null;
+        try { out.version = txt((await m.buildInfo()).version, 20); } catch (_) { out.version = null; }
+        const auditCol = env.TAAIB_AUDIT_COLLECTION || 'taaib_audit_log';
+        const startupCol = env.TAAIB_STARTUP_CANDIDATES_COLLECTION || 'taaib_startup_candidates';
+        const ai = await m.listIndexes(auditCol);
+        out.auditIndexed = ai.some((i) => i && isObj(i.key) && i.key.tenantId === 1 && i.key.vcppsId === 1);
+        const ttl = ai.find((i) => i && Number.isFinite(i.expireAfterSeconds));
+        out.auditRetentionDays = ttl ? Math.round(ttl.expireAfterSeconds / 86400) : null;
+        out.startupCollection = startupCol;
+        out.vcppsCollection = env.TAAIB_VCPPS_COLLECTION || 'vcpps';
+        out.transactions = out.topology !== 'standalone';
+        return out;
+    }
+    let pgPool = null;
+    async function timescaleFacts() {
+        if (opts.timescale) return opts.timescale();
+        if (!env.TIMESCALE_HOST || !env.TIMESCALE_PASSWORD) return { ok: false, configured: false };
+        if (!pgPool) {
+            let pg = null;
+            for (const d of ['/usr/src/node-red/node_modules/node-red-contrib-postgresql', '/usr/src/node-red', '/data']) { try { pg = require(require.resolve('pg', { paths: [d] })); break; } catch (_) { /* next */ } }
+            if (!pg) return { ok: false, configured: true, error: 'DEPENDENCY_MISSING' };
+            pgPool = new pg.Pool({ host: env.TIMESCALE_HOST, port: Number(env.TIMESCALE_PORT) || 5432, user: env.TIMESCALE_USER, password: env.TIMESCALE_PASSWORD,
+                database: env.TIMESCALE_DB, max: 1, idleTimeoutMillis: 10000, connectionTimeoutMillis: 3000, statement_timeout: 3000,
+                options: '-c default_transaction_read_only=on', application_name: 'taaib-cp10-discovery-ro' });
+            pgPool.on('error', () => {});
+        }
+        const c = await pgPool.connect();
+        try {
+            await c.query('BEGIN READ ONLY');
+            const v = await c.query("SELECT extversion FROM pg_extension WHERE extname = 'timescaledb'");
+            let hyper = null;
+            try { hyper = Number((await c.query('SELECT count(*)::int AS n FROM timescaledb_information.hypertables')).rows[0].n); } catch (_) { hyper = null; }
+            await c.query('ROLLBACK');
+            return { ok: true, configured: true, version: v.rows[0] ? txt(v.rows[0].extversion, 20) : null, hypertables: hyper, readOnly: true };
+        } finally { c.release(); }
+    }
+    async function basyxFacts(hosts) {
+        const host = (env.TAAIB_BASYX_HOST || hosts[0] || '').toLowerCase();
+        if (!/^[a-z0-9.-]{3,100}$/.test(host)) return { host: null, reachable: false };
+        const r = await httpGet('https://' + host + '/description', 3000);
+        const profiles = r.json && Array.isArray(r.json.profiles) ? r.json.profiles.map((p) => txt(String(p).split('/').slice(-2).join('/'), 60)).slice(0, 8) : [];
+        return { host, reachable: r.status > 0 && r.status < 500, httpStatus: r.status, profiles };
+    }
+
+    // ---- collect (cached) ----
+    let cache = null, inflight = null;
+    async function step(name, fn) {
+        const t0 = nowMs();
+        try { const v = await withTimeout(Promise.resolve().then(fn), STEP_MS, name.toUpperCase() + '_TIMEOUT'); return Object.assign({ ms: nowMs() - t0 }, v); }
+        catch (e) { return { ok: false, error: errCode(e), ms: nowMs() - t0 }; }
+    }
+    async function collect(scope) {
+        if (cache && nowMs() - cache.at < CACHE_MS) return cache.facts;
+        if (inflight) return inflight;
+        inflight = (async () => {
+            const t0 = nowMs();
+            const nodeRed = await step('nodered', nodeRedFacts);
+            const [palettes, ui, host, keycloak, calc, mongo, timescale, basyx] = await Promise.all([
+                step('palettes', paletteFacts), step('ui', uiFacts), step('hostfacts', hostFacts), step('keycloak', keycloakFacts),
+                step('calculator', () => calculatorFacts(scope)), step('mongo', mongoFacts), step('timescale', timescaleFacts),
+                step('basyx', () => basyxFacts(nodeRed.basyxHosts || [])),
+            ]);
+            const facts = { observedAt: new Date(nowMs()).toISOString(), durationMs: nowMs() - t0, nodeRed, palettes, ui, host, keycloak, calc, mongo, timescale, basyx };
+            cache = { at: nowMs(), facts };
+            return facts;
+        })().finally(() => { inflight = null; });
+        return inflight;
+    }
+
+    // ---- evaluation: one entry per CP01 requirement / carry-forward id ----
+    const HUMAN = new Set(['CFG-03', 'CFG-12', 'CFG-15', 'CFG-17', 'CFG-19', 'CFG-20', 'CF-02', 'CF-03', 'CF-05', 'CF-06', 'CF-07', 'CF-08', 'CF-09', 'CF-12']);
+    function evaluate(f, ctx) {
+        const r = [];
+        const V = (id, ok, okReason, noReason, notStatus) => r.push({ id, status: ok ? 'VERIFIED' : (notStatus || 'BLOCKED'), reason: ok ? okReason : noReason });
+        const B = (id, reason, status) => r.push({ id, status: status || 'BLOCKED', reason });
+        const nr = f.nodeRed || {}, pal = f.palettes || {}, ui = f.ui || {}, host = f.host || {}, kc = f.keycloak || {}, calc = f.calc || {}, mg = f.mongo || {}, ts = f.timescale || {}, bx = f.basyx || {};
+        const hc = host.calculator || {};
+        const cand = isObj(ctx.candidate) ? ctx.candidate : {};
+        const eight = (nr.eightOutputSubflows || [])[0];
+        const steps = ['nodeRed', 'palettes', 'ui', 'host', 'keycloak', 'calc', 'mongo', 'timescale', 'basyx'];
+        const failed = steps.filter((k) => f[k] && f[k].ok === false && f[k].error);
+        // 01 Overview
+        V('CFG-01', f.durationMs <= BUDGET_MS, `Server-side discovery for a Keycloak-verified ${ctx.actor && ctx.actor.role} in ${f.durationMs} ms (${steps.length} bounded read-only probes${failed.length ? '; unavailable: ' + failed.join(', ') : ''})`,
+            `Discovery exceeded its ${BUDGET_MS} ms budget (${f.durationMs} ms)`);
+        B('CFG-14', `Probe cost bounded (${f.durationMs} ms, ${STEP_MS} ms per probe, cached ${CACHE_MS / 1000} s); large-plant chunk size and /plc-logic load time are not benchmarked yet (CF-09)`, 'NEEDS_MAPPING');
+        const auth = calc.authority || {};
+        V('CFG-16', nr.foundationNodes === 1 && auth.scheduler === 'NODE_RED' && auth.productionWriter === 'NONE' && auth.physicalIO === 'NONE' && !(calc.spark && calc.spark.newSparkContainer),
+            `One startup gateway node in flows; calculator reports scheduler=NODE_RED, productionWriter=NONE, physicalIO=NONE; no new Spark container`,
+            `Could not prove single authority (foundation nodes=${nr.foundationNodes ?? 'n/a'}, calculator authority=${auth.productionWriter || calc.capabilitiesError || 'n/a'})`);
+        // 02 Host
+        const pinned = HEX.test(String(cand.expectedFlowSha256 || '')) ? cand.expectedFlowSha256 : null;
+        if (!eight) B('CFG-02', 'No subflow with the eight original output positions found in the running flows');
+        else if (!pinned) B('CFG-02', `Found "${eight.name}" with 8 outputs (${eight.instances} instance(s)); running flows fingerprint ${short(nr.flowsSha256)} discovered — approve it once with "Accept discovered values" to pin the baseline`, 'NEEDS_MAPPING');
+        else V('CFG-02', pinned === nr.flowsSha256 && pal.allMatch,
+            `"${eight.name}" keeps 8 outputs; running flows = approved fingerprint ${short(pinned)}; ${pal.checked.length} CP12.2 palettes match the image source`,
+            pinned !== nr.flowsSha256 ? `Flows changed since the approved fingerprint (${short(pinned)} → ${short(nr.flowsSha256)}): review, then accept the new fingerprint` : 'Installed palettes differ from the image source', pinned !== nr.flowsSha256 ? 'NEEDS_MAPPING' : 'BLOCKED');
+        B('CFG-17', 'The single existing production writer / run-owner node must be named and approved by a person (CF-12); not inferable from flows');
+        B('CFG-18', 'Group 2 typed multi-input/output and group capacity are not activated or tested on this host (Group 2 stays OFF)');
+        V('CF-01', pal.allMatch && nr.marker && nr.marker.ok,
+            `Captured: ${pal.checked.map((x) => x.name.replace('node-red-contrib-taaib-', '') + '@' + x.version).join(', ')} identical to image source; hooks ${short(nr.hooksSha256)} / settings ${short(nr.settingsSha256)} loaded by the running process; Node-RED ${nr.version || 'n/a'}${pal.group2 ? '; group2-engine ' + pal.group2.version + ' tree ' + short(pal.group2.sha256) : ''}`,
+            `Palette or runtime hash mismatch (palettes match=${!!pal.allMatch}, runtime marker=${!!(nr.marker && nr.marker.ok)})`);
+        B('CF-02', 'Function-node exports vs. source parity needs a reviewed source manifest (person)');
+        B('CF-12', 'Upstream one-writer node seam must be located and approved by a person');
+        // 03 AAS
+        B('CFG-03', `BaSyx ${bx.host || 'not found'}${bx.reachable ? ' reachable (HTTP ' + bx.httpStatus + ')' : ' not reachable'}; structural edit + rebind must be run on a non-live fixture (HOST-10-04, person)`);
+        B('CF-06', 'Non-live BaSyx structural correction / save-as-new test not run (person)');
+        // 04 Data
+        const mongoTxt = mg.ok ? `Mongo ${mg.version || ''} ${mg.topology}${mg.setName ? ' (' + mg.setName + ')' : ''}` : `Mongo not reachable (${mg.error || 'n/a'})`;
+        const tsTxt = ts.ok ? `Timescale ${ts.version || '?'} read-only OK, ${ts.hypertables ?? '?'} hypertables` : `Timescale ${ts.configured === false ? 'not configured in Node-RED' : 'not reachable (' + (ts.error || 'n/a') + ')'}`;
+        if (mg.ok && mg.topology === 'standalone') B('CFG-04', `${mongoTxt}: no transactions → ADVANCED_HYBRID = STOP; staging / Python-only = CONDITIONAL GO. ${tsTxt}`);
+        else B('CFG-04', `${mongoTxt}; ${tsTxt}; existing writer/collection authority still needs approval`, 'NEEDS_MAPPING');
+        B('CFG-22', mg.ok && mg.topology === 'standalone' ? 'Atomic ledger + outbox impossible on standalone Mongo (needs replica set)' : 'Atomic ledger/outbox transaction proof not run');
+        B('CF-10', 'Draft createdAt and causal-journal retention not validated on the live host');
+        // 05 Security
+        V('CFG-05', kc.ok && nr.marker && nr.marker.startupAdmin && ctx.actor && ctx.actor.verified === true,
+            `This request: Keycloak token verified against ${kc.jwksKeys} JWKS key(s) (${(kc.algs || []).join('/')}), issuer ${kc.issuer} matches discovery; role ${ctx.actor && ctx.actor.role}; tenant/vCPPS scope enforced server-side`,
+            `Keycloak discovery/JWKS not confirmed (status ${kc.discoveryStatus ?? kc.error ?? 'n/a'}, issuer match ${!!kc.issuerMatch}, keys ${kc.jwksKeys ?? 0})`);
+        B('CFG-15', 'Live negative tests (expired token with open tab, cross-tenant, forged identity, JWKS outage, viewer mutation) must be run and recorded (HOST-10-05, person)');
+        B('CF-05', 'N9 session-expiry / JWKS-retry / role negatives not yet executed live (person)');
+        // 06 Python
+        const workersOk = hc.interactiveWorkers && hc.backgroundWorkers && (!calc.limits || !calc.limits.backgroundWorkers || calc.limits.backgroundWorkers === hc.backgroundWorkers);
+        const calcMissing = [!calc.ready && 'readyz', !calc.capabilitiesOk && 'signed capabilities (' + (calc.capabilitiesError || '?') + ')', !calc.selftestOk && 'kernel selftest (' + (calc.selftestError || calc.selftestStatus || '?') + ')',
+            !(host.present && host.intact && (host.rootOwned || opts.requireRootOwnedFacts === false)) && 'deploy host facts' + (host.present && !host.rootOwned ? ' (not root-owned)' : ''), !hc.wheelSha256 && 'wheel SHA-256', !workersOk && 'worker counts'].filter(Boolean);
+        V('CFG-06', calcMissing.length === 0 && auth.productionWriter === 'NONE',
+            `${calc.alias}: ready, HMAC-signed capabilities + kernel selftest passed (kernel ${calc.kernelVersion}); wheel ${short(hc.wheelSha256)}; ${hc.interactiveWorkers} interactive / ${hc.backgroundWorkers} background workers; no production writer`,
+            'Not proven: ' + calcMissing.join(', '));
+        // 07 Spark (optional)
+        const sparkOff = calc.spark && calc.spark.status === 'OPTIONAL_DISABLED' && calc.spark.required === false;
+        if (sparkOff) B('CFG-07', `Spark optional and OFF (Python-only mode, calculator reports OPTIONAL_DISABLED)${(host.sparkContainers || []).length ? '; existing ' + host.sparkContainers.join(', ') + ' not used' : ''}`, 'OPTIONAL_DISABLED');
+        else B('CFG-07', calc.spark ? `Spark status ${calc.spark.status}: requires separate parity qualification` : 'Spark status unknown (calculator capabilities unavailable)', calc.spark ? 'NEEDS_MAPPING' : 'UNKNOWN');
+        // 08 Importer / UI
+        B('CFG-08', pal.addendum ? `Addendum 2 importer ${pal.addendum.version} installed; full 16-sheet previews are not recorded as host evidence yet and rule promotion is pending (HOST-10-06)` : 'Addendum 2 importer not found in /data/node_modules', pal.addendum ? 'NEEDS_MAPPING' : 'BLOCKED');
+        V('CFG-09', ui.allMatch && (ui.workbenchViews || []).length === 2 && nr.marker && nr.marker.operatorGateway,
+            `${ui.pairs.length} deployed UI modules identical to the image build (${short(ui.sha256)}) on /plc-logic and /dashboard; operator gateway registered; evidence: ${nr.marker && nr.marker.evidenceReader || 'not mapped'}`,
+            `UI or gateway not proven (UI match ${!!ui.allMatch}, gateway ${!!(nr.marker && nr.marker.operatorGateway)})`);
+        B('CFG-21', 'No committed production run exists (panels show SIMULATION · UNAPPROVED data); post-commit evidence impossible yet');
+        B('CF-03', 'No engineer-approved typed rule mappings yet (rule review)');
+        B('CF-04', 'Four-workbook 16-sheet suites not recorded as host evidence', 'NEEDS_MAPPING');
+        B('CF-11', 'Post-commit Group 2 workspace not browser-accepted on a committed run');
+        // 09 Validation
+        V('CFG-10', nr.marker && nr.marker.startupStore && mg.ok && mg.startupCollection !== mg.vcppsCollection,
+            `Candidates live only in ${mg.startupCollection} (revision CAS + audit); active configuration is not managed here; activation is disabled in CP01`,
+            'Candidate store not mapped or Mongo unreachable');
+        V('CFG-11', !!nr.ok, 'This run used only read-only operations (file hashes, Mongo hello/listIndexes, Timescale READ ONLY transaction, HTTP GET, signed calculator GET); every open item lists its remediation', 'Host discovery could not read the running Node-RED configuration');
+        B('CFG-12', 'Activation and rollback need an independent reviewer, signed G0–G8 and a verified backup (person)');
+        B('CFG-19', '40 edge-case regression on this host not executed (person, CP11)');
+        B('CFG-20', 'Mode freeze and rollback rehearsal not executed (person)');
+        B('CF-07', 'G0–G8 and eight-consumer live parity not executed (person)');
+        B('CF-08', 'Cross-collection CAS/outbox atomicity and restore not established (needs replica set + test)');
+        B('CF-09', '/plc-logic p50/p95/p99 and collector overhead not benchmarked (person)');
+        // 10 Audit
+        V('CFG-13', mg.ok && mg.auditIndexed, `Audit log indexed by tenant/vCPPS/time${mg.auditRetentionDays ? ', TTL ' + mg.auditRetentionDays + ' days' : ''}; sanitized export available (button below)`,
+            mg.ok ? 'Audit log index (tenantId, vcppsId, at) not found' : 'Mongo not reachable');
+        return r;
+    }
+    function discoveredValues(f) {
+        const d = {};
+        const nr = f.nodeRed || {}, pal = f.palettes || {}, ui = f.ui || {}, host = f.host || {}, kc = f.keycloak || {}, calc = f.calc || {}, mg = f.mongo || {}, bx = f.basyx || {};
+        const hc = host.calculator || {};
+        const set = (k, v, src) => { if (v !== null && v !== undefined && v !== '') d[k] = { value: String(v), source: src }; };
+        set('nodeRedEndpoint', 'nodered:' + (Number(settings.uiPort) || 1880), 'Node-RED settings (uiPort)');
+        if (HEX.test(String(nr.flowsSha256))) set('expectedFlowSha256', nr.flowsSha256, 'SHA-256 of the running /data/flows.json');
+        if (pal.group2 && HEX.test(String(pal.group2.sha256))) set('group2PaletteSha256', pal.group2.sha256, 'tree hash of installed group2-engine ' + pal.group2.version);
+        if (bx.host) set('aasServiceAlias', bx.host, 'BaSyx host used by the running flows');
+        if (kc.issuer) set('keycloakIssuerAlias', kc.issuer, 'Node-RED identity configuration');
+        if (kc.azp && kc.azp[0]) set('keycloakClientAlias', kc.azp[0], 'TAAIB_JWT_AZP');
+        if (calc.alias) set('pythonCalculatorAlias', calc.alias, 'calculator client endpoint');
+        if (hc.wheelSha256) set('pythonKernelSha256', hc.wheelSha256, 'deploy host facts: ' + (hc.wheelName || 'wheel'));
+        if (hc.interactiveWorkers) set('pythonInteractiveWorkers', hc.interactiveWorkers, 'calculator container env (deploy host facts)');
+        if (hc.backgroundWorkers) set('pythonBackgroundWorkers', hc.backgroundWorkers, 'calculator container env (deploy host facts)');
+        if (calc.spark && calc.spark.status === 'OPTIONAL_DISABLED') set('sparkMode', 'OFF', 'calculator /v1/capabilities');
+        if (pal.addendum) set('importerProfile', 'addendum2-import:' + pal.addendum.version, 'installed importer package');
+        if (ui.sha256) set('operatorUiEvidenceAlias', 'cp122-ui:' + ui.sha256.slice(0, 16), 'hash of deployed UI modules');
+        if (mg.auditRetentionDays) set('auditRetentionDays', mg.auditRetentionDays, 'TTL index on the audit log');
+        if (host.commitSha) set('hostSourceInventoryAlias', 'git:' + host.commitSha.slice(0, 12), 'deploy host facts (CI commit)');
+        return d;
+    }
+    function factLines(f) {
+        const nr = f.nodeRed || {}, pal = f.palettes || {}, ui = f.ui || {}, host = f.host || {}, kc = f.keycloak || {}, calc = f.calc || {}, mg = f.mongo || {}, ts = f.timescale || {}, bx = f.basyx || {};
+        const L = [];
+        const add = (domain, label, value, ok) => L.push({ domain, label, value: txt(value, 200), status: ok === true ? 'VERIFIED' : ok === false ? 'BLOCKED' : 'INFO' });
+        add('host', 'Node-RED', nr.ok ? `${nr.version || '?'} · ${nr.nodeCount} nodes / ${nr.tabs} tabs · flows ${short(nr.flowsSha256)}` : 'unavailable: ' + nr.error, nr.ok);
+        add('host', '8-output PLC subflow', (nr.eightOutputSubflows || []).map((s) => `${s.name} ×${s.instances}`).join(', ') || 'not found', (nr.eightOutputSubflows || []).length > 0);
+        add('host', 'CP12.2 palettes', (pal.checked || []).map((x) => `${x.name.replace('node-red-contrib-taaib-', '')}@${x.version}${x.mismatch ? ' (' + x.mismatch + ' differ)' : ''}`).join(', ') || pal.error || 'none', !!pal.allMatch);
+        add('host', 'Runtime hooks', nr.marker && nr.marker.ok ? `loaded ${nr.marker.writtenAt} · admin ${nr.marker.startupAdmin ? 'mapped' : 'NOT mapped'} · store ${nr.marker.startupStore ? 'mapped' : 'NOT mapped'}` : 'readiness marker not confirmed', !!(nr.marker && nr.marker.ok));
+        add('aas', 'BaSyx', bx.host ? `${bx.host} · HTTP ${bx.httpStatus ?? bx.error}${(bx.profiles || []).length ? ' · ' + bx.profiles.join(', ') : ''}` : 'no BaSyx host found in flows', !!bx.reachable);
+        add('data', 'MongoDB', mg.ok ? `${mg.version || ''} · ${mg.topology}${mg.transactions ? '' : ' (no transactions)'}` : 'unavailable: ' + mg.error, mg.ok ? mg.topology !== 'standalone' : false);
+        add('data', 'TimescaleDB', ts.ok ? `${ts.version || '?'} · ${ts.hypertables ?? '?'} hypertables · read-only` : ts.configured === false ? 'not configured in Node-RED' : 'unavailable: ' + (ts.error || '?'), !!ts.ok);
+        add('security', 'Keycloak', kc.issuer ? `${kc.issuer} · ${kc.jwksKeys ?? 0} signing key(s) · mode ${kc.identityMode} · client ${(kc.azp || []).join(',') || '-'}` : 'unavailable: ' + kc.error, !!kc.ok);
+        add('python', 'Calculator', `${calc.alias || '?'} · ready ${!!calc.ready} · signed capabilities ${calc.capabilitiesOk ? 'OK' : calc.capabilitiesError || 'n/a'} · selftest ${calc.selftestOk ? 'PASS' : calc.selftestError || calc.selftestStatus || 'n/a'} · kernel ${calc.kernelVersion || '?'}`, !!(calc.ready && calc.capabilitiesOk && calc.selftestOk));
+        add('python', 'Deploy host facts', host.present ? `${host.collectedAt} · commit ${short(host.commitSha)} · ${host.intact ? 'intact' : 'HASH MISMATCH'}${host.rootOwned ? ' · root-owned' : ' · NOT root-owned'}` : 'missing (written by apply-host.sh on the next deploy)', !!(host.present && host.intact));
+        add('spark', 'Spark', calc.spark ? `${calc.spark.status}${(host.sparkContainers || []).length ? ' · existing: ' + host.sparkContainers.join(', ') : ''}` : 'unknown', undefined);
+        add('importer', 'Deployed UI', `${(ui.pairs || []).filter((x) => x.match).length}/${(ui.pairs || []).length} modules identical to build · ${short(ui.sha256)}`, !!ui.allMatch);
+        add('importer', 'Addendum importer', pal.addendum ? pal.addendum.version : 'not installed', !!pal.addendum);
+        add('audit', 'Audit log', mg.ok ? `indexed ${!!mg.auditIndexed}${mg.auditRetentionDays ? ' · TTL ' + mg.auditRetentionDays + ' d' : ' · no TTL (kept)'}` : 'unavailable', !!(mg.ok && mg.auditIndexed));
+        add('overview', 'Discovery', `${f.observedAt} · ${f.durationMs} ms`, f.durationMs <= BUDGET_MS);
+        return L;
+    }
+    async function probe(ctx) {
+        ctx = ctx || {};
+        const scope = ctx.scope || {};
+        const f = await collect({ tenantId: scope.tenantId, vcppsId: scope.vcppsId });
+        const observations = evaluate(f, ctx).map((x) => Object.assign(x, {
+            source: 'TRUSTED_HOST_PROBE', configHash: ctx.configurationHash, tenantId: scope.tenantId, vcppsId: scope.vcppsId, observedAt: f.observedAt,
+        }));
+        return { observations, discovered: discoveredValues(f), facts: factLines(f), humanOnly: [...HUMAN], durationMs: f.durationMs, observedAt: f.observedAt };
+    }
+
+    // ---- CP10 host reconciliation (HOST-10-01..08), read-only ----
+    // Per CP10 gate matrix a gate passes only with fresh, HMAC-signed, host-bound proof AND an
+    // independent reviewer approval. The facts below are collected automatically; the bundle is
+    // signed with TAAIB_CP10_PROOF_HMAC_KEY when that backend-only key (>= 32 bytes) exists. No
+    // reviewer approval store exists yet, so every gate stays BLOCKED with what is missing.
+    async function inspect(x) {
+        const actor = x && x.actor;
+        if (!actor || actor.verified !== true || !APPROVERS.has(actor.role)) throw Object.assign(new Error('Verified platform/tenant administrator required'), { code: 'FORBIDDEN' });
+        const scope = { tenantId: actor.tenantId, vcppsId: actor.vcppsId };
+        const f = await collect(scope);
+        const nr = f.nodeRed || {}, pal = f.palettes || {}, host = f.host || {}, kc = f.keycloak || {}, mg = f.mongo || {}, ts = f.timescale || {}, ui = f.ui || {}, bx = f.basyx || {};
+        const eight = (nr.eightOutputSubflows || [])[0];
+        const G = (id, collected, missing) => ({ id, status: 'BLOCKED', collected: collected.filter(Boolean).map((s) => txt(s, 200)), remediation: txt(missing, 300) });
+        const checks = [
+            G('HOST-10-01', [pal.allMatch && `palettes identical to image source (${(pal.checked || []).length})`, nr.flowsSha256 && `flows ${short(nr.flowsSha256)}, ${nr.nodeCount} nodes`, eight && `${eight.name}: 8 outputs`],
+                'Person: approve the source manifest (exact node ids) and sign the host proof'),
+            G('HOST-10-02', [mg.ok && `Mongo ${mg.topology}`], mg.topology === 'standalone' ? 'Mongo is standalone: replica set + named single writer + transaction/CAS test required (STOP for ADVANCED_HYBRID)' : 'Name the one writer and run CAS/outbox failure tests'),
+            G('HOST-10-03', [eight && `${eight.instances} instance(s) of the 8-output subflow`], 'Person: capture eight consumer payloads before/after on a golden fixture'),
+            G('HOST-10-04', [bx.host && `BaSyx ${bx.host} HTTP ${bx.httpStatus}`], 'Person: run structural edit + BaSyx sync + cache invalidation on a non-live fixture'),
+            G('HOST-10-05', [kc.ok && `JWKS ${kc.jwksKeys} key(s), issuer match`, 'admin identity: Keycloak-verified only (URL fallback denied)'], 'Person: run and record live negative tests (expired token, cross-tenant, forged, JWKS outage)'),
+            G('HOST-10-06', [pal.addendum && `importer ${pal.addendum.version}`], 'Engineer: review typed rule mappings and approve promotion; record four-workbook import evidence'),
+            G('HOST-10-07', [ts.ok && `Timescale ${ts.version} read-only, ${ts.hypertables} hypertables`, ui.allMatch && 'U1–U5 UI deployed = build', 'evidence source: SIMULATION · UNAPPROVED'], 'Map committed production collections and Timescale windows (real plant data, not simulation)'),
+            G('HOST-10-08', [], 'Person: run CP11 catalog + G0–G8, performance, rollback rehearsal, independent owner approval'),
+        ];
+        const sourceHash = HEX.test(String(env.TAAIB_CP10_HOST_SOURCE_HASH || '')) ? env.TAAIB_CP10_HOST_SOURCE_HASH : (host.commitSha || null);
+        const bundle = { schema: 'taaib.cp10.host-evidence.v1', scope, sourceHash, observedAt: f.observedAt, checks: checks.map((c) => ({ id: c.id, collected: c.collected })) };
+        const key = typeof env.TAAIB_CP10_PROOF_HMAC_KEY === 'string' && Buffer.byteLength(env.TAAIB_CP10_PROOF_HMAC_KEY) >= 32 ? env.TAAIB_CP10_PROOF_HMAC_KEY : null;
+        const proofSha256 = sha(stable(bundle));
+        return {
+            asOf: f.observedAt, hostSourceHash: sourceHash, readOnly: true, checks,
+            proof: { sha256: proofSha256, signed: !!key, signature: key ? crypto.createHmac('sha256', key).update(stable(bundle)).digest('hex') : null,
+                reviewer: null, note: key ? 'Signed host-bound bundle; an independent reviewer approval is still required' : 'TAAIB_CP10_PROOF_HMAC_KEY not configured: evidence unsigned (always BLOCKED)' },
+        };
+    }
+    return Object.freeze({ probe, inspect, collect, _evaluate: evaluate });
+}
+module.exports.createStartupDiscovery = createStartupDiscovery;
