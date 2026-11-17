@@ -72,7 +72,7 @@ try {
     } catch (_) { out(false, 'marker pid ' + m.pid + ' is not running (stale marker from an earlier start)'); }
     const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
     if (start !== m.procStart) out(false, 'marker pid ' + m.pid + ' was reused by another process (stale marker)');
-    if (!/node-red/.test(cmd)) out(false, 'marker pid ' + m.pid + ' is not the node-red process');
+    if (!/node-red[\/]red\.js/.test(cmd)) out(false, 'marker pid ' + m.pid + ' is not the node-red runtime (stale marker)');
     const sha = crypto.createHash('sha256').update(fs.readFileSync(dir + '/settings-hooks.candidate.js')).digest('hex');
     if (sha !== m.hooksSha256) out(false, 'running process loaded an older hooks file (restart required)');
     if (m.hooksRegistered !== true) out(false, 'hooks not registered: ' + (m.reason || 'unknown'));
@@ -121,20 +121,49 @@ verify_runtime() {
     done
 }
 
-rollback_settings() {
-    log "rolling back /data/settings.js from backup and restarting $CONTAINER"
-    docker exec -u 0 "$CONTAINER" sh -c '
-        set -eu
-        if [ -f /data/settings.js.pre-apply-last ]; then
-            cp /data/settings.js.pre-apply-last /data/settings.js
-        elif [ -f /data/settings.js.pre-cp122.bak ]; then
-            cp /data/settings.js.pre-cp122.bak /data/settings.js
-        else
-            echo "[cp122-apply] ERROR: no settings.js backup to restore" >&2
-            exit 1
-        fi
-    '
+# Rollback restores only what THIS run changed: files listed in
+# /data/cp122/.rollback-list get their .prev copy back. /data/settings.js is a
+# bind mount of the repo checkout (docker-compose.yml), so it is never written
+# here; it is only restored if this run itself appended to a non-mounted file.
+rollback_host() {
+    log "rolling back CP12.2 files changed in this run"
+    n=$(docker exec -i -u 0 -e ST="${SETTINGS_TOUCHED:-0}" "$CONTAINER" sh -s <<'RB'
+set -eu
+n=0
+if [ -f /data/cp122/.rollback-list ]; then
+    while read -r dst; do
+        [ -n "$dst" ] && [ -f "$dst.prev" ] || continue
+        cp -p "$dst.prev" "$dst"
+        chown node-red:node-red "$dst"
+        echo "[cp122-apply] restored $dst" >&2
+        n=$((n + 1))
+    done < /data/cp122/.rollback-list
+fi
+if [ "$ST" = "1" ] && [ -f /data/settings.js.pre-apply-last ]; then
+    if awk '$5 == "/data/settings.js" {f = 1} END {exit !f}' /proc/self/mountinfo; then
+        echo "[cp122-apply] settings.js is bind-mounted; not touched" >&2
+    else
+        cat /data/settings.js.pre-apply-last > /data/settings.js
+        echo "[cp122-apply] restored /data/settings.js" >&2
+        n=$((n + 1))
+    fi
+fi
+echo "$n"
+RB
+) || { log "ERROR: rollback script failed"; return 1; }
+    if [ "${n:-0}" -eq 0 ]; then
+        log "nothing was changed in this run; no rollback restart"
+        return 0
+    fi
+    log "restarting $CONTAINER with restored files"
     docker restart "$CONTAINER" >/dev/null
+    wait_running
+    elapsed=0
+    while [ "$(health_status)" != "healthy" ] && [ "$elapsed" -lt "$WAIT_SECS" ]; do
+        sleep 5
+        elapsed=$((elapsed + 5))
+    done
+    log "after rollback: health=$(health_status)"
 }
 
 # --- flows protection: runs before any other change inside the container ---
@@ -223,6 +252,24 @@ fi
 
 mkdir -p /data/cp122
 chown node-red:node-red /data/cp122
+rm -f /data/cp122/.rollback-list
+
+# Keep the current version as <file>.prev when this run is about to replace it,
+# and record it so a failed verification can restore exactly these files.
+keep_prev() {
+    src="$1"
+    dst="$2"
+    if [ -f "$dst" ] && [ -f "$src" ] && [ "$(file_hash "$src")" != "$(file_hash "$dst")" ]; then
+        cp -p "$dst" "$dst.prev"
+        echo "$dst" >> /data/cp122/.rollback-list
+        log "kept previous $dst as .prev"
+    fi
+}
+
+SETTINGS_BIND=0
+if awk '$5 == "/data/settings.js" {f = 1} END {exit !f}' /proc/self/mountinfo; then
+    SETTINGS_BIND=1
+fi
 
 hooks_before=""
 if [ -f /data/cp122/settings-hooks.candidate.js ]; then
@@ -233,6 +280,8 @@ if [ -f /data/cp122/calculator-client.js ]; then
     client_before=$(file_hash /data/cp122/calculator-client.js)
 fi
 
+keep_prev /opt/taaib-cp122/settings-hooks.candidate.js /data/cp122/settings-hooks.candidate.js
+keep_prev /opt/taaib-cp122/calculator-client.js /data/cp122/calculator-client.js
 sync_file /opt/taaib-cp122/settings-hooks.candidate.js /data/cp122/settings-hooks.candidate.js
 sync_file /opt/taaib-cp122/calculator-client.js /data/cp122/calculator-client.js
 
@@ -244,6 +293,9 @@ fi
 
 if grep -q 'cp122/settings-hooks' /data/settings.js; then
     log "settings.js already requires CP12.2 hooks"
+elif [ "$SETTINGS_BIND" = "1" ]; then
+    echo "[cp122-apply] ERROR: /data/settings.js is bind-mounted from the repo checkout and lacks the CP12.2 require line; commit it to nodered/settings.js instead of editing the mount" >&2
+    exit 3
 else
     if [ ! -f /data/settings.js.pre-cp122.bak ]; then
         cp /data/settings.js /data/settings.js.pre-cp122.bak
@@ -266,6 +318,9 @@ else
     if [ -f /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js ]; then
         g2_before=$(file_hash /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js)
     fi
+    keep_prev \
+        /opt/taaib-cp122-palettes/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js \
+        /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js
     sync_file \
         /opt/taaib-cp122-palettes/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js \
         /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js \
@@ -360,8 +415,8 @@ restart_and_verify() {
     [ -n "$started" ] || die "could not read $CONTAINER StartedAt after restart"
     if ! verify_runtime "$WAIT_SECS" "$started"; then
         log "verification failed after restart (container start $started)"
-        rollback_settings || true
-        die "CP12.2 hooks are not live after restart; settings.js rolled back if a backup existed"
+        rollback_host || true
+        die "CP12.2 hooks are not live after restart; rollback of files changed in this run attempted (see above)"
     fi
 }
 

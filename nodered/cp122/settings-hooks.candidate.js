@@ -14,10 +14,20 @@
 // Runtime readiness marker. Written by THIS Node-RED process when settings.js
 // loads, so apply-host.sh can prove the hooks are live in the running runtime
 // (pid + kernel process start time + hooks file hash), independent of logs,
+// healthcheck runs,
 // log rotation, editor flow deploys, or restarts. Contains no secrets.
 const READY_MARKER = '.runtime-ready.json';
 
+// Only the Node-RED runtime itself may write the marker. Other processes also
+// load settings.js (the image HEALTHCHECK runs `node /healthcheck.js`, which
+// requires /data/settings.js every 30 s); they must not overwrite it.
+function isNodeRedRuntime() {
+    const candidates = [require.main && require.main.filename, process.argv && process.argv[1]];
+    return candidates.some((p) => typeof p === 'string' && /[\\/]node-red[\\/]red\.js$/.test(p));
+}
+
 function writeReadyMarker(state) {
+    if (!isNodeRedRuntime()) return;
     try {
         const fs = require('node:fs');
         const path = require('node:path');
