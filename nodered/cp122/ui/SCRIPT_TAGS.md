@@ -15,6 +15,11 @@ git does not update the named volume.
 workbenches module. They must be copied next to it, but they do not need their
 own `<script>` tags.
 
+`cp12-loading.mjs` is the shared loading / timeout helper (dark theme). It is
+imported by the workbenches, Startup Configuration, and rule-review modules, and
+it also attaches the same loader to the Addendum 2 Advanced Import dialog.
+Copy it next to the other `.mjs` files. It does not need its own `<script>` tag.
+
 ## /plc-logic `index.html` (add both lines)
 
     <script type="module" src="./startup-config-dashboard.mjs"></script>

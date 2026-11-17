@@ -2,10 +2,11 @@
  * The UI has no activation, arbitrary network probe, credential editing, or live plant controls.
  * It shares the existing /plc-logic UI Builder session and trusted backend gateway.
  */
+import {CP12_LOADING_STYLE,loadingPanel,loadingInline,timeoutPanel,elapsedSeconds,isTimeoutMessage,installAddendumLoading} from './cp12-loading.mjs';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const statusClass=s=>s==='VERIFIED'?'ok':s==='OPTIONAL_DISABLED'?'optional':s==='BLOCKED'?'blocked':s==='NEEDS_MAPPING'?'attention':'unknown';
 class TaaibStartupConfiguration extends HTMLElement {
- constructor(){super();this.attachShadow({mode:'open'});this.visible=false;this.open=false;this.tab='overview';this.data=null;this.dirty={};this.error='';this.busy=false;this.pending=new Map();this.allowed=false;this.v9=null;this.v9Error='';this.v9Audit=[];this.reviewNote='';this.v10=null;this.v10Error='';this.wp03=null;this.wp03Error='';this.wp03Message='';this.wp03Busy=false;this.wp03Draft={};this.wp04=null;this.wp04Busy=false;this.wp04Error='';this.wp04Draft={};this.wp05=null;this.wp05Busy=false;this.wp05Error='';this.wp05Draft={};this.wp06=null;this.wp06Busy=false;this.wp06Error='';this.wp06Draft={};this.wp07=null;this.wp07Busy=false;this.wp07Error="";this.wp07Draft={};this.wp08=null;this.wp08Error="";this.wp08Busy=false;this.wp08Draft={};}
+ constructor(){super();this.attachShadow({mode:'open'});this.visible=false;this.open=false;this.tab='overview';this.data=null;this.dirty={};this.error='';this.busy=false;this.pending=new Map();this.allowed=false;this.v9=null;this.v9Error='';this.v9Audit=[];this.reviewNote='';this.v10=null;this.v10Error='';this.wp03=null;this.wp03Error='';this.wp03Message='';this.wp03Busy=false;this.wp03Draft={};this.wp04=null;this.wp04Busy=false;this.wp04Error='';this.wp04Draft={};this.wp05=null;this.wp05Busy=false;this.wp05Error='';this.wp05Draft={};this.wp06=null;this.wp06Busy=false;this.wp06Error='';this.wp06Draft={};this.wp07=null;this.wp07Busy=false;this.wp07Error="";this.wp07Draft={};this.wp08=null;this.wp08Error="";this.wp08Busy=false;this.wp08Draft={};this.loadStarted=0;this.loadTimer=null;this.v9Busy=false;this.v10Busy=false;}
  connectedCallback(){
   console.info('[taaib-cp122] startup-config launcher mounted');
   this.draw();
@@ -19,9 +20,16 @@ class TaaibStartupConfiguration extends HTMLElement {
    window.uibuilder.onChange('ioConnected',connected=>{if(connected)this.load().catch(()=>{});});
    // Original editor owns uibuilder.start(); this component never starts a second socket.
    setTimeout(()=>{this.load().catch(()=>{});this.loadV9().catch(()=>{});this.loadV10().catch(()=>{});this.loadWp03().catch(()=>{});this.loadWp04().catch(()=>{});this.loadWp05().catch(()=>{});this.loadWp06().catch(()=>{});this.loadWp07().catch(()=>{});this.loadWp08().catch(()=>{});},1200);
+   if(!this._addendumLoadingOff)this._addendumLoadingOff=installAddendumLoading();
   }
  }
- disconnectedCallback(){this.pending.clear();}
+ disconnectedCallback(){this.pending.clear();this.stopLoadTick();if(typeof this._addendumLoadingOff==='function'){try{this._addendumLoadingOff();}catch(_){ }this._addendumLoadingOff=null;}}
+ isTimeout(err){return isTimeoutMessage(err||this.error);}
+ beginLoad(){if(!this.loadStarted)this.loadStarted=Date.now();this.busy=true;this.ensureLoadTick();this.draw();}
+ endLoad(){this.busy=false;if(!this.wp03Busy&&!this.wp04Busy&&!this.wp05Busy&&!this.wp06Busy&&!this.wp07Busy&&!this.wp08Busy&&!this.v9Busy&&!this.v10Busy&&!this.pending.size){this.loadStarted=0;this.stopLoadTick();}this.draw();}
+ ensureLoadTick(){if(this.loadTimer)return;this.loadTimer=setInterval(()=>{if(!(this.busy||this.pending.size||this.wp03Busy||this.wp04Busy||this.wp05Busy||this.wp06Busy||this.wp07Busy||this.wp08Busy||this.v9Busy||this.v10Busy)){this.stopLoadTick();return;}const n=String(elapsedSeconds(this.loadStarted));this.shadowRoot.querySelectorAll('[data-elapsed]').forEach(el=>{el.textContent=n;});},250);}
+ stopLoadTick(){if(this.loadTimer){clearInterval(this.loadTimer);this.loadTimer=null;}}
+ gateWait(busy,data,err,detail){const elapsed=elapsedSeconds(this.loadStarted);if(busy&&!data)return loadingPanel({title:'Loading…',detail,elapsed});if(this.isTimeout(err)&&!data)return timeoutPanel({title:'Request timed out',message:err,hint:'No readiness or authorization was assumed. Retry when the server is available.'});return null;}
  request(operation,extra={}){
   return new Promise((resolve,reject)=>{
    const id='ng01.'+Math.random().toString(36).slice(2)+'.'+Date.now().toString(36);
@@ -51,8 +59,10 @@ class TaaibStartupConfiguration extends HTMLElement {
    catch(e){clearTimeout(timeout);this.pending.delete(id);reject(e);}
   });
  }
- async loadV10(){try{this.v10=await this.requestV10();this.v10Error='';this.draw();}
-  catch(e){this.v10=null;this.v10Error=`${e.code?e.code+': ':''}${e.message}`;this.draw();}}
+ async loadV10(){if(this.v10Busy)return;this.v10Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
+  try{this.v10=await this.requestV10();this.v10Error='';}
+  catch(e){this.v10=null;this.v10Error=`${e.code?e.code+': ':''}${e.message}`;}
+  finally{this.v10Busy=false;this.endLoad();}}
  requestWp03(operation,extra={}){
   return new Promise((resolve,reject)=>{
    const id='wp03.'+Math.random().toString(36).slice(2)+'.'+Date.now().toString(36);
@@ -62,16 +72,16 @@ class TaaibStartupConfiguration extends HTMLElement {
    catch(e){clearTimeout(timeout);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp03(){if(this.wp03Busy)return;this.wp03Busy=true;
+ async loadWp03(){if(this.wp03Busy)return;this.wp03Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp03=await this.requestWp03('discover');this.wp03Error='';}
   catch(e){this.wp03=null;this.wp03Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp03Busy=false;this.draw();}}
- async continueWp03(){if(this.wp03Busy)return;this.wp03Busy=true;
+ async continueWp03(){if(this.wp03Busy)return;this.wp03Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp03=await this.requestWp03('continue',{expectedRevision:this.wp03?.revision,patch:{...this.wp03Draft}});this.wp03Draft={};this.wp03Error='';
    this.wp03Message='Candidate saved; backend discovery rerun. Automatic inactive preparation occurs only after audited host requirements pass.';}
   catch(e){this.wp03Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp03Busy=false;this.draw();}}
- renderWp03(){
+ renderWp03(){const _w=this.gateWait(this.wp03Busy,this.wp03,this.wp03Error,'Waiting for a response from the WP03 gateway.');if(_w)return _w;
   const d=this.wp03;if(!d)return `<section class="issue" aria-label="WP03 guided integration"><h3>WP03 · Guided installation and completion</h3><p class="alert">${esc(this.wp03Error||'Awaiting verified host backend. Configuration and production activation remain blocked.')}</p><button data-wp03-action="discover" ${this.wp03Busy?'disabled':''}>Retry read-only discovery</button></section>`;
   const open=d.checks.filter(c=>c.state!=='VERIFIED'),fields=new Map(d.settings.map(x=>[x.id,x]));
   const controls=[];const added=new Set();for(const gate of open)for(const id of gate.requiredInputs){if(added.has(id))continue;added.add(id);const s=fields.get(id);if(!s)continue;
@@ -100,17 +110,17 @@ class TaaibStartupConfiguration extends HTMLElement {
    try{window.uibuilder.send({topic:'taaib.cp122.wp04.request',payload:{requestId:id,operation,...extra}});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp04(){if(this.wp04Busy)return;this.wp04Busy=true;
+ async loadWp04(){if(this.wp04Busy)return;this.wp04Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp04=await this.requestWp04('discover');this.wp04Error='';}
   catch(e){this.wp04=null;this.wp04Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp04Busy=false;this.draw();}
  }
- async continueWp04(){if(this.wp04Busy)return;this.wp04Busy=true;
+ async continueWp04(){if(this.wp04Busy)return;this.wp04Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp04=await this.requestWp04('continue',{expectedRevision:this.wp04?.revision,patch:{...this.wp04Draft}});this.wp04Draft={};this.wp04Error='';}
   catch(e){this.wp04Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp04Busy=false;this.draw();}
  }
- renderWp04(){
+ renderWp04(){const _w=this.gateWait(this.wp04Busy,this.wp04,this.wp04Error,'Waiting for a response from the WP04 gateway.');if(_w)return _w;
   const d=this.wp04;if(!d)return `<section class="issue" aria-label="WP04 verified U1–U5 startup"><h3>WP04 · U1–U5 source-qualified operator workbenches</h3><p class="alert">${esc(this.wp04Error||'Trusted WP04 host evidence not configured. No production metrics or readiness are inferred.')}</p><button data-wp04-action="discover">Discover approved read models</button></section>`;
   const blocked=d.checks.filter(c=>c.state!=='VERIFIED'),mapping=blocked.map(c=>{
    const field=c.field,values=d.options?.[field]||[],selected=this.wp04Draft[field]??d.candidate?.[field]??'';
@@ -128,17 +138,17 @@ class TaaibStartupConfiguration extends HTMLElement {
    catch(e){clearTimeout(timeout);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp05(){if(this.wp05Busy)return;this.wp05Busy=true;
+ async loadWp05(){if(this.wp05Busy)return;this.wp05Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp05=await this.requestWp05('discover');this.wp05Error='';}
   catch(e){this.wp05=null;this.wp05Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp05Busy=false;this.draw();}
  }
- async continueWp05(){if(this.wp05Busy)return;this.wp05Busy=true;
+ async continueWp05(){if(this.wp05Busy)return;this.wp05Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp05=await this.requestWp05('continue',{expectedRevision:this.wp05?.revision,patch:{...this.wp05Draft}});this.wp05Draft={};this.wp05Error='';}
   catch(e){this.wp05Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp05Busy=false;this.draw();}
  }
- renderWp05(){
+ renderWp05(){const _w=this.gateWait(this.wp05Busy,this.wp05,this.wp05Error,'Waiting for a response from the WP05 gateway.');if(_w)return _w;
   const d=this.wp05;if(!d)return `<section class="issue" aria-label="WP05 Calculator/Spark guided integration"><h3>WP05 · Python Calculator & existing Spark</h3><p class="alert">${esc(this.wp05Error||'No trusted host calculator gateway found. Python and Spark qualification remain BLOCKED.')}</p><button data-wp05-action="discover">Retry automatic discovery</button></section>`;
   const mapping=['calculatorProfile','sparkProfile'].map(field=>{
    const opts=d.options?.[field]||[],selected=this.wp05Draft[field]??d.candidate?.[field]??'';
@@ -163,17 +173,17 @@ class TaaibStartupConfiguration extends HTMLElement {
    try{window.uibuilder.send({topic:'taaib.cp122.wp06.request',payload:{requestId:id,operation,...extra}});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp06(){if(this.wp06Busy)return;this.wp06Busy=true;
+ async loadWp06(){if(this.wp06Busy)return;this.wp06Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp06=await this.requestWp06('discover');this.wp06Error='';}
   catch(e){this.wp06=null;this.wp06Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp06Busy=false;this.draw();}
  }
- async continueWp06(){if(this.wp06Busy)return;this.wp06Busy=true;
+ async continueWp06(){if(this.wp06Busy)return;this.wp06Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp06=await this.requestWp06('continue',{expectedRevision:this.wp06?.revision,patch:{...this.wp06Draft}});this.wp06Draft={};this.wp06Error='';}
   catch(e){this.wp06Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp06Busy=false;this.draw();}
  }
- renderWp06(){
+ renderWp06(){const _w=this.gateWait(this.wp06Busy,this.wp06,this.wp06Error,'Waiting for a response from the WP06 gateway.');if(_w)return _w;
   const d=this.wp06;
   if(!d)return `<section class="issue" aria-label="WP06 Mongo transaction and eight-output readiness"><h3>WP06 · Mongo production integrity and eight output contracts</h3><p class="alert">${esc(this.wp06Error||'Trusted existing-host probes have not been registered. Production STOP.')}</p><button data-wp06-action="discover">Retry automatic discovery</button></section>`;
   const labels={mongoProfile:'Approved existing Mongo transaction topology',writerProfile:'Approved original Node-RED writer / legacy-branch gate',consumerProfile:'Original eight-output adapter mappings',recoveryProfile:'Verified backup and failure-recovery procedure'};
@@ -198,17 +208,17 @@ class TaaibStartupConfiguration extends HTMLElement {
    try{window.uibuilder.send({topic:'taaib.cp122.wp07.request',payload:{requestId:id,operation,...extra}});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp07(){if(this.wp07Busy)return;this.wp07Busy=true;
+ async loadWp07(){if(this.wp07Busy)return;this.wp07Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp07=await this.requestWp07('discover');this.wp07Error='';}
   catch(e){this.wp07=null;this.wp07Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp07Busy=false;this.draw();}
  }
- async continueWp07(){if(this.wp07Busy)return;this.wp07Busy=true;
+ async continueWp07(){if(this.wp07Busy)return;this.wp07Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp07=await this.requestWp07('continue',{expectedRevision:this.wp07?.revision,patch:{...this.wp07Draft}});this.wp07Draft={};this.wp07Error='';}
   catch(e){this.wp07Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp07Busy=false;this.draw();}
  }
- renderWp07(){
+ renderWp07(){const _w=this.gateWait(this.wp07Busy,this.wp07,this.wp07Error,'Waiting for a response from the WP07 gateway.');if(_w)return _w;
   const d=this.wp07;
   if(!d)return `<section class="issue" aria-label="WP07 AAS, security and Timescale assurance"><h3>WP07 · AAS, Keycloak, Timescale and Operational Assurance</h3><p class="alert">${esc(this.wp07Error||'No current trusted host evidence; all eight WP07 checks BLOCKED.')}</p><button data-wp07-action="discover">Retry automatic discovery</button></section>`;
   const labels={aasProfile:'Existing authorized Scaffolding/Smart Manufacturing AAS + BaSyx service',identityProfile:'Existing Keycloak verified JWKS / N9 test profile',telemetryProfile:'Existing Timescale governed read-only window adapter',operationsProfile:'Existing telemetry/backup/evidence/tenant operational profile'};
@@ -224,7 +234,7 @@ class TaaibStartupConfiguration extends HTMLElement {
   <p class="secondary">${esc(d.instruction)} No AAS or Keycloak mutation, Timescale migration, PLC actuation, or production writer changes.</p>${this.wp07Error?`<p class="alert">${esc(this.wp07Error)}</p>`:''}</section>`;
  }
 
- renderCP10(){
+ renderCP10(){const _w=this.gateWait(this.v10Busy,this.v10,this.v10Error,'Waiting for a response from the CP10 gateway.');if(_w)return _w;
   const gates=[
    ['HOST-10-01','host','Group 2 installed source and eight-port wiring'],
    ['HOST-10-02','data','One existing Mongo transactional writer and outbox'],
@@ -250,9 +260,11 @@ class TaaibStartupConfiguration extends HTMLElement {
       <td><span class="pill ${statusClass(z?.status||'BLOCKED')}">${esc(z?.status||'BLOCKED')}</span></td>
       <td>${z?.collected?.length?`<small>Collected: ${esc(z.collected.join('; '))}</small><br>`:''}${esc(z?.remediation||'Marek: map approved probe and collect current signed live-host acceptance')}</td></tr>`}).join('')}</tbody></table>${this.v10?.proof?`<p class="notice">Evidence bundle ${esc(String(this.v10.proof.sha256||'').slice(0,12))} · ${esc(this.v10.proof.note)}</p>`:''}</section>`;
  }
- async loadV9(){try{this.v9=await this.requestV9('read');this.v9Error='';this.draw();}
-  catch(e){this.v9Error=`${e.code?e.code+': ':''}${e.message}`;this.draw();}}
- async govern(op){if(this.busy)return;this.busy=true;this.error='';this.draw();
+ async loadV9(){if(this.v9Busy)return;this.v9Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
+  try{this.v9=await this.requestV9('read');this.v9Error='';}
+  catch(e){this.v9Error=`${e.code?e.code+': ':''}${e.message}`;}
+  finally{this.v9Busy=false;this.endLoad();}}
+ async govern(op){if(this.busy)return;this.beginLoad();this.error='';
   try{
    const rev=this.v9?.revision??0;let args={expectedRevision:rev};
    if(op==='stage') {if(!Object.keys(this.dirty).length)throw Error('Change one or more candidate mappings first');args.patch={...this.dirty};}
@@ -267,9 +279,9 @@ class TaaibStartupConfiguration extends HTMLElement {
    if(op!=='audit'&&op!=='exportSanitized')this.v9=await this.requestV9('read');
    this.message=`CP09 ${op}: ${result.state||'complete'}; actual production authority remains host-owned.`;
   }catch(e){this.error=`${e.code?e.code+': ':''}${e.message}`;}
-  finally{this.busy=false;this.draw();}
+  finally{this.endLoad();}
  }
- renderGovernance(){
+ renderGovernance(){const _w=this.gateWait(this.v9Busy,this.v9,this.v9Error,'Waiting for a response from the CP09 gateway.');if(_w)return _w;
   const v=this.v9;
   if(!v)return `<section class="issue" aria-label="CP09 governance unavailable"><strong>CP09 Governed Deployment · BLOCKED</strong><p>${esc(this.v9Error||'Awaiting signed host integration and existing Mongo configuration')}</p><p>No activation privileges are inferred from the earlier CP08 diagnostic dashboard.</p></section>`;
   const steps=['CANDIDATE','VALIDATED','APPROVED','ACTIVE'];
@@ -316,10 +328,12 @@ class TaaibStartupConfiguration extends HTMLElement {
   const head=domain==='overview'?'':`<p><span class="pill ${t?.open?(t.ok?'attention':'blocked'):'ok'}">${t?`${t.ok} verified automatically · ${t.optional} optional · ${t.open} open${t.human?` (${t.human} need a person)`:''}`:''}</span></p>`;
   return `${head}${facts.length?`<h3>Found automatically on the server</h3><table class="facts"><tbody>${facts.map(f=>`<tr><td><span class="pill ${f.status==='VERIFIED'?'ok':f.status==='BLOCKED'?'blocked':'unknown'}">${f.status==='VERIFIED'?'OK':f.status==='BLOCKED'?'NO':'INFO'}</span></td><td><strong>${esc(f.label)}</strong></td><td>${esc(f.value)}</td></tr>`).join('')}</tbody></table><p class="notice">Read-only server probes · ${esc(dis.observedAt||'')} · ${esc(dis.durationMs??'?')} ms. Nothing here was typed in.</p>`:''}`;}
  async load(){if(this.busy)return;
-  try{const d=await this.request('read');this.allowed=true;this.data=d;this.error='';this.draw();}
-  catch(e){this.allowed=false;this.data=null;this.error=e?.code==='FORBIDDEN'?'FORBIDDEN: only a Keycloak-verified platform super admin or the tenant admin of this vCPPS can open Startup Configuration.':e?.code==='CP122_STORE_NOT_MAPPED'?'CP122_STORE_NOT_MAPPED: the startup candidate store is not mapped on this host.':((e?.code&&e.code!=='DENIED'?e.code+': ':'')+(e?.message||'Not authorized / not mapped'));this.draw();}
+  this.beginLoad();
+  try{const d=await this.request('read');this.allowed=true;this.data=d;this.error='';}
+  catch(e){this.allowed=false;this.data=null;this.error=e?.code==='FORBIDDEN'?'FORBIDDEN: only a Keycloak-verified platform super admin or the tenant admin of this vCPPS can open Startup Configuration.':e?.code==='CP122_STORE_NOT_MAPPED'?'CP122_STORE_NOT_MAPPED: the startup candidate store is not mapped on this host.':((e?.code&&e.code!=='DENIED'?e.code+': ':'')+(e?.message||'Not authorized / not mapped')); }
+  finally{this.endLoad();}
  }
- async action(op){if(this.busy)return;this.busy=true;this.error='';this.draw();
+ async action(op){if(this.busy)return;this.beginLoad();this.error='';
   try{
    if(op==='stageCandidate'||op==='acceptDiscovered'){
     const patch=op==='acceptDiscovered'?this.discoveredPatch():{...this.dirty};if(!Object.keys(patch).length)throw new Error(op==='acceptDiscovered'?'Nothing new discovered: candidate already matches the host':'No changed settings to stage');
@@ -331,7 +345,7 @@ class TaaibStartupConfiguration extends HTMLElement {
     this.message='Sanitized readiness report exported.';
    }else{this.data=await this.request(op);this.message='Read-only diagnostics completed; unresolved gates remain blocked.';}
   }catch(e){this.error=`${e.code?e.code+': ':''}${e.message}`;}
-  finally{this.busy=false;this.draw();}
+  finally{this.endLoad();}
  }
  requestWp08(operation,extra={}){
   return new Promise((resolve,reject)=>{
@@ -342,15 +356,15 @@ class TaaibStartupConfiguration extends HTMLElement {
    catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
- async loadWp08(){if(this.wp08Busy)return;this.wp08Busy=true;
+ async loadWp08(){if(this.wp08Busy)return;this.wp08Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp08=await this.requestWp08('discover');this.wp08Error='';}
   catch(e){this.wp08=null;this.wp08Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp08Busy=false;this.draw();}}
- async continueWp08(){if(this.wp08Busy)return;this.wp08Busy=true;
+ async continueWp08(){if(this.wp08Busy)return;this.wp08Busy=true;if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();this.draw();
   try{this.wp08=await this.requestWp08('continue',{expectedRevision:this.wp08?.revision,patch:{...this.wp08Draft}});this.wp08Draft={};this.wp08Error='';}
   catch(e){this.wp08Error=`${e.code?e.code+': ':''}${e.message}`;}
   finally{this.wp08Busy=false;this.draw();}}
- renderWp08(){
+ renderWp08(){const _w=this.gateWait(this.wp08Busy,this.wp08,this.wp08Error,'Waiting for a response from the WP08 gateway.');if(_w)return _w;
   const d=this.wp08;
   if(!d)return `<section class="issue" aria-label="CP12.2 final readiness"><h3>WP08 · Final industrial acceptance</h3><p class="alert">${esc(this.wp08Error||'Awaiting independently signed live-host evidence. Production remains STOP.')}</p><button data-wp08-action="discover">Retry read-only checks</button></section>`;
   const t=d.tally||{},requirements=d.requirements||[];
@@ -370,7 +384,7 @@ class TaaibStartupConfiguration extends HTMLElement {
    <p class="secondary">Configuration revision: ${esc(d.revision)} · This panel cannot activate the plant or alter the original Node-RED writer.</p>
    ${this.wp08Error?`<p class="alert">${esc(this.wp08Error)}</p>`:''}</section>`;
  }
- renderSection(){if(!this.allowed||!this.data)return `<section class="issue" role="status"><strong>Not authorized / not mapped</strong><p>${esc(this.error||'The startup gateway refused this session or is not mapped. This panel is visible only; the server still enforces authorization and no writes are offered.')}</p></section>`;
+ renderSection(){const elapsed=elapsedSeconds(this.loadStarted);const waiting=this.busy||this.pending.size||(!this.data&&!this.error);if(waiting&&!this.data)return loadingPanel({title:'Loading…',detail:'Waiting for a response from the startup gateway.',elapsed});if(this.isTimeout()&&!this.data)return timeoutPanel({title:'Startup request timed out',message:this.error,hint:'No authorization or readiness was assumed. Log in again or retry.'});if(!this.allowed||!this.data)return `<section class="issue" role="status"><strong>Not authorized / not mapped</strong><p>${esc(this.error||'The startup gateway refused this session or is not mapped. This panel is visible only; the server still enforces authorization and no writes are offered.')}</p></section>`;
   const d=this.data,domain=this.tab;const wp03Guide=['importer','overview'].includes(domain)?this.renderWp03():'';const wp04Guide=['importer','overview'].includes(domain)?this.renderWp04():'';const wp05Guide=['calculator','spark','overview'].includes(domain)?this.renderWp05():'';const wp06Guide=['data','validation','overview'].includes(domain)?this.renderWp06():'';const wp07Guide=['aas','security','data','audit','validation','overview'].includes(domain)?this.renderWp07():'';const wp08Guide=['overview','validation','audit'].includes(domain)?this.renderWp08():'';const discovered=d.discovery?.discovered||{};const acceptable=Object.keys(this.discoveredPatch()).length;
   const requirements=d.requirements.filter(x=>x.domain===domain),carry=d.carryforward.filter(x=>x.domain===domain),settings=(this.v9?.settings||d.settings).filter(x=>x.domain===domain);
   const all=this.tally(null);
@@ -389,7 +403,8 @@ class TaaibStartupConfiguration extends HTMLElement {
   const edit=settings.length?`<h3>Candidate environment mappings</h3><p class="secondary">Values marked <span class="pill ok">AUTO</span> were found on the server and need no typing. Saving stores an inactive, revisioned candidate only (no secrets, no activation). Empty fields have no automatic source yet.</p>${acceptable?`<p><button class="primary" data-action="acceptDiscovered" ${this.busy?'disabled':''}>Accept discovered values (${acceptable})</button></p>`:''}<div class="settings">${settings.map(s=>`<label><span>${esc(s.description)}${discovered[s.id]?` <span class="pill ok" title="${esc(discovered[s.id].source)}">AUTO</span>`:''}</span>${s.type==='enum'?`<select data-setting="${esc(s.id)}"><option value="">Not specified</option>${['OFF','AUTO','ON'].map(v=>`<option value="${v}" ${(this.dirty[s.id]??this.v9?.candidate?.[s.id]??d.candidate[s.id]??discovered[s.id]?.value)===v?'selected':''}>${v}</option>`).join('')}</select>`:`<input data-setting="${esc(s.id)}" maxlength="180" value="${esc(this.dirty[s.id]??this.v9?.candidate?.[s.id]??d.candidate[s.id]??discovered[s.id]?.value??'')}" autocomplete="off" placeholder="${discovered[s.id]?'':'No automatic source — optional for now'}">`}</label>`).join('')}</div>${this.v9?`<button data-govern="stage" ${this.busy?'disabled':''}>Stage governed CP09 candidate revision</button>`:`<button data-action="stageCandidate" ${this.busy?'disabled':''}>Save edited values as candidate</button>`}`:'';
   const notes=hybrid+assurance+fidelity+scenario+operatorUi;const background=notes?`<details class="issue"><summary>Package background notes (static text from the CP04–CP08 package)</summary>${notes}</details>`:'';
   const g=(x,v)=>v?x:'';
-  return overview+this.renderDiscovery(domain)+gates+ruleReviewUi+cards+edit+this.renderCP10()+g(this.renderGovernance(),this.v9&&['overview','validation','audit'].includes(domain))+g(wp03Guide,this.wp03)+g(wp04Guide,this.wp04)+g(wp05Guide,this.wp05)+g(wp06Guide,this.wp06)+g(wp07Guide,this.wp07)+g(wp08Guide,this.wp08)+this.renderOptionalModules(domain)+background+(!overview&&!cards&&!gates&&!edit?'<p>No checks registered for this domain.</p>':'');
+  const inline=(this.busy||this.pending.size)?loadingInline({title:'Loading…',elapsed:elapsedSeconds(this.loadStarted)}):'';
+  return inline+overview+this.renderDiscovery(domain)+gates+ruleReviewUi+cards+edit+this.renderCP10()+g(this.renderGovernance(),(this.v9||this.v9Busy||this.isTimeout(this.v9Error))&&['overview','validation','audit'].includes(domain))+g(wp03Guide,this.wp03||this.wp03Busy||this.isTimeout(this.wp03Error))+g(wp04Guide,this.wp04||this.wp04Busy||this.isTimeout(this.wp04Error))+g(wp05Guide,this.wp05||this.wp05Busy||this.isTimeout(this.wp05Error))+g(wp06Guide,this.wp06||this.wp06Busy||this.isTimeout(this.wp06Error))+g(wp07Guide,this.wp07||this.wp07Busy||this.isTimeout(this.wp07Error))+g(wp08Guide,this.wp08||this.wp08Busy||this.isTimeout(this.wp08Error))+this.renderOptionalModules(domain)+background+(!overview&&!cards&&!gates&&!edit?'<p>No checks registered for this domain.</p>':'');
  }
  draw(){
   this.style.display='block';
@@ -409,6 +424,7 @@ class TaaibStartupConfiguration extends HTMLElement {
    .cp09-steps{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.cp09-step{padding:7px 11px;border-radius:7px;background:#eef1f5;color:#40546b;font-size:12px;font-weight:700}.cp09-current{background:#d5e8e9;color:#006875;border:1px solid #2996a0}.cp09-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:end;margin:14px 0}.cp09-actions label{display:grid;gap:5px;flex:1;min-width:210px}.cp09-actions input{padding:8px;border-radius:6px;border:1px solid #a9bfcb}.cp09-blockers{max-height:280px;overflow-y:auto;border:1px solid #d9e0e5;border-radius:8px}.cp09-blocker{display:grid;grid-template-columns:75px 1fr;gap:10px;padding:7px 10px;border-bottom:1px solid #e0e6ea;font-size:12px}.cp09-blocker b{color:#a3333c}
    .foot{padding:12px 22px;background:#e7f0f5;border-top:1px solid #c3d6e4;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.primary{background:#027f88;color:white;border:0}.error{color:#ab2535;font-weight:bold}.message{color:#216c54}
    @media(max-width:760px){.main{grid-template-columns:1fr}.side{display:flex;flex-wrap:nowrap;overflow:auto;min-height:48px;padding:5px}.side button{white-space:nowrap;width:auto}.overview{grid-template-columns:repeat(2,1fr)}}
+   ${CP12_LOADING_STYLE}
   </style><button class="launcher" data-toggle="1" aria-expanded="${this.open}">Startup Configuration · CP10</button>
   ${this.open?`<div class="panel" role="dialog" aria-modal="true" aria-label="TAAIB Startup Configuration Dashboard"><div class="head"><h2>Integration & Configuration Workbench</h2><small>CP10 host reconciliation · U1–U5 · ${esc(d?.scope?.vcppsId||'Scope unverified')} · Candidate only</small><button data-toggle="1" aria-label="Close dashboard">Close ×</button></div>
   <div class="main"><nav class="side" aria-label="Startup configuration domains">${(d?.domains||[]).map(x=>`<button data-domain="${esc(x.id)}" class="${x.id===this.tab?'selected':''}">${esc(x.title)}${x.id==='overview'?'':this.badge(x.id)}</button>`).join('')}</nav><article class="content"><h2>${esc(d?.domains?.find(x=>x.id===this.tab)?.title||'Loading')}</h2><p class="secondary">${esc(d?.domains?.find(x=>x.id===this.tab)?.description||'')}</p>${this.renderSection()}</article></div>

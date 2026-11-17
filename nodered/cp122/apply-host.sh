@@ -177,13 +177,14 @@ RB
 
 # --- flows protection: runs before any other change inside the container ---
 # The live /data/flows.json is not in GitLab. Keep timestamped copies in the
-# volume (flows_cred.json too, if present) and keep only the newest 10 of each.
+# volume (flows_cred.json too, if present) and keep only the newest 20 of each.
+# Pruning matches only "$f".bak-* (never flows.json itself).
 # Contents are never printed; only file names are logged.
 backup_flows() {
     docker exec -i -u 0 "$CONTAINER" sh -s <<'BACKUP'
 set -eu
 ts=$(date +%Y%m%d%H%M%S)
-keep=10
+keep=20
 for f in /data/flows.json /data/flows_cred.json; do
     if [ ! -f "$f" ]; then
         echo "[cp122-apply] flows backup: $f not present, skipped"
