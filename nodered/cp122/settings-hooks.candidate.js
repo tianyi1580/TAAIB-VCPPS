@@ -274,8 +274,11 @@ function createSimulationEvidenceReader(opts) {
     const COL_STATES = 'vcpps_states';
     const QUERY_MS = 3000;
     const CACHE_MS = 3000;
-    const MAX_AGE_MS = 30000; // simulator cycle is 5 s; 30 s without a write = STALE
-    const STALE_SIGNAL_MS = 30000;
+    // Measured on .82: each running vCPPS state is rewritten about every 45 s
+    // (42-110 s; the 5 s 'Handle PLC Logic' tick serves all running vCPPS).
+    // 120 s (the gateway maximum) without a write = STALE.
+    const MAX_AGE_MS = 120000;
+    const STALE_SIGNAL_MS = 120000;
     const FILTER = /^[a-zA-Z0-9_.:|-]{1,128}$/;
     const KEY = /^[^.$\u0000]{1,128}$/; // safe Mongo projection path segment
     const RUNTIME_FIELDS = new Set(['currentValue', 'lastUpdated', 'directionState', 'lastValue', 'updatedAt']);
@@ -285,7 +288,7 @@ function createSimulationEvidenceReader(opts) {
     const clean = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
     const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
     const count = (v) => num(v) !== undefined ? v : isObj(v) ? (num(v.currentValue) !== undefined ? v.currentValue : num(v.count)) : undefined;
-    const nonNeg = (v) => (num(v) !== undefined && v >= 0 ? v : undefined);
+    const nonNeg = (v) => (num(v) !== undefined && v >= 0 ? Math.round(v * 1000) / 1000 : undefined);
     const txt = (v, max) => String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max || 120);
     const sid = (v) => (String(v === undefined || v === null ? '' : v).replace(/[^\w.\-:]/g, '_').replace(/_+/g, '_').slice(0, 100) || 'x');
     const unitOf = (u) => txt(u, 32);
@@ -546,7 +549,7 @@ function createSimulationEvidenceReader(opts) {
         for (const x of a.machines) {
             if (!x.group) continue;
             const g = groups.get(x.group) || { id: sid(aidOf(pa) + '.group.' + x.group), label: 'Group ' + txt(x.group, 80), used: 0, capacity: 0, unit: 'units', status: SIM };
-            g.used += x.occ || 0; g.capacity += x.cap || 0; groups.set(x.group, g);
+            g.used = round(g.used + (x.occ || 0), 3); g.capacity = round(g.capacity + (x.cap || 0), 3); groups.set(x.group, g);
         }
         const groupRows = [...groups.values()].map((g) => ({ ...g, utilization: g.capacity > 0 ? round(100 * g.used / g.capacity, 1) : undefined }));
         const wip = a.bins.reduce((s, b) => s + (b.quantity || 0), 0);
@@ -555,8 +558,8 @@ function createSimulationEvidenceReader(opts) {
         const rate = terminalRate(pa, a);
         const metrics = [];
         if (rate !== undefined) metrics.push(metric('productionRate', 'Production rate (area exit machines)', rate, 'units/min', 'productionCounts.history', 'Increase of the simulated production counters of this area\'s exit machines over the recorded history window', 'recorded history'));
-        if (a.bins.some((b) => b.quantity !== undefined)) metrics.push(metric('wip', 'Work in process (WIP bins)', wip, 'units', 'wipBinCounts', 'Sum of this area\'s WIP bin counts'));
-        if (a.machines.some((x) => x.cap !== undefined)) metrics.push(metric('capacity', 'Available capacity', avail, 'units', 'machineOccupancy', 'Configured machine capacity minus current occupancy, summed over this area'));
+        if (a.bins.some((b) => b.quantity !== undefined)) metrics.push(metric('wip', 'Work in process (WIP bins)', round(wip, 3), 'units', 'wipBinCounts', 'Sum of this area\'s WIP bin counts'));
+        if (a.machines.some((x) => x.cap !== undefined)) metrics.push(metric('capacity', 'Available capacity', round(avail, 3), 'units', 'machineOccupancy', 'Configured machine capacity minus current occupancy, summed over this area'));
         if (isObj(prod) && nonNeg(prod.total) !== undefined && nonNeg(prod.defects) !== undefined) {
             metrics.push(metric('scrapRate', 'Defects (' + txt(sku, 40) + ', whole vCPPS)', prod.defects, 'units', 'skuProduction.defects', 'Simulator quality-check failures for the active SKU across the whole vCPPS (not only this area)', 'since simulation start'));
         }
@@ -592,7 +595,7 @@ function createSimulationEvidenceReader(opts) {
         const withCap = a.machines.filter((x) => x.cap > 0 && x.occ !== undefined);
         const rate = terminalRate(pa, a);
         const metrics = [];
-        if (a.bins.some((b) => b.quantity !== undefined)) metrics.push(metric('queueDepth', 'Queue depth (WIP bins)', a.bins.reduce((s, b) => s + (b.quantity || 0), 0), 'units', 'wipBinCounts', 'Sum of this area\'s WIP bin counts'));
+        if (a.bins.some((b) => b.quantity !== undefined)) metrics.push(metric('queueDepth', 'Queue depth (WIP bins)', round(a.bins.reduce((s, b) => s + (b.quantity || 0), 0), 3), 'units', 'wipBinCounts', 'Sum of this area\'s WIP bin counts'));
         if (rate !== undefined) metrics.push(metric('throughput', 'Throughput (area exit machines)', rate, 'units/min', 'productionCounts.history', 'Increase of the exit machines\' simulated production counters over the recorded history window', 'recorded history'));
         if (withCap.length) metrics.push(metric('utilization', 'Machine utilization', round(withCap.reduce((s, x) => s + 100 * x.occ / x.cap, 0) / withCap.length, 1), '%', 'machineOccupancy', 'Mean of current occupancy / configured capacity over this area\'s machines'));
         return {
@@ -645,7 +648,7 @@ function createSimulationEvidenceReader(opts) {
                 ...a.machines.map((x) => ({ id: x.id, label: x.name, kind: 'MACHINE', status: x.status }))]),
             topologyLinks: uniq([...links.values()]),
             variables: uniq(variables).slice(0, 700),
-            metrics: signals.length ? [metric('staleSignals', 'Stale signals', stale, 'signals', 'sensorStates.history', 'Simulated sensors in this area without a reading in the last 30 s')] : [],
+            metrics: signals.length ? [metric('staleSignals', 'Stale signals', stale, 'signals', 'sensorStates.history', 'Simulated sensors in this area without a reading in the last 120 s')] : [],
         };
     }
     function buildU4(pa, a, p) {

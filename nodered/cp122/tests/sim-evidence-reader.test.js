@@ -133,7 +133,7 @@ test('stopped simulation with old state: values shown as STOPPED + STALE with la
 });
 
 test('running but hung simulator (stale lastUpdated): RUNNING + STALE, never live', async () => {
-  const { ask } = setup({ statesAgeMs: 120000 });
+  const { ask } = setup({ statesAgeMs: 300000 });
   const r = await ask('view', { view: 'u2', areaId: 'P2' });
   assert.equal(r.ok, true); assert.equal(r.result.meta.lifecycle, 'RUNNING'); assert.equal(r.result.meta.stale, true); assert.equal(r.result.meta.canAnimate, false);
   const m = await ask('manifest'); assert.equal(m.result.stale, true);
@@ -209,4 +209,14 @@ test('hooks registration: maps the simulation reader lazily, host reader wins, o
     delete process.env.TAAIB_CP122_SIM_EVIDENCE; delete process.env.TAAIB_MONGO_URI; const s4 = base(); reg(s4);
     assert.equal(s4.taaibOperatorReadEvidence, undefined);
   } finally { process.env = save; }
+});
+
+test('real cadence: state written 45 s ago is current, not stale; values are rounded', async () => {
+  const { ask } = setup({ statesAgeMs: 45000, mutate: (d) => { d.vcpps[0].payload.machineOccupancy.SKU1.P1['Compound Mixer'] = 0.49243558333333465; d.states[0].wipBinCounts['Process Start'].currentValue = 3291.9997128758964; } });
+  const r = await ask('view', { view: 'u1', areaId: 'P1' });
+  assert.equal(r.result.meta.stale, false);
+  assert.equal(r.result.record.data.machineCells[0].used, 0.492);
+  assert.equal(r.result.record.data.metrics.find((x) => x.id === 'wip').value, 3292);
+  const u3 = (await ask('view', { view: 'u3', areaId: 'P1' })).result.record.data;
+  assert.ok(u3.signals.every((s) => s.status === 'SIMULATED'));
 });
