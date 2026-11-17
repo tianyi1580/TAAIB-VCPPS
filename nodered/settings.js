@@ -1263,7 +1263,7 @@ function createTaaibHostHooks(opts) {
     };
     settings.taaibAddendumApprovedRuleMappings = async (actor) => {
         guard();
-        const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true } }).limit(20000).toArray();
+        const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true }, kind: { $ne: 'priority-label' } }).limit(20000).toArray();
         const out = {};
         for (const r of rows) {
             const id = clean(r.ruleId);
@@ -1272,6 +1272,130 @@ function createTaaibHostHooks(opts) {
         }
         return out;
     };
+    /* ---- CP12.2 Rule review (Addendum 2 PLC rules): engineer proposal + independent approval ---- */
+    // Docs: CP12_FINAL_STOP_SHIP_AND_GATES.md (no Excel narrative-to-code guess; unapproved mappings
+    // are stop-ship), MAREK_WP03_GUIDED_DASHBOARD.md ("approve named thresholds/PLC/BP/AMBP mappings
+    // with engineering reviewer"; "narrative PLC rules remain blocked until typed and independently
+    // reviewed"), WP03_REVISED_ACCEPTANCE.md item 6 (row hash independently approved).
+    // Records live in taaib_rule_mappings, one document per rule (or priority label) and vCPPS:
+    //   status PROPOSED -> APPROVED | REJECTED, revision compare-and-swap, proposer != approver,
+    //   sourceHash = SHA-256 of the exact workbook row. Only approved=true rows are read by
+    //   taaibAddendumApprovedRuleMappings (unchanged contract) and taaibAddendumCompilerTyping.
+    // Nothing here writes the vcpps document, flows, PLC, AAS or runtime state, and nothing activates.
+    // Off switch: TAAIB_RULE_REVIEW=off (preview and wizard then behave exactly as before).
+    if (env.TAAIB_RULE_REVIEW !== 'off') {
+        const REVIEW_PERMS = new Set(String(env.TAAIB_RULE_REVIEW_ROLES || 'super_admin,role:tenant_admin').split(',').map((x) => x.trim()).filter(Boolean));
+        const RULE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+        const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        const okLabel = (l) => typeof l === 'string' && l.length > 0 && l.length <= 32 && !BAD_KEYS.has(l);
+        const mapKey = (r, kind, key) => kind + '\u0000' + r.tenantId + '\u0000' + r.vcppsId + '\u0000' + key;
+        const pub = (row) => row && {
+            status: row.status, revision: row.revision, sourceHash: row.sourceHash, ast: row.ast, assetTypes: row.assetTypes, value: row.value,
+            proposedBy: row.proposedBy, approvedBy: row.approvedBy, decidedBy: row.decidedBy, note: row.note, decisionNote: row.decisionNote
+        };
+        settings.taaibAddendumCompilerTyping = async (actor) => {
+            guard();
+            const rows = await (await col(COL.mappings)).find({ tenantId: actor.tenantId, vcppsId: actor.vcppsId, approved: true, revoked: { $ne: true } }).limit(20000).toArray();
+            const actuators = {}, conflicts = {}, priorities = {};
+            for (const r of rows) {
+                if (r.kind === 'priority-label') { if (okLabel(r.label) && Number.isSafeInteger(r.value)) priorities[r.label] = r.value; continue; }
+                if (!isObj(r.assetTypes)) continue;
+                for (const [id, t] of Object.entries(r.assetTypes)) {
+                    if (!RULE_ID.test(id) || BAD_KEYS.has(id) || !isObj(t)) continue;
+                    const prev = actuators[id];
+                    if (prev && stable(prev) !== stable(t)) conflicts[id] = true; else actuators[id] = t;
+                }
+            }
+            for (const id of Object.keys(conflicts)) delete actuators[id];
+            return { actuators, priorities, conflicts: Object.keys(conflicts) };
+        };
+        const reviewAudit = (r, op, details) => audit('RULE_MAPPING', r, Object.assign({ op }, details), 'pending');
+        settings.taaibAddendumRuleReview = Object.freeze({
+            // Same verified identity as Startup Configuration; only verified Keycloak sessions with a
+            // reviewer role (default: platform super admin, tenant admin of this vCPPS) may review.
+            async resolveReviewer(msg) {
+                const a = await adminActorFromMsg(msg);
+                if (!a.verified) throw fail('FORBIDDEN', 'Rule review needs a Keycloak-verified session: log in again or reload the page');
+                if (!REVIEW_PERMS.has(a.role)) {
+                    const s = sessionOf(msg); if (s) idLog(s, 'rule-review: refused perm=' + a.role + ' user=' + a.userId);
+                    throw fail('FORBIDDEN', 'Only an engineering reviewer (platform super admin or tenant admin of this vCPPS) can review rules');
+                }
+                return Object.assign({}, a, { canReview: true });
+            },
+            async read(r, q) {
+                guard();
+                const ids = [];
+                for (const id of (q && Array.isArray(q.ruleIds) ? q.ruleIds : []).slice(0, 5000)) if (RULE_ID.test(id) && !BAD_KEYS.has(id)) ids.push(mapKey(r, 'rule', id));
+                for (const l of (q && Array.isArray(q.labels) ? q.labels : []).slice(0, 100)) if (okLabel(l)) ids.push(mapKey(r, 'priority-label', l));
+                const out = { rules: {}, priorities: {} };
+                if (!ids.length) return out;
+                const rows = await (await col(COL.mappings)).find({ _id: { $in: ids }, tenantId: r.tenantId, vcppsId: r.vcppsId }).limit(10000).toArray();
+                for (const row of rows) {
+                    if (row.kind === 'priority-label') out.priorities[row.label] = pub(row);
+                    else if (row.ruleId) out.rules[row.ruleId] = pub(row);
+                }
+                return out;
+            },
+            async propose(r, p) {
+                guard();
+                const isPrio = p && p.kind === 'priority';
+                const key = isPrio ? p.label : p && p.ruleId;
+                if (isPrio ? !okLabel(key) : !(RULE_ID.test(key || '') && !BAD_KEYS.has(key))) throw fail('INVALID_KEY', 'Invalid rule or label');
+                if (!Number.isSafeInteger(p.expectedRevision) || p.expectedRevision < 0) throw fail('CAS_INVALID', 'Expected revision required');
+                const _id = mapKey(r, isPrio ? 'priority-label' : 'rule', key);
+                const next = p.expectedRevision + 1, at = new Date(now());
+                const set = {
+                    tenantId: r.tenantId, vcppsId: r.vcppsId, kind: isPrio ? 'priority-label' : 'rule', revision: next, status: 'PROPOSED',
+                    approved: false, revoked: false, approvedBy: '', approvedAt: null, decidedBy: '', decidedAt: null, decisionNote: '',
+                    proposedBy: r.userId, proposedByName: clean(r.username), proposedAt: at, note: clean(p.note).slice(0, 500)
+                };
+                if (isPrio) Object.assign(set, { label: key, value: p.value });
+                else Object.assign(set, { ruleId: key, plcId: clean(p.plcId), sourceHash: clean(p.sourceHash), ast: JSON.parse(JSON.stringify(p.ast)), assetTypes: JSON.parse(JSON.stringify(p.assetTypes || {})) });
+                const auditId = await reviewAudit(r, 'propose', { kind: set.kind, key, sourceHash: set.sourceHash || null, revision: next, requestId: p.requestId });
+                try {
+                    const c = await col(COL.mappings);
+                    if (p.expectedRevision === 0) {
+                        try { await c.insertOne(Object.assign({ _id }, set)); } catch (e) {
+                            if (e && e.code === 11000) throw fail('CONCURRENT_CHANGE', 'Someone else proposed first - reload the list');
+                            throw e;
+                        }
+                    } else {
+                        const u = await c.updateOne({ _id, revision: p.expectedRevision }, { $set: set });
+                        if (!u || u.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'The record changed - reload the list');
+                    }
+                    await markAudit(auditId, { status: 'committed' });
+                    return { revision: next, auditId };
+                } catch (e) { await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' }); throw e; }
+            },
+            async decide(r, d) {
+                guard();
+                const isPrio = d && d.kind === 'priority';
+                const key = isPrio ? d.label : d && d.ruleId;
+                if (isPrio ? !okLabel(key) : !(RULE_ID.test(key || '') && !BAD_KEYS.has(key))) throw fail('INVALID_KEY', 'Invalid rule or label');
+                if (!['approve', 'reject'].includes(d.decision)) throw fail('INVALID_DECISION', 'approve or reject');
+                const _id = mapKey(r, isPrio ? 'priority-label' : 'rule', key);
+                const c = await col(COL.mappings);
+                const cur = await c.findOne({ _id });
+                if (!cur || cur.status !== 'PROPOSED' || cur.revision !== d.expectedRevision) throw fail('CONCURRENT_CHANGE', 'No open proposal at this revision - reload the list');
+                // Independent review: the approver/rejecter must not be the author of the proposal.
+                if (cur.proposedBy === r.userId) throw fail('INDEPENDENT_REVIEW_REQUIRED', 'The author of a proposal cannot approve or reject it; another reviewer must decide');
+                if (!isPrio && cur.sourceHash !== clean(d.sourceHash)) throw fail('STALE_SOURCE', 'The workbook row changed after the proposal; a new proposal is required');
+                const approve = d.decision === 'approve', next = cur.revision + 1, at = new Date(now());
+                const set = {
+                    revision: next, status: approve ? 'APPROVED' : 'REJECTED', approved: approve,
+                    approvedBy: approve ? r.userId : '', approvedByName: approve ? clean(r.username) : '', approvedAt: approve ? at : null,
+                    decidedBy: r.userId, decidedAt: at, decisionNote: clean(d.note).slice(0, 500)
+                };
+                const auditId = await reviewAudit(r, approve ? 'approve' : 'reject', { kind: cur.kind, key, sourceHash: cur.sourceHash || null, revision: next, proposedBy: cur.proposedBy, requestId: d.requestId });
+                try {
+                    const u = await c.updateOne({ _id, revision: d.expectedRevision, status: 'PROPOSED' }, { $set: set });
+                    if (!u || u.matchedCount !== 1) throw fail('CONCURRENT_CHANGE', 'The record changed - reload the list');
+                    await markAudit(auditId, { status: 'committed' });
+                    return { revision: next, status: set.status, auditId };
+                } catch (e) { await markAudit(auditId, { status: 'rejected', error: e.code || 'ERROR' }); throw e; }
+            }
+        });
+    }
     settings.taaibAddendumVerifyReviewAcknowledgement = async (actor, info) => {
         guard();
         if (!has(actor, PERM.importCommit)) return false;

@@ -120,4 +120,4 @@ function compileRules(draft,{approvedMappings={},engineConfig=null,sensorTags=[]
  }
  return {schemaVersion:'taaib.addendum2.semantic-review/1',status:'review-only',rules,diagnostics,summary:{received:rules.length,validated:rules.filter(r=>r.status==='validated-ast').length,blocked:blocked.length,reviewRequired:rules.filter(r=>r.status==='requires-semantic-translation').length},blockedRuleIds:blocked};
 }
-module.exports={parseLiteralCondition,parseExplicitActions,compileRules,atomValue};
+module.exports={parseLiteralCondition,parseExplicitActions,compileRules,atomValue,DEFAULT_PRIORITIES};

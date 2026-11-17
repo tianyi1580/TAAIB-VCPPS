@@ -340,6 +340,68 @@ else
     fi
 fi
 
+# CP12.2 rule review: the addendum2-import palette lives in the volume (it is not installed by the
+# Dockerfile). Patch only its gateway/compiler files, and only when every live file is either the
+# known CP12.1 original (sha256 below), the new baked version, or absent for new files. Anything
+# else means the volume holds a different palette build: warn and leave the whole set untouched.
+A2_LIVE=/data/node_modules/node-red-contrib-taaib-addendum2-import
+A2_SRC=/opt/taaib-cp122-palettes/node-red-contrib-taaib-addendum2-import
+A2_DIR=code/integrations/group2/addendum
+a2_files="
+cp05-gateway/service.js:da68feccbde0e4fc3b2cbbe400238a6666f3adfd1cdc39f4b5be0f8ab474849d
+cp05-gateway/node-red.js:8e872edd8efa579102a58326b5cd13c10b7e491bacdd11dbf88b846b4c3c8ab7
+cp02-analyze.js:a9e03cbe8ab6171dbce0b0b892e922cb8ce12a27c20d28b0d17420367829add2
+cp02-semantic.js:31a2cf269881821becfbc2f7bcb0a52e267726c77fc48ab0b916d06b20228921
+cp05-gateway/rule-review.js:new
+cp02-compiler-context.js:new
+"
+if [ ! -d "$A2_LIVE/$A2_DIR" ]; then
+    log "addendum2-import palette not installed in the volume; skipping rule-review palette patch"
+elif [ ! -f "$A2_LIVE/references/group2-seed/src/compiler.js" ]; then
+    log "WARN: addendum2-import palette has no engine compiler reference; skipping rule-review palette patch"
+else
+    a2_ok=1
+    for item in $a2_files; do
+        rel=${item%%:*}
+        orig=${item#*:}
+        src="$A2_SRC/$A2_DIR/$rel"
+        dst="$A2_LIVE/$A2_DIR/$rel"
+        if [ ! -f "$src" ]; then
+            log "WARN: baked $src missing; skipping rule-review palette patch"
+            a2_ok=0
+            break
+        fi
+        if [ ! -f "$dst" ] && [ "$orig" = "new" ]; then
+            continue
+        fi
+        if [ ! -f "$dst" ]; then
+            log "WARN: live $rel missing; skipping rule-review palette patch"
+            a2_ok=0
+            break
+        fi
+        h=$(file_hash "$dst")
+        if [ "$h" != "$(file_hash "$src")" ] && [ "$h" != "$orig" ]; then
+            log "WARN: live $rel differs from the known CP12.1 original and from this build; skipping rule-review palette patch"
+            a2_ok=0
+            break
+        fi
+    done
+    if [ "$a2_ok" = "1" ]; then
+        for item in $a2_files; do
+            rel=${item%%:*}
+            src="$A2_SRC/$A2_DIR/$rel"
+            dst="$A2_LIVE/$A2_DIR/$rel"
+            a2_before=""
+            [ -f "$dst" ] && a2_before=$(file_hash "$dst")
+            keep_prev "$src" "$dst"
+            sync_file "$src" "$dst" "$dst.cp121.bak"
+            if [ "$a2_before" != "$(file_hash "$dst")" ]; then
+                RESTART=1
+            fi
+        done
+    fi
+fi
+
 for src in /opt/taaib-cp122/ui/plc-logic/*.mjs; do
     [ -f "$src" ] || continue
     sync_file "$src" "/data/uibuilder/plc-logic/src/$(basename "$src")"
