@@ -1135,6 +1135,11 @@ const uploaddocument = async (req, res) => {
                 { idShort: 'Tags',          modelType: 'Property', valueType: 'xs:string', value: tags || '' },
                 { idShort: 'ContentType',   modelType: 'Property', valueType: 'xs:string', value: resolvedContentType },
                 { idShort: 'RelatedAsset',  modelType: 'Property', valueType: 'xs:string', value: submodelId },
+                { idShort: 'ApprovedForAi', modelType: 'Property', valueType: 'xs:boolean', value: 'false' },
+                { idShort: 'ApproverRole',  modelType: 'Property', valueType: 'xs:string', value: '' },
+                { idShort: 'ApproverUserId', modelType: 'Property', valueType: 'xs:string', value: '' },
+                { idShort: 'ApproverName',  modelType: 'Property', valueType: 'xs:string', value: '' },
+                { idShort: 'ApprovedAt',    modelType: 'Property', valueType: 'xs:dateTime', value: '' },
             ]
         };
 
@@ -1151,9 +1156,104 @@ const uploaddocument = async (req, res) => {
             }
         }
 
-        return res.status(200).json({ status: true, message: 'Document uploaded' });
+        return res.status(200).json({ status: true, message: 'Document uploaded', approvedForAi: false });
     } catch (err) {
         console.error('uploaddocument error:', err?.response?.data || err.message);
+        return res.status(500).json({ status: false, message: err?.response?.data?.message || err.message });
+    }
+};
+
+function approvalMetaProperties(approved, approver) {
+    return [
+        { idShort: 'ApprovedForAi', modelType: 'Property', valueType: 'xs:boolean', value: approved ? 'true' : 'false' },
+        { idShort: 'ApproverRole', modelType: 'Property', valueType: 'xs:string', value: approved ? 'Admin' : '' },
+        { idShort: 'ApproverUserId', modelType: 'Property', valueType: 'xs:string', value: approved ? (approver.userId || '') : '' },
+        { idShort: 'ApproverName', modelType: 'Property', valueType: 'xs:string', value: approved ? (approver.name || '') : '' },
+        { idShort: 'ApprovedAt', modelType: 'Property', valueType: 'xs:dateTime', value: approved ? new Date().toISOString() : '' },
+    ];
+}
+
+function mergeMetaProperties(existing, updates) {
+    const list = Array.isArray(existing) ? existing.slice() : [];
+    for (const prop of updates) {
+        const idx = list.findIndex((child) => child && child.idShort === prop.idShort);
+        if (idx >= 0) list[idx] = { ...list[idx], ...prop };
+        else list.push(prop);
+    }
+    return list;
+}
+
+const approveAasDocumentForAi = async (req, res) => {
+    const BASYX = 'https://basyx.tiemac.com';
+    const { resolveTenantUserRole } = require('../subscription/enforcement/tenantRoleEnforcement');
+    const { submodelId, idShort, approvedForAi, companyId } = req.body || {};
+
+    if (!submodelId || !idShort || typeof approvedForAi !== 'boolean') {
+        return res.status(400).json({
+            status: false,
+            message: 'submodelId, idShort, and approvedForAi (boolean) are required',
+        });
+    }
+    if (!String(submodelId).startsWith('https://tiemaccorporation.com/ids/Submodel/')) {
+        return res.status(400).json({ status: false, message: 'submodelId must be a Tiemac AAS document submodel' });
+    }
+    const safeIdShort = String(idShort).replace(/[^a-zA-Z0-9_]/g, '').trim();
+    if (!safeIdShort || safeIdShort.endsWith('_Meta')) {
+        return res.status(400).json({ status: false, message: 'idShort is invalid' });
+    }
+
+    try {
+        const role = await resolveTenantUserRole(req.auth.email, companyId);
+        if (role !== 'tenant_admin') {
+            return res.status(403).json({
+                status: false,
+                message: 'Only a Tenant Admin can approve a document for AI use',
+            });
+        }
+
+        const encodedSmId = Buffer.from(submodelId).toString('base64')
+            .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const metaIdShort = `${safeIdShort}_Meta`;
+        const metaUrl = `${BASYX}/submodels/${encodedSmId}/submodel-elements/${metaIdShort}`;
+
+        let existing;
+        try {
+            const current = await axios.get(metaUrl);
+            existing = current.data;
+        } catch (err) {
+            if (err?.response?.status === 404) {
+                return res.status(404).json({ status: false, message: 'Document metadata not found' });
+            }
+            throw err;
+        }
+
+        const approverName = req.auth.decoded?.name
+            || req.auth.decoded?.preferred_username
+            || req.auth.email;
+        const nextValue = mergeMetaProperties(
+            existing && existing.value,
+            approvalMetaProperties(approvedForAi, { userId: req.auth.userId, name: approverName })
+        );
+        const metaElement = {
+            idShort: metaIdShort,
+            modelType: 'SubmodelElementCollection',
+            value: nextValue,
+        };
+        await axios.put(metaUrl, metaElement, { headers: { 'Content-Type': 'application/json' } });
+
+        const approvedProp = nextValue.find((child) => child.idShort === 'ApprovedForAi');
+        const roleProp = nextValue.find((child) => child.idShort === 'ApproverRole');
+        const userProp = nextValue.find((child) => child.idShort === 'ApproverUserId');
+        const nameProp = nextValue.find((child) => child.idShort === 'ApproverName');
+        return res.status(200).json({
+            status: true,
+            approvedForAi: approvedProp?.value === 'true',
+            approverRole: roleProp?.value || '',
+            approverUserId: userProp?.value || '',
+            approverName: nameProp?.value || '',
+        });
+    } catch (err) {
+        console.error('approveAasDocumentForAi error:', err?.response?.data || err.message);
         return res.status(500).json({ status: false, message: err?.response?.data?.message || err.message });
     }
 };
@@ -1174,5 +1274,6 @@ module.exports = {
     getsimulationdraft,
     deletesimulationdraft,
     deletesimulation,
-    uploaddocument
+    uploaddocument,
+    approveAasDocumentForAi
 };

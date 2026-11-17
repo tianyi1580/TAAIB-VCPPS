@@ -50,6 +50,22 @@
                     <span v-if="doc.uploadedBy">by {{ doc.uploadedBy }}</span>
                     <span v-if="doc.vendor">{{ doc.vendor }}</span>
                   </div>
+                  <label v-if="canApproveAi" class="mt-2 flex items-center gap-2 text-xs text-gray-200">
+                    <input
+                      type="checkbox"
+                      :checked="doc.approvedForAi"
+                      :disabled="doc._approving"
+                      @change="toggleApproval(section, doc, $event)"
+                    />
+                    Approve for AI
+                  </label>
+                  <p v-else class="mt-1 text-xs" :class="doc.approvedForAi ? 'text-green-400' : 'text-gray-500'">
+                    {{ doc.approvedForAi ? 'Approved for AI' : 'Not approved for AI' }}
+                  </p>
+                  <p v-if="doc.approvedForAi && doc.approverName" class="text-xs text-gray-500">
+                    Approved by {{ doc.approverName }}<span v-if="doc.approverRole"> ({{ doc.approverRole }})</span>
+                  </p>
+                  <p v-if="doc._approvalError" class="text-xs text-red-400">{{ doc._approvalError }}</p>
                   <p v-if="doc.description" class="text-xs text-gray-500 mt-0.5 italic truncate">{{ doc.description }}</p>
                   <div v-if="doc.tags" class="flex flex-wrap gap-1 mt-1">
                     <span
@@ -89,6 +105,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import axios from 'axios';
 import { XMarkIcon, DocumentIcon, TrashIcon } from '@heroicons/vue/24/outline';
 
 const props = defineProps<{
@@ -100,6 +117,7 @@ const props = defineProps<{
   skuList: string[];
   companyId: string;
   simName: string;
+  canApproveAi?: boolean;
 }>();
 
 defineEmits<{ (e: 'close'): void }>();
@@ -115,7 +133,13 @@ interface DocFile {
   vendor: string;
   description: string;
   tags: string;
+  approvedForAi: boolean;
+  approverRole: string;
+  approverUserId: string;
+  approverName: string;
   _deleting?: boolean;
+  _approving?: boolean;
+  _approvalError?: string;
 }
 
 interface Section {
@@ -197,12 +221,46 @@ async function fetchSubmodelFiles(submodelId: string): Promise<DocFile[]> {
           vendor:      meta['Vendor'] ?? '',
           description: meta['Description'] ?? '',
           tags:        meta['Tags'] ?? '',
+          approvedForAi: ['true', '1', 'yes'].includes(String(meta['ApprovedForAi'] ?? '').trim().toLowerCase()),
+          approverRole: '',
+          approverUserId: '',
+          approverName: '',
         });
+        const file = files[files.length - 1];
+        if (file.approvedForAi) {
+          file.approverRole = meta['ApproverRole'] ?? '';
+          file.approverUserId = meta['ApproverUserId'] ?? '';
+          file.approverName = meta['ApproverName'] ?? '';
+        }
       }
     }
     return files;
   } catch {
     return [];
+  }
+}
+
+async function toggleApproval(section: Section, doc: DocFile, event: Event) {
+  const input = event.target as HTMLInputElement;
+  const next = input.checked;
+  doc._approving = true;
+  doc._approvalError = '';
+  try {
+    const res = await axios.post('https://client.tiemac.com/api/aas-documents/ai-approval', {
+      submodelId: section.submodelId,
+      idShort: doc.idShort,
+      approvedForAi: next,
+      companyId: props.companyId,
+    });
+    doc.approvedForAi = res.data?.approvedForAi === true;
+    doc.approverRole = res.data?.approverRole || '';
+    doc.approverUserId = res.data?.approverUserId || '';
+    doc.approverName = res.data?.approverName || '';
+  } catch (err: any) {
+    input.checked = doc.approvedForAi;
+    doc._approvalError = err?.response?.data?.message || 'Could not update AI approval.';
+  } finally {
+    doc._approving = false;
   }
 }
 

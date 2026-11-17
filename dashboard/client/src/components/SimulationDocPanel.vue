@@ -65,6 +65,7 @@
     :sku-list="viewSim.skuList"
     :company-id="viewSim.companyId"
     :sim-name="viewSim.simName"
+    :can-approve-ai="canApproveAi"
     @close="showView = false"
   />
 </template>
@@ -74,6 +75,7 @@ import { ref, onMounted, inject } from 'vue';
 import axios from 'axios';
 import UploadDocumentModal from '@/components/UploadDocumentModal.vue';
 import DocumentViewerModal from '@/components/DocumentViewerModal.vue';
+import { tenantApi } from '@/api/subscriptionApi';
 
 const keycloak = inject('$keycloak') as any;
 
@@ -156,8 +158,9 @@ function openUpload(sim: SimRow) {
 // ---- View modal ----
 const showView = ref(false);
 const viewSim = ref<any>(null);
+const canApproveAi = ref(false);
 
-function openView(sim: SimRow) {
+async function openView(sim: SimRow) {
   const companyId = sim.companyID;
   const simName = sanitize(sim.simulationName);
   const base = (s: string) =>
@@ -173,6 +176,14 @@ function openView(sim: SimRow) {
     companyId,
     simName,
   };
+  canApproveAi.value = false;
   showView.value = true;
+  if (!sim.companyID) return;
+  try {
+    const ctx = await tenantApi.getContext(sim.companyID);
+    canApproveAi.value = ctx?.role === 'tenant_admin' || ctx?.permissions?.canManageUsers === true;
+  } catch {
+    canApproveAi.value = false;
+  }
 }
 </script>
