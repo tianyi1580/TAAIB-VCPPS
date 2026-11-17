@@ -1,3 +1,4 @@
+import {CP12_LOADING_STYLE,loadingPanel,loadingInline,timeoutPanel,elapsedSeconds,isTimeoutMessage} from './cp12-loading.mjs';
 /* CP12.2 Rule review (Addendum 2 PLC_NoCode_Logic) inside the existing /plc-logic UI Builder page.
  * For engineering reviewers only (the server checks a Keycloak-verified session and role; this UI
  * grants nothing). It uses the existing addendum2-import gateway (topic taaib-addendum2-request) with
@@ -17,7 +18,7 @@ const emptyAct=()=>({actuatorId:'',type:'binary',value:'true',min:'',max:'',unit
 
 class TaaibRuleReview extends HTMLElement{
  constructor(){super();this.attachShadow({mode:'open'});this.pending=new Map();this.reset();}
- reset(){this.visible=this.visible||false;this.stage=null;this.list=null;this.catalog=null;this.selected=null;this.editor=null;this.offset=0;this.busy=false;this.error='';this.message='';this.note='';this.prioDraft={};this.fileName='';}
+ reset(){this.visible=this.visible||false;this.stage=null;this.list=null;this.catalog=null;this.selected=null;this.editor=null;this.offset=0;this.busy=false;this.error='';this.message='';this.note='';this.prioDraft={};this.fileName='';this.loadStarted=0;this.loadTimer=null;}
  connectedCallback(){
   this._receive=msg=>{
    if(msg?.topic!=='taaib-addendum2-response'||!msg.payload)return;
@@ -27,7 +28,7 @@ class TaaibRuleReview extends HTMLElement{
   if(typeof window.uibuilder?.onChange==='function')window.uibuilder.onChange('msg',this._receive);
   this.draw();
  }
- disconnectedCallback(){this.pending.clear();}
+ disconnectedCallback(){this.pending.clear();this.stopLoadTick();}
  open(){this.visible=true;this.draw();}
  close(){this.visible=false;this.draw();}
  request(action,extra={}){
@@ -39,10 +40,14 @@ class TaaibRuleReview extends HTMLElement{
    try{window.uibuilder.send({topic:'taaib-addendum2-request',payload:{requestId:id,action,...st,...extra}});}catch(e){clearTimeout(timer);this.pending.delete(id);reject(e);}
   });
  }
+ beginLoad(){if(!this.loadStarted)this.loadStarted=Date.now();this.ensureLoadTick();}
+ endLoad(){this.loadStarted=0;this.stopLoadTick();}
+ ensureLoadTick(){if(this.loadTimer)return;this.loadTimer=setInterval(()=>{if(!this.busy){this.stopLoadTick();return;}const n=String(elapsedSeconds(this.loadStarted));this.shadowRoot.querySelectorAll('[data-elapsed]').forEach(el=>{el.textContent=n;});},250);}
+ stopLoadTick(){if(this.loadTimer){clearInterval(this.loadTimer);this.loadTimer=null;}}
  async run(label,fn){
-  if(this.busy)return;this.busy=true;this.error='';this.message=label?label+'…':'';this.draw();
+  if(this.busy)return;this.busy=true;this.error='';this.message=label?label+'…':'';this.beginLoad();this.draw();
   try{await fn();}catch(e){this.error=(e.code?e.code+': ':'')+e.message;this.message='';}
-  finally{this.busy=false;this.draw();}
+  finally{this.busy=false;this.endLoad();this.draw();}
  }
  async upload(file){
   this.fileName=file.name;
@@ -178,12 +183,14 @@ class TaaibRuleReview extends HTMLElement{
    button{font:inherit;padding:4px 10px;border:1px solid #9fb0c2;border-radius:4px;background:#f4f6f8;cursor:pointer} button.primary{background:#1f6fb2;color:#fff;border-color:#1f6fb2} button.link{border:0;background:none;color:#1f6fb2;padding:2px}
    .hint{color:#56677a;font-size:12px} .src{margin:4px 0} .actions{display:flex;gap:8px;align-items:center;margin-top:8px} .note{display:block;margin-top:6px} .note input{width:60%}
    .msg{color:#1f6f2f} .err{color:#b3261e;font-weight:600} .empty{padding:24px;color:#56677a} h4{margin:12px 0 4px} section{padding:6px 16px}
+   ${CP12_LOADING_STYLE}
   </style><div class="back"></div><div class="win" role="dialog" aria-label="Rule review">
    <header><h2>Rule review — Addendum 2 PLC rules (typed + independently approved)</h2>${l?`<span>Reviewer: ${esc(l.reviewer.username)} (${esc(l.reviewer.role)})</span>`:''}<button data-close>Close</button></header>
    <div class="bar"><label>Workbook <input type="file" accept=".xlsx,.json" data-file ${this.busy?'disabled':''}></label>${st?`<span>${esc(this.fileName)} · scope ${esc(st.scope?.vcppsId)} · sheets ${esc(st.sheets.join(', '))}</span><button data-refresh ${this.busy?'disabled':''}>Re-run preview</button>`:'<span class="hint">Upload the same workbook you import in the wizard. This screen never commits or activates anything.</span>'}
    ${l?`<span><b>${l.summary.rules}</b> rules · <b>${l.summary.validated}</b> compile · <b>${l.summary.blocked}</b> need review</span>`:''}${this.message?`<span class="msg" role="status">${esc(this.message)}</span>`:''}${this.error?`<span class="err" role="alert">${esc(this.error)}</span>`:''}</div>
    ${ctxBanner}
    ${prio?`<section><b>Priority labels the docs do not define</b> <span class="hint">An engineer proposes the numeric engine priority (higher runs first); another reviewer approves.</span><table><tr><th>Label</th><th>Rules</th><th>Status</th><th></th></tr>${prio}</table></section>`:''}
+   ${this.busy?(!this.list?loadingPanel({title:this.message||'Loading…',detail:'Waiting for a response from the rule review gateway.',elapsed:elapsedSeconds(this.loadStarted)}):loadingInline({title:this.message||'Loading…',elapsed:elapsedSeconds(this.loadStarted)})):((isTimeoutMessage(this.error)&&!this.list)?timeoutPanel({title:'Rule review request timed out',message:this.error,hint:'Nothing was changed. Reload the page if it has been open for more than 1 hour.'}):'')}
    <div class="main"><div class="left">${l?`<table><tr><th>Rule</th><th>PLC</th><th>Prio</th><th>Why blocked</th><th>Mapping</th></tr>${rows||'<tr><td colspan=5>No blocked rules.</td></tr>'}</table>
     <div class="bar"><button data-page="-1" ${this.offset<=0?'disabled':''}>‹ Prev</button><span>${l.rules.total?`${l.rules.offset+1}–${Math.min(l.rules.offset+l.rules.limit,l.rules.total)} of ${l.rules.total}`:'0'}</span><button data-page="1" ${l.rules.offset+l.rules.limit>=l.rules.total?'disabled':''}>Next ›</button></div>`:'<p class="empty">No preview yet.</p>'}</div>
    <div class="right">${detail}</div></div>
