@@ -209,6 +209,8 @@ export interface RagDocumentSummary {
   status: string
   approval_status?: string | null
   failure_code?: string | null
+  /** The text was read from page images by OCR. */
+  ocr?: boolean
   searchable: boolean
   registered_at?: string | null
   indexed_at?: string | null

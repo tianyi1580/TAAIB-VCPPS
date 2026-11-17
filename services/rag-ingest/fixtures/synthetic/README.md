@@ -17,8 +17,8 @@ intervals so scope switches yield distinct expected answers. Tables exercise
 structured parsing. Each canary marker occurs only in its owning document.
 
 `tenant-a/line-01/scanned-vendor-note.pdf` is a visible raster page without a PDF
-text layer. With OCR disabled it must fail with `PARSE_EMPTY` and produce zero
-knowledge cards and vector points. The other twelve PDFs contain extractable text.
+text layer. With OCR disabled (the default) it must fail with `PARSE_EMPTY` and produce zero
+knowledge cards and vector points. With `INGEST_OCR_URL` set it is read through OCR. The other twelve PDFs contain extractable text.
 
 ## Generate and verify
 

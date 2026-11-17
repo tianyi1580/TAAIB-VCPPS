@@ -58,6 +58,7 @@ class Element:
 class ParsedDocument:
     page_count: int
     elements: List[Element]
+    ocr: bool = False  # True when the text was read from page images, not from the PDF text layer
 
 
 class ParseFailure(Exception):

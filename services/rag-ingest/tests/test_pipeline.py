@@ -177,6 +177,24 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((self.store.documents, self.store.cards, self.store.jobs, self.indexer.points), ({}, {}, {}, {}))
         self.assertEqual(self.embedder.calls, 0)
 
+    def test_a_scan_that_failed_is_read_again_once_ocr_is_configured(self):
+        self.sync(self.first_set())
+        self.assertEqual(self.current("scan.pdf")["failure"]["code"], "PARSE_EMPTY")
+
+        unchanged = self.sync(self.first_set())  # same bytes, still no OCR: not parsed again
+        self.assertEqual((unchanged.counts["skipped_unchanged"], unchanged.counts["failed"]), (3, 0))
+
+        text = parsed(paragraph(260, prefix="O"), page_count=1)
+        text.ocr = True
+        self.parser.results[SCAN] = text
+        self.parser.ocr_enabled = True
+        result = self.sync(self.first_set())
+        scan = self.current("scan.pdf")
+        self.assertEqual((result.counts["skipped_unchanged"], result.counts["indexed"], result.exit_code), (2, 1, 0))
+        self.assertEqual((scan["status"], scan["failure"], scan["parser"]["ocr"]), ("indexed", None, True))
+        self.assertGreater(scan["chunk_count"], 0)
+        self.assertNotIn("ocr", self.current("manual.pdf")["parser"])
+
 
 if __name__ == "__main__":
     unittest.main()

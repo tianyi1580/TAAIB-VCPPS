@@ -20,6 +20,7 @@ from registry import CLOSED, IN_PROGRESS, OverlayStore, new_document, transition
 COUNT_KEYS = ("listed", "skipped_unchanged", "registered", "indexed", "failed", "unsupported", "superseded", "retired")
 # The same bytes fail parsing the same way every time, so only transient failures are retried.
 RETRY_STAGES = {"download", "embed", "index"}
+OCR_RETRY_CODES = {"PARSE_EMPTY", "OCR_ERROR"}
 
 
 @dataclass
@@ -148,7 +149,7 @@ class _SyncRun:
         sha = ids.sha256_hex(source.data)
         document_id = ids.doc_id(source.tenant_id, source.vcpps_id, source.submodel_id, source.id_short, sha)
         document = self.store.get_document(document_id)
-        if document is not None and not _needs_work(document):
+        if document is not None and not _needs_work(document, retry_empty=getattr(self.parser, "ocr_enabled", False)):
             self.counts["skipped_unchanged"] += 1
             self._report(document)
             return None
@@ -206,7 +207,7 @@ class _SyncRun:
 
     def _index(self, document: Dict[str, Any], parsed: ParsedDocument, approve_by: Optional[str]) -> None:
         now = self.clock()
-        transition(self.store, document, "parsed", now, page_count=parsed.page_count, parser=self.parser.describe())
+        transition(self.store, document, "parsed", now, page_count=parsed.page_count, parser=self._parser_info(parsed))
         chunks = chunk_document(parsed.elements, self.counter)
         if not chunks:
             self._fail(document, "chunk", "PARSE_EMPTY", "the document produced no chunk")
@@ -267,6 +268,12 @@ class _SyncRun:
         self.store.delete_cards(document["_id"])
         self._fail(document, stage, code, message)
 
+    def _parser_info(self, parsed: ParsedDocument) -> Dict[str, Any]:
+        info = dict(self.parser.describe())
+        if parsed.ocr:
+            info["ocr"] = True  # the text was read from page images
+        return info
+
     def _fail(self, document: Dict[str, Any], stage: str, code: str, message: str) -> None:
         transition(self.store, document, "failed", self.clock(),
                    failure={"stage": stage, "code": code, "message": message[:500]})
@@ -289,10 +296,13 @@ class _SyncRun:
         }
 
 
-def _needs_work(document: Dict[str, Any]) -> bool:
+def _needs_work(document: Dict[str, Any], retry_empty: bool = False) -> bool:
     status = document["status"]
     if status in IN_PROGRESS or status in CLOSED:
         return True
     if status == "failed":
-        return (document.get("failure") or {}).get("stage") in RETRY_STAGES
+        failure = document.get("failure") or {}
+        if retry_empty and failure.get("code") in OCR_RETRY_CODES:
+            return True  # OCR is configured now: a file without a text layer gets another try
+        return failure.get("stage") in RETRY_STAGES
     return False  # indexed, unsupported, or a parse failure of these exact bytes

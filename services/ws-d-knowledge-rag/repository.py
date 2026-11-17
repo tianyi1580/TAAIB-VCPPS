@@ -124,6 +124,7 @@ def document_summary(doc):
     """Fields safe to show in the document list. No text, hashes, storage paths or uploader."""
     meta = doc.get("basyx_meta") if isinstance(doc.get("basyx_meta"), dict) else {}
     failure = doc.get("failure") if isinstance(doc.get("failure"), dict) else {}
+    parser = doc.get("parser") if isinstance(doc.get("parser"), dict) else {}
     status, approval = doc.get("status"), doc.get("approval_status")
     return {
         "doc_id": doc.get("_id"),
@@ -139,6 +140,7 @@ def document_summary(doc):
         "status": status,
         "approval_status": approval,
         "failure_code": failure.get("code"),
+        "ocr": bool(parser.get("ocr")),  # the text was read from page images, so it can contain reading errors
         "searchable": status == "indexed" and approval == "approved",
         "registered_at": _iso(doc.get("registered_at")),
         "indexed_at": _iso(doc.get("indexed_at")),

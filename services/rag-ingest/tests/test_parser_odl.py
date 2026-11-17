@@ -142,6 +142,55 @@ class ConvertBatchTest(unittest.TestCase):
         self.assertIsInstance(results["manual"], ParsedDocument)
         self.assertEqual(results["scan"].code, "PARSE_EMPTY")
 
+    def ocr_convert(self, sample, fail_ocr=False, ocr_text=True):
+        """Fake `convert`: a file without text gives no elements locally and the sample through OCR."""
+        calls = []
+
+        def convert(input_path, output_dir, **options):
+            ocr = options.get("hybrid")
+            calls.append((sorted(Path(p).stem for p in input_path), {k: v for k, v in options.items() if k.startswith("hybrid")}))
+            if ocr and fail_ocr:
+                raise RuntimeError("hybrid backend not reachable")
+            for path in input_path:
+                stem = Path(path).stem
+                has_text = stem == "manual" or (ocr and ocr_text)
+                doc = sample if has_text else {"number of pages": 1, "kids": []}
+                (Path(output_dir) / f"{stem}.json").write_text(json.dumps(doc), encoding="utf-8")
+
+        convert.calls = calls
+        return convert
+
+    def parse_with_ocr(self, convert, **parser_options):
+        with self.with_module(convert):
+            return OdlParser(max_pages=500, **parser_options).parse_batch({"manual": b"%PDF manual", "scan": b"%PDF scan"})
+
+    def test_ocr_reads_only_the_documents_without_text(self):
+        sample = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        convert = self.ocr_convert(sample)
+        results = self.parse_with_ocr(convert, ocr_url="http://ocr:5002", ocr_timeout_ms=1000)
+        self.assertEqual([names for names, _ in convert.calls], [["manual", "scan"], ["scan"]])
+        self.assertEqual(convert.calls[0][1], {})
+        self.assertEqual(convert.calls[1][1], {"hybrid": "docling-fast", "hybrid_mode": "full", "hybrid_url": "http://ocr:5002",
+                                               "hybrid_fallback": False, "hybrid_timeout": "1000"})
+        self.assertEqual((results["manual"].ocr, results["scan"].ocr), (False, True))
+        self.assertGreater(len(results["scan"].elements), 0)
+
+    def test_without_an_ocr_server_nothing_is_sent_anywhere(self):
+        convert = self.ocr_convert(json.loads(FIXTURE.read_text(encoding="utf-8")))
+        results = self.parse_with_ocr(convert)
+        self.assertEqual(len(convert.calls), 1)
+        self.assertEqual(results["scan"].code, "PARSE_EMPTY")
+
+    def test_ocr_failure_and_empty_ocr_result_keep_the_document_failed(self):
+        sample = json.loads(FIXTURE.read_text(encoding="utf-8"))
+        failed = self.parse_with_ocr(self.ocr_convert(sample, fail_ocr=True), ocr_url="http://ocr:5002")
+        self.assertEqual(failed["scan"].code, "OCR_ERROR")
+        self.assertIn("not reachable", failed["scan"].message)
+        self.assertIsInstance(failed["manual"], ParsedDocument)
+        blank = self.parse_with_ocr(self.ocr_convert(sample, ocr_text=False), ocr_url="http://ocr:5002")
+        self.assertEqual(blank["scan"].code, "PARSE_EMPTY")
+        self.assertIn("after OCR", blank["scan"].message)
+
 
 if __name__ == "__main__":
     unittest.main()

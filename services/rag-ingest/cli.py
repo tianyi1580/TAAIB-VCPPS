@@ -93,7 +93,7 @@ def _sync(args: argparse.Namespace, settings: Settings) -> int:
         tenant_id=args.tenant,
         vcpps_id=args.vcpps,
         store=store,
-        parser=OdlParser(settings.max_pages),
+        parser=OdlParser(settings.max_pages, ocr_url=settings.ocr_url, ocr_timeout_ms=settings.ocr_timeout_ms),
         counter=ApproxTokenCounter() if args.approx_tokens else embedder,
         embedder=embedder,
         indexer=indexer,

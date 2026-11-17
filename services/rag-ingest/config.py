@@ -30,6 +30,8 @@ class Settings:
     embedding_dim: int
     max_file_mb: int
     max_pages: int
+    ocr_url: str
+    ocr_timeout_ms: int
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -42,4 +44,7 @@ class Settings:
             embedding_dim=_int_env("EMBEDDING_DIM", 384),
             max_file_mb=_int_env("INGEST_MAX_FILE_MB", 50),
             max_pages=_int_env("INGEST_MAX_PAGES", 500),
+            # OCR is off unless a local OpenDataLoader hybrid server is named here.
+            ocr_url=os.getenv("INGEST_OCR_URL", "").strip(),
+            ocr_timeout_ms=_int_env("INGEST_OCR_TIMEOUT_MS", 600000),
         )

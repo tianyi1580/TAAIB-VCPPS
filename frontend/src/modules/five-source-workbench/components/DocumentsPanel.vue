@@ -55,7 +55,7 @@ function fileUrl(document: RagDocumentSummary): string | null {
             <td>{{ document.doc_version || '—' }}</td>
             <td>{{ document.page_count ?? '—' }}</td>
             <td>{{ document.chunk_count ?? '—' }}</td>
-            <td><StatusPill :label="document.status.toUpperCase()" :tone="statusTone(document.status)" /><small v-if="document.failure_code">{{ document.failure_code }}</small></td>
+            <td><StatusPill :label="document.status.toUpperCase()" :tone="statusTone(document.status)" /><small v-if="document.failure_code">{{ document.failure_code }}</small><small v-if="document.ocr" title="The text was read from page images by OCR and can contain reading errors.">OCR text</small></td>
             <td><StatusPill :label="(document.approval_status || 'unknown').toUpperCase()" :tone="approvalTone(document.approval_status)" /></td>
             <td>{{ document.searchable ? 'Yes' : 'No' }}</td>
             <td>

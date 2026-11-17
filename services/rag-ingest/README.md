@@ -74,12 +74,33 @@ the format is in the docstring of `source_fixture.py`.
 | `QDRANT_URL`, `QDRANT_COLLECTION` | `http://qdrant:6333`, `rag_chunks__bge_small_en_v1_5__384` |
 | `EMBEDDINGS_URL`, `EMBEDDING_DIM` | `http://embeddings:8080`, `384` |
 | `INGEST_MAX_FILE_MB`, `INGEST_MAX_PAGES` | `50`, `500` |
+| `INGEST_OCR_URL`, `INGEST_OCR_TIMEOUT_MS` | empty (OCR off), `600000` |
+
+## OCR for scanned PDFs (optional)
+
+Without `INGEST_OCR_URL` nothing changes: a PDF without a text layer fails with `PARSE_EMPTY`.
+With it, such a PDF is converted a second time through a local OpenDataLoader hybrid server
+(`services/rag-ocr`, docling with EasyOCR, CPU). PDFs that have text never go to the server.
+
+```bash
+docker-compose -f intelligence/docker-compose.rag-local.yml --profile ocr up -d rag-ocr
+INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest sync ...
+```
+
+- The document record gets `parser.ocr: true`, so it is known that the text was read from page images.
+  Pages and bounding boxes are kept as for any other document.
+- A document that failed with `PARSE_EMPTY` or `OCR_ERROR` is tried again on the next `sync` once OCR is configured.
+- If the server cannot be reached or fails, the document fails with `OCR_ERROR`; if OCR finds
+  under 200 characters, it stays `PARSE_EMPTY`. There is no silent fallback.
+- The server image is several GB and downloads its models on first start into the `rag-ocr-models`
+  volume. It is in the local stack only and is not part of any deployment or of CI.
+- OCR text can contain reading errors. Documents still need approval before they are searchable.
 
 ## Edge cases
 
 - `header`, `footer` and `image` elements are skipped. Captions are kept as text.
 - A parse failure is not retried while the file is unchanged, because the same bytes fail
-  the same way. Embedding and indexing failures are retried on the next `sync`.
+  the same way (except a file without text once OCR is configured, see above). Embedding and indexing failures are retried on the next `sync`.
 - A document that failed at embedding or indexing keeps no cards and no points.
 - A listing with no documents retires nothing, since an empty listing is more likely a
   source error than a vCPPS whose every document was removed.

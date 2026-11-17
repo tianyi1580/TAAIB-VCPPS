@@ -7,6 +7,10 @@
 #
 # /fixtures is RAG_FIXTURES on the host (default services/rag-ingest/.local-fixtures, which
 # `python services/rag-ingest/tests/make_local_fixtures.py` fills with sample PDFs).
+#
+# OCR for scanned PDFs is optional (profile "ocr"; the image is large and CPU only):
+#   docker-compose -f intelligence/docker-compose.rag-local.yml --profile ocr up -d rag-ocr
+#   INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest sync ...
 
 name: taaib-rag-local
 
@@ -57,6 +61,7 @@ services:
       MONGO_URI: mongodb://mongo:27017
       QDRANT_URL: http://qdrant:6333
       EMBEDDINGS_URL: http://embeddings:8080
+      INGEST_OCR_URL: ${INGEST_OCR_URL:-}
     volumes:
       - ${RAG_FIXTURES:-../services/rag-ingest/.local-fixtures}:/fixtures:ro
     depends_on:
@@ -67,6 +72,21 @@ services:
       embeddings:
         condition: service_healthy
 
+  rag-ocr:
+    build:
+      context: ..
+      dockerfile: services/rag-ocr/Dockerfile
+    profiles: ["ocr"]
+    volumes:
+      - rag-ocr-models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5002/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 120s
+
 volumes:
   rag-mongo:
   rag-qdrant:
+  rag-ocr-models:

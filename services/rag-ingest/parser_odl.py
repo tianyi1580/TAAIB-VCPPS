@@ -5,6 +5,11 @@ All new PDFs of one sync run are converted in a single `opendataloader_pdf.conve
 call, because every call starts a JVM. The JSON output is flattened into `Element`s in
 OpenDataLoader's reading order (XY-Cut++) and validated before any chunk is written:
 a failed document gets no cards and no points (Kickoff p.58 #05).
+
+OCR is optional. When an OCR server is configured (OpenDataLoader hybrid mode, a local
+`opendataloader-pdf-hybrid` process), a PDF without a usable text layer is converted a
+second time through that server; every other PDF keeps the local path. The result is
+marked `ocr=True`, so the registry records how the text was read.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from models import Element, ParsedDocument, ParseFailure
 
 PARSER_NAME = "opendataloader-pdf"
 MIN_TEXT_CHARS = 200
+OCR_BACKEND = "docling-fast"
 
 # Running headers and footers repeat on every page, and images carry no text.
 # Captions arrive as their own elements and are kept.
@@ -39,9 +45,15 @@ def is_pdf(data: bytes) -> bool:
 class OdlParser:
     """Converts, normalises and validates a batch of PDFs keyed by doc_id."""
 
-    def __init__(self, max_pages: int, workdir: Optional[Path] = None):
+    def __init__(self, max_pages: int, workdir: Optional[Path] = None, ocr_url: str = "", ocr_timeout_ms: int = 0):
         self.max_pages = max_pages
         self.workdir = workdir
+        self.ocr_url = ocr_url
+        self.ocr_timeout_ms = ocr_timeout_ms
+
+    @property
+    def ocr_enabled(self) -> bool:
+        return bool(self.ocr_url)
 
     def describe(self) -> Dict[str, str]:
         return {"name": PARSER_NAME, "version": parser_version()}
@@ -50,24 +62,44 @@ class OdlParser:
         if not pdfs:
             return {}
         with tempfile.TemporaryDirectory(prefix="rag-ingest-", dir=self.workdir) as tmp:
-            raw = convert_batch(pdfs, Path(tmp))
+            results = self._convert(pdfs, Path(tmp) / "text")
+            empty = {key: pdfs[key] for key, result in results.items()
+                     if isinstance(result, ParseFailure) and result.code == "PARSE_EMPTY"}
+            if empty and self.ocr_enabled:
+                results.update(self._convert(empty, Path(tmp) / "ocr", ocr=True))
+        return results
+
+    def _convert(self, pdfs: Dict[str, bytes], workdir: Path, ocr: bool = False) -> Dict[str, Union[ParsedDocument, ParseFailure]]:
+        options = ocr_options(self.ocr_url, self.ocr_timeout_ms) if ocr else None
         results: Dict[str, Union[ParsedDocument, ParseFailure]] = {}
-        for key, output in raw.items():
+        for key, output in convert_batch(pdfs, workdir, options).items():
             if isinstance(output, ParseFailure):
-                results[key] = output
+                # A failed OCR run is reported as such: the first pass already showed the file has no text layer.
+                results[key] = ParseFailure("OCR_ERROR", f"OCR server {self.ocr_url}: {output.message}") if ocr else output
                 continue
             try:
-                results[key] = validate(normalize(output), self.max_pages)
+                parsed = validate(normalize(output), self.max_pages)
+                parsed.ocr = ocr
+                results[key] = parsed
             except ParseFailure as failure:
-                results[key] = failure
+                results[key] = ParseFailure(failure.code, f"{failure.message} (after OCR)") if ocr else failure
         return results
 
 
-def convert_batch(pdfs: Dict[str, bytes], workdir: Path) -> Dict[str, Union[dict, ParseFailure]]:
+def ocr_options(url: str, timeout_ms: int) -> Dict[str, Any]:
+    """Send every page to the OCR server and never fall back silently to the local path."""
+    options: Dict[str, Any] = {"hybrid": OCR_BACKEND, "hybrid_mode": "full", "hybrid_url": url, "hybrid_fallback": False}
+    if timeout_ms > 0:
+        options["hybrid_timeout"] = str(timeout_ms)
+    return options
+
+
+def convert_batch(pdfs: Dict[str, bytes], workdir: Path, options: Optional[Dict[str, Any]] = None) -> Dict[str, Union[dict, ParseFailure]]:
     """Run one OpenDataLoader conversion for all PDFs and return the JSON per key.
 
     Each file is written under its key, so output names never collide. If the batch
-    call itself fails, every file is retried on its own to find the bad one.
+    call itself fails, every file is retried on its own to find the bad one. `options`
+    are extra `convert` arguments, used for the OCR pass.
     """
     import opendataloader_pdf  # needs Java at runtime; imported lazily so tests run without it
 
@@ -82,13 +114,13 @@ def convert_batch(pdfs: Dict[str, bytes], workdir: Path) -> Dict[str, Union[dict
 
     try:
         # Images are not used (captions arrive as text), so skip writing them.
-        opendataloader_pdf.convert(input_path=paths, output_dir=str(out_dir), format="json", quiet=True, image_output="off")
+        opendataloader_pdf.convert(input_path=paths, output_dir=str(out_dir), format="json", quiet=True, image_output="off", **(options or {}))
     except Exception as exc:  # the wrapper raises whatever the Java CLI run raised
         if len(pdfs) == 1:
             return {key: ParseFailure("PARSE_ERROR", _short(exc)) for key in pdfs}
         results: Dict[str, Union[dict, ParseFailure]] = {}
         for key, data in pdfs.items():
-            results.update(convert_batch({key: data}, workdir / key))
+            results.update(convert_batch({key: data}, workdir / key, options))
         return results
 
     results = {}

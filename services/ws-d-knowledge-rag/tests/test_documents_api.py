@@ -80,8 +80,15 @@ class RegisterTests(unittest.TestCase):
         self.assertEqual([r["searchable"] for r in rows], [False, False, True])
         self.assertEqual(rows[0]["failure_code"], "PARSE_FAILED")
         self.assertEqual(rows[2]["title"], "Manual")
+        self.assertEqual([r["ocr"] for r in rows], [False, False, False])
         for row in rows:
             self.assertFalse({"content_sha256", "basyx_meta", "tenant_id", "failure", "confidentiality"} & set(row))
+
+    def test_a_document_read_by_ocr_is_marked(self):
+        repo, _ = make_repo([document("doc-ocr", parser={"name": "opendataloader-pdf", "version": "2.5.12", "ocr": True})])
+        row = repo.list_documents(SCOPE)[0]
+        self.assertTrue(row["ocr"])
+        self.assertNotIn("parser", row)
 
     def test_scope_is_required_and_rechecked(self):
         repo, db = make_repo()
