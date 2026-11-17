@@ -126,11 +126,20 @@ diag-application:
           const doc = await v.find({ 'payload.status': 'running' }).sort({ _id: -1 }).limit(1).next();
           if (!doc) { console.log('no running vcpps'); return; }
           console.log('running vcpps document shape (payload, depth 7):');
-          console.log(JSON.stringify(shape(doc.payload, 7, 'payload'), null, 1).slice(0, 12000));
+          console.log('(payload shape printed in the previous diag run)');
+          const pa = doc.payload.data && doc.payload.data.processAreas;
+          const firstSku = pa && typeof pa === 'object' ? Object.keys(pa)[0] : null;
+          const m0 = firstSku && Array.isArray(pa[firstSku]) && pa[firstSku][0] && Array.isArray(pa[firstSku][0].machineries) ? pa[firstSku][0].machineries[0] : null;
+          if (m0) { console.log('first machine shape (depth 5):'); console.log(JSON.stringify(shape(m0, 5, 'machine'), null, 1).slice(0, 6000)); }
+          console.log('machine id equals name in first area: ' + (m0 ? String(m0.id === m0.name) : 'n/a') + '; area ids per sku: ' + JSON.stringify(Object.fromEntries(Object.entries(pa || {}).map(([k, v]) => [k, (Array.isArray(v) ? v : []).map((a) => a && a.id)]))));
+          const now = Date.now(), fresh = { lt30: 0, lt120: 0, older: 0, none: 0 };
+          const runIds = (await v.find({ 'payload.status': 'running' }, { projection: { 'payload.vcppsId': 1 } }).toArray()).map((d) => d.payload && d.payload.vcppsId);
+          for (const id of runIds) { const x = await st.findOne({ vcppsId: id }, { projection: { lastUpdated: 1 } }); const t = x && Date.parse(x.lastUpdated); if (!t) fresh.none++; else if (now - t < 30000) fresh.lt30++; else if (now - t < 120000) fresh.lt120++; else fresh.older++; }
+          console.log('running vcpps states freshness: ' + JSON.stringify(fresh));
           const s = await st.findOne({ vcppsId: doc.payload.vcppsId }, { projection: { _id: 0 } });
           if (!s) { console.log('no vcpps_states doc for it'); return; }
           console.log('vcpps_states shape (depth 6):');
-          console.log(JSON.stringify(shape(s, 6, 'states'), null, 1).slice(0, 8000));
+          const h = s.sensorStates && Object.values(s.sensorStates)[0]; const h2 = h && Object.values(h)[0]; const h3 = h2 && Object.values(h2)[0]; const e = h3 && Array.isArray(h3.history) ? h3.history[0] : null; console.log('history element: ' + JSON.stringify(shape(e, 2, 'h')) + ' timestamp ISO: ' + String(!!(e && /^\d{4}-\d\d-\d\dT/.test(e.timestamp))) + ' newest first: ' + String(!!(h3 && h3.history.length > 1 && Date.parse(h3.history[0].timestamp) >= Date.parse(h3.history[1].timestamp))));
           const ts = (s.lastUpdated && Date.parse(s.lastUpdated)) || 0;
           console.log('vcpps_states lastUpdated age seconds: ' + (ts ? Math.round((Date.now() - ts) / 1000) : 'n/a'));
         } finally { await c.close(); }
