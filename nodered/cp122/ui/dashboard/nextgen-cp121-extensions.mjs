@@ -112,6 +112,7 @@ export function renderExtendedView(view,s,motion=false){
  if(!s?.data||!s.meta)return '';
  const d=s.data,viewRender={u1:renderU1,u2:renderU2,u3:renderU3,u4:renderU4,u5:renderU5}[view];
  if(!viewRender)return '';
+ const sim=s.meta.aasRevision==='SIMULATION-UNAPPROVED'&&s.meta.commitVerified!==true;
  const live=motion===true&&s.meta.source==='HOST_COMMITTED'&&s.meta.lifecycle==='RUNNING'&&s.meta.commitVerified===true&&s.meta.canAnimate===true&&s.meta.stale!==true;
- return `<section class="cx121" aria-label="CP12.2 source-qualified industrial workbench">${style}<h2>Verified Industrial Operating Evidence</h2><p>Blueprint v3.0 evidence-bound workbench containers · ${escapeHtml(s.meta.source||'UNKNOWN')} · ${escapeHtml(s.meta.commitId||'No commit')} · ${live?'Committed motion qualified':'Motion paused/unqualified'}</p>${viewRender(d,live)}</section>`;
+ return `<section class="cx121" aria-label="CP12.2 source-qualified industrial workbench">${style}<h2>${sim?'Simulation Evidence — unapproved, not verified plant evidence':'Verified Industrial Operating Evidence'}</h2><p>Blueprint v3.0 evidence-bound workbench containers · ${escapeHtml(s.meta.source||'UNKNOWN')} · ${escapeHtml(s.meta.commitId||'No commit')} · ${live?'Committed motion qualified':'Motion paused/unqualified'}</p>${viewRender(d,live)}</section>`;
 }
