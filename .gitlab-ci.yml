@@ -160,6 +160,127 @@ diag-application:
         docker exec "$C" sh -c 'cd /usr/src/node-red && npm ls --depth=0 2>/dev/null; cd /data && npm ls --depth=0 2>/dev/null' || true
       } 2>&1 | redact
 
+# Manual, read-only dry run of the CP12.2 simulation evidence reader from THIS
+# branch (not deployed): the branch hooks file is piped into the running
+# nodered container and its reader is called through the real wp04 gateway
+# validators against live Mongo (find/findOne with projection only). No
+# deploy, restart, file change or write. Never runs on main. Output redacted;
+# prints codes, counts, machine/sensor names and simulator numbers, no ids.
+sim-evidence-dryrun:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  except:
+    - main
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|key|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      T=$(mktemp -d)
+      trap 'rm -rf "$T"' EXIT
+      git clone --quiet --depth 1 --branch "$CI_COMMIT_REF_NAME" "$CI_REPOSITORY_URL" "$T/repo" >/dev/null 2>&1 || { echo "branch clone failed"; exit 1; }
+      echo "branch commit under test: $(git -C "$T/repo" rev-parse --short HEAD) (pipeline $(echo "$CI_COMMIT_SHA" | cut -c1-8))"
+      H="$T/repo/nodered/cp122/settings-hooks.candidate.js"
+      echo "hooks file under test: sha256 $(sha256sum "$H" | cut -c1-12), deployed: $(docker exec nodered sha256sum /data/cp122/settings-hooks.candidate.js | cut -c1-12)"
+      {
+        printf 'const __m={exports:{}};(function(module,exports){\n'
+        cat "$H"
+        printf '\n})(__m,__m.exports);\n'
+        cat <<'HARNESS'
+      // ---- CP12.2 simulation evidence reader: live READ-ONLY dry run (branch code, not deployed) ----
+      // Prints counts, codes, simulator numbers and machine/sensor names only. No ids, URIs or tokens.
+      (async () => {
+        const path = require('path');
+        const hooks = __m.exports;
+        const LIB = process.env.DRY_LIB || '/usr/src/node-red/node_modules/node-red-contrib-taaib-wp04-readiness/lib';
+        const { createGateway } = require(LIB + '/operator-gateway');
+        const { inspect } = require(LIB + '/industrial-evidence-integrity');
+        const uri = process.env.TAAIB_CP122_EVIDENCE_MONGO_URI || process.env.TAAIB_MONGO_URI;
+        if (!uri) { console.log('no Mongo URI in the nodered environment: reader would stay NOT mapped'); process.exit(0); }
+        let mp = null;
+        for (const d of [process.env.DRY_MONGO || '/usr/src/node-red/node_modules/node-red-contrib-mongodb4', '/usr/src/node-red', '/data']) { try { mp = require.resolve('mongodb', { paths: [d] }); break; } catch (_) {} }
+        const { MongoClient } = require(mp);
+        const client = new MongoClient(uri, { maxPoolSize: 2, serverSelectionTimeoutMS: 5000, appName: 'taaib-cp122-sim-dryrun-ro' });
+        await client.connect();
+        const db = client.db(process.env.TAAIB_MONGO_DB || 'vcpps');
+        // Read-only facade handed to the reader: findOne/find only.
+        const ro = { collection: (n) => { const c = db.collection(n); return { findOne: (q, o) => c.findOne(q, o), find: (q, o) => c.find(q, o) }; } };
+        const clean = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+        const FILTER = /^[a-zA-Z0-9_.:|-]{1,128}$/;
+        const tenantOf = (p) => { const t = clean(p.tenantId); if (FILTER.test(t)) return t; const c = clean(p.companyId); if (FILTER.test(c) && c.toUpperCase() !== 'N/A') return c; const u = clean(p.userId); return u ? 'owner:' + u : ''; };
+        const pick = async (filter, n) => (await db.collection('vcpps').find(filter, { projection: { 'payload.vcppsId': 1, 'payload.tenantId': 1, 'payload.companyId': 1, 'payload.userId': 1, 'payload.status': 1 }, maxTimeMS: 5000 }).limit(n).toArray()).filter((d) => d.payload && FILTER.test(clean(d.payload.vcppsId)));
+        const running = await pick({ 'payload.status': 'running' }, 3);
+        const other = await pick({ 'payload.status': { $ne: 'running' } }, 2);
+        const reader = hooks.createSimulationEvidenceReader({ db: ro, warn: (m) => console.log('reader warn: ' + m) });
+        const viewsAll = ['u1', 'u2', 'u3', 'u4', 'u5'];
+        let n = 0;
+        function mkAsk(d) {
+          const actor = { tenantId: tenantOf(d.payload), vcppsId: clean(d.payload.vcppsId), userId: 'dryrun', permissions: ['smart-manufacturing:engine:read'] };
+          const gw = createGateway({ resolveActor: async () => actor, trustedTarget: () => 'dryrun-socket', readEvidence: reader });
+          return async (operation, extra) => { const t0 = Date.now(); const r = (await gw.handle({ topic: 'taaib.operator.request', payload: { requestId: 'dryrun-' + (++n), operation, ...(extra || {}) } })).payload; r.ms = Date.now() - t0; return r; };
+        }
+        async function run(label, d, detail) {
+          const ask = mkAsk(d);
+          console.log('\n--- ' + label + ' (status ' + clean(d.payload.status) + ')');
+          const m = await ask('manifest');
+          if (!m.ok) { console.log('manifest: ' + m.error.code + ' "' + m.error.message + '" ' + m.ms + 'ms'); }
+          else console.log('manifest: OK areas=' + m.result.areas.map((a) => a.id + ' "' + a.name + '"').join(', ') + ' stale=' + m.result.stale + ' ' + m.ms + 'ms');
+          const areas = m.ok ? m.result.areas.map((a) => a.id) : ['P1'];
+          for (const area of areas.slice(0, 3)) for (const v of viewsAll) {
+            const r = await ask('view', { view: v, areaId: area });
+            if (!r.ok) { console.log(area + ' ' + v + ': ' + r.error.code + ' "' + r.error.message + '" ' + r.ms + 'ms'); continue; }
+            const me = r.result.meta, dd = r.result.record.data;
+            const counts = Object.entries(dd).map(([k, x]) => k + '=' + (Array.isArray(x) ? x.length : typeof x)).join(' ');
+            const integ = inspect(v, dd);
+            console.log(area + ' ' + v + ': OK ' + r.ms + 'ms source=' + me.source + ' lifecycle=' + me.lifecycle + ' stale=' + me.stale + ' canAnimate=' + me.canAnimate + ' aas=' + me.aasRevision + ' commit=' + me.commitId + ' seq=' + me.epoch + '/' + me.sequence + ' cfg=' + me.configHash.slice(0, 12) + ' observedAt=' + me.observedAt + ' bytes=' + Buffer.byteLength(JSON.stringify(r)));
+            console.log('   rows: ' + counts + ' | integrity issues: ' + (integ.issues.map((i) => i.code).join(',') || 'none'));
+            if (detail && dd.metrics) console.log('   metrics: ' + dd.metrics.map((x) => x.id + '=' + x.value + ' ' + x.unit).join('; '));
+            if (detail && v === 'u1') console.log('   machines: ' + dd.machineCells.map((x) => x.label + ' ' + x.status + ' occ ' + x.used + '/' + x.capacity).join('; ') + ' | buffers: ' + (dd.buffers || []).map((b) => b.label + ' ' + b.quantity + '/' + b.capacity).join('; ') + ' | links: ' + (dd.branches || []).length);
+            if (detail && v === 'u3') console.log('   PLCs: ' + dd.controllers.map((c) => c.label).join('; ') + ' | sample variables: ' + dd.variables.slice(0, 6).map((x) => x.label + ' = ' + x.value + ' ' + (x.unit || '')).join('; ') + ' | signal ages ms: ' + dd.signals.slice(0, 6).map((s) => s.ageMs).join(','));
+            if (detail && v === 'u4') console.log('   series: ' + dd.series.length + ' (observed points ' + dd.series.reduce((s, x) => s + x.observed.length, 0) + ', simulator points ' + dd.series.reduce((s, x) => s + x.predicted.length, 0) + ') parameters=' + dd.parameters.length + ' warnings=' + dd.warnings.map((w) => w.severity).join(','));
+          }
+        }
+        for (let i = 0; i < running.length; i++) await run('running vcpps #' + (i + 1), running[i], i === 0);
+        for (let i = 0; i < other.length; i++) await run('non-running vcpps #' + (i + 1), other[i], false);
+        if (running[0]) {
+          // configHash stability and update cadence on the first running vcpps (cache is 3 s)
+          const ask = mkAsk(running[0]);
+          const area = ((await ask('manifest')).result || { areas: [{ id: 'P1' }] }).areas[0].id;
+          const r1 = await ask('view', { view: 'u1', areaId: area });
+          await new Promise((r) => setTimeout(r, 11000));
+          const r2 = await ask('view', { view: 'u1', areaId: area });
+          if (r1.ok && r2.ok) console.log('\nconfigHash stable over 11 s: ' + (r1.result.meta.configHash === r2.result.meta.configHash) + '; observedAt A=' + r1.result.meta.observedAt + ' B=' + r2.result.meta.observedAt);
+          // Raw source sample for one simulated sensor (names, unit and values only) + history cadence
+          const vid = clean(running[0].payload.vcppsId);
+          const doc = await db.collection('vcpps').findOne({ 'payload.vcppsId': vid }, { projection: { 'payload.activeSku': 1, 'payload.data.processAreas': 1, 'payload.userId': 1 }, maxTimeMS: 5000 });
+          const sku = doc.payload.activeSku; const pa = doc.payload.data.processAreas[sku][0]; const mach = pa.machineries[0]; const sen = mach.sensors[0];
+          const st = await db.collection('vcpps_states').findOne({ vcppsId: vid, userId: doc.payload.userId }, { projection: { _id: 0, lastUpdated: 1, ['sensorStates.' + pa.id]: 1 }, maxTimeMS: 5000 });
+          const ss = st && st.sensorStates && st.sensorStates[pa.id] && st.sensorStates[pa.id][mach.name] && st.sensorStates[pa.id][mach.name][sen.id];
+          console.log('\nSOURCE SAMPLE (running vcpps #1, active SKU ' + sku + ')');
+          console.log('vcpps.payload.data.processAreas.' + sku + '[0] = {id:' + JSON.stringify(pa.id) + ', name:' + JSON.stringify(pa.name) + '} .machineries[0] = {name:' + JSON.stringify(mach.name) + '} .sensors[0] = ' + JSON.stringify({ id: sen.id, name: sen.name, type: sen.type, unit: sen.unit, minRange: sen.minRange, maxRange: sen.maxRange, currentValue: sen.currentValue, lastUpdated: sen.lastUpdated }));
+          if (ss) {
+            const h = ss.history || [];
+            const steps = []; for (let i = 1; i < Math.min(h.length, 60); i++) steps.push(Date.parse(h[i - 1].timestamp) - Date.parse(h[i].timestamp));
+            steps.sort((a, b) => a - b);
+            console.log('vcpps_states.sensorStates.' + pa.id + '[' + JSON.stringify(mach.name) + '].' + sen.id + ' = ' + JSON.stringify({ currentValue: ss.currentValue, unit: ss.unit, historyLength: h.length, newest3: h.slice(0, 3) }));
+            console.log('vcpps_states.lastUpdated = ' + st.lastUpdated + '; history step median ' + (steps[Math.floor(steps.length / 2)] || 'n/a') + ' ms (min ' + steps[0] + ', max ' + steps[steps.length - 1] + ')');
+          } else console.log('no vcpps_states sensor entry for that sensor');
+        }
+        await client.close();
+        process.exit(0);
+      })().catch((e) => { console.log('dry run error: ' + String((e && e.name) || 'Error') + ' ' + String((e && e.code) || '')); process.exit(0); });
+      HARNESS
+      } | docker exec -i nodered node - 2>&1 | redact
+
 deploy-application:
   stage: deploy
   tags:
