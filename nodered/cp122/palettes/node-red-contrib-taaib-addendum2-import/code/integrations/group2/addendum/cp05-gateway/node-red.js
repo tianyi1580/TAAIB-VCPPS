@@ -15,7 +15,10 @@ function register(RED){
         approvedRuleMappings:settings.taaibAddendumApprovedRuleMappings,
         verifyReviewAcknowledgement:settings.taaibAddendumVerifyReviewAcknowledgement,
         verifyDestructiveApproval:settings.taaibAddendumVerifyDestructiveApproval,
-        commitAtomic:settings.taaibAddendumCommitAtomic
+        commitAtomic:settings.taaibAddendumCommitAtomic,
+        // Optional CP12.2 rule review hooks (absent = previous behaviour).
+        compilerTyping:settings.taaibAddendumCompilerTyping,
+        ruleReview:settings.taaibAddendumRuleReview
       });
       if(typeof settings.taaibAddendumTrustedUiTarget!=='function')throw new Error('taaibAddendumTrustedUiTarget missing');
       node.status({fill:'green',shape:'dot',text:'host hooks configured'});

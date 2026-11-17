@@ -3,10 +3,11 @@
 const crypto = require('node:crypto');
 const {parseJson,REGISTRY,sha} = require('../canonical-intake');
 const {analyzeAddendum} = require('../cp02-analyze');
+const ruleReview = require('./rule-review');
 const DEFAULT_TTL = 20*60*1000;
 const MAX_FILE = 8*1024*1024;
 const MAX_ITEMS = 100;
-const ALLOWED = new Set(['discover','discoverBegin','discoverChunk','discoverFinalize','preview','diffPage','issuesPage','approveDeletions','acknowledge','commit','cancel']);
+const ALLOWED = new Set(['discover','discoverBegin','discoverChunk','discoverFinalize','preview','diffPage','issuesPage','approveDeletions','acknowledge','commit','cancel',...ruleReview.ACTIONS]);
 const fail=(code,msg)=>Object.assign(new Error(msg),{code});
 const clean=v=>typeof v==='string' ? v.trim() : '';
 const copy=v=>JSON.parse(JSON.stringify(v));
@@ -40,11 +41,17 @@ function paginated(arr,{offset=0,limit=30}={}){
   return {total:arr.length,offset,limit,items:copy(arr.slice(offset,offset+limit))};
 }
 class AddendumWizardService {
-  constructor({resolveActor,resolveAsBuilt,readCurrentDraft,approvedRuleMappings,commitAtomic,verifyReviewAcknowledgement,verifyDestructiveApproval,ttlMs=DEFAULT_TTL,clock=()=>Date.now()}={}){
+  constructor({resolveActor,resolveAsBuilt,readCurrentDraft,approvedRuleMappings,commitAtomic,verifyReviewAcknowledgement,verifyDestructiveApproval,compilerTyping,ruleReview:review,ttlMs=DEFAULT_TTL,clock=()=>Date.now()}={}){
     for(const [name,fn] of Object.entries({resolveActor,resolveAsBuilt,readCurrentDraft,approvedRuleMappings,commitAtomic,verifyReviewAcknowledgement,verifyDestructiveApproval})){
       if(typeof fn!=='function')throw fail('HOST_HOOK_REQUIRED',`${name} must be a trusted server-side callback`);
     }
     this.host={resolveActor,resolveAsBuilt,readCurrentDraft,approvedRuleMappings,commitAtomic,verifyReviewAcknowledgement,verifyDestructiveApproval};
+    // Optional CP12.2 hooks. Absent: preview and every action behave exactly as before.
+    if(compilerTyping!==undefined&&compilerTyping!==null){if(typeof compilerTyping!=='function')throw fail('HOST_HOOK_REQUIRED','compilerTyping must be a trusted server-side callback');this.host.compilerTyping=compilerTyping;}
+    if(review!==undefined&&review!==null){
+      if(!['resolveReviewer','read','propose','decide'].every(k=>typeof review[k]==='function'))throw fail('HOST_HOOK_REQUIRED','ruleReview must provide resolveReviewer/read/propose/decide');
+      this.host.ruleReview=review;
+    }
     this.ttlMs=ttlMs;this.clock=clock;this.sessions=new Map();this.uploads=new Map();
   }
   _cleanExpired(){ for(const [k,s] of this.sessions)if(this.clock()>s.expiresAt)this.sessions.delete(k); for(const [k,s] of this.uploads)if(this.clock()>s.expiresAt)this.uploads.delete(k); }
@@ -121,7 +128,10 @@ class AddendumWizardService {
       const current=await this.host.readCurrentDraft(actor);
       if(!current||current.status!=='staged-only'||typeof current.draftHash!=='string'||typeof current.revision!=='string')throw fail('CURRENT_DRAFT_REQUIRED','Authoritative versioned current draft required');
       const mappings=await this.host.approvedRuleMappings(actor,{selectedSheets:selected,sourceHash:sha(s.file.data)});
-      const analysis=analyzeAddendum(s.file.data,{format:s.file.format,source:'verified-wizard-upload',selectedSheets:selected,asBuilt,expectedContext:{...scoped,revision:asBuilt.revision},approvedMappings:mappings||{},currentDraft:current,mergeMode,expectedBaseHash:current.draftHash,expectedScaffoldRevision:asBuilt.revision});
+      // Optional; a failing typing read falls back to the previous behaviour (no engine context).
+      let compilerTyping=null;
+      if(this.host.compilerTyping){try{compilerTyping=await this.host.compilerTyping(actor);}catch{compilerTyping=null;}}
+      const analysis=analyzeAddendum(s.file.data,{format:s.file.format,source:'verified-wizard-upload',selectedSheets:selected,asBuilt,expectedContext:{...scoped,revision:asBuilt.revision},approvedMappings:mappings||{},currentDraft:current,mergeMode,expectedBaseHash:current.draftHash,expectedScaffoldRevision:asBuilt.revision,compilerTyping});
       const diagnostics=analysis.plan.diagnostics;
       const blockers=diagnostics.filter(x=>x.severity==='error'||x.severity==='review');
       const fingerprint=sha({stageToken:request.stageToken,draftHash:analysis.draft.draftHash,planHash:analysis.plan.draftPlanHash,baseHash:current.draftHash,scaffoldRevision:asBuilt.revision,selected,mergeMode});
@@ -132,12 +142,14 @@ class AddendumWizardService {
         summary:{...analysis.plan.summary,blocked:blockers.length},profileSummary:analysis.profiles?.summary||null,
         gate:{readyForReview:!!analysis.reconciliation?.ready, blocking: blockers.length,commitPossible: blockers.length===0&&!!analysis.reconciliation?.ready&&analysis.plan.conflicts.length===0},
         diagnostics:paginated(diagnostics),changes:paginated(analysis.plan.changes),
+        ...(analysis.compilerContext?{compilerContext:{reason:analysis.compilerContext.reason,summary:analysis.compilerContext.summary}}:{}),
         note:'Preview only: no live state or configuration modified'};
     }
     if(!s.preview)throw fail('PREVIEW_REQUIRED','Preview before this action');
     if(request.fingerprint!==s.preview.fingerprint)throw fail('STALE_PREVIEW','The preview has changed; review the current version');
     if(request.action==='issuesPage')return{requestId,action:'issuesPage',diagnostics:paginated(s.preview.analysis.plan.diagnostics,{offset:request.offset,limit:request.limit})};
     if(request.action==='diffPage')return{requestId,action:'diffPage',changes:paginated(s.preview.analysis.plan.changes,{offset:request.offset,limit:request.limit})};
+    if(ruleReview.ACTIONS.has(request.action))return ruleReview.handleRuleReview({host:this.host,actor,s,request,requestId,transport});
     const remaining=()=>{
       const approved=s.preview.deletionsApproved&&s.preview.mergeMode==='replace-selected';
       const deleteKeys=new Set(s.preview.analysis.plan.conflicts.filter(c=>c.op==='proposed-delete').map(c=>`${c.sheet}\u0000${c.identity}`));
