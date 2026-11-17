@@ -357,29 +357,8 @@ export function useGenAi() {
       if (e instanceof DOMException && e.name === 'AbortError') return
       const msg = e instanceof Error ? e.message : String(e)
       error.value = msg
-      // Fallback to mock so UI is never empty
-      explainResult.value = {
-        explanation: `[Offline] Could not reach RAG backend: ${msg}. Showing cached response.`,
-        likelyCauses: [
-          'Moisture increase above threshold (primary)',
-          'RPM instability beyond tolerance band',
-          'Two unplanned milling stops (14 min total downtime)',
-        ],
-        confidenceScore: 0,
-        evidenceUsed: [
-          { type: 'telemetry', id: 't1', label: 'Telemetry (Last 4 Hours)' },
-          { type: 'model', id: 'm1', label: 'Anomaly Detection Model v2.3' },
-        ],
-        operatorSummary: {
-          shortAnswer: `I could not reach the GenAI backend: ${msg}.`,
-          whatThisMeans: 'The plant answer may be incomplete until the backend is available.',
-          whatToCheckNext: ['Check the backend connection.', 'Retry the question after the service is available.'],
-          evidenceUsed: ['Cached fallback only.'],
-          confidence: 'Confidence: 0% - backend was unavailable.',
-          likelyCauses: [],
-        },
-        raw: null as unknown as RAGResponse,
-      }
+      // A denied or unavailable scoped query has no answer or evidence to display.
+      explainResult.value = null
     } finally {
       if (isLatest(seq)) {
         isLoading.value = false
