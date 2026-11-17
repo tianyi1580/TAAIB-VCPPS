@@ -107,6 +107,12 @@ INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose
 - If a slot gets an earlier file back, that earlier version is reopened (its IDs are
   content-derived) and the current one is superseded.
 - `sync --approve` approves the documents indexed in that run only.
+  It is meant for test data: the record says `approval_source: ingest_cli` and carries no
+  approver role, because the command line cannot check one. In the platform a tenant admin
+  approves a document for AI use; that approval is recorded with `approval_source: platform`,
+  the approver and the approver's role.
+- Each document record carries `source_system`: `vcpps` for a file attached to the AAS
+  (the default) or `erp`. Documents from both are kept per vCPPS.
 
 ## Tests
 

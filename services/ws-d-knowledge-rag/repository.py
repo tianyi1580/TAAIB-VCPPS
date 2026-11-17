@@ -121,7 +121,10 @@ def _iso(value):
 
 
 def document_summary(doc):
-    """Fields safe to show in the document list. No text, hashes, storage paths or uploader."""
+    """Fields safe to show in the document list. No text, hashes, storage paths or uploader.
+
+    The approver is included: who approved a document for AI use is part of the audit trail.
+    """
     meta = doc.get("basyx_meta") if isinstance(doc.get("basyx_meta"), dict) else {}
     failure = doc.get("failure") if isinstance(doc.get("failure"), dict) else {}
     parser = doc.get("parser") if isinstance(doc.get("parser"), dict) else {}
@@ -139,6 +142,11 @@ def document_summary(doc):
         "chunk_count": doc.get("chunk_count"),
         "status": status,
         "approval_status": approval,
+        "approved_by": doc.get("approved_by") if approval == "approved" else None,
+        "approved_by_role": doc.get("approved_by_role") if approval == "approved" else None,
+        "approved_at": _iso(doc.get("approved_at")) if approval == "approved" else None,
+        "approval_source": doc.get("approval_source") if approval == "approved" else None,
+        "source_system": doc.get("source_system") or "vcpps",
         "failure_code": failure.get("code"),
         "ocr": bool(parser.get("ocr")),  # the text was read from page images, so it can contain reading errors
         "searchable": status == "indexed" and approval == "approved",

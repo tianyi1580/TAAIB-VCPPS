@@ -20,6 +20,7 @@ from registry import CLOSED, IN_PROGRESS, OverlayStore, new_document, transition
 COUNT_KEYS = ("listed", "skipped_unchanged", "registered", "indexed", "failed", "unsupported", "superseded", "retired")
 # The same bytes fail parsing the same way every time, so only transient failures are retried.
 RETRY_STAGES = {"download", "embed", "index"}
+APPROVAL_SOURCE_INGEST = "ingest_cli"
 OCR_RETRY_CODES = {"PARSE_EMPTY", "OCR_ERROR"}
 
 
@@ -213,7 +214,10 @@ class _SyncRun:
             self._fail(document, "chunk", "PARSE_EMPTY", "the document produced no chunk")
             return
         if approve_by:
-            approval = {"approval_status": "approved", "approved_by": approve_by, "approved_at": now}
+            # The command line cannot check the approver's role, so the role stays empty and the
+            # record says the approval was given at ingestion, not in the platform.
+            approval = {"approval_status": "approved", "approved_by": approve_by, "approved_by_role": None,
+                        "approved_at": now, "approval_source": APPROVAL_SOURCE_INGEST}
             self.store.update_document(document["_id"], approval)
             document.update(approval)
 

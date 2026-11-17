@@ -132,6 +132,8 @@ class SyncTest(unittest.TestCase):
         self.sync([source("manual.pdf", "OperatingManual", MANUAL_V1)], approve_by="admin@example.com")
         approved = self.current("manual.pdf")
         self.assertEqual((approved["approval_status"], approved["approved_by"]), ("approved", "admin@example.com"))
+        self.assertEqual((approved["approval_source"], approved["approved_by_role"]), ("ingest_cli", None))
+        self.assertEqual((pending["approval_source"], pending["approved_by"], pending["source_system"]), (None, None, "vcpps"))
         for card in self.store.cards_for_doc(approved["_id"]):
             self.assertEqual(card["approval_status"], "approved")
             self.assertEqual(self.indexer.points[card["_id"]]["payload"]["approval_status"], "approved")

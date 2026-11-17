@@ -26,6 +26,8 @@ class SourceDocument:
     site_id: Optional[str] = None
     plant_id: Optional[str] = None
     basyx_meta: Dict[str, Any] = field(default_factory=dict)
+    # Where the document was uploaded: `vcpps` (attached to the AAS) or `erp`.
+    source_system: str = "vcpps"
 
     @property
     def slot(self) -> tuple:

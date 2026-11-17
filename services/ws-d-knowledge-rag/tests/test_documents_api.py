@@ -90,6 +90,23 @@ class RegisterTests(unittest.TestCase):
         self.assertTrue(row["ocr"])
         self.assertNotIn("parser", row)
 
+    def test_approver_and_upload_source_are_listed_for_approved_documents_only(self):
+        approval = {"approved_by": "admin-7", "approved_by_role": "admin",
+                    "approved_at": "2026-11-16T09:00:00Z", "approval_source": "platform"}
+        repo, _ = make_repo([
+            document("doc-ok", source_system="erp", **approval),
+            document("doc-old", registered_at="2026-10-01T00:00:00Z"),
+            document("doc-wait", approval_status="pending", registered_at="2026-09-01T00:00:00Z", **approval),
+        ])
+        approved, legacy, pending = repo.list_documents(SCOPE)
+        self.assertEqual({key: approved[key] for key in approval}, approval)
+        self.assertEqual(approved["source_system"], "erp")
+        # Records written before these fields existed: uploaded through the vCPPS, approver unknown.
+        self.assertEqual((legacy["source_system"], legacy["approved_by"], legacy["approval_source"]), ("vcpps", None, None))
+        # A stale approver on a record that is not approved is not shown.
+        self.assertEqual([pending[key] for key in approval], [None] * 4)
+        self.assertFalse(pending["searchable"])
+
     def test_scope_is_required_and_rechecked(self):
         repo, db = make_repo()
         for scope in (None, {}, {"tenant_id": "tenant-a"}, {**SCOPE, "tenant_id": {"$ne": ""}}):

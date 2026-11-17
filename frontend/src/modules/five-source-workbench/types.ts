@@ -208,6 +208,13 @@ export interface RagDocumentSummary {
   chunk_count?: number | null
   status: string
   approval_status?: string | null
+  /** Who approved the document for AI use, with their role, the time, and where the approval was recorded. */
+  approved_by?: string | null
+  approved_by_role?: string | null
+  approved_at?: string | null
+  approval_source?: string | null
+  /** Where the document was uploaded: `vcpps` (attached to the AAS) or `erp`. */
+  source_system?: string | null
   failure_code?: string | null
   /** The text was read from page images by OCR. */
   ocr?: boolean
