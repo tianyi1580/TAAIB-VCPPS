@@ -37,6 +37,58 @@ deploy-database:
     - main
 
 
+# Manual, read-only diagnostics for the Application VM (.82).
+# GIT_STRATEGY none: no checkout/clean, so the deploy working tree is untouched.
+# Prints status, hashes, sizes and filtered logs only; never file contents of
+# flows.json, flows_cred.json, settings.js or .env. All output is redacted.
+diag-application:
+  stage: test
+  tags:
+    - application-server
+  when: manual
+  allow_failure: true
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - |
+      redact() {
+        sed -E \
+          -e "s#(mongodb(\+srv)?://)[^@/[:space:]]+@#\1***:***@#g" \
+          -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]+#\1***#g" \
+          -e "s#eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+#***JWT***#g" \
+          -e "s#((token|secret|password|passwd|pwd|key|hmac|credential)[A-Za-z0-9_-]*[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)[^\"'[:space:],;&]+#\1***#Ig"
+      }
+      C=nodered
+      section() { echo; echo "===== $* ====="; }
+      {
+        section "docker ps"
+        docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}' || true
+        section "nodered container"
+        started=$(docker inspect --format '{{.State.StartedAt}}' "$C" 2>/dev/null || true)
+        echo "StartedAt=$started"
+        docker inspect --format 'Running={{.State.Running}} Restarts={{.RestartCount}} Image={{.Image}}' "$C" || true
+        section "nodered logs since start: cp122|taaib|error (BaSyx excluded, last 300)"
+        if [ -n "$started" ]; then
+          echo "BaSyx lines since start: $(docker logs --since "$started" "$C" 2>&1 | grep -ci basyx || true)"
+          docker logs --since "$started" "$C" 2>&1 | grep -Ei 'cp122|taaib|error' | grep -vi basyx | tail -n 300 || true
+        fi
+        section "/data/flows.json (hash and size only) and backups"
+        docker exec "$C" sh -c 'for f in /data/flows.json /data/flows_cred.json; do if [ -f "$f" ]; then echo "$(sha256sum "$f" | cut -d" " -f1)  $(stat -c %s "$f") bytes  $f"; else echo "missing $f"; fi; done; ls -la /data/flows.json.bak-* /data/flows_cred.json.bak-* 2>/dev/null || echo "no timestamped flows backups yet"' || true
+        section "/data/settings.js (hash, CP12.2 require line, host hooks marker)"
+        docker exec "$C" sh -c 'sha256sum /data/settings.js; stat -c "%s bytes" /data/settings.js; echo "cp122 require lines: $(grep -c "cp122/settings-hooks" /data/settings.js)"; grep -n "cp122/settings-hooks" /data/settings.js; echo "createTaaibHostHooks present: $(grep -c createTaaibHostHooks /data/settings.js)"; ls -la /data/settings.js.pre-* 2>/dev/null || true' || true
+        section "/data/cp122 vs baked /opt/taaib-cp122"
+        docker exec "$C" sh -c 'ls -la /data/cp122; sha256sum /data/cp122/*.js /opt/taaib-cp122/*.js 2>/dev/null' || true
+        section "uibuilder src hashes (volume vs baked)"
+        docker exec "$C" sh -c 'for p in plc-logic dashboard; do for f in /data/uibuilder/$p/src/index.* /data/uibuilder/$p/src/*.mjs; do [ -f "$f" ] || continue; b=/opt/taaib-cp122/ui/$p/$(basename "$f"); h=$(sha256sum "$f" | cut -d" " -f1); if [ -f "$b" ]; then hb=$(sha256sum "$b" | cut -d" " -f1); [ "$h" = "$hb" ] && s=match || s=DIFF; else s=not-baked; fi; echo "$h  $s  $f"; done; done' || true
+        section "group2-engine host-service.js (volume vs baked)"
+        docker exec "$C" sh -c 'sha256sum /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js /opt/taaib-cp122-palettes/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/host-service.js 2>&1; ls -la /data/node_modules/node-red-contrib-taaib-group2-engine/code/integrations/group2/ui/ 2>/dev/null | grep -i bak || true' || true
+        section "calculator"
+        docker inspect --format 'Running={{.State.Running}} Health={{if .State.Health}}{{.State.Health.Status}}{{else}}n/a{{end}}' taaib-calculator || true
+        docker exec "$C" node -e "fetch('http://taaib-calculator:8788/readyz').then(async r=>console.log('readyz HTTP',r.status,(await r.text()).slice(0,500))).catch(e=>console.log('readyz ERR',e.message))" || true
+        section "installed palettes (image /usr/src/node-red and volume /data)"
+        docker exec "$C" sh -c 'cd /usr/src/node-red && npm ls --depth=0 2>/dev/null; cd /data && npm ls --depth=0 2>/dev/null' || true
+      } 2>&1 | redact
+
 deploy-application:
   stage: deploy
   tags:
