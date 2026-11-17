@@ -79,11 +79,14 @@ try {
     if (!(/^node-red(\s|$)/.test(c) || /[\/]node-red[\/]red\.js(\s|$)/.test(c))) out(false, 'marker pid ' + m.pid + ' is not the node-red runtime (stale marker)');
     const sha = crypto.createHash('sha256').update(fs.readFileSync(dir + '/settings-hooks.candidate.js')).digest('hex');
     if (sha !== m.hooksSha256) out(false, 'running process loaded an older hooks file (restart required)');
+    // settings.js is bind-mounted from the repo; a settings-only change also needs a restart.
+    if (m.settingsSha256 && crypto.createHash('sha256').update(fs.readFileSync('/data/settings.js')).digest('hex') !== m.settingsSha256) out(false, 'running process loaded an older settings.js (restart required)');
     if (m.hooksRegistered !== true) out(false, 'hooks not registered: ' + (m.reason || 'unknown'));
     if (m.operatorGateway !== true) out(false, 'operator gateway not registered: ' + (m.reason || 'unknown'));
     // A reader that the hooks tried to map but could not is a failed deploy (older markers lack the field).
     if (m.evidenceReaderError) out(false, 'evidence reader failed to register: ' + String(m.evidenceReaderError).slice(0, 160));
-    out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' + (m.evidenceReader ? ' (' + m.evidenceReader + ')' : '') : 'NOT mapped'));
+    out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' + (m.evidenceReader ? ' (' + m.evidenceReader + ')' : '') : 'NOT mapped') +
+        ' startupAdmin=' + (m.startupAdmin ? 'mapped' : 'NOT mapped') + ' startupStore=' + (m.startupStore ? 'mapped' : 'NOT mapped'));
 } catch (e) { out(false, 'check error: ' + String((e && e.message) || e).slice(0, 200)); }
 NODE
 }

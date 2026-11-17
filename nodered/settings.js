@@ -611,7 +611,8 @@ function createTaaibHostHooks(opts) {
         drafts: env.TAAIB_DRAFTS_COLLECTION || 'taaib_addendum2_drafts',
         audit: env.TAAIB_AUDIT_COLLECTION || 'taaib_audit_log',
         mappings: env.TAAIB_MAPPINGS_COLLECTION || 'taaib_rule_mappings',
-        approvals: env.TAAIB_APPROVALS_COLLECTION || 'taaib_group2_approvals'
+        approvals: env.TAAIB_APPROVALS_COLLECTION || 'taaib_group2_approvals',
+        startup: env.TAAIB_STARTUP_CANDIDATES_COLLECTION || 'taaib_startup_candidates'
     };
     const GROUP2_FIELDS = ['group2ExecutionPack', 'group2OperationalPack', 'group2ConfigHash', 'group2ScaffoldRevision', 'group2PromotionEvidence'];
     const RUNTIME_FIELDS = new Set(['currentValue', 'lastUpdated', 'directionState', 'lastValue', 'updatedAt']);
@@ -1102,6 +1103,33 @@ function createTaaibHostHooks(opts) {
         if (d.can.del) permissions.push(PERM.importDelete);
         return { tenantId: d.scope.tenantId, vcppsId: d.scope.vcppsId, userId: d.userId, username: d.username, clientId: s.clientId, permissions };
     }
+    /* ---- CP12.2 Startup Configuration (CP01/CP10): server-verified administrator ---- */
+    // Docs: MAREK_CP10_INSTALL_CONFIG_TEST_ROLLBACK.md "taaibNextgenResolveAdminActor: existing
+    // Keycloak/server-verified admin identity hook; no URL-derived identity".
+    // Same session and decide() as every other caller. verified=true ONLY when this socket carries
+    // a Keycloak access token checked against JWKS; the keycloak-prefer vcpps-url fallback (no
+    // token, or the 1 h socket session aged out) is never an admin identity. role is decide()'s
+    // perm ('super_admin' | 'role:<tenant role>' | 'legacy_owner'); the CP01 service itself
+    // only accepts 'super_admin' and 'role:tenant_admin'. Nothing here grants new permissions.
+    const STARTUP_ADMIN_PERMS = new Set(['super_admin', 'role:tenant_admin']);
+    async function adminActorFromMsg(msg) {
+        guard();
+        const s = sessionOf(msg);
+        if (!s) throw fail('AUTH_REQUIRED', 'No verified session');
+        if (!FILTER.test(s.clientId)) throw fail('AUTH_REQUIRED', 'uibuilder clientId missing');
+        const d = await decide(s, s.vcppsId);
+        if (!d.can.read) throw fail('FORBIDDEN', 'No read access');
+        const verified = d.source === 'token';
+        if (!verified) idLog(s, 'startup-config: not a verified Keycloak session (source=' + d.source + ') - admin refused');
+        else if (!STARTUP_ADMIN_PERMS.has(d.perm)) idLog(s, 'startup-config: refused perm=' + d.perm + ' user=' + d.userId);
+        const permissions = [PERM.importRead, PERM.engineRead];
+        if (d.can.commit) permissions.push(PERM.importCommit);
+        if (d.can.del) permissions.push(PERM.importDelete);
+        return {
+            tenantId: d.scope.tenantId, vcppsId: d.scope.vcppsId, userId: d.userId, username: d.username, clientId: s.clientId,
+            role: d.perm, verified, identitySource: d.source, permissions
+        };
+    }
     // For the "TAAIB auth gate" function node in front of PLC Logic Router.
     // op: 'read' | 'commit'. Never throws. { ok:true, bypass } means "behave as before".
     async function authorize(msg, op, vcppsId) {
@@ -1169,6 +1197,59 @@ function createTaaibHostHooks(opts) {
     const settings = {};
     settings.taaibAddendumResolveActor = (transport) => actorFromMsg(transport);
     settings.taaibAddendumTrustedUiTarget = (msg) => trustedTarget(msg);
+    settings.taaibNextgenResolveAdminActor = (msg) => adminActorFromMsg(msg);
+    // Durable candidate store for the CP01 Startup Configuration panel (taaibWp08Foundation.store).
+    // Candidate-only: inactive typed aliases with a revision check (compare-and-swap) and an
+    // audit row. It never touches the vcpps document, flows, PLC, AAS or production.
+    // Off switch: TAAIB_STARTUP_STORE=off (the panel then reports CP122_STORE_NOT_MAPPED).
+    if (env.TAAIB_STARTUP_STORE !== 'off') {
+        const startupKey = (scope) => {
+            const t = clean(scope && scope.tenantId), v = clean(scope && scope.vcppsId);
+            if (!FILTER.test(t) || !FILTER.test(v)) throw fail('SCOPE_REQUIRED', 'Verified tenant/vCPPS scope required');
+            return { _id: t + '\u0000' + v, tenantId: t, vcppsId: v };
+        };
+        settings.taaibNextgenStartupStore = Object.freeze({
+            async read(scope) {
+                guard();
+                const k = startupKey(scope);
+                const row = await (await col(COL.startup)).findOne({ _id: k._id });
+                if (!row) return { revision: 0, candidate: {} };
+                return { revision: Number.isSafeInteger(row.revision) ? row.revision : 0, candidate: isObj(row.candidate) ? row.candidate : {}, status: row.status || 'CANDIDATE_ONLY' };
+            },
+            async casCandidate(scope, expectedRevision, doc) {
+                guard();
+                const k = startupKey(scope);
+                if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw fail('CAS_INVALID', 'Expected revision required');
+                if (!isObj(doc) || !isObj(doc.candidate)) throw fail('CAS_INVALID', 'Candidate object required');
+                const next = expectedRevision + 1;
+                const set = {
+                    tenantId: k.tenantId, vcppsId: k.vcppsId, revision: next, status: 'CANDIDATE_ONLY',
+                    candidate: JSON.parse(JSON.stringify(doc.candidate)), updatedAt: new Date(now()), updatedBy: clean(doc.updatedBy)
+                };
+                const c = await col(COL.startup);
+                if (expectedRevision === 0) {
+                    try { await c.insertOne(Object.assign({ _id: k._id }, set)); } catch (e) {
+                        if (e && e.code === 11000) return { applied: false, revision: expectedRevision };
+                        throw e;
+                    }
+                    return { applied: true, revision: next };
+                }
+                const r = await c.updateOne({ _id: k._id, revision: expectedRevision }, { $set: set });
+                return r && r.matchedCount === 1 ? { applied: true, revision: next } : { applied: false, revision: expectedRevision };
+            },
+            async audit(entry) {
+                guard();
+                const e = isObj(entry) ? entry : {};
+                const k = startupKey(e.scope);
+                await audit('STARTUP_CONFIG', { tenantId: k.tenantId, vcppsId: k.vcppsId, userId: clean(e.actor) }, {
+                    operation: clean(e.operation), revision: Number.isSafeInteger(e.revision) ? e.revision : null,
+                    changedKeys: Array.isArray(e.changedKeys) ? e.changedKeys.map(clean).slice(0, 100) : undefined,
+                    probeCount: Number.isSafeInteger(e.probeCount) ? e.probeCount : undefined
+                });
+                return true;
+            }
+        });
+    }
     settings.taaibAddendumResolveAsBuilt = async (actor) => {
         guard();
         const { scaffold } = await asBuiltFor(actor);
@@ -1459,7 +1540,7 @@ function createTaaibHostHooks(opts) {
     };
 
     const taaibAuth = Object.freeze({ authorize });
-    return { settings, uibuilderHooks, taaibUnicast, taaibAuth, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes, actorFromMsg, createSession } };
+    return { settings, uibuilderHooks, taaibUnicast, taaibAuth, internals: { cfg, buildScaffold, stripRuntime, tenantOf, sessionOf, routes, actorFromMsg, adminActorFromMsg, createSession } };
 }
 
 try {

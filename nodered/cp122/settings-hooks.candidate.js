@@ -41,17 +41,24 @@ function writeReadyMarker(state) {
             procStart = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] || null;
         } catch (_) { /* non-Linux: verification will fail closed */ }
         const hooksSha256 = crypto.createHash('sha256').update(fs.readFileSync(__filename)).digest('hex');
+        // settings.js this process loaded (bind-mounted /data/settings.js). Lets apply-host.sh see
+        // a settings-only change that the running process has not loaded yet.
+        let settingsSha256 = null;
+        try { settingsSha256 = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'settings.js'))).digest('hex'); } catch (_) { /* not present */ }
         const marker = {
             schema: 'taaib.cp122.runtime-ready.v1',
             pid: process.pid,
             procStart,
             writtenAt: new Date().toISOString(),
             hooksSha256,
+            settingsSha256,
             hooksRegistered: state.hooksRegistered === true,
             operatorGateway: state.operatorGateway === true,
             evidenceReaderMapped: state.evidenceReaderMapped === true,
             evidenceReader: state.evidenceReader || null,
             evidenceReaderError: state.evidenceReaderError ? String(state.evidenceReaderError).slice(0, 200) : null,
+            startupAdmin: state.startupAdmin === true,
+            startupStore: state.startupStore === true,
             reason: state.reason ? String(state.reason).slice(0, 200) : null,
         };
         const dst = path.join(__dirname, READY_MARKER);
@@ -66,7 +73,7 @@ function writeReadyMarker(state) {
 module.exports = function registerTaaibCp122HostHooks(settings) {
     const log = (m) => console.log('[taaib-cp122] ' + m);
     const warn = (m) => console.error('[taaib-cp122] ' + m);
-    const ready = { hooksRegistered: false, operatorGateway: false, evidenceReaderMapped: false, evidenceReader: null, evidenceReaderError: null, reason: null };
+    const ready = { hooksRegistered: false, operatorGateway: false, evidenceReaderMapped: false, evidenceReader: null, evidenceReaderError: null, startupAdmin: false, startupStore: false, reason: null };
     try {
         if (!settings || typeof settings !== 'object') throw new Error('settings object required');
         const resolveActor = settings.taaibAddendumResolveActor;
@@ -104,10 +111,27 @@ module.exports = function registerTaaibCp122HostHooks(settings) {
 
         const socketTarget = (msg, actor) => resolveSocketId(msg, actor);
 
+        // Startup Configuration (CP01/CP10, taaib-wp08-foundation node). The foundation node only
+        // answers an actor with verified===true, and the CP01 service only accepts role
+        // 'super_admin' or 'role:tenant_admin'. The P0 resolveActor above has neither field, so
+        // every request was dropped without a reply (browser: "Startup gateway timed out").
+        // settings.js now provides the documented taaibNextgenResolveAdminActor (Keycloak token
+        // only, never the URL fallback) and a candidate-only store. Missing -> fail closed as before.
+        const adminActor = typeof settings.taaibNextgenResolveAdminActor === 'function' ? settings.taaibNextgenResolveAdminActor : null;
+        const hostStore = settings.taaibNextgenStartupStore;
+        const startupStore = hostStore && typeof hostStore.read === 'function' && typeof hostStore.casCandidate === 'function' && typeof hostStore.audit === 'function'
+            ? Object.freeze(Object.assign({}, unmappedStore, { read: hostStore.read, casCandidate: hostStore.casCandidate, audit: hostStore.audit }))
+            : null;
+        ready.startupAdmin = !!adminActor;
+        ready.startupStore = !!startupStore;
+        if (!adminActor) warn('startup configuration: taaibNextgenResolveAdminActor missing in settings.js; panel stays fail-closed');
+        log('startup configuration: admin identity ' + (adminActor ? 'mapped (Keycloak-verified super_admin / tenant_admin)' : 'NOT mapped') +
+            ', candidate store ' + (startupStore ? 'mapped' : 'NOT mapped'));
+
         settings.taaibWp08Foundation = {
-            resolveActor,
+            resolveActor: adminActor || resolveActor,
             resolveTarget: socketTarget,
-            store: unmappedStore,
+            store: startupStore || unmappedStore,
             probe: async () => [],
             cp10ReadOnlyInspect: notMapped('CP10_READ_ONLY_NOT_INSTALLED', 'CP10 host inspect is not mapped'),
         };
