@@ -5,6 +5,8 @@
 // with a local JWKS, and a fake Mongo. No network, Mongo or Node-RED needed.
 //   node --test nodered/cp122/tests/startup-admin-identity.test.js
 // jose is resolved from TAAIB_TEST_DEPS, this folder, the cwd, or the nodered image.
+// Identity only: the automatic host discovery has its own suite (startup-discovery.test.js).
+process.env.TAAIB_STARTUP_DISCOVERY = 'off';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -244,7 +246,7 @@ test('TAAIB_STARTUP_STORE=off: admin gets an explicit CP122_STORE_NOT_MAPPED rep
   assert.equal(t.db.writes.length, 0);
 });
 
-test('CP10 inspect stays fail-closed (not mapped) and is answered, not dropped', async () => {
+test('CP10 inspect with discovery off stays fail-closed (not mapped) and is answered, not dropped', async () => {
   const t = make();
   const c = t.connect(await token('admin-1', SUPER), { vcppsId: 'V-OTHER' });
   const sent = [];
