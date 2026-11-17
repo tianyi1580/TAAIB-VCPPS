@@ -15,7 +15,8 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [architecture.md](architecture.md) | Existing paths, target integration, source bindings, failure behaviour and security |
 | [data-model.md](data-model.md) | Document registry, chunks, vector index, replay and lifecycle |
 | [api.md](api.md) | External contracts, proposed internal interfaces and CLI status |
-| [delivery-plan.md](delivery-plan.md) | Tasks, owners, dependencies, tests, delivery and demo |
+| [delivery-plan.md](delivery-plan.md) | Status by user story and task, in the Iteration Plan's layout: who did what, acceptance criteria |
+| [delivery-plan-detail.md](delivery-plan-detail.md) | Task descriptions, dependencies, sprint exit criteria, tests, handoff package and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
 | [Sprint 1 review records](sprint1/closeout-status.md) | Implementation evidence, review history, local validation and remaining closure work |
 | [sprint2/baseline-trace.md](sprint2/baseline-trace.md) | V-01 code-stage trace and inventory: what actually runs, port gaps, questions for Marek |
@@ -88,7 +89,7 @@ Start only after the Sprint 2 checks remain green at the start of Sprint 3 (11 N
 
 | ID | Current decision | Status / reference |
 |---|---|---|
-| D-01 | Feature branches and reviewed MRs into `georgia-tech/production`; Tiemac merges to `main` and controls live deployment. | delivery-plan §1 |
+| D-01 | Feature branches and reviewed MRs into `georgia-tech/production`; Tiemac merges to `main` and controls live deployment. | delivery-plan-detail §1 |
 | D-02 | Preserve existing routes and request/response contracts; use W-05 golden responses before/after changes. Legacy `/rag/query` gains authorization before serving real documents. | W-05, L-01 |
 | D-03 | Workbench boundary stays in ws-b at `/rag/workbench/*`, behind the existing gateway. Reuse the current app shell and authenticated session. | B-01, U-01b |
 | D-04 | Workbench execution uses the existing seven-module path. **Decided by Tiemac, 31 Oct:** the Seed ports bind or wrap the modules on the existing Agentic path (diagram label ws-c), never clone them; ws-d serves R retrieval and owns none of Buckets, Booster or Enforcement. **Confirmed 3 Nov:** the path is ws-c `AgenticService`; its modules are extended, none created, `/agentic/*` unchanged; ws-b may call ws-c on internal routes the gateway does not expose, provided nothing regresses. | Clarification p.2-4, V-01, V-02, B-02 |
@@ -144,4 +145,4 @@ Current planning authority: client-plan (31 Oct revision), delivery-plan, client
 | Document ingest and scoped retrieval (#5-6) | DOC-01–04, DOC-06, L-01, U-02, QA-1 |
 | Live ERP (#7) | E-01/E-02, deployment binding, evidence and matching rag-audit |
 | No regression (#8) | W-05 baseline, QA-4 and smoke screenshots |
-| Seed DoD / matrix | delivery-plan §5-7; five representative execute paths; Q-08 deviations explicitly pending |
+| Seed DoD / matrix | delivery-plan-detail §5-7; five representative execute paths; Q-08 deviations explicitly pending |
