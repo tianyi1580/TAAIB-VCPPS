@@ -37,8 +37,8 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
       <StatusPill :label="`${redactionCount} REDACTIONS`" :tone="redactionCount ? 'warning' : 'muted'" />
     </template>
     <div class="evidence-toolbar">
-      <input v-model="query" type="search" placeholder="Filter evidence…" />
-      <button v-if="selectedSource" type="button" @click="emit('clear-source-filter')">Source {{ selectedSource }} ×</button>
+      <input v-model="query" type="search" placeholder="Filter evidence…" aria-label="Filter evidence" />
+      <button v-if="selectedSource" type="button" :aria-label="`Clear the source ${selectedSource} filter`" @click="emit('clear-source-filter')">Source {{ selectedSource }} ×</button>
     </div>
     <div v-if="!evidence.length" class="empty-state">No evidence has been returned yet.</div>
     <div v-else-if="!filtered.length" class="empty-state">No evidence matches the current filter.</div>
@@ -49,7 +49,7 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
         class="evidence-card"
         :style="{ '--accent': SOURCE_PRESENTATION[item.source].accent }"
       >
-        <button type="button" class="evidence-card__summary" @click="expanded = expanded === item.evidence_id ? null : item.evidence_id">
+        <button type="button" class="evidence-card__summary" :aria-expanded="expanded === item.evidence_id" :aria-controls="`evidence-details-${item.evidence_id}`" @click="expanded = expanded === item.evidence_id ? null : item.evidence_id">
           <SourceGlyph :source="item.source" :size="34" />
           <div class="evidence-card__copy">
             <div class="evidence-card__titleline">
@@ -65,9 +65,9 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
               <span v-if="item.approval_status">{{ item.approval_status }}</span>
             </div>
           </div>
-          <span class="chevron">{{ expanded === item.evidence_id ? '⌃' : '⌄' }}</span>
+          <span class="chevron" aria-hidden="true">{{ expanded === item.evidence_id ? '⌃' : '⌄' }}</span>
         </button>
-        <div v-if="expanded === item.evidence_id" class="evidence-card__details">
+        <div v-if="expanded === item.evidence_id" :id="`evidence-details-${item.evidence_id}`" class="evidence-card__details">
           <dl>
             <div><dt>Evidence ID</dt><dd><code>{{ item.evidence_id }}</code></dd></div>
             <div><dt>Observed</dt><dd>{{ formatDateTime(item.observed_at) }}</dd></div>
@@ -76,7 +76,7 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
           </dl>
           <div v-if="item.citations.length" class="citations"><b>Citations</b><span v-for="c in item.citations" :key="`${c.source_ref}-${c.page ?? 0}`">{{ c.label }} · {{ c.source_ref }}<template v-if="c.page"> · p.{{ c.page }}</template><a v-if="citationUrl(item, c)" :href="citationUrl(item, c)!" target="_blank" rel="noopener noreferrer">{{ c.page ? `Open page ${c.page}` : 'Open PDF' }}</a></span></div>
           <div v-if="item.gaps.length" class="gaps"><b>Evidence gaps</b><span v-for="g in item.gaps" :key="g">{{ g }}</span></div>
-          <details><summary>Normalized structured data</summary><pre>{{ stringifySafe(item.structured_data) }}</pre></details>
+          <details><summary>Normalized structured data</summary><pre tabindex="0" aria-label="Normalized structured data">{{ stringifySafe(item.structured_data) }}</pre></details>
         </div>
       </article>
     </div>
@@ -86,7 +86,7 @@ const redactionCount = computed(() => props.evidence.filter(x => x.policy_result
 <style scoped>
 .counter { color:#748da1; font-size:8px; }
 .evidence-toolbar { display:flex; gap:7px; margin-bottom:10px; }
-.evidence-toolbar input { flex:1; min-width:0; height:30px; border:1px solid rgba(111,154,187,.22); border-radius:7px; padding:0 9px; outline:0; background:rgba(3,17,30,.68); color:var(--wb-text); font:600 9px/1 var(--wb-font); }
+.evidence-toolbar input { flex:1; min-width:0; height:30px; border:1px solid rgba(111,154,187,.22); border-radius:7px; padding:0 9px; background:rgba(3,17,30,.68); color:var(--wb-text); font:600 9px/1 var(--wb-font); }
 .evidence-toolbar button { border:1px solid rgba(64,208,249,.24); border-radius:7px; padding:0 9px; background:rgba(64,208,249,.07); color:#9edff2; font:700 8px/1 var(--wb-font); cursor:pointer; }
 .empty-state { padding:24px 8px; color:#70889a; text-align:center; font-size:10px; }
 .evidence-list { display:grid; gap:8px; max-height:480px; overflow:auto; padding-right:2px; }

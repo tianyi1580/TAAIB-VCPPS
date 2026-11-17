@@ -159,7 +159,7 @@ onMounted(async () => {
     <div v-if="wb.error.value" class="error-banner" role="alert">
       <strong>Workbench integration message</strong>
       <span>{{ wb.error.value }}</span>
-      <button type="button" @click="wb.clearError">×</button>
+      <button type="button" aria-label="Dismiss message" @click="wb.clearError">×</button>
     </div>
 
     <div v-if="wb.blockedReason.value" class="error-banner" role="alert">{{ wb.blockedReason.value }}</div>

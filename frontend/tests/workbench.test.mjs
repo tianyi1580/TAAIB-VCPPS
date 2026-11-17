@@ -254,3 +254,19 @@ test('unbound policy administration is shown in the governance panel, not as a W
   wb.setContext({ tenant_id: 'tenant-a', vcpps_id: 'line-b' })
   assert.equal(wb.policiesError.value, null)
 })
+
+test('evidence view stays usable by keyboard: no focus outline is removed and the expander reports its state', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs')
+  const root = new URL('../src/modules/five-source-workbench/', import.meta.url)
+  const read = name => readFileSync(new URL(name, root), 'utf8')
+  const components = readdirSync(new URL('components/', root)).filter(name => name.endsWith('.vue')).map(name => `components/${name}`)
+  for (const name of [...components, 'FiveSourceWorkbench.vue', 'styles/workbench.css']) {
+    assert.doesNotMatch(read(name), /outline:\s*(0|none)\b/, `${name} removes the focus outline`)
+    assert.doesNotMatch(read(name), /<(div|span|article|li|tr)\b[^>]*@click/, `${name} has a click handler on an element the keyboard cannot reach`)
+  }
+  assert.match(read('styles/workbench.css'), /:focus-visible/)
+  const inspector = read('components/EvidenceInspector.vue')
+  assert.match(inspector, /class="evidence-card__summary"[^>]*:aria-expanded=/)
+  assert.match(inspector, /type="search"[^>]*aria-label=/)
+  assert.match(read('components/ReplayAuditPanel.vue'), /<label for="workbench-replay-id">/)
+})

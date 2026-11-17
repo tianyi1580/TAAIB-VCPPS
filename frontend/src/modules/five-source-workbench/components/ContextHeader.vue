@@ -21,7 +21,7 @@ const emit = defineEmits<{ (e: 'refresh'): void }>()
 .field { display: grid; gap: 4px; min-width: 0; }
 .field > span { color: #8098aa; font-size: 8px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .field--required > span::after { content: ' •'; color: var(--wb-cyan); }
-input, select { width: 100%; min-width: 0; height: 34px; border: 1px solid rgba(111,154,187,.24); border-radius: 7px; padding: 0 9px; outline: 0; background: rgba(8, 30, 48, .88); color: var(--wb-text); font: 600 10px/1 var(--wb-font); }
+input, select { width: 100%; min-width: 0; height: 34px; border: 1px solid rgba(111,154,187,.24); border-radius: 7px; padding: 0 9px; background: rgba(8, 30, 48, .88); color: var(--wb-text); font: 600 10px/1 var(--wb-font); }
 input:focus, select:focus { border-color: rgba(61,211,255,.62); box-shadow: 0 0 0 2px rgba(61,211,255,.08); }
 input::placeholder { color: #5f778a; }
 select { appearance: auto; }

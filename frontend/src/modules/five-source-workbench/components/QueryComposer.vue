@@ -31,17 +31,18 @@ function onKeydown(event: KeyboardEvent) {
         :value="modelValue"
         :disabled="disabled"
         rows="3"
+        aria-label="Question or operational intent"
         placeholder="Ask an evidence-grounded question about the selected vCPPS context…"
         @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
         @keydown="onKeydown"
       />
       <div class="query-composer__actions">
         <button type="button" class="button button--secondary" :disabled="loading || !canPlan" @click="emit('plan')">
-          <span class="button__icon">◇</span> Preview Source Plan
+          <span class="button__icon" aria-hidden="true">◇</span> Preview Source Plan
         </button>
         <button type="button" class="button button--primary" :disabled="loading || !canRun" @click="emit('run')">
           <span v-if="loading" class="spinner" aria-hidden="true" />
-          <span v-else class="button__icon">▶</span>
+          <span v-else class="button__icon" aria-hidden="true">▶</span>
           {{ loading ? 'Running…' : 'Execute with Evidence' }}
         </button>
       </div>
@@ -55,7 +56,7 @@ function onKeydown(event: KeyboardEvent) {
 .query-composer__label span { color:#dceaf3; font-size:11px; font-weight:800; }
 .query-composer__label small { color:#647e92; font-size:8px; }
 .query-composer__body { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:stretch; }
-textarea { resize:vertical; min-height:74px; max-height:180px; border:1px solid rgba(112,158,191,.24); border-radius:9px; padding:11px 12px; outline:0; background:rgba(2,16,29,.72); color:var(--wb-text); font:500 11px/1.5 var(--wb-font); }
+textarea { resize:vertical; min-height:74px; max-height:180px; border:1px solid rgba(112,158,191,.24); border-radius:9px; padding:11px 12px; background:rgba(2,16,29,.72); color:var(--wb-text); font:500 11px/1.5 var(--wb-font); }
 textarea:focus { border-color:rgba(63,211,255,.55); box-shadow:0 0 0 2px rgba(63,211,255,.06); }
 textarea::placeholder { color:#5f788d; }
 .query-composer__actions { display:flex; flex-direction:column; min-width:164px; gap:8px; justify-content:flex-end; }

@@ -76,7 +76,7 @@ function updateCsv(source: SourceCode, field: 'allowed_roles' | 'allowed_capabil
 .policy-card header span { color:#718a9d; font-size:7px; }
 .policy-card > label,.policy-row label { display:grid; gap:4px; }
 .policy-card label > span { color:#6a8498; font-size:7px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
-input,select { width:100%; min-width:0; height:29px; border:1px solid rgba(111,154,187,.19); border-radius:7px; padding:0 8px; background:rgba(3,17,29,.7); color:#aebfca; outline:0; font:650 8px/1 var(--wb-font); }
+input,select { width:100%; min-width:0; height:29px; border:1px solid rgba(111,154,187,.19); border-radius:7px; padding:0 8px; background:rgba(3,17,29,.7); color:#aebfca; font:650 8px/1 var(--wb-font); }
 input:disabled,select:disabled { opacity:.72; }
 .policy-row { display:grid; grid-template-columns:1fr .7fr; gap:7px; }
 .policy-card footer { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:3px; }
