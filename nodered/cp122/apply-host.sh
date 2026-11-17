@@ -10,6 +10,8 @@
 # after every deploy-application `up -d`.
 #
 # Does not print settings.js, env, or unfiltered logs.
+# Never modifies /data/flows.json or /data/flows_cred.json; it only makes
+# timestamped backups of them first (newest 10 kept).
 set -eu
 
 CONTAINER="${NODERED_CONTAINER:-nodered}"
@@ -88,6 +90,30 @@ rollback_settings() {
         fi
     '
     docker restart "$CONTAINER" >/dev/null
+}
+
+# --- flows protection: runs before any other change inside the container ---
+# The live /data/flows.json is not in GitLab. Keep timestamped copies in the
+# volume (flows_cred.json too, if present) and keep only the newest 10 of each.
+# Contents are never printed; only file names are logged.
+backup_flows() {
+    docker exec -i -u 0 "$CONTAINER" sh -s <<'BACKUP'
+set -eu
+ts=$(date +%Y%m%d%H%M%S)
+keep=10
+for f in /data/flows.json /data/flows_cred.json; do
+    if [ ! -f "$f" ]; then
+        echo "[cp122-apply] flows backup: $f not present, skipped"
+        continue
+    fi
+    cp -p "$f" "$f.bak-$ts"
+    echo "[cp122-apply] flows backup: created $f.bak-$ts"
+    ls -1 "$f".bak-* 2>/dev/null | sort -r | tail -n +$((keep + 1)) | while read -r old; do
+        rm -f "$old"
+        echo "[cp122-apply] flows backup: pruned $old"
+    done
+done
+BACKUP
 }
 
 # --- in-container apply (writes only as root, then chowns to node-red) ---
@@ -251,6 +277,10 @@ valid_flag() {
 }
 
 wait_running
+
+# First action on the host: protect flows.json before anything else.
+log "backing up /data/flows.json (and flows_cred.json) before any change"
+backup_flows || die "flows backup failed; refusing to continue"
 
 if ! docker exec -u 0 "$CONTAINER" test -f "$HOOKS_SRC"; then
     die "baked $HOOKS_SRC missing inside $CONTAINER; rebuild the nodered image"
