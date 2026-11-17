@@ -88,6 +88,54 @@ diag-application:
         section "uibuilder session gate (TAAIB_UIB_URLS) and flows that depend on it (names and counts only)"
         echo "TAAIB_UIB_URLS in container: $(docker exec "$C" printenv TAAIB_UIB_URLS 2>/dev/null || echo "(unset, default plc-logic)")"
         docker exec "$C" node -e 'const f=JSON.parse(require("fs").readFileSync("/data/flows.json","utf8"));const tabs={};for(const n of f)if(n.type==="tab")tabs[n.id]=n.label;const out={};for(const n of f){if(n.type==="uibuilder")console.log("uibuilder url="+n.url+" tab="+(tabs[n.z]||n.z));const s=JSON.stringify(n);for(const k of ["taaibAuth","_client","taaibOperatorGateway","taaibAddendum","taaibGroup2"]){if(s.includes(k)){const t=(tabs[n.z]||"(no tab)")+" :: "+k;out[t]=(out[t]||0)+1;}}}for(const k of Object.keys(out).sort())console.log("nodes referencing "+k+": "+out[k]);' || true
+        section "simulator data inventory (read-only: Mongo shapes and flow node names, no values)"
+        docker exec "$C" node -e 'const f=JSON.parse(require("fs").readFileSync("/data/flows.json","utf8"));const tabs={};for(const n of f)if(n.type==="tab"||n.type==="subflow")tabs[n.id]=n.label||n.name;for(const n of f){if(n.type==="mongodb4-client"||n.type==="mongodb4")console.log(n.type+" | "+(tabs[n.z]||"-")+" | "+(n.name||"")+" | collection="+(n.collection||"")+" op="+(n.operation||"")+(n.dbName?" db="+n.dbName:""));}const keys={};for(const n of f){const s=typeof n.func==="string"?n.func:"";const re=/(global|flow)\.set\(\s*["\x27`]([A-Za-z0-9_.$-]{1,60})/g;let m;while((m=re.exec(s)))keys[(tabs[n.z]||"-")+" :: "+m[1]+"."+m[2]]=1;}for(const k of Object.keys(keys).sort())console.log("context set: "+k);' || true
+        docker exec -i "$C" node - <<'PROBE' || true
+      // read-only shape probe: keys, types and counts only; values only for whitelisted enum-like keys
+      const path = require('path');
+      let mp = null;
+      for (const b of ['/usr/src/node-red/node_modules/node-red-contrib-mongodb4', '/usr/src/node-red/node_modules', '/data/node_modules']) { try { mp = require.resolve('mongodb', { paths: [b] }); break; } catch (e) {} }
+      if (!mp) { console.log('mongodb driver not found'); process.exit(0); }
+      const { MongoClient } = require(mp);
+      const uri = process.env.TAAIB_MONGO_URI || '';
+      if (!uri) { console.log('TAAIB_MONGO_URI not set'); process.exit(0); }
+      const SHOW = new Set(['status', 'unit', 'type', 'dataType', 'kind', 'direction', 'sensorType', 'actuatorType', 'valueType', 'protocol', 'mode']);
+      function shape(v, d, k) {
+        if (v === null || v === undefined) return String(v);
+        if (typeof v === 'number') return 'num';
+        if (typeof v === 'boolean') return 'bool';
+        if (typeof v === 'string') return SHOW.has(k) && v.length <= 40 ? 'str=' + JSON.stringify(v) : 'str';
+        if (v instanceof Date) return 'date';
+        if (v && v._bsontype) return v._bsontype;
+        if (Array.isArray(v)) return v.length ? ['arr' + v.length, d > 0 ? shape(v[0], d - 1, k) : '…'] : 'arr0';
+        if (d <= 0) return '{' + Object.keys(v).length + ' keys}';
+        const o = {}, ks = Object.keys(v);
+        ks.slice(0, 40).forEach((kk, i) => { o[i < 3 || ks.length <= 40 ? kk : kk] = shape(v[kk], d - 1, kk); });
+        if (ks.length > 40) o['…'] = (ks.length - 40) + ' more keys';
+        return o;
+      }
+      (async () => {
+        const c = new MongoClient(uri, { serverSelectionTimeoutMS: 5000, appName: 'taaib-cp122-diag-ro', readPreference: 'secondaryPreferred' });
+        await c.connect();
+        try {
+          const db = c.db(process.env.TAAIB_MONGO_DB || 'vcpps');
+          const v = db.collection('vcpps'), st = db.collection('vcpps_states');
+          const byStatus = await v.aggregate([{ $group: { _id: '$payload.status', n: { $sum: 1 } } }]).toArray();
+          console.log('vcpps docs by payload.status: ' + JSON.stringify(byStatus.map((x) => [x._id, x.n])));
+          console.log('vcpps_states docs: ' + await st.estimatedDocumentCount());
+          const doc = await v.find({ 'payload.status': 'running' }).sort({ _id: -1 }).limit(1).next();
+          if (!doc) { console.log('no running vcpps'); return; }
+          console.log('running vcpps document shape (payload, depth 7):');
+          console.log(JSON.stringify(shape(doc.payload, 7, 'payload'), null, 1).slice(0, 12000));
+          const s = await st.findOne({ vcppsId: doc.payload.vcppsId }, { projection: { _id: 0 } });
+          if (!s) { console.log('no vcpps_states doc for it'); return; }
+          console.log('vcpps_states shape (depth 6):');
+          console.log(JSON.stringify(shape(s, 6, 'states'), null, 1).slice(0, 8000));
+          const ts = (s.lastUpdated && Date.parse(s.lastUpdated)) || 0;
+          console.log('vcpps_states lastUpdated age seconds: ' + (ts ? Math.round((Date.now() - ts) / 1000) : 'n/a'));
+        } finally { await c.close(); }
+      })().catch((e) => console.log('probe error: ' + (e && e.code || '') + ' ' + String(e && e.message || e).replace(/\/\/[^@\s]*@/g, '//***@')));
+      PROBE
         section "/data/settings.js (hash, CP12.2 require line, host hooks marker)"
         docker exec "$C" sh -c 'sha256sum /data/settings.js; stat -c "%s bytes" /data/settings.js; echo "cp122 require lines: $(grep -c "cp122/settings-hooks" /data/settings.js)"; grep -n "cp122/settings-hooks" /data/settings.js; echo "createTaaibHostHooks present: $(grep -c createTaaibHostHooks /data/settings.js)"; ls -la /data/settings.js.pre-* 2>/dev/null || true' || true
         section "/data/cp122 vs baked /opt/taaib-cp122"
