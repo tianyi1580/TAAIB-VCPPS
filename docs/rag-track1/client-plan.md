@@ -96,7 +96,7 @@ These cover the remaining Track 1 requirements. They start in this order once th
 
 | ID | Stretch goal | Owner | Depends on |
 |---|---|---|---|
-| S1 | Document approval from the UI (the Seed governance views themselves are MVP task U-03) | Bohan + Tianyi | U-03, Q-03 |
+| S1 | Document approval from the UI (the Seed governance views themselves are MVP task U-03). The Workbench shows the upload source (ERP or vCPPS), the approval status and the approver of each document, read from the platform; the approve action follows once the document API returns the approval fields | Bohan + Tianyi | U-03, Q-19 |
 | S2 | All 100 matrix questions in execute mode on the deployed stack, with reviewed waivers | Tianyi | DEP-01, E-02 |
 | S3 | OCR for scanned PDFs (OpenDataLoader hybrid mode, local), so scanned manuals are indexed instead of failing | Bohan | DOC-01 |
 | S4 | Performance and observability: latency and concurrency of search and execute, MongoDB and Qdrant load, logs in the platform's existing format | Niki | DEP-01 |
@@ -167,6 +167,7 @@ We follow the Track 1 acceptance criteria of Kickoff p.80 and the definition of 
 | Q-10 | May the embeddings image download its model from Hugging Face at build time, pinned to one revision? | 11 Nov |
 | Q-04 | Approved text manuals for 3 demo vCPPS (testing already uses our synthetic corpus) | Sprint 3 |
 | Q-13 | May real client documents be processed on team laptops for local testing? (Kickoff p.130 #06) | Before documents are shared |
-| Q-03 | Who approves a document for AI use? We propose a tenant admin, recorded in our registry. | Sprint 2 |
+| Q-03 | Who approves a document for AI use? | Answered 16 Nov: a Tenant Admin, in the platform; the document API will return the approval, the approver's role and the approver |
+| Q-19 | Should an approval made in the Workbench write back to the platform, so there is one record? That needs a write endpoint on the document API and the Admin role in `/user-context`. | Before the approve action is built |
 | Q-11 | Replay retention is ours to choose (3 Nov); we propose 90 days under Q-16. | With Q-16 |
 | Q-08 | Confirmation of the stretch order in section 2 and of the deviations in 3.3 | Sprint 2 |

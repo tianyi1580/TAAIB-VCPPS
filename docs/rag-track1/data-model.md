@@ -43,8 +43,11 @@ This file defines the identifiers, MongoDB collections, Qdrant collection, parsi
 | `status` | enum | yes | `registered` \| `parsing` \| `parsed` \| `indexing` \| `indexed` \| `failed` \| `unsupported` \| `superseded` \| `retired` (§6) |
 | `failure` | object | when failed | `{stage: download\|parse\|chunk\|embed\|index, code, message}`. Codes: `PARSE_EMPTY`, `PARSE_ERROR`, `LIMIT_EXCEEDED`, `EMBED_ERROR`, `INDEX_ERROR`, `DOWNLOAD_ERROR` |
 | `approval_status` | enum | yes | `pending` (default) \| `approved` \| `rejected` |
-| `approved_by`, `approved_at` | string / date | when approved | |
-| `confidentiality` | enum | yes | `internal` (default). Preserve the classification; E-02 checks ERP `knowledge-governance` AI-eligibility in the MVP. Approval authority remains Q-03. |
+| `approved_by`, `approved_at` | string / date | when approved | The approver's user ID or name |
+| `approved_by_role` | string | when known | `admin` today; more roles later. Empty for approvals given by the ingestion command, which cannot check a role |
+| `approval_source` | enum | when approved | Where the approval was recorded: `platform` (document API), `erp` (`knowledge-governance`), `ingest_cli` (interim, test data) |
+| `source_system` | enum | yes | Where the document was uploaded: `vcpps` (attached to the AAS, default) or `erp` |
+| `confidentiality` | enum | yes | `internal` (default). Preserve the classification; E-02 checks ERP `knowledge-governance` AI-eligibility in the MVP. |
 | `page_count`, `chunk_count` | int | after parse / index | |
 | `parser` | object | after parse | `{name: "opendataloader-pdf", version}` |
 | `embedding_model` | string | after index | e.g. `BAAI/bge-small-en-v1.5@<revision>` |
@@ -214,8 +217,8 @@ stateDiagram-v2
 ```
 
 - **Retrievable** means `status = indexed` (cards `active`) **and** `approval_status = approved`. Nothing else can be retrieved.
-- **Approval authority** is pending Q-03: the proposed tenant-admin registry decision must be reconciled with ERP `knowledge-governance` metadata in E-02. Registry approval alone must not override a known AI-ineligible/prohibited policy result. UI approval is stretch S1.
-- **Approval** is independent of indexing. A pending document can be fully indexed, but it stays invisible to search until approved. The planned DOC-04 `rag-ingest approve` command updates the document, its cards and its Qdrant payloads together.
+- **Approval authority** (Tiemac, 16 Nov): a Tenant Admin. For documents attached to the AAS the platform records the approval and the document API returns the flag, the approver's role and the approver. For ERP documents, ERP `knowledge-governance` decides (E-02). The registry mirrors these and never overrides a known AI-ineligible or prohibited result. AAS documents are not assumed to exist in the ERP; both sources are collected by vCPPS ID. The approve action in the Workbench is stretch S1 (Q-19).
+- **Approval** is independent of indexing. A pending document can be fully indexed, but it stays invisible to search until approved. The DOC-04 `rag-ingest approve` command updates the document, its cards and its Qdrant payloads together; it and `sync --approve` are interim tools for test data until the platform flag is available.
 - **Overwrite in BaSyx.** BaSyx keeps no history, so when the content hash for a slot changes, the old version is superseded **immediately**. If the new version then fails, that slot has no retrievable document, and the status list shows `failed`. We never serve the replaced file's content as current.
 - **Retirement.** A slot that disappears from the vcpps-api document list on the next `sync` is retired.
 

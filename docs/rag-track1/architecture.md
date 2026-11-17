@@ -88,7 +88,7 @@ This is the B-02/B-03 behavioural sequence. It does not prescribe internal endpo
 | R | Shared `KnowledgeRepository`, scoped Qdrant search and MongoDB full-card fetch | MVP DOC-03/04/06; only approved active records. |
 | E | ERP `/handshake`, scoped modules/resources, `/context`, `/changes`, `/rag-audit` | MVP E-01/E-02; Q-07, contract 1.1 / ERP 8.5.2. |
 
-ERP startup verifies contract/release (fail closed), builds an allowed-resource registry and excludes PROHIBITED resources. LIVE resources are read close to reasoning time; INDEX resources respect freshness budgets and the change feed. Preserve `realityClass`, freshness and authoritative source; never substitute hypothetical evidence for actual business state. Check `knowledge-governance` metadata for document AI-eligibility (approval authority pending Q-03).
+ERP startup verifies contract/release (fail closed), builds an allowed-resource registry and excludes PROHIBITED resources. LIVE resources are read close to reasoning time; INDEX resources respect freshness budgets and the change feed. Preserve `realityClass`, freshness and authoritative source; never substitute hypothetical evidence for actual business state. Check `knowledge-governance` metadata for document AI-eligibility (approval authority: Tenant Admin, see data-model §6).
 
 Selected but unbound capabilities remain `SOURCE_NOT_BOUND`, a visible gap. All five sources are planned MVP work; an unbound state does not redefine the scope. Seed ERP simulator output must be labelled and must not be claimed as live acceptance.
 

@@ -53,6 +53,22 @@ Source: `Client Files/TAAIB-vCPPS_Team6347_Architecture_Clarification.pdf`, in r
 
 Work: DG-01 to DG-03 below; D-01 now depends on DG-01. Live-host check: Q-18.
 
+## Document approval for AI use, 16 Nov
+
+Tiemac's answer to Q-03 (Teams, 16 Nov):
+
+- **Who approves.** A user with the tenant **Admin** role. The role comes from the session user running the selected vCPPS. Today any user who creates front-end scaffolding can upload documents, and every upload is available to AI through the document API.
+- **Platform change (Zayn).** A Tenant Admin view of the documents attached to a scaffolding / AAS, with a checkbox to approve a document for AI use. The document API will also return (a) approved for AI, (b) the approver's role (Admin only for now, more roles later), (c) the approver's user ID or name.
+- **Two document sources.** AAS manuals are operational manuals tied to an asset, process, SKU or PLC. They are not necessarily in the ERP. Capture documents by **vCPPS ID** and account for both sources, ERP and vCPPS.
+- **Workbench.** Tiemac prefers the approve action to sit in the Workbench as well, because it gives a verifiable, trackable audit of the AI's sources.
+
+What this changes for us:
+
+- The platform is the approval authority for AAS documents; ERP `knowledge-governance` is the authority for ERP documents. We read both and keep no approval authority of our own. A document with no approval record is not searchable.
+- The register records where a document was uploaded (`source_system`), who approved it, the approver's role, and where the approval was recorded (`approval_source`).
+- `sync --approve` and the `approve` command (DOC-04) are interim tools for test data until the platform flag exists.
+- Open with Tiemac (Q-19): whether a Workbench approval writes back to the platform, which needs a write endpoint and the Admin role in `/user-context`.
+
 ## Findings from the local run, 12 Nov
 
 Local stack on `9be8263` with synthetic data and the Tiemac answer model. The four commits after it (telemetry validation, ERP integration) passed CI and have not been run locally.
@@ -201,7 +217,7 @@ Same list as the client plan. Track 2 is dropped, and ERP live data moved into S
 
 | ID | Stretch goal | Owner | Depends on |
 |---|---|---|---|
-| S1 | Document approval from the UI (the Seed governance views moved into the MVP as U-03 on 27 Oct) | Bohan + Tianyi | U-03, Q-03 |
+| S1 | Document approval from the UI (the Seed governance views moved into the MVP as U-03 on 27 Oct). Q-03 answered 16 Nov: Tenant Admin approves, the platform records it, and the action should also sit in the Workbench. **Read-only part done 16 Nov, local, not pushed**: the register keeps `source_system`, `approved_by_role` and `approval_source`; the Documents panel shows the upload source and who approved each document. Open: reading the platform flag (waits for the document API update), ERP documents as a second source, the approve action (Q-19) | Bohan + Tianyi | U-03, Q-19, document API update |
 | S2 | All 100 matrix questions in execute mode on the deployed stack, with reviewed waivers (HTTP harness ready on `feature/tianyi-sprint3-hardening-qa`: `scripts/track1-review/run_full_matrix_execute.py --base-url ...`) | Tianyi | DEP-01, E-02 |
 | S3 | OCR for scanned PDFs (OpenDataLoader hybrid mode, local). **Code done 16 Nov, local, not pushed**: `INGEST_OCR_URL` (off by default), optional `rag-ocr` service in the local stack, `parser.ocr` on the document record, `OCR_ERROR` failure code; 72 tests pass and the scanned fixture is indexed end to end. The Documents panel shows "OCR text" (ws-d register field `ocr`). Open: the mark on citations | Bohan | DOC-01 |
 | S4 | Performance and observability: latency and concurrency of search and execute, MongoDB and Qdrant load, logs in the platform's format (Seed known limitations §11-12) | Niki | DEP-01 |
@@ -355,7 +371,7 @@ Team requirements covered by the MVP: R-05-R-08 (context), R-18-R-23 (document R
 
 ## Revision history
 
-- **16 Nov 2026.** US8 done and S3 (OCR) code done locally; statuses updated.
+- **16 Nov 2026.** Tiemac answered Q-03 (document approval for AI use); see the section of 16 Nov. S1 updated, Q-19 added. S3 (OCR) code done locally.
 - **12 Nov 2026.** Split in two: [delivery-plan.md](delivery-plan.md) now follows the Iteration Plan (user stories and tasks with status); this file keeps the task detail. Owners in §2 and §3 changed to who did the work. Branch at `2cbc034`.
 - **11 Nov 2026.** `georgia-tech/production` includes `9ebb3f2` plus `feature/tianyi-sprint3-hardening-qa` merged onto the branch (D-01, DG-02, DG-03, U-02, U-03, U-04, `DEP-01` startup fail-fast, `15/15` `MIG-15/16` model contracts, `W-01` zero-`UNKNOWN` license inventory, and `QA-3`/`S2` 100-row HTTP plan+execute harness; CI green; not on `main`).
 - **31 Oct 2026.** Status (`georgia-tech/production` at `647b213`). Revised on 31 Oct after Tiemac's architecture clarification (`Client Files/TAAIB-vCPPS_Team6347_Architecture_Clarification.pdf`), which answers our questions on the seven-module binding and on RAG and replay storage; see the next section. Earlier revision on 27 Oct after Dr. Treasure's Teams comments: the Seed code set must be used end to end (it is "pluggable but not playable", so we make it playable inside the existing code base), and the ERP handoff is the developer package described in the ERP Source-5 RAG API Integration Guide, Version 2 (`Client Files/TAAIB-vCPPS_Platform-ERP-Source5-RAG-API-GT-Track1-Development-Guide-Version2.pdf`). Earlier revision on 23 Oct after three reviews: the comparison with the Seed and Workbench v2 handoff files, the client feedback after the 22-23 Oct weekly meeting, and a final check against the Track 1 acceptance criteria (Kickoff p.80). The client plan was exported as `Track1_Delivery_Plan_2026-10-23_v5`.
