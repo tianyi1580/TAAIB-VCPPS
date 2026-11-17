@@ -25,7 +25,7 @@ class TaaibStartupConfiguration extends HTMLElement {
  request(operation,extra={}){
   return new Promise((resolve,reject)=>{
    const id='ng01.'+Math.random().toString(36).slice(2)+'.'+Date.now().toString(36);
-   const timeout=setTimeout(()=>{this.pending.delete(id);reject(new Error('Startup gateway timed out; no authorization or readiness assumed'));},15000);
+   const timeout=setTimeout(()=>{this.pending.delete(id);reject(new Error('Startup gateway timed out (no reply in 15 s); no authorization or readiness assumed. The server answers only a Keycloak-verified session: log in again or reload this page if it has been open for more than 1 hour.'));},15000);
    this.pending.set(id,p=>{
     clearTimeout(timeout);if(!p.ok)return reject(Object.assign(new Error(p.error?.message||'Request denied'),{code:p.error?.code||'DENIED'}));
     resolve(p.result);
@@ -297,7 +297,7 @@ class TaaibStartupConfiguration extends HTMLElement {
  }
  async load(){if(this.busy)return;
   try{const d=await this.request('read');this.allowed=true;this.data=d;this.error='';this.draw();}
-  catch(e){this.allowed=false;this.data=null;this.error=e.message||'Not authorized / not mapped';this.draw();}
+  catch(e){this.allowed=false;this.data=null;this.error=e?.code==='FORBIDDEN'?'FORBIDDEN: only a Keycloak-verified platform super admin or the tenant admin of this vCPPS can open Startup Configuration.':e?.code==='CP122_STORE_NOT_MAPPED'?'CP122_STORE_NOT_MAPPED: the startup candidate store is not mapped on this host.':((e?.code&&e.code!=='DENIED'?e.code+': ':'')+(e?.message||'Not authorized / not mapped'));this.draw();}
  }
  async action(op){if(this.busy)return;this.busy=true;this.error='';this.draw();
   try{
