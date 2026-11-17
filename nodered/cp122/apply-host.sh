@@ -72,7 +72,11 @@ try {
     } catch (_) { out(false, 'marker pid ' + m.pid + ' is not running (stale marker from an earlier start)'); }
     const start = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
     if (start !== m.procStart) out(false, 'marker pid ' + m.pid + ' was reused by another process (stale marker)');
-    if (!/node-red[\/]red\.js/.test(cmd)) out(false, 'marker pid ' + m.pid + ' is not the node-red runtime (stale marker)');
+    // The runtime renames itself (process.title) so cmdline reads 'node-red';
+    // accept that or the plain node .../node-red/red.js form. The healthcheck
+    // process (node /healthcheck.js) never matches.
+    const c = cmd.trim();
+    if (!(/^node-red(\s|$)/.test(c) || /[\/]node-red[\/]red\.js(\s|$)/.test(c))) out(false, 'marker pid ' + m.pid + ' is not the node-red runtime (stale marker)');
     const sha = crypto.createHash('sha256').update(fs.readFileSync(dir + '/settings-hooks.candidate.js')).digest('hex');
     if (sha !== m.hooksSha256) out(false, 'running process loaded an older hooks file (restart required)');
     if (m.hooksRegistered !== true) out(false, 'hooks not registered: ' + (m.reason || 'unknown'));

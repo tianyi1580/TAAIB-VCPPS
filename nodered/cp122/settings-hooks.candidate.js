@@ -22,6 +22,7 @@ const READY_MARKER = '.runtime-ready.json';
 // load settings.js (the image HEALTHCHECK runs `node /healthcheck.js`, which
 // requires /data/settings.js every 30 s); they must not overwrite it.
 function isNodeRedRuntime() {
+    if (process.title === 'node-red') return true; // e.g. a hot reload after start
     const candidates = [require.main && require.main.filename, process.argv && process.argv[1]];
     return candidates.some((p) => typeof p === 'string' && /[\\/]node-red[\\/]red\.js$/.test(p));
 }

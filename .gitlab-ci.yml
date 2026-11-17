@@ -71,6 +71,7 @@ diag-application:
         docker inspect --format 'Healthcheck={{if .Config.Healthcheck}}{{json .Config.Healthcheck.Test}} every {{.Config.Healthcheck.Interval}}{{else}}none{{end}}' "$C" || true
         docker exec "$C" sh -c 'for p in /proc/[0-9]*; do [ -r "$p/cmdline" ] || continue; c=$(tr "\000" " " < "$p/cmdline" 2>/dev/null | cut -c1-160); [ -n "$c" ] && echo "pid=${p#/proc/} $c"; done' || true
         docker exec "$C" sh -c 'awk "\$5 == \"/data/settings.js\" {print \"settings.js mount:\", \$4, \$5, \$9}" /proc/self/mountinfo; echo "settings.js mounts: $(awk "\$5 == \"/data/settings.js\"" /proc/self/mountinfo | wc -l)"; stat -c "%U:%G %a %n" /data/cp122 /data/cp122/* /data/cp122/.runtime-ready.json 2>/dev/null' || true
+        docker exec "$C" sh -c 'grep -n "red.js" /usr/src/node-red/entrypoint.sh /usr/src/node-red/package.json 2>/dev/null | cut -c1-200' || true
         section "CP12.2 runtime readiness marker (written by the running Node-RED process)"
         docker exec "$C" sh -c 'cat /data/cp122/.runtime-ready.json 2>/dev/null || echo "no marker yet (written on next Node-RED start with the new hooks)"' || true
         if [ -n "$started" ]; then
