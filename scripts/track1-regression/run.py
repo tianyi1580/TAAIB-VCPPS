@@ -46,6 +46,10 @@ class FixedDatetime(datetime):
 
 def capture():
     from fastapi.testclient import TestClient
+    import asyncio
+    import httpx
+    from types import SimpleNamespace
+    from taaib_workbench.integration.ws_a_security import WsASecurity
     load('track1_wsd', ROOT / 'services/ws-d-knowledge-rag/__init__.py', True)
     ws_d = importlib.import_module('track1_wsd.app')
     ws_b = load('track1_wsb', ROOT / 'services/ws-b-knowledge-rag/app.py')
@@ -61,6 +65,20 @@ def capture():
         for name, module in list(sys.modules.items()):
             if name.startswith(('app.agentic', 'app.rag.', 'track1_wsd')) and getattr(module, 'datetime', None) is datetime:
                 stack.enter_context(patch.object(module, 'datetime', FixedDatetime))
+        # Synthetic host boundary only; keep real session/membership validation.
+        def host_session(request):
+            if request.url.path == '/api/session':
+                return httpx.Response(200, json={'authenticated': True, 'userId': 'operator-w05',
+                    'tenantId': 'tenant-w05-a', 'tenantSource': 'token_claim'})
+            if request.url.path == '/api/vcpps-list':
+                return httpx.Response(200, json={'source': 'live', 'items': [
+                    {'id': line, 'tenant_id': 'tenant-w05-a'} for line in ['line-w05-01', 'line-w05-02']]})
+            raise AssertionError('Unexpected host path')
+        host_client = httpx.AsyncClient(transport=httpx.MockTransport(host_session))
+        stack.callback(lambda: asyncio.run(host_client.aclose()))
+        security = WsASecurity(client=host_client)
+        stack.enter_context(patch.object(ws_b.app.state, 'workbench_services',
+            SimpleNamespace(identity=security, context_authorizer=security), create=True))
         dc = stack.enter_context(TestClient(ws_d.app))
 
         def local_runtime(method, path, payload=None):
@@ -77,7 +95,10 @@ def capture():
                 # Reset mutable stores between cases; exercise the real services/orchestrators.
                 ws_d.orchestrator = ws_d.RAGOrchestrator()
                 ws_c.service = AgenticService()
-                response = (bc if case['service'] == 'ws-b' else cc).post(case['path'], json=case['request'], headers=case['headers'])
+                headers = dict(case['headers'])
+                if case['service'] == 'ws-b' and headers.get('X-TAAIB-User-ID'):
+                    headers['X-Forwarded-Email'] = 'operator@example.invalid'
+                response = (bc if case['service'] == 'ws-b' else cc).post(case['path'], json=case['request'], headers=headers)
             records.append({'case': case['name'], 'status': response.status_code, 'response': response.json()})
     return {'mode': 'offline-real-routes-mock-document-repository-llm-down', 'cases': records}
 
