@@ -81,7 +81,9 @@ try {
     if (sha !== m.hooksSha256) out(false, 'running process loaded an older hooks file (restart required)');
     if (m.hooksRegistered !== true) out(false, 'hooks not registered: ' + (m.reason || 'unknown'));
     if (m.operatorGateway !== true) out(false, 'operator gateway not registered: ' + (m.reason || 'unknown'));
-    out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' : 'NOT mapped'));
+    // A reader that the hooks tried to map but could not is a failed deploy (older markers lack the field).
+    if (m.evidenceReaderError) out(false, 'evidence reader failed to register: ' + String(m.evidenceReaderError).slice(0, 160));
+    out(true, 'pid=' + m.pid + ' loadedAt=' + m.writtenAt + ' hooks=' + sha.slice(0, 12) + ' operatorGateway=registered evidenceReader=' + (m.evidenceReaderMapped ? 'mapped' + (m.evidenceReader ? ' (' + m.evidenceReader + ')' : '') : 'NOT mapped'));
 } catch (e) { out(false, 'check error: ' + String((e && e.message) || e).slice(0, 200)); }
 NODE
 }

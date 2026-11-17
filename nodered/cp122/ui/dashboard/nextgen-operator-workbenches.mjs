@@ -18,6 +18,8 @@ const table=(columns,rows,empty='No records in this authorized snapshot.')=>{
  return `<div class="table-scroll"><table><thead><tr>${columns.map(x=>`<th scope="col">${esc(x[0])}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${columns.map(x=>`<td>${x[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 };
 const safeAttr=x=>esc(x);
+// Records from the CP12.2 simulation evidence reader carry these provenance markers.
+const isSimulation=(m)=>m?.aasRevision==='SIMULATION-UNAPPROVED'&&m?.commitVerified!==true;
 const current=(s)=>{const m=s?.meta;if(!m?.canAnimate||m.stale||m.source!=='HOST_COMMITTED'||m.commitVerified!==true)return false;const observed=Date.parse(m.observedAt);return Number.isFinite(observed)&&Date.now()-observed<=Math.max(1000,Math.min(120000,Number(m.maxAgeMs)||15000));};
 function title(heading,subtitle){return `<div class="section-heading"><div><h2>${esc(heading)}</h2><p>${esc(subtitle)}</p></div></div>`;}
 function compact(r,fields){return fields.filter(f=>r[f]!==undefined).map(f=>`${f}: ${typeof r[f]==='number'?fmt(r[f]):esc(r[f])}`).join(' · ');}
@@ -151,9 +153,10 @@ class TaaibOperatorWorkbench extends HTMLElement{
  renderContent(){if(!this.manifest)return noData(this.error||'Evidence unavailable / not mapped.');
   if(!this.areaId)return noData('There are no authorized process areas in the scoped plant evidence manifest.');
   if(!this.viewData)return noData(this.error||'Awaiting source-verified evidence.');
-  const s=this.viewData,meta=s.meta||{},motion=this.connected&&this.status==='READY'&&current(s)&&!this.motionOff&&!this.paused&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  return `<div class="context"><div><small>Data source</small><strong>${esc(meta.source)}</strong></div><div><small>Lifecycle</small>${pill(meta.lifecycle)}</div><div><small>AAS revision</small><strong>${esc(meta.aasRevision)}</strong></div><div><small>Committed sequence</small><strong>${esc(meta.epoch)}/${esc(meta.sequence)}</strong></div><div><small>Observed at</small><strong>${esc(meta.observedAt)}</strong></div><div><small>Freshness</small>${pill(meta.stale?'STALE':'CURRENT')}</div></div>
+  const s=this.viewData,meta=s.meta||{},sim=isSimulation(meta),motion=this.connected&&this.status==='READY'&&current(s)&&!this.motionOff&&!this.paused&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return `<div class="context"><div><small>Data source</small><strong>${esc(meta.source)}</strong></div><div><small>Lifecycle</small>${pill(meta.lifecycle)}</div><div><small>AAS revision</small><strong>${esc(meta.aasRevision)}</strong></div><div><small>Committed sequence</small><strong>${sim?'none (simulation)':`${esc(meta.epoch)}/${esc(meta.sequence)}`}</strong></div><div><small>Observed at</small><strong>${esc(meta.observedAt)}</strong></div><div><small>Freshness</small>${pill(meta.stale?'STALE':'CURRENT')}</div></div>
   ${meta.stale?'<p class="banner warn">This evidence is stale. Flow animation is stopped. Historical values are not presented as live.</p>':''}
+  ${sim?`<p class="banner warn" data-simulation="1"><strong>SIMULATION · UNAPPROVED</strong> — read-only values from the running vCPPS simulator (PLC Logic), last written ${esc(meta.observedAt)}. Not plant evidence: no approved AAS revision, commit or run sequence exists, nothing is verified, and flow motion stays off.</p>`:''}
   ${meta.source==='NONLIVE_TEST'?'<p class="banner warn">NONLIVE TEST DATA — not independently validated plant evidence.</p>':''}
   ${V_RENDER[this.view]({...s.record,meta},motion)}
   ${renderExtendedView(this.view,{...s.record,meta},motion)}`;
