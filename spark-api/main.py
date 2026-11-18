@@ -294,6 +294,8 @@ def chat_completions(req: ChatRequest):
             raise HTTPException(status_code=503, detail=result)
 
         return {"result": result}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("chat_completions failed: %s\n%s", e, traceback.format_exc())
         if os.getenv("DEBUG_SPARK_API", "").lower() in ("1", "true", "yes"):
