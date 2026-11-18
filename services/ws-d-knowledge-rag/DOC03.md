@@ -16,7 +16,7 @@ names fail startup. A failed real dependency never falls back to the mock reposi
 | QDRANT_URL | http://qdrant:6333 |
 | QDRANT_COLLECTION | rag_chunks__bge_small_en_v1_5__384 |
 | EMBEDDINGS_URL | http://embeddings:8080 |
-| RAG_TOP_K | 5 |
+| RAG_TOP_K | 5 (1..20: every passage goes into the answer prompt) |
 | RAG_MIN_SCORE | 0.35 (untuned; DOC-06 owns evaluation) |
 | RAG_HTTP_TIMEOUT_SECONDS | 5 |
 

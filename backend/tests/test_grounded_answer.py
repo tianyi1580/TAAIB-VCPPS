@@ -222,6 +222,26 @@ def test_existing_llm_call_keeps_its_system_message(service):
     assert post.call_args.kwargs["json"]["messages"][0]["content"] == service._SYSTEM_MESSAGE
 
 
+@pytest.mark.parametrize("text", [
+    "Error calling LLM: 400 Client Error: Bad Request for url: http://model/v1/chat/completions",
+    "Error: empty choices: {}",
+    "Echo: system: You are...\nuser: prompt",
+])
+def test_proxy_failure_text_is_not_taken_as_an_answer(service, text):
+    with patch("backend.app.agentic_service.requests.post", return_value=_llm_response(text)):
+        with pytest.raises(RuntimeError):
+            service._call_llm("prompt")
+        result = service.compose_workbench_answer("How to start?", "tenant-a", "line-01", [passage()], [])
+    assert result["outcome"] == "extractive"
+    assert [gap["code"] for gap in result["gaps"]] == ["LLM_UNAVAILABLE"]
+    assert "Bad Request" not in str(result)
+
+
+def test_an_answer_about_errors_is_still_an_answer(service):
+    with patch("backend.app.agentic_service.requests.post", return_value=_llm_response("Error code E42 means a blocked filter [1].")):
+        assert service.compose_workbench_answer("What is E42?", "tenant-a", "line-01", [passage()], [])["outcome"] == "answered"
+
+
 def test_certificate_failure_uses_extractive_fallback_without_insecure_retry(service, monkeypatch):
     import requests
     from backend.app import agentic_service

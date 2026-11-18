@@ -134,6 +134,12 @@ class RepositoryTests(unittest.TestCase):
         with patch.object(self.repo.documents, "find", return_value=[bad_parent]):
             self.assertEqual(self.repo.get_cards(["chunk-1"], SCOPE), [])
 
+    def test_configured_top_k_is_bounded_by_the_answer_prompt(self):
+        self.assertEqual(Settings(top_k=20).top_k, 20)
+        for value in (0, 21, 100):
+            with self.assertRaises(ValueError):
+                Settings(top_k=value)
+
     def test_configured_top_k_and_score_are_used(self):
         with patch.object(self.repo, "settings", Settings(top_k=3, min_score=.9)):
             result = self.repo.search("q", SCOPE)

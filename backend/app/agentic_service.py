@@ -40,6 +40,16 @@ from .rag.agentic_helpers_utils import AgenticHelpersUtils
 
 # LLM API Configuration
 LLM_API_URL = os.getenv("LLM_API_URL", "https://llm-api.tiemac.com/v1/chat/completions")
+# Texts the LLM proxy returns with HTTP 200 when the model call failed, or when it has no
+# model configured and echoes the prompt back.
+_LLM_PROXY_FAILURE_PREFIXES = (
+    "Error calling LLM:", "Error: empty choices:", "Error: no message.content:",
+    "Error: install requests on Spark workers", "Echo: system:", "Echo: user:",
+)
+
+
+class LLMProxyError(RuntimeError):
+    """The LLM proxy answered, but with a failure instead of model output."""
 LLM_API_TOKEN = os.getenv("LLM_API_TOKEN", "")
 
 # Broad operator questions are allowed for demo/operator usability. Set this
@@ -2466,7 +2476,12 @@ class AgenticService:
             # Try multiple response formats
             if "result" in result:
                 # Simple format: {"result": "..."}
-                return result["result"]
+                text = result["result"]
+                if isinstance(text, str) and text.startswith(_LLM_PROXY_FAILURE_PREFIXES):
+                    # The LLM proxy reports upstream failures (prompt too long, model down) as
+                    # HTTP 200 with the error in the text. It is not an answer.
+                    raise LLMProxyError(text.split(":", 1)[0])
+                return text
             elif "choices" in result and len(result["choices"]) > 0:
                 # OpenAI format: {"choices": [{"message": {"content": "..."}}]}
                 return result["choices"][0].get("message", {}).get("content", "")

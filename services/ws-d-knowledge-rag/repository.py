@@ -50,8 +50,10 @@ class Settings:
     def __post_init__(self):
         if self.mongo_db.casefold() == "vcpps":
             raise ValueError("Document data must remain outside vcpps")
-        if self.dim != 384 or not 1 <= self.top_k <= 100:
-            raise ValueError("DOC-03 requires 384 dimensions and RAG_TOP_K in 1..100")
+        # Every retrieved passage goes into the answer prompt, and the answer model accepts
+        # roughly 25k tokens; 20 passages of at most 480 tokens stay well inside that.
+        if self.dim != 384 or not 1 <= self.top_k <= 20:
+            raise ValueError("document search requires 384 dimensions and RAG_TOP_K in 1..20")
         if not math.isfinite(self.min_score) or not -1 <= self.min_score <= 1:
             raise ValueError("RAG_MIN_SCORE must be finite and in -1..1")
         if not math.isfinite(self.timeout) or self.timeout <= 0:
