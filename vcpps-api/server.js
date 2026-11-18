@@ -403,6 +403,106 @@ function sanitizeIdShort(input) {
     return String(input || '').replace(/[^a-zA-Z0-9_]/g, '').trim();
 }
 
+function unapprovedDocumentMeta() {
+    return [
+        { idShort: 'ApprovedForAi', modelType: 'Property', valueType: 'xs:boolean', value: 'false' },
+        { idShort: 'ApproverRole', modelType: 'Property', valueType: 'xs:string', value: '' },
+        { idShort: 'ApproverUserId', modelType: 'Property', valueType: 'xs:string', value: '' },
+        { idShort: 'ApproverName', modelType: 'Property', valueType: 'xs:string', value: '' },
+        { idShort: 'ApprovedAt', modelType: 'Property', valueType: 'xs:dateTime', value: '' },
+    ];
+}
+
+function approvalMetaProperties(approved, approver) {
+    return [
+        { idShort: 'ApprovedForAi', modelType: 'Property', valueType: 'xs:boolean', value: approved ? 'true' : 'false' },
+        { idShort: 'ApproverRole', modelType: 'Property', valueType: 'xs:string', value: approved ? 'Admin' : '' },
+        { idShort: 'ApproverUserId', modelType: 'Property', valueType: 'xs:string', value: approved ? (approver.userId || '') : '' },
+        { idShort: 'ApproverName', modelType: 'Property', valueType: 'xs:string', value: approved ? (approver.name || '') : '' },
+        { idShort: 'ApprovedAt', modelType: 'Property', valueType: 'xs:dateTime', value: approved ? new Date().toISOString() : '' },
+    ];
+}
+
+function mergeMetaProperties(existing, updates) {
+    const list = Array.isArray(existing) ? existing.slice() : [];
+    for (const prop of updates) {
+        const idx = list.findIndex((child) => child && child.idShort === prop.idShort);
+        if (idx >= 0) list[idx] = Object.assign({}, list[idx], prop);
+        else list.push(prop);
+    }
+    return list;
+}
+
+function resolveDocumentSubmodelId(submodels, submodel, skuId) {
+    let resolvedSku = skuId || '';
+    const normalized = String(submodel || '').toLowerCase();
+    if (normalized.startsWith('bom-') && !resolvedSku) resolvedSku = String(submodel).slice(4);
+    if (normalized === 'machinery') return { submodelId: submodels.machinery };
+    if (normalized === 'process-area' || normalized === 'processarea') return { submodelId: submodels.processArea };
+    if (normalized === 'maintenance') return { submodelId: submodels.maintenance };
+    if (normalized === 'bom' || normalized.startsWith('bom-')) {
+        if (!resolvedSku) return { status: 400, error: 'skuId query parameter is required for bom downloads' };
+        return { submodelId: `https://tiemaccorporation.com/ids/Submodel/BOM_${resolvedSku}_${submodels.suffix}` };
+    }
+    return { status: 400, error: 'submodel must be one of: machinery, process-area, maintenance, bom, bom-{skuId}' };
+}
+
+async function resolveDocumentApprovalRole(user) {
+    const empty = { role: null, tenant_role: null };
+    if (!user || !mongoose.connection || !mongoose.connection.db) return empty;
+    const email = user.user_email ? String(user.user_email).trim() : '';
+    const userId = user.user_id ? String(user.user_id) : '';
+    const companyId = user.company_id ? String(user.company_id) : '';
+    try {
+        const db = mongoose.connection.db;
+        let tenantId = null;
+        if (companyId) {
+            const values = [companyId];
+            if (mongoose.Types.ObjectId.isValid(companyId) && String(new mongoose.Types.ObjectId(companyId)) === companyId) {
+                values.push(new mongoose.Types.ObjectId(companyId));
+            }
+            const tenantDoc = await db.collection('subscription_tenants').findOne(
+                { companyId: { $in: values } },
+                { projection: { _id: 1 } }
+            );
+            if (tenantDoc && tenantDoc._id) tenantId = tenantDoc._id;
+        }
+        const identity = [];
+        if (email) identity.push({ userEmail: email });
+        if (userId) identity.push({ keycloakUserId: userId });
+        if (!identity.length) return empty;
+        const query = { status: 'Active', $or: identity };
+        if (tenantId) query.tenantId = tenantId;
+        let member = await db.collection('subscription_tenant_users').findOne(query, { projection: { role: 1 } });
+        if (!member && email) {
+            const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const fallback = { status: 'Active', userEmail: { $regex: `^${escaped}$`, $options: 'i' } };
+            if (tenantId) fallback.tenantId = tenantId;
+            member = await db.collection('subscription_tenant_users').findOne(fallback, { projection: { role: 1 } });
+        }
+        if (!member || !member.role) return empty;
+        return {
+            tenant_role: member.role,
+            role: member.role === 'tenant_admin' ? 'Admin' : null,
+        };
+    } catch (err) {
+        console.warn('[user-context] role lookup failed:', err.message);
+        return empty;
+    }
+}
+
+function mapDocumentApproval(meta) {
+    const raw = String(meta && meta.ApprovedForAi != null ? meta.ApprovedForAi : '').trim().toLowerCase();
+    const approvedForAi = raw === 'true' || raw === '1' || raw === 'yes';
+    return {
+        approvedForAi,
+        approverRole: approvedForAi ? (meta.ApproverRole || '') : '',
+        approverUserId: approvedForAi ? (meta.ApproverUserId || '') : '',
+        approverName: approvedForAi ? (meta.ApproverName || '') : '',
+        approvedAt: approvedForAi ? (meta.ApprovedAt || '') : '',
+    };
+}
+
 function getDisplayFileName(fileValue, meta, idShort) {
     if (meta && meta.OriginalFilename) return meta.OriginalFilename;
     const raw = String(fileValue || '').split('/').pop() || String(fileValue || '');
@@ -575,6 +675,7 @@ async function fetchSubmodelFiles(submodelId) {
                     description: meta.Description || '',
                     tags: meta.Tags || '',
                     effectiveDate: meta.EffectiveDate || '',
+                    ...mapDocumentApproval(meta),
                     downloadUrl: `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements/${el.idShort}/attachment`,
                 };
             });
@@ -942,6 +1043,8 @@ async function userContext(req, res) {
             }
         }
 
+        const approvalRole = await resolveDocumentApprovalRole(user);
+
         return res.json({
             user_id: user.user_id || null,
             user_email: user.user_email || null,
@@ -952,6 +1055,7 @@ async function userContext(req, res) {
             subscription_tenant_id: subscriptionTenantId,
             subscription_tenant_name: subscriptionTenantName,
             user_plan: user.user_plan || null,
+            role: approvalRole.role,
             logo,
             logo_content_type: logoContentType,
         });
@@ -1919,6 +2023,7 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
                 { idShort: 'Tags', modelType: 'Property', valueType: 'xs:string', value: tags || '' },
                 { idShort: 'ContentType', modelType: 'Property', valueType: 'xs:string', value: resolvedContentType },
                 { idShort: 'RelatedAsset', modelType: 'Property', valueType: 'xs:string', value: submodelId },
+                ...unapprovedDocumentMeta(),
             ],
         };
 
@@ -1963,6 +2068,8 @@ app.post('/vcpps/:vcppsId/documents/upload', upload.single('file'), async (req, 
  *       Lists all File elements (with metadata) across Machinery HandoverDocumentation,
  *       ProcessArea HandoverDocumentationPA, Maintenance, and BOM submodels for all SKUs.
  *       Response includes `availableSkuIds` for client-side SKU selection.
+ *       Each document also includes `approvedForAi`, `approverRole`, `approverUserId`,
+ *       and `approverName`. Missing approval metadata means not approved.
  *     security:
  *       - ApiKeyAuth: []
  *     parameters:
@@ -2076,6 +2183,138 @@ app.get('/vcpps/:vcppsId/documents', async (req, res) => {
  *       404: { description: vCPPS not found }
  *       500: { description: Server error }
  */
+/**
+ * @swagger
+ * /vcpps/{vcppsId}/documents/{submodel}/{idShort}/ai-approval:
+ *   post:
+ *     summary: Write AI approval back onto the same AAS document record
+ *     description: >
+ *       Workbench and Tenant Admin approvals update the same document metadata.
+ *       The caller must identify the acting user with userId or email.
+ *       The user must resolve to role Admin through /user-context (tenant_admin).
+ *       approvedForAi true stores role Admin plus that user's id and name.
+ *       approvedForAi false clears the approval on the same record.
+ *     security:
+ *       - ApiKeyAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: vcppsId
+ *         required: true
+ *         schema: { type: string }
+ *       - in: path
+ *         name: submodel
+ *         required: true
+ *         schema: { type: string, example: machinery }
+ *       - in: path
+ *         name: idShort
+ *         required: true
+ *         schema: { type: string, example: OperatingManual }
+ *       - in: query
+ *         name: skuId
+ *         required: false
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [approvedForAi]
+ *             properties:
+ *               approvedForAi: { type: boolean }
+ *               userId: { type: string, description: Users.user_id of the approving Admin }
+ *               email: { type: string, description: Used when userId is omitted }
+ *     responses:
+ *       200: { description: Same document approval record updated }
+ *       400: { description: Missing fields or invalid submodel }
+ *       403: { description: Acting user is not Admin }
+ *       404: { description: User, vCPPS, or document metadata not found }
+ */
+app.post('/vcpps/:vcppsId/documents/:submodel/:idShort/ai-approval', express.json(), async (req, res) => {
+    try {
+        const { vcppsId, submodel, idShort } = req.params;
+        const approvedForAi = req.body && req.body.approvedForAi;
+        const userId = req.body && typeof req.body.userId === 'string' ? req.body.userId.trim() : '';
+        const email = req.body && typeof req.body.email === 'string' ? req.body.email.trim() : '';
+        const skuId = typeof req.query.skuId === 'string' ? req.query.skuId : '';
+        if (typeof approvedForAi !== 'boolean') {
+            return res.status(400).json({ error: 'approvedForAi boolean is required' });
+        }
+        if (!userId && !email) {
+            return res.status(400).json({ error: 'Provide userId or email for the approving user' });
+        }
+        const safeIdShort = sanitizeIdShort(idShort);
+        if (!safeIdShort || safeIdShort.endsWith('_Meta')) {
+            return res.status(400).json({ error: 'idShort is invalid' });
+        }
+
+        let user = null;
+        if (userId) {
+            user = await User.findOne({ user_id: userId }, 'user_id user_email user_username user_name company_id -_id').lean();
+        }
+        if (!user && email) {
+            user = await User.findOne({ user_email: email }, 'user_id user_email user_username user_name company_id -_id').lean();
+        }
+        if (!user) return res.status(404).json({ error: 'User context not found' });
+
+        const approvalRole = await resolveDocumentApprovalRole(user);
+        if (approvalRole.role !== 'Admin') {
+            return res.status(403).json({ error: 'Only an Admin can approve a document for AI use', role: approvalRole.role });
+        }
+
+        const doc = await Vcpps.findOne({ 'payload.vcppsId': vcppsId }).lean();
+        if (!doc) return res.status(404).json({ error: 'vCPPS not found' });
+        const submodels = deriveDocumentSubmodels(doc.payload || {});
+        if (!submodels) {
+            return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
+        }
+        const target = resolveDocumentSubmodelId(submodels, submodel, skuId);
+        if (target.error) return res.status(target.status).json({ error: target.error });
+
+        const encodedSmId = encodeBase64Url(target.submodelId);
+        const metaIdShort = `${safeIdShort}_Meta`;
+        const metaUrl = `${BASYX_BASE_URL}/submodels/${encodedSmId}/submodel-elements/${metaIdShort}`;
+        let existing;
+        try {
+            const current = await axios.get(metaUrl);
+            existing = current.data;
+        } catch (err) {
+            if (err && err.response && err.response.status === 404) {
+                return res.status(404).json({ error: 'Document metadata not found' });
+            }
+            throw err;
+        }
+
+        const nextValue = mergeMetaProperties(
+            existing && existing.value,
+            approvalMetaProperties(approvedForAi, {
+                userId: user.user_id || userId,
+                name: user.user_name || user.user_username || user.user_email || '',
+            })
+        );
+        await axios.put(metaUrl, {
+            idShort: metaIdShort,
+            modelType: 'SubmodelElementCollection',
+            value: nextValue,
+        }, { headers: { 'Content-Type': 'application/json' } });
+
+        const meta = {};
+        for (const child of nextValue) {
+            if (child && child.modelType === 'Property') meta[child.idShort] = child.value || '';
+        }
+        return res.json({
+            ok: true,
+            vcppsId,
+            submodelId: target.submodelId,
+            idShort: safeIdShort,
+            ...mapDocumentApproval(meta),
+        });
+    } catch (err) {
+        const details = err && err.response ? err.response.data : undefined;
+        return res.status(500).json({ error: err.message, details });
+    }
+});
+
 app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res) => {
     try {
         const { vcppsId, submodel, idShort } = req.params;
@@ -2088,20 +2327,9 @@ app.get('/vcpps/:vcppsId/documents/:submodel/:idShort/download', async (req, res
             return res.status(400).json({ error: 'Unable to derive submodel IDs from vcppsId record' });
         }
 
-        let targetSubmodelId;
-        const normalizedSubmodel = String(submodel || '').toLowerCase();
-        if (normalizedSubmodel.startsWith('bom-') && !skuId) {
-            skuId = submodel.slice(4);
-        }
-        if (normalizedSubmodel === 'machinery') targetSubmodelId = submodels.machinery;
-        else if (normalizedSubmodel === 'process-area' || normalizedSubmodel === 'processarea') targetSubmodelId = submodels.processArea;
-        else if (normalizedSubmodel === 'maintenance') targetSubmodelId = submodels.maintenance;
-        else if (normalizedSubmodel === 'bom' || normalizedSubmodel.startsWith('bom-')) {
-            if (!skuId) return res.status(400).json({ error: 'skuId query parameter is required for bom downloads' });
-            targetSubmodelId = `https://tiemaccorporation.com/ids/Submodel/BOM_${skuId}_${submodels.suffix}`;
-        } else {
-            return res.status(400).json({ error: 'submodel must be one of: machinery, process-area, maintenance, bom, bom-{skuId}' });
-        }
+        const target = resolveDocumentSubmodelId(submodels, submodel, skuId);
+        if (target.error) return res.status(target.status).json({ error: target.error });
+        const targetSubmodelId = target.submodelId;
 
         const downloadUrl = `${BASYX_BASE_URL}/submodels/${encodeBase64Url(targetSubmodelId)}/submodel-elements/${idShort}/attachment`;
         const upstream = await axios.get(downloadUrl, {

@@ -6,7 +6,7 @@ const axios = require('axios');
 jest.mock('axios');
 
 process.env.API_KEY = 'test-api-key';
-const { app, Vcpps } = require('../server');
+const { app, Vcpps, User } = require('../server');
 
 jest.setTimeout(60000);
 
@@ -386,5 +386,178 @@ describe('vcpps-api integration tests', () => {
         expect(dlResponse.status).toBe(200);
         expect(dlResponse.headers['content-type']).toMatch(/application\/pdf/);
         expect(dlResponse.headers['content-disposition']).toMatch(/filename="SourceFile\.pdf"/);
+    });
+
+    test('GET /vcpps/:vcppsId/documents returns AI approval fields from document metadata', async () => {
+        const vcppsId = 'VCPPS-doc-ai-approval';
+        const machinery = 'https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYA_SIMA';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from(machinery).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {} },
+                data: { processAreas: { SKU1: [] } },
+            },
+        });
+
+        axios.get.mockImplementation((url) => {
+            if (String(url).includes('/submodel-elements') && !String(url).includes('/attachment')) {
+                return Promise.resolve({
+                    data: {
+                        result: [
+                            {
+                                idShort: 'OperatingManual',
+                                modelType: 'File',
+                                contentType: 'application/pdf',
+                                value: 'manual.pdf',
+                            },
+                            {
+                                idShort: 'OperatingManual_Meta',
+                                modelType: 'SubmodelElementCollection',
+                                value: [
+                                    { idShort: 'Title', modelType: 'Property', value: 'Pump manual' },
+                                    { idShort: 'ApprovedForAi', modelType: 'Property', value: 'true' },
+                                    { idShort: 'ApproverRole', modelType: 'Property', value: 'Admin' },
+                                    { idShort: 'ApproverUserId', modelType: 'Property', value: 'user-1' },
+                                    { idShort: 'ApproverName', modelType: 'Property', value: 'Ada Admin' },
+                                ],
+                            },
+                            {
+                                idShort: 'SOP',
+                                modelType: 'File',
+                                contentType: 'application/pdf',
+                                value: 'sop.pdf',
+                            },
+                        ],
+                    },
+                });
+            }
+            return Promise.resolve({ data: { result: [] } });
+        });
+
+        const listResponse = await request(app)
+            .get(`/vcpps/${vcppsId}/documents`)
+            .set('X-API-Key', process.env.API_KEY);
+
+        expect(listResponse.status).toBe(200);
+        const manual = listResponse.body.documents.find((doc) => doc.idShort === 'OperatingManual');
+        const sop = listResponse.body.documents.find((doc) => doc.idShort === 'SOP');
+        expect(manual).toMatchObject({
+            approvedForAi: true,
+            approverRole: 'Admin',
+            approverUserId: 'user-1',
+            approverName: 'Ada Admin',
+        });
+        expect(sop).toMatchObject({
+            approvedForAi: false,
+            approverRole: '',
+            approverUserId: '',
+            approverName: '',
+        });
+    });
+
+    test('user-context returns Admin and ai-approval writes the same document record', async () => {
+        const companyId = new mongoose.Types.ObjectId();
+        const tenantId = new mongoose.Types.ObjectId();
+        await User.create({
+            user_id: 'admin-1',
+            user_email: 'ada@example.com',
+            user_name: 'Ada Admin',
+            user_username: 'ada',
+            company_id: String(companyId),
+        });
+        await User.create({
+            user_id: 'user-2',
+            user_email: 'sam@example.com',
+            user_name: 'Sam User',
+            company_id: String(companyId),
+        });
+        await mongoose.connection.collection('subscription_tenants').insertOne({
+            _id: tenantId,
+            companyId,
+            displayName: 'Ada Co',
+        });
+        await mongoose.connection.collection('subscription_tenant_users').insertMany([
+            {
+                tenantId,
+                companyId,
+                userEmail: 'ada@example.com',
+                keycloakUserId: 'admin-1',
+                role: 'tenant_admin',
+                status: 'Active',
+            },
+            {
+                tenantId,
+                companyId,
+                userEmail: 'sam@example.com',
+                keycloakUserId: 'user-2',
+                role: 'simulation_user',
+                status: 'Active',
+            },
+        ]);
+
+        const adminContext = await request(app)
+            .get('/user-context')
+            .query({ email: 'ada@example.com' })
+            .set('X-API-Key', process.env.API_KEY);
+        expect(adminContext.status).toBe(200);
+        expect(adminContext.body.role).toBe('Admin');
+
+        const userContext = await request(app)
+            .get('/user-context')
+            .query({ userId: 'user-2' })
+            .set('X-API-Key', process.env.API_KEY);
+        expect(userContext.status).toBe(200);
+        expect(userContext.body.role).toBeNull();
+
+        const vcppsId = 'VCPPS-ai-approval-write';
+        await Vcpps.create({
+            topic: 'test-topic',
+            payload: {
+                vcppsId,
+                machinarySMID: Buffer.from('https://tiemaccorporation.com/ids/Submodel/Machinery_COMPANYA_SIMA').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+                skuProduction: { SKU1: {} },
+                data: { processAreas: { SKU1: [] } },
+            },
+        });
+
+        axios.get.mockResolvedValue({
+            data: {
+                idShort: 'OperatingManual_Meta',
+                modelType: 'SubmodelElementCollection',
+                value: [{ idShort: 'Title', modelType: 'Property', valueType: 'xs:string', value: 'Pump manual' }],
+            },
+        });
+        axios.put.mockResolvedValue({ data: {} });
+
+        const denied = await request(app)
+            .post(`/vcpps/${vcppsId}/documents/machinery/OperatingManual/ai-approval`)
+            .set('X-API-Key', process.env.API_KEY)
+            .send({ approvedForAi: true, email: 'sam@example.com' });
+        expect(denied.status).toBe(403);
+
+        const approved = await request(app)
+            .post(`/vcpps/${vcppsId}/documents/machinery/OperatingManual/ai-approval`)
+            .set('X-API-Key', process.env.API_KEY)
+            .send({ approvedForAi: true, userId: 'admin-1' });
+        expect(approved.status).toBe(200);
+        expect(approved.body).toMatchObject({
+            ok: true,
+            idShort: 'OperatingManual',
+            approvedForAi: true,
+            approverRole: 'Admin',
+            approverUserId: 'admin-1',
+            approverName: 'Ada Admin',
+        });
+        const written = axios.put.mock.calls[0][1];
+        expect(written.idShort).toBe('OperatingManual_Meta');
+        expect(written.value).toEqual(expect.arrayContaining([
+            expect.objectContaining({ idShort: 'Title', value: 'Pump manual' }),
+            expect.objectContaining({ idShort: 'ApprovedForAi', value: 'true' }),
+            expect.objectContaining({ idShort: 'ApproverRole', value: 'Admin' }),
+            expect.objectContaining({ idShort: 'ApproverUserId', value: 'admin-1' }),
+            expect.objectContaining({ idShort: 'ApproverName', value: 'Ada Admin' }),
+        ]));
     });
 });

@@ -18,6 +18,7 @@ const {
     deletesimulationdraft,
     deletesimulation,
     uploaddocument,
+    approveAasDocumentForAi,
     getsimulationsbycompany} = require("./users/users");
 const { simulationDeleteAuth } = require('./middleware/simulationDeleteAuth');
 const {
@@ -254,6 +255,14 @@ app.post('/deletesimulation', requireAuth, requireFeatureCompanyAccess, simulati
         await deletesimulation(req, res);
     } catch (err) {
         res.status(500).json({ status: false, message: err.message });
+    }
+});
+
+app.post('/aas-documents/ai-approval', requireAuth, async (req, res) => {
+    try {
+        await approveAasDocumentForAi(req, res);
+    } catch (err) {
+        if (!res.headersSent) res.status(500).json({ status: false, message: err.message });
     }
 });
 
