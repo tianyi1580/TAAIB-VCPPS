@@ -264,13 +264,17 @@ class QdrantMongoRepository(KnowledgeRepository):
         try:
             indexed = self.documents.count_documents({**doc_scope, "status": "indexed"})
             approved = self.documents.count_documents({**doc_scope, "status": "indexed", "approval_status": "approved"})
+            incomplete = max(0, indexed - approved) + self.documents.count_documents({
+                **doc_scope, "status": {"$in": ["registered", "parsing", "parsed", "indexing", "failed", "unsupported"]},
+            })
         except Exception as exc:
             raise RepositoryUnavailable("RAG document store unavailable") from exc
         return {
             "results": [{"chunk_id": i, "doc_id": valid[i]["doc_id"], "score": score, "card": valid[i]}
                         for i, score in scores.items() if i in valid],
             "searched_scope": {"tenant_id": scope["tenant_id"], "vcpps_id": scope["vcpps_id"],
-                               "filters": scope, "indexed_documents": indexed, "approved_documents": approved},
+                               "filters": scope, "indexed_documents": indexed, "approved_documents": approved,
+                               "incomplete_documents": incomplete},
             "latency_ms": round((time.perf_counter() - start) * 1000, 2),
         }
 

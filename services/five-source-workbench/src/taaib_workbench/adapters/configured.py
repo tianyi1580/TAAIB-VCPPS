@@ -251,4 +251,11 @@ class ConfiguredSourceAdapter(SourceAdapter):
                         f"No passage met retrieval threshold across {approved_docs} approved document(s) "
                         f"({indexed_docs} indexed)."
                     )
+        if evidence and self.source == SourceCode.RAG_DOCUMENTS and isinstance(response.data, dict):
+            searched = response.data.get("searched_scope")
+            incomplete = searched.get("incomplete_documents", 0) if isinstance(searched, dict) else 0
+            if type(incomplete) is int and incomplete > 0:
+                trace.status = "partial"
+                trace.error_code = "R_CORPUS_INCOMPLETE"
+                trace.safe_message = f"{incomplete} scoped document(s) are not indexed and approved."
         return evidence, trace

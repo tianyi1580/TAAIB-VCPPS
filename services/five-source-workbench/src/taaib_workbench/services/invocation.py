@@ -122,7 +122,11 @@ class SourceInvocationManager:
             policy_decision.state = SourceLifecycleState.PARTIAL if trace.status == "partial" else SourceLifecycleState.RETURNED
             if trace.status == "partial":
                 gaps.append(GapRecord(
-                    code="SOURCE_PARTIAL_EVIDENCE", source=decision.source, required=decision.required,
+                    code=("R_CORPUS_INCOMPLETE" if decision.source == SourceCode.RAG_DOCUMENTS
+                          and trace.error_code == "R_CORPUS_INCOMPLETE" else "SOURCE_PARTIAL_EVIDENCE"),
+                    source=decision.source,
+                    required=(False if decision.source == SourceCode.RAG_DOCUMENTS
+                              and trace.error_code == "R_CORPUS_INCOMPLETE" else decision.required),
                     message=trace.safe_message or "Selected source returned partial evidence.", severity="warning",
                 ))
             for item in evidence:
