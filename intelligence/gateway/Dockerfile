@@ -20,7 +20,7 @@ ENV VITE_ENABLE_DEV_FALLBACK_DATA=${VITE_ENABLE_DEV_FALLBACK_DATA}
 
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:1.30.7-alpine
 
 # envsubst on start → /etc/nginx/conf.d/default.conf (EDGE_ACCESS_* from compose)
 COPY intelligence/gateway/templates/default.conf.template /etc/nginx/templates/default.conf.template

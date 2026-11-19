@@ -167,7 +167,7 @@ services:
 
   # Injects Influx apiv3 token after oauth2-proxy has authenticated the user.
   influx-token-proxy:
-    image: nginx:alpine
+    image: nginx:1.30.7-alpine
     container_name: influx-token-proxy
     volumes:
       - ./nginxdb/influx-token-proxy.conf:/etc/nginx/nginx.conf:ro,z
