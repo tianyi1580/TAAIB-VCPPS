@@ -28,7 +28,7 @@ ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm build
 
 # Production Stage
-FROM nginx:mainline-alpine-slim AS production-stage
+FROM nginx:1.30.7-alpine-slim AS production-stage
 ARG HTTP_PROXY
 ARG HTTPS_PROXY
 # Set working directory
