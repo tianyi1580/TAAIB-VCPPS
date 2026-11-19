@@ -16,8 +16,8 @@ WORKDIR /app
 # Copy package manifests and install scripts
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY scripts ./scripts
-# Enable pnpm via Corepack
-RUN corepack enable
+# Enable pnpm via Corepack (not bundled in current node:lts-slim)
+RUN npm install -g corepack && corepack enable
 # Install dependencies
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
