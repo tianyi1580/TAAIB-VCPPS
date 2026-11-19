@@ -30,7 +30,7 @@ function approvalTone(status?: string | null): Tone {
   return status ? 'warning' : 'muted'
 }
 const SOURCE_LABELS: Record<string, string> = { vcpps: 'vCPPS', erp: 'ERP' }
-const APPROVAL_SOURCE_LABELS: Record<string, string> = { platform: 'platform', erp: 'ERP', ingest_cli: 'ingestion command' }
+const APPROVAL_SOURCE_LABELS: Record<string, string> = { platform: 'vCPPS platform', erp: 'ERP', ingest_cli: 'ingestion command' }
 function sourceLabel(document: RagDocumentSummary): string {
   const source = document.source_system || 'vcpps'
   return SOURCE_LABELS[source] ?? source
@@ -38,7 +38,8 @@ function sourceLabel(document: RagDocumentSummary): string {
 /** "by <approver> (<role>) · <date> · <where recorded>"; empty when nothing is recorded. */
 function approvalDetail(document: RagDocumentSummary): string {
   if (document.approval_status !== 'approved') return ''
-  const who = document.approved_by ? `by ${document.approved_by}${document.approved_by_role ? ` (${document.approved_by_role})` : ''}` : ''
+  const approver = document.approved_by_name || document.approved_by
+  const who = approver ? `by ${approver}${document.approved_by_role ? ` (${document.approved_by_role})` : ''}` : ''
   const when = document.approved_at ? document.approved_at.slice(0, 10) : ''
   const where = document.approval_source ? APPROVAL_SOURCE_LABELS[document.approval_source] ?? document.approval_source : ''
   return [who, when, where].filter(Boolean).join(' · ')

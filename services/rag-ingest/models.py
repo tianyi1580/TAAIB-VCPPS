@@ -8,6 +8,17 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 
+@dataclass(frozen=True)
+class SourceApproval:
+    """The platform's decision on a document's use by AI, as the document source reports it."""
+
+    approved: bool
+    approver_user_id: str = ""
+    approver_name: str = ""
+    approver_role: str = ""
+    approved_at: str = ""
+
+
 @dataclass
 class SourceDocument:
     """One file listed by a source, together with the BaSyx slot it came from."""
@@ -28,6 +39,8 @@ class SourceDocument:
     basyx_meta: Dict[str, Any] = field(default_factory=dict)
     # Where the document was uploaded: `vcpps` (attached to the AAS) or `erp`.
     source_system: str = "vcpps"
+    # None: the source carries no approval (test fixtures); approval then comes from `sync --approve`.
+    approval: Optional[SourceApproval] = None
 
     @property
     def slot(self) -> tuple:

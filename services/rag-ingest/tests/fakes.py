@@ -50,6 +50,15 @@ class MemoryIndexer:
         for point_id in [k for k, p in self.points.items() if p["payload"]["doc_id"] == doc_id]:
             del self.points[point_id]
 
+    def set_approval(self, doc_id: str, approval: str) -> None:
+        if getattr(self, "fail_set_approval", False):
+            from indexer import QdrantError
+
+            raise QdrantError("qdrant unavailable")
+        for point in self.points.values():
+            if point["payload"]["doc_id"] == doc_id:
+                point["payload"]["approval_status"] = approval
+
     def count_doc(self, doc_id: str) -> int:
         return sum(1 for p in self.points.values() if p["payload"]["doc_id"] == doc_id)
 

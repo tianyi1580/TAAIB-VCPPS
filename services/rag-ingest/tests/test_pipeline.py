@@ -1,11 +1,13 @@
 """The sync lifecycle against in-memory MongoDB, Qdrant and embeddings doubles."""
 
 import copy
+import dataclasses
 import unittest
 
 import ids
 from indexer import PAYLOAD_FIELDS
-from models import ParseFailure
+from config import ConfigError
+from models import ParseFailure, SourceApproval
 from pipeline import sync
 from registry import MemoryStore
 from tests.fakes import (
@@ -58,7 +60,8 @@ class SyncTest(unittest.TestCase):
     def test_first_run_indexes_the_text_pdfs_and_fails_the_scan(self):
         result = self.sync(self.first_set())
         self.assertEqual(result.counts, {"listed": 3, "skipped_unchanged": 0, "registered": 3, "indexed": 2,
-                                         "failed": 1, "unsupported": 0, "superseded": 0, "retired": 0})
+                                         "failed": 1, "unsupported": 0, "superseded": 0, "retired": 0,
+                                         "approval_updated": 0})
         self.assertEqual(result.exit_code, 1)
         self.assertEqual([len(batch) for batch in self.parser.batches], [3])  # one parser run for all new PDFs
 
@@ -137,6 +140,59 @@ class SyncTest(unittest.TestCase):
         for card in self.store.cards_for_doc(approved["_id"]):
             self.assertEqual(card["approval_status"], "approved")
             self.assertEqual(self.indexer.points[card["_id"]]["payload"]["approval_status"], "approved")
+
+    def approved_by_platform(self, data=SOP, approved=True, role="Admin", user="admin-7"):
+        return [dataclasses.replace(source("sop.pdf", "SOP", data), approval=SourceApproval(
+            approved, approver_user_id=user if approved else "", approver_name="Ada Admin" if approved else "",
+            approver_role=role if approved else "", approved_at="2026-11-18T09:00:00Z" if approved else ""))]
+
+    def assert_searchable(self, document, expected):
+        state = "approved" if expected else "pending"
+        self.assertEqual(document["approval_status"], state)
+        for card in self.store.cards_for_doc(document["_id"]):
+            self.assertEqual(card["approval_status"], state)
+            self.assertEqual(self.indexer.points[card["_id"]]["payload"]["approval_status"], state)
+
+    def test_platform_approval_is_mirrored_and_cleared_with_the_platform(self):
+        result = self.sync(self.approved_by_platform())
+        sop = self.current("sop.pdf")
+        self.assertEqual((sop["approved_by"], sop["approved_by_name"], sop["approved_by_role"], sop["approved_at"],
+                          sop["approval_source"]), ("admin-7", "Ada Admin", "Admin", "2026-11-18T09:00:00Z", "platform"))
+        self.assert_searchable(sop, True)
+        self.assertEqual((result.counts["approval_updated"], result.exit_code), (1, 0))
+
+        unchanged = self.sync(self.approved_by_platform())  # nothing to do on a second run
+        self.assertEqual((unchanged.counts["skipped_unchanged"], unchanged.counts["approval_updated"]), (1, 0))
+
+        cleared = self.sync(self.approved_by_platform(approved=False))  # same file, approval withdrawn
+        sop = self.current("sop.pdf")
+        self.assertEqual((cleared.counts["approval_updated"], cleared.counts["indexed"]), (1, 0))
+        self.assertEqual((sop["approved_by"], sop["approval_source"]), (None, None))
+        self.assert_searchable(sop, False)
+
+    def test_platform_approval_needs_the_admin_role_and_an_approver(self):
+        for listing in (self.approved_by_platform(role="Operator"), self.approved_by_platform(user="")):
+            self.sync(listing)
+            self.assert_searchable(self.current("sop.pdf"), False)
+
+    def test_platform_withdrawal_overrides_an_earlier_command_line_approval(self):
+        self.sync([source("sop.pdf", "SOP", SOP)], approve_by="admin@example.com")
+        self.sync(self.approved_by_platform(approved=False))
+        self.assert_searchable(self.current("sop.pdf"), False)
+
+    def test_command_line_approval_cannot_override_the_platform(self):
+        with self.assertRaises(ConfigError):
+            self.sync(self.approved_by_platform(approved=False), approve_by="admin@example.com")
+
+    def test_approval_not_written_to_the_index_is_retried(self):
+        self.sync([source("sop.pdf", "SOP", SOP)])
+        self.indexer.fail_set_approval = True
+        result = self.sync(self.approved_by_platform())
+        self.assertEqual((result.exit_code, result.errors[-1]["stage"]), (1, "approval"))
+        self.assert_searchable(self.current("sop.pdf"), False)  # nothing changed, so nothing is half-approved
+        self.indexer.fail_set_approval = False
+        self.sync(self.approved_by_platform())
+        self.assert_searchable(self.current("sop.pdf"), True)
 
     def test_embedding_failure_leaves_no_cards_or_points_and_is_retried(self):
         result = self.sync([source("sop.pdf", "SOP", SOP)], embedder=FakeEmbedder(fail=True))

@@ -10,17 +10,24 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import ids
+from config import ConfigError
 from chunker import chunk_document, embed_text
 from embed_client import EmbeddingsError
 from indexer import QdrantError, point_payload
-from models import Chunk, ParsedDocument, ParseFailure, SourceDocument
+from models import Chunk, ParsedDocument, ParseFailure, SourceApproval, SourceDocument
 from parser_odl import is_pdf
 from registry import CLOSED, IN_PROGRESS, OverlayStore, new_document, transition, utc_now
 
-COUNT_KEYS = ("listed", "skipped_unchanged", "registered", "indexed", "failed", "unsupported", "superseded", "retired")
+COUNT_KEYS = ("listed", "skipped_unchanged", "registered", "indexed", "failed", "unsupported", "superseded", "retired",
+              "approval_updated")
 # The same bytes fail parsing the same way every time, so only transient failures are retried.
 RETRY_STAGES = {"download", "embed", "index"}
 APPROVAL_SOURCE_INGEST = "ingest_cli"
+APPROVAL_SOURCE_PLATFORM = "platform"
+# Only this platform role may approve a document for AI use.
+APPROVER_ROLE = "Admin"
+_PENDING = {"approval_status": "pending", "approved_by": None, "approved_by_name": None,
+            "approved_by_role": None, "approved_at": None, "approval_source": None}
 OCR_RETRY_CODES = {"PARSE_EMPTY", "OCR_ERROR"}
 
 
@@ -40,6 +47,9 @@ class NullIndexer:
         pass
 
     def delete_doc(self, doc_id: str) -> None:
+        pass
+
+    def set_approval(self, doc_id: str, approval: str) -> None:
         pass
 
 
@@ -123,29 +133,36 @@ class _SyncRun:
             "started_by": started_by, "started_at": self.clock(), "finished_at": None,
             "counts": dict(self.counts), "errors": [], "exit_code": None,
         })
+        if approve_by and any(source.approval is not None for source in sources):
+            raise ConfigError("this source reports the platform's approval; --approve cannot override it")
         listed_slots: Set[Tuple[str, str]] = set()
         to_parse: Dict[str, Tuple[SourceDocument, Dict[str, Any]]] = {}
+        approvals: Dict[str, SourceApproval] = {}
         for source in sources:
             self.counts["listed"] += 1
             listed_slots.add(source.slot)
-            document = self._register(source)
+            document_id, document = self._register(source)
             if document is not None:
                 to_parse[document["_id"]] = (source, document)
+            if source.approval is not None:
+                approvals[document_id] = source.approval
 
         self._parse_and_index(to_parse, approve_by)
+        self._apply_platform_approvals(approvals)
         # An empty listing is more likely a source error than a vCPPS whose every
         # document was removed, so it retires nothing.
         if listed_slots:
             self._retire_removed(tenant_id, vcpps_id, listed_slots)
 
-        exit_code = 1 if any(row["status"] == "failed" for row in self.reports.values()) else 0
+        failed = any(row["status"] == "failed" for row in self.reports.values())
+        exit_code = 1 if failed or any(e["stage"] == "approval" for e in self.errors) else 0
         self.store.update_job(self.job_id, {
             "finished_at": self.clock(), "counts": dict(self.counts), "errors": list(self.errors), "exit_code": exit_code,
         })
         return SyncResult(self.job_id, dict(self.counts), list(self.errors), list(self.reports.values()), exit_code)
 
-    def _register(self, source: SourceDocument) -> Optional[Dict[str, Any]]:
-        """Record one listed file. Returns the document if it still has to be parsed."""
+    def _register(self, source: SourceDocument) -> Tuple[str, Optional[Dict[str, Any]]]:
+        """Record one listed file. Returns its ID, and the document if it still has to be parsed."""
         now = self.clock()
         sha = ids.sha256_hex(source.data)
         document_id = ids.doc_id(source.tenant_id, source.vcpps_id, source.submodel_id, source.id_short, sha)
@@ -153,7 +170,7 @@ class _SyncRun:
         if document is not None and not _needs_work(document, retry_empty=getattr(self.parser, "ocr_enabled", False)):
             self.counts["skipped_unchanged"] += 1
             self._report(document)
-            return None
+            return document_id, None
 
         if document is None:
             document = new_document(source, document_id, sha, self.job_id, now)
@@ -171,8 +188,8 @@ class _SyncRun:
             transition(self.store, document, "unsupported", now)
             self.counts["unsupported"] += 1
             self._report(document)
-            return None
-        return document
+            return document_id, None
+        return document_id, document
 
     def _supersede_older(self, document: Dict[str, Any], now: datetime) -> None:
         """BaSyx keeps no history: new content in a slot supersedes the old version at once."""
@@ -247,6 +264,39 @@ class _SyncRun:
         transition(self.store, document, "indexed", now, indexed_at=now, embedding_model=model)
         self.counts["indexed"] += 1
         self._report(document)
+
+    def _apply_platform_approvals(self, approvals: Dict[str, SourceApproval]) -> None:
+        """Mirror the platform's approval onto each listed document, its cards and its points.
+
+        The platform is the authority: an approval cleared there is cleared here, whatever
+        approved the document before. An approval is accepted only from the Admin role with a
+        named approver; anything else leaves the document pending, so it stays out of search.
+        """
+        for document_id, approval in approvals.items():
+            document = self.store.get_document(document_id)
+            if document is None or document["status"] in CLOSED:
+                continue
+            wanted = dict(_PENDING)
+            if approval.approved and approval.approver_role == APPROVER_ROLE and approval.approver_user_id:
+                wanted = {"approval_status": "approved", "approved_by": approval.approver_user_id,
+                          "approved_by_name": approval.approver_name or None,
+                          "approved_by_role": approval.approver_role, "approved_at": approval.approved_at or None,
+                          "approval_source": APPROVAL_SOURCE_PLATFORM}
+            if all(document.get(key) == value for key, value in wanted.items()):
+                continue
+            # Points first: if Qdrant fails, the document keeps its old state and the next sync retries.
+            if document["status"] == "indexed":
+                try:
+                    self.indexer.set_approval(document_id, wanted["approval_status"])
+                except QdrantError as exc:
+                    self.errors.append({"doc_id": document_id, "stage": "approval", "code": "INDEX_ERROR"})
+                    print(f"approval of {document_id} not applied, retried on the next sync: {exc}")
+                    continue
+            self.store.update_cards(document_id, {"approval_status": wanted["approval_status"]})
+            self.store.update_document(document_id, {**wanted, "updated_at": self.clock()})
+            document.update(wanted)
+            self.counts["approval_updated"] += 1
+            self._report(document)
 
     def _retire_removed(self, tenant_id: str, vcpps_id: str, listed_slots: Set[Tuple[str, str]]) -> None:
         now = self.clock()

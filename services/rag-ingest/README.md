@@ -111,6 +111,12 @@ INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose
   approver role, because the command line cannot check one. In the platform a tenant admin
   approves a document for AI use; that approval is recorded with `approval_source: platform`,
   the approver and the approver's role.
+- When the source reports the platform's approval (the live vcpps-api listing), `sync`
+  mirrors it onto the document, its cards and its points on every run, also for unchanged
+  files: approved by an Admin with a named approver → `approved`, `approval_source: platform`;
+  anything else, including an approval withdrawn in the platform → `pending`. `--approve`
+  is refused for such a source. If Qdrant rejects the update, the document keeps its old
+  state, the job exits 1 and the next `sync` retries.
 - Each document record carries `source_system`: `vcpps` for a file attached to the AAS
   (the default) or `erp`. Documents from both are kept per vCPPS.
 

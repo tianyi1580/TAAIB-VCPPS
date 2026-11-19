@@ -145,6 +145,7 @@ def document_summary(doc):
         "status": status,
         "approval_status": approval,
         "approved_by": doc.get("approved_by") if approval == "approved" else None,
+        "approved_by_name": doc.get("approved_by_name") if approval == "approved" else None,
         "approved_by_role": doc.get("approved_by_role") if approval == "approved" else None,
         "approved_at": _iso(doc.get("approved_at")) if approval == "approved" else None,
         "approval_source": doc.get("approval_source") if approval == "approved" else None,

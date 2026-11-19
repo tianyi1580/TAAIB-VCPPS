@@ -210,6 +210,7 @@ export interface RagDocumentSummary {
   approval_status?: string | null
   /** Who approved the document for AI use, with their role, the time, and where the approval was recorded. */
   approved_by?: string | null
+  approved_by_name?: string | null
   approved_by_role?: string | null
   approved_at?: string | null
   approval_source?: string | null

@@ -91,7 +91,7 @@ class RegisterTests(unittest.TestCase):
         self.assertNotIn("parser", row)
 
     def test_approver_and_upload_source_are_listed_for_approved_documents_only(self):
-        approval = {"approved_by": "admin-7", "approved_by_role": "admin",
+        approval = {"approved_by": "admin-7", "approved_by_name": "Ada Admin", "approved_by_role": "Admin",
                     "approved_at": "2026-11-16T09:00:00Z", "approval_source": "platform"}
         repo, _ = make_repo([
             document("doc-ok", source_system="erp", **approval),
@@ -104,7 +104,7 @@ class RegisterTests(unittest.TestCase):
         # Records written before these fields existed: uploaded through the vCPPS, approver unknown.
         self.assertEqual((legacy["source_system"], legacy["approved_by"], legacy["approval_source"]), ("vcpps", None, None))
         # A stale approver on a record that is not approved is not shown.
-        self.assertEqual([pending[key] for key in approval], [None] * 4)
+        self.assertEqual([pending[key] for key in approval], [None] * 5)
         self.assertFalse(pending["searchable"])
 
     def test_scope_is_required_and_rechecked(self):
