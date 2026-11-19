@@ -21,7 +21,8 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [local-env/](local-env/README.md) | Team local environment: the same Intelligence Layer stack with stand-ins and synthetic data on every machine (`./local.sh setup`) |
 | [Sprint 1 review records](sprint1/closeout-status.md) | Implementation evidence, review history, local validation and remaining closure work |
 | [sprint2/baseline-trace.md](sprint2/baseline-trace.md) | V-01 code-stage trace and inventory: what actually runs, port gaps, questions for Marek |
-| [sprint2/diagram/](sprint2/diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.png) | Data-flow diagram of the Intelligence Layer and the five sources, revised 8 Nov for the code on `georgia-tech/production` (`.drawio`, PNG, PDF; 3 Nov version kept) |
+| [sprint3/diagram/](sprint3/diagram/TAAIB_Intelligence_Data_Flow_2026-11-19.png) | Data-flow diagram of the Intelligence Layer and the five sources, revised 19 Nov for `georgia-tech/production` `8561059` (`.drawio`, PNG, PDF; panel "Changed since 8 Nov") |
+| [sprint2/diagram/](sprint2/diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.png) | Earlier versions of the same diagram: 8 Nov and 3 Nov |
 | [sprint2/v03-review-package.md](sprint2/v03-review-package.md) | Review package for Tiemac before integration reaches `main`: diagram, baseline map, evidence and replay example, regression |
 | [sprint2/dg01-d-gap-audit.md](sprint2/dg01-d-gap-audit.md) | First pass of the Descriptive AI and GRASP+RL gap audit (DG-01) |
 | [client-access.md](client-access.md) | Client API endpoints and credentials received on 27 Oct (vcpps-api, LLM, Spark master) |
