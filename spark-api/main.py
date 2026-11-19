@@ -211,7 +211,7 @@ def _mistral_cfg_from_env() -> dict:
         "model": os.getenv("MISTRAL_MODEL", "ministral-14B-Instruct-2512"),
         "api_key": os.getenv("MISTRAL_API_KEY", "").strip(),
         "timeout": float(os.getenv("MISTRAL_TIMEOUT_SEC", "60")),
-        "max_tokens": int(os.getenv("MISTRAL_MAX_TOKENS", "100")),
+        "max_tokens": int(os.getenv("MISTRAL_MAX_TOKENS", "4096")),
     }
 
 
@@ -222,6 +222,7 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
+    max_tokens: int | None = Field(default=None, ge=1)
 
 
 @app.get("/health")
@@ -237,6 +238,8 @@ def chat_completions(req: ChatRequest):
     try:
         spark = get_spark()
         cfg = _mistral_cfg_from_env()
+        cap = int(cfg["max_tokens"])
+        cfg["max_tokens"] = min(req.max_tokens or cap, cap)
         # Inference runs on Spark executors (Python UDF). Driver must expose RPC + block manager
         # ports (see SPARK_DRIVER_BLOCKMANAGER_PORT) so executors can fetch broadcast blocks.
 
@@ -285,7 +288,14 @@ def chat_completions(req: ChatRequest):
         df = df.withColumn("response", mistral_udf(df["messages"]))
         result = df.collect()[0]["response"]
 
+        if isinstance(result, str) and (
+            result.startswith("Error calling LLM:") or result.startswith("Error:")
+        ):
+            raise HTTPException(status_code=503, detail=result)
+
         return {"result": result}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("chat_completions failed: %s\n%s", e, traceback.format_exc())
         if os.getenv("DEBUG_SPARK_API", "").lower() in ("1", "true", "yes"):
