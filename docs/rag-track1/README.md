@@ -18,6 +18,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [delivery-plan.md](delivery-plan.md) | Status by user story and task, in the Iteration Plan's layout: who did what, acceptance criteria |
 | [delivery-plan-detail.md](delivery-plan-detail.md) | Task descriptions, dependencies, sprint exit criteria, tests, handoff package and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
+| [local-env/](local-env/README.md) | Team local environment: the same Intelligence Layer stack with stand-ins and synthetic data on every machine (`./local.sh setup`) |
 | [Sprint 1 review records](sprint1/closeout-status.md) | Implementation evidence, review history, local validation and remaining closure work |
 | [sprint2/baseline-trace.md](sprint2/baseline-trace.md) | V-01 code-stage trace and inventory: what actually runs, port gaps, questions for Marek |
 | [sprint2/diagram/](sprint2/diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.png) | Data-flow diagram of the Intelligence Layer and the five sources, revised 8 Nov for the code on `georgia-tech/production` (`.drawio`, PNG, PDF; 3 Nov version kept) |

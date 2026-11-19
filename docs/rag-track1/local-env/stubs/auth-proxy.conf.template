@@ -1,0 +1,17 @@
+# Local stand-in for oauth2-proxy: signs every request in as one fixed demo operator of tenant-a.
+# __DEMO_TOKEN__ is an unsigned token with synthetic claims, written by local.sh; it is not a credential.
+server {
+  listen 80;
+  absolute_redirect off;
+  location = / { return 302 /intelligence/; }
+  location = /intelligence { return 302 /intelligence/; }
+  location / {
+    proxy_pass http://gateway:80;
+    proxy_set_header Host $http_host;
+    proxy_set_header Authorization "Bearer __DEMO_TOKEN__";
+    proxy_set_header X-Forwarded-User "demo-operator-a";
+    proxy_set_header X-Forwarded-Email "demo.operator@example.test";
+    proxy_set_header X-Forwarded-Preferred-Username "demo.operator";
+    proxy_read_timeout 180s;
+  }
+}
