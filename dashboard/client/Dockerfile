@@ -14,7 +14,7 @@ COPY . .
 # Build the application and remove node_modules
 RUN yarn build && rm -rf node_modules
 # Production Stage
-FROM nginx:mainline-alpine3.20-slim AS production-stage
+FROM nginx:1.30.7-alpine-slim AS production-stage
 # Set working directory
 WORKDIR /usr/src/app
 # Install jq
