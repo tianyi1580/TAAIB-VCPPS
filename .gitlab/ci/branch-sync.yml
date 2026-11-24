@@ -10,8 +10,11 @@ sync-main-to-integration:
   timeout: 15 minutes
   interruptible: false
   variables:
-    GIT_STRATEGY: none
-    GIT_DEPTH: "0"
+    # The job must check out the repo so scripts/sync-main-to-integration.sh is
+    # present. The script then clones a separate worktree with SYNC_BOT_TOKEN
+    # and never pushes from this CI checkout.
+    GIT_STRATEGY: clone
+    GIT_DEPTH: "1"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1" && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1" && $CI_PIPELINE_SOURCE == "web"'
