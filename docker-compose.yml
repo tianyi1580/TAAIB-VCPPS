@@ -404,6 +404,11 @@ services:
       - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - "TAAIB_MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      # Node-RED flows.json uses ${NODERED_MONGO_URI} as the entire mongodb4 uri (NR substitutes only whole properties).
+      - "NODERED_MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      - GRAFANA_INTERNAL_API_KEY=${GRAFANA_INTERNAL_API_KEY}
+      - INFLUX_TOKEN=${INFLUX_TOKEN}
+      - "NODERED_INFLUX_AUTHORIZATION=Bearer ${INFLUX_TOKEN}"
       # P0 identity (nodered/cp07-p0-identity/README.md). Rollback: TAAIB_IDENTITY_MODE=vcpps-url
       - TAAIB_IDENTITY_MODE=${TAAIB_IDENTITY_MODE:-keycloak-prefer}
       - TAAIB_SESSION_MAX_AGE_MS=${TAAIB_SESSION_MAX_AGE_MS:-3600000}

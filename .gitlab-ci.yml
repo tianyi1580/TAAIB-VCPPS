@@ -372,6 +372,8 @@ deploy-application:
     - docker exec -u 0 nodered sh -lc 'mkdir -p /data/uibuilder && chown -R node-red:node-red /data/uibuilder && chmod -R u+rwX,g+rwX /data/uibuilder'
     - echo "Applying CP12.2 Node-RED host files (idempotent)"
     - sh nodered/cp122/apply-host.sh
+    - echo "Deploying Node-RED flows from nodered/flows.json (backup, Admin API, health, rollback)"
+    - sh scripts/nodered-deploy-flows.sh
     - docker restart nginxapp
   rules:
     # Skip deploys when the scheduled/manual main->integration sync pipeline runs.
