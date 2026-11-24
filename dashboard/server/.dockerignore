@@ -1,0 +1,4 @@
+# Do not copy local secrets into the image. Production MONGO_URI comes from compose.
+.env
+.env.*
+node_modules
