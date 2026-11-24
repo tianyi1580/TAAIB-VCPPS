@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Lightweight regression checks for sync/* branches: compose config
 # validation plus Python and Node syntax checks. No secrets, no deploys.
+# Busybox/POSIX-safe (Alpine CI image). Do not use sed patterns that
+# contain `${` — busybox sed treats `\{` as a bad regex.
 set -euo pipefail
 
 root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -24,65 +26,95 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Build a dummy env file for `docker compose config` only. Never printed.
-# Starts from .env.example, fills empty or missing keys with a placeholder,
-# including ${VAR} names referenced by the compose files.
+# Names of ${VAR} / ${VAR:-} / ${VAR:?} references in compose files.
+# awk only — busybox sed cannot parse s/^${// .
+compose_var_names() {
+  awk '
+    {
+      s = $0
+      while (match(s, /\$\{[A-Za-z_][A-Za-z0-9_]*/)) {
+        print substr(s, RSTART + 2, RLENGTH - 2)
+        s = substr(s, RSTART + RLENGTH)
+      }
+    }
+  ' "$@" | sort -u
+}
+
+# Dummy env for `docker compose config` only. Never printed.
+# Starts from .env.example, fills empty or missing keys with a placeholder.
 build_dummy_env() {
   local dest="$1"
   shift
+  local raw="${dest}.raw"
+
   if [[ -f .env.example ]]; then
-    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env.example > "${dest}" || true
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env.example > "${raw}" || true
   else
-    : > "${dest}"
+    : > "${raw}"
   fi
 
-  local names name
-  names="$(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*' "$@" 2>/dev/null | sed 's/^\$\{//' | sort -u || true)"
-  for name in ${names}; do
-    if grep -qE "^${name}=" "${dest}"; then
-      if grep -qE "^${name}=[[:space:]]*$" "${dest}"; then
-        # Keep the key, give it a non-empty dummy so interpolation is defined.
-        sed -i "s/^${name}=[[:space:]]*$/${name}=ci-placeholder/" "${dest}"
-      fi
-    else
+  # Fill empty values from the example file. Do not print dest.
+  awk -F= '
+    /^[A-Za-z_][A-Za-z0-9_]*=/ {
+      key = $1
+      val = substr($0, index($0, "=") + 1)
+      if (val ~ /^[[:space:]]*$/) val = "ci-placeholder"
+      print key "=" val
+    }
+  ' "${raw}" > "${dest}"
+
+  local name
+  while IFS= read -r name; do
+    [[ -n "${name}" ]] || continue
+    if ! grep -qE "^${name}=" "${dest}"; then
       printf '%s=%s\n' "${name}" "ci-placeholder" >> "${dest}"
     fi
-  done
+  done < <(compose_var_names "$@")
+
+  rm -f "${raw}"
 }
 
-# Compose 2.31+ (CI image) rejects the production shorthand `gpus: all`
-# ("services.mistral.gpus must be a list"). This validation-only override
-# is equivalent and is never used for deploys.
-write_gpus_override() {
-  local dest="$1"
-  cat > "${dest}" <<'YAML'
-services:
-  mistral:
-    gpus:
-      - driver: nvidia
-        count: all
-        capabilities: [gpu]
-YAML
+# Compose 2.31+ validates each -f file on its own, so a later override cannot
+# fix `gpus: all` in docker-compose.yml. Rewrite copies for validation only.
+# Production compose is not changed. `gpus: all` becomes a list equivalent.
+normalize_compose_file() {
+  local src="$1" dest="$2"
+  mkdir -p "$(dirname "${dest}")"
+  awk '
+    /^[[:space:]]*gpus:[[:space:]]*all[[:space:]]*$/ ||
+    /^[[:space:]]*gpus:[[:space:]]*"all"[[:space:]]*$/ ||
+    /^[[:space:]]*gpus:[[:space:]]*'\''all'\''[[:space:]]*$/ {
+      match($0, /^[[:space:]]*/)
+      ind = substr($0, 1, RLENGTH)
+      print ind "gpus:"
+      print ind "  - driver: nvidia"
+      print ind "    count: all"
+      print ind "    capabilities: [gpu]"
+      next
+    }
+    { print }
+  ' "${src}" > "${dest}"
 }
 
 # --- docker compose config -------------------------------------------------
 validate_compose() {
   local files=("$@")
   local args=()
-  local f
+  local f dest
   for f in "${files[@]}"; do
     if [[ ! -f "${f}" ]]; then
       report "SKIP compose: missing ${f}"
       return 0
     fi
-    args+=(-f "${f}")
+    dest="${tmpdir}/compose-files/${f}"
+    normalize_compose_file "${f}" "${dest}"
+    args+=(-f "${dest}")
   done
-  args+=(-f "${tmpdir}/gpus-list.yml")
   args+=(--env-file "${tmpdir}/compose.env")
   report "Checking docker compose config: ${files[*]}"
+  # --project-directory keeps relative paths against the repo, not the temp copies.
   # --quiet avoids printing the rendered compose file (it can contain secrets).
-  # Errors still go to stderr.
-  if docker compose "${args[@]}" config --quiet; then
+  if docker compose --project-directory "${root}" "${args[@]}" config --quiet; then
     report "OK  ${files[*]}"
   else
     report "FAIL ${files[*]}"
@@ -91,7 +123,6 @@ validate_compose() {
 }
 
 tmpdir="$(mktemp -d)"
-write_gpus_override "${tmpdir}/gpus-list.yml"
 build_dummy_env "${tmpdir}/compose.env" \
   docker-compose.yml \
   overrides/database/docker-compose.override.yml \
