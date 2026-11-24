@@ -3,8 +3,7 @@ include:
 
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
-  MONGO_ADMIN_USER: "taaib-mongo-admin"
-  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
+  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env --exclude=dashboard/server/.env --exclude=intelligence/.env.localworking
 deploy-database:
   stage: deploy
   tags:
@@ -17,10 +16,12 @@ deploy-database:
     - echo "Waiting for MongoDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
-    - 'MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}"'
-    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval ''db.version().split(".").slice(0,2).join(".")'' 2>/dev/null | tail -1)'
+    - 'MONGO_USER="${MONGO_ROOT_USER:-$(docker exec mongo printenv MONGO_INITDB_ROOT_USERNAME 2>/dev/null || echo "")}"'
+    - 'MONGO_PASS="${MONGO_ROOT_PASSWORD:-${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}}"'
+    - test -n "$MONGO_USER" && test -n "$MONGO_PASS"
+    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval ''db.version().split(".").slice(0,2).join(".")'' 2>/dev/null | tail -1)'
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
-    - 'docker exec mongo mongosh --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
+    - 'docker exec mongo mongosh --username "$MONGO_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     # T1-temp (docu/OPEN_POINTS.md): do NOT re-lock 6543 while Intelligence local
