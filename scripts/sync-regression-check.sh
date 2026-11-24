@@ -7,8 +7,62 @@ root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "${root}"
 
 failed=0
+created_dotenv=0
+tmpdir=""
+
 report() {
   printf '%s\n' "$*"
+}
+
+cleanup() {
+  if [[ "${created_dotenv}" -eq 1 && -f .env ]]; then
+    rm -f .env
+  fi
+  if [[ -n "${tmpdir}" && -d "${tmpdir}" ]]; then
+    rm -rf "${tmpdir}"
+  fi
+}
+trap cleanup EXIT
+
+# Build a dummy env file for `docker compose config` only. Never printed.
+# Starts from .env.example, fills empty or missing keys with a placeholder,
+# including ${VAR} names referenced by the compose files.
+build_dummy_env() {
+  local dest="$1"
+  shift
+  if [[ -f .env.example ]]; then
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env.example > "${dest}" || true
+  else
+    : > "${dest}"
+  fi
+
+  local names name
+  names="$(grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*' "$@" 2>/dev/null | sed 's/^\$\{//' | sort -u || true)"
+  for name in ${names}; do
+    if grep -qE "^${name}=" "${dest}"; then
+      if grep -qE "^${name}=[[:space:]]*$" "${dest}"; then
+        # Keep the key, give it a non-empty dummy so interpolation is defined.
+        sed -i "s/^${name}=[[:space:]]*$/${name}=ci-placeholder/" "${dest}"
+      fi
+    else
+      printf '%s=%s\n' "${name}" "ci-placeholder" >> "${dest}"
+    fi
+  done
+}
+
+# Compose 2.31+ (CI image) rejects the production shorthand `gpus: all`
+# ("services.mistral.gpus must be a list"). This validation-only override
+# is equivalent and is never used for deploys.
+write_gpus_override() {
+  local dest="$1"
+  cat > "${dest}" <<'YAML'
+services:
+  mistral:
+    gpus:
+      - driver: nvidia
+        count: all
+        capabilities: [gpu]
+YAML
 }
 
 # --- docker compose config -------------------------------------------------
@@ -23,7 +77,11 @@ validate_compose() {
     fi
     args+=(-f "${f}")
   done
+  args+=(-f "${tmpdir}/gpus-list.yml")
+  args+=(--env-file "${tmpdir}/compose.env")
   report "Checking docker compose config: ${files[*]}"
+  # --quiet avoids printing the rendered compose file (it can contain secrets).
+  # Errors still go to stderr.
   if docker compose "${args[@]}" config --quiet; then
     report "OK  ${files[*]}"
   else
@@ -32,9 +90,20 @@ validate_compose() {
   fi
 }
 
-if [[ -f .env.example && ! -f .env ]]; then
-  # Compose interpolation needs values; use the example file, never print it.
-  cp .env.example .env
+tmpdir="$(mktemp -d)"
+write_gpus_override "${tmpdir}/gpus-list.yml"
+build_dummy_env "${tmpdir}/compose.env" \
+  docker-compose.yml \
+  overrides/database/docker-compose.override.yml \
+  overrides/application/docker-compose.override.yml \
+  calculator/compose.calculator.yml \
+  overrides/webserver/docker-compose.override.yml
+
+# compose env_file: .env requires a file in the project dir. Do not overwrite
+# a real .env; in CI there is none, so install the dummy and remove it later.
+if [[ ! -f .env ]]; then
+  cp "${tmpdir}/compose.env" .env
+  created_dotenv=1
 fi
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
