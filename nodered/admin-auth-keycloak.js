@@ -129,8 +129,19 @@ function isRuntimeBypassPath(req) {
   return RUNTIME_PATH_BYPASS.some((re) => re.test(raw));
 }
 
+function isLoopback(req) {
+  const ip = String((req.socket && req.socket.remoteAddress) || req.ip || '');
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
 function httpAdminMiddleware(req, res, next) {
   if (isRuntimeBypassPath(req)) {
+    next();
+    return;
+  }
+  // CI deploys flows via POST /flows from inside this container (127.0.0.1:1880).
+  // adminAuth is disabled; without this, the Admin API returns 401.
+  if (isLoopback(req)) {
     next();
     return;
   }
