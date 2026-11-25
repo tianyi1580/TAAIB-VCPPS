@@ -9,4 +9,4 @@ scikit-learn==1.7.2
 requests
 pyarrow
 fastparquet
-pyspark
+pyspark==4.1.1
