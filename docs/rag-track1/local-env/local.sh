@@ -131,7 +131,7 @@ case "$cmd" in
   refresh) load_env; load_llm; refresh;;
   ask) load_env; [ -f "$HERE/run-context.json" ] || die "run ./local.sh refresh first"
        python3 "$HERE/tools/ask.py" "$1" "${2:-line-01}" "$(cat "$HERE/run-context.json")";;
-  status) load_env; rag ps; app ps;;
+  status) load_env; load_llm; rag ps; app ps;;
   logs) load_env; load_llm; app logs --tail 100 "$@";;
   down) load_env; load_llm; app stop; rag stop;;
   reset)
