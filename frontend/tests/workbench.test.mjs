@@ -270,3 +270,41 @@ test('evidence view stays usable by keyboard: no focus outline is removed and th
   assert.match(inspector, /type="search"[^>]*aria-label=/)
   assert.match(read('components/ReplayAuditPanel.vue'), /<label for="workbench-replay-id">/)
 })
+
+test('the approve action is offered only for a Tenant Admin resolved by the platform', () => {
+  assert.deepEqual(hostContext({ ...session, role: 'Admin' }, workflow).actor.roles, ['Admin'])
+  for (const identity of [session, { ...session, role: 'admin' }, { ...session, role: 'Admin', tenantSource: 'token_claim' }]) {
+    assert.deepEqual(hostContext(identity, workflow).actor.roles, [], JSON.stringify(identity))
+  }
+})
+
+test('document approval sends only the decision; the server picks the user', async () => {
+  const calls = []
+  const api = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench', fetchImpl: async (url, init) => { calls.push({ url, init }); return new Response(JSON.stringify({ doc_id: 'doc-1', vcpps_id: 'line a', correlation_id: 'c', approval: { approvedForAi: true }, document: null, search_updated: true, index_updated: true }), { status: 200, headers: { 'content-type': 'application/json' } }) } })
+  await api.setDocumentApproval('doc-1', 'line a', true)
+  assert.equal(calls[0].url, '/intelligence/rag/documents/doc-1/ai-approval?vcpps_id=line+a')
+  assert.equal(calls[0].init.method, 'POST')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { approvedForAi: true })
+})
+
+test('approval outcome stays in the Documents panel and reloads the register', async () => {
+  let listed = 0
+  const wb = useWorkbench(fakeApi({
+    setDocumentApproval: async () => ({ approval: { approvedForAi: false }, document: null, search_updated: false, index_updated: false }),
+    listDocuments: async () => { listed += 1; return [] },
+  }))
+  wb.setContext(scope)
+  await wb.setDocumentApproval('doc-1', false)
+  assert.equal(wb.approvalMessage.value.tone, 'warning')
+  assert.match(wb.approvalMessage.value.text, /next document sync/)
+  assert.equal(listed, 1)
+  assert.equal(wb.error.value, null)
+
+  const refused = useWorkbench(fakeApi({
+    setDocumentApproval: async () => { throw new Error('Workbench API 403: {"code":"APPROVAL_FORBIDDEN","message":"Only a Tenant Admin can approve documents for AI use."}') },
+  }))
+  refused.setContext(scope)
+  await refused.setDocumentApproval('doc-1', true)
+  assert.deepEqual(refused.approvalMessage.value, { tone: 'danger', text: 'Not changed. Only a Tenant Admin can approve documents for AI use.' })
+  assert.equal(refused.error.value, null)
+})

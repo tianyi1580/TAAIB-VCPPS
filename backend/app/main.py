@@ -21,6 +21,7 @@ from typing import Any, List, Optional, Tuple
 
 from .session_proxy import build_session_payload
 from .telemetry_evidence import telemetry_evidence_router
+from .document_approval import write_approval
 from .workbench_run_access import authorize_run_read, resolve_run_identity
 
 from .data_loader import load_vcpps_sample
@@ -1209,6 +1210,17 @@ def get_workbench_run_context(
     _ = (x_taaib_tenant_id, x_taaib_user_id)
     tenant, user = resolve_run_identity(build_session_payload, http_request.headers)
     return authorize_run_read(context_store, build_vcpps_list, run_id, tenant, user)
+
+
+@app.post("/internal/workbench/documents/ai-approval")
+def post_workbench_document_approval(http_request: HttpRequest, body: Any = Body(default=None)) -> dict[str, Any]:
+    """Internal: write a Tenant Admin's AI approval of one vCPPS document to the platform.
+
+    Not routed by the gateway. The acting user, tenant and role come from the session ws-a
+    resolves from the forwarded identity headers, never from the request body. Plain def:
+    the session and platform calls block, so FastAPI runs this in its thread pool.
+    """
+    return write_approval(build_session_payload, build_vcpps_list, http_request.headers, body)
 
 
 # ─── Predictive Maintenance (PdM model output) ───────────────────────────────

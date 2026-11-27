@@ -42,6 +42,17 @@ class Collection:
     def find_one(self, query):
         return next(iter(self.find(query)), None)
 
+    def update_many(self, query, update):
+        for row in self.rows:
+            if matches(row, query):
+                row.update(copy.deepcopy(update["$set"]))
+
+    def update_one(self, query, update):
+        for row in self.rows:
+            if matches(row, query):
+                row.update(copy.deepcopy(update["$set"]))
+                return
+
 
 class Database(dict):
     def command(self, name):
@@ -201,3 +212,99 @@ class ApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ADMIN = {"approvedForAi": True, "approverRole": "Admin", "approverUserId": "user-1",
+         "approverName": "Tenant Admin", "approvedAt": "2026-11-23T10:00:00.000Z"}
+WITHDRAWN = {"approvedForAi": False, "approverRole": "", "approverUserId": "", "approverName": "", "approvedAt": ""}
+
+
+class Recorder:
+    """Qdrant stand-in that records payload updates and can fail."""
+
+    def __init__(self, fail=False):
+        self.calls, self.fail = [], fail
+
+    def __call__(self, method, url, body, timeout):
+        if self.fail:
+            raise repo_module.RepositoryUnavailable("down")
+        self.calls.append((method, url, body))
+        return {"result": True}
+
+
+def approval_repo(rows, qdrant):
+    cards = Collection([{"_id": "c-1", "doc_id": "doc-2", **SCOPE, "status": "active", "approval_status": "pending"}])
+    db = Database(knowledge_cards=cards, rag_documents=Collection(rows))
+    return QdrantMongoRepository(Settings(), db=db, request=qdrant), db
+
+
+class PlatformApprovalTests(unittest.TestCase):
+    NOW = "2026-11-23T10:00:01Z"
+
+    def test_admin_approval_updates_index_then_register(self):
+        qdrant = Recorder()
+        repo, db = approval_repo([document("doc-2", approval_status="pending")], qdrant)
+        summary, index_updated = repo.mirror_platform_approval("doc-2", SCOPE, ADMIN, self.NOW)
+        self.assertTrue(index_updated)
+        self.assertEqual(qdrant.calls[0][2]["payload"], {"approval_status": "approved"})
+        self.assertEqual(qdrant.calls[0][2]["filter"]["must"][0], {"key": "doc_id", "match": {"value": "doc-2"}})
+        self.assertEqual(db["knowledge_cards"].rows[0]["approval_status"], "approved")
+        self.assertEqual((summary["approval_status"], summary["approved_by"], summary["approved_by_name"],
+                          summary["approved_by_role"], summary["approval_source"], summary["searchable"]),
+                         ("approved", "user-1", "Tenant Admin", "Admin", "platform", True))
+
+    def test_approval_is_not_recorded_when_the_index_fails(self):
+        repo, db = approval_repo([document("doc-2", approval_status="pending")], Recorder(fail=True))
+        with self.assertRaises(repo_module.RepositoryUnavailable):
+            repo.mirror_platform_approval("doc-2", SCOPE, ADMIN, self.NOW)
+        self.assertEqual(db["rag_documents"].rows[0]["approval_status"], "pending")
+        self.assertEqual(db["knowledge_cards"].rows[0]["approval_status"], "pending")
+
+    def test_withdrawal_leaves_search_even_when_the_index_fails(self):
+        repo, db = approval_repo([document("doc-2", approved_by="user-1", approval_source="platform")],
+                                 Recorder(fail=True))
+        db["knowledge_cards"].rows[0]["approval_status"] = "approved"
+        summary, index_updated = repo.mirror_platform_approval("doc-2", SCOPE, WITHDRAWN, self.NOW)
+        self.assertFalse(index_updated)
+        self.assertEqual(db["knowledge_cards"].rows[0]["approval_status"], "pending")
+        self.assertEqual((summary["approval_status"], summary["approved_by"], summary["searchable"]),
+                         ("pending", None, False))
+
+    def test_only_a_named_admin_approval_counts(self):
+        for answer in ({**ADMIN, "approverRole": "Editor"}, {**ADMIN, "approverUserId": ""},
+                       {**ADMIN, "approvedForAi": "true"}, {}):
+            repo, _db = approval_repo([document("doc-2", approval_status="pending")], Recorder())
+            summary, _ = repo.mirror_platform_approval("doc-2", SCOPE, answer, self.NOW)
+            self.assertEqual(summary["approval_status"], "pending", answer)
+
+    def test_erp_documents_and_other_scopes_are_refused(self):
+        repo, _db = approval_repo([document("doc-2", source_system="erp")], Recorder())
+        with self.assertRaises(repo_module.NotPlatformDocument):
+            repo.mirror_platform_approval("doc-2", SCOPE, ADMIN, self.NOW)
+        repo, _db = approval_repo([document("doc-2", tenant_id="tenant-b")], Recorder())
+        self.assertEqual(repo.mirror_platform_approval("doc-2", SCOPE, ADMIN, self.NOW), (None, False))
+
+    def test_routes(self):
+        from fastapi.testclient import TestClient
+        app_module = importlib.import_module("doc03_wsd.app")
+        repo, _db = approval_repo([document("doc-2", approval_status="pending", submodel_kind="bom",
+                                            id_short="SourceFile", sku_id="SKU1")], Recorder())
+        previous = app_module.orchestrator
+        app_module.orchestrator = PACKAGE.RAGOrchestrator(repository=repo)
+        try:
+            client = TestClient(app_module.app)  # no context manager: startup would replace the repository
+            slot = client.post("/rag/documents/slot", json={"context": SCOPE, "doc_id": "doc-2"})
+            self.assertEqual(slot.json(), {"doc_id": "doc-2", "source_system": "vcpps", "submodel_kind": "bom",
+                                           "id_short": "SourceFile", "sku_id": "SKU1", "status": "indexed"})
+            other = {"tenant_id": "tenant-b", "vcpps_id": "line-01"}
+            self.assertEqual(client.post("/rag/documents/slot", json={"context": other, "doc_id": "doc-2"})
+                             .status_code, 404)
+            mirrored = client.post("/rag/documents/approval",
+                                   json={"context": SCOPE, "doc_id": "doc-2", "approval": ADMIN})
+            self.assertEqual(mirrored.status_code, 200, mirrored.text)
+            self.assertTrue(mirrored.json()["index_updated"])
+            self.assertEqual(mirrored.json()["document"]["approval_status"], "approved")
+            self.assertEqual(client.post("/rag/documents/approval", json={"context": SCOPE, "doc_id": "doc-2",
+                                                                          "approval": "yes"}).status_code, 400)
+        finally:
+            app_module.orchestrator = previous

@@ -12,8 +12,12 @@ const props = defineProps<{
   loading?: boolean
   disabled?: boolean
   documentUrl?: DocumentUrlBuilder
+  /** Offer the approve action (a Tenant Admin session). The server checks the role again. */
+  canApprove?: boolean
+  approving?: boolean
+  approvalMessage?: { tone: 'positive' | 'warning' | 'danger'; text: string } | null
 }>()
-const emit = defineEmits<{ (e: 'reload'): void }>()
+const emit = defineEmits<{ (e: 'reload'): void; (e: 'approve', docId: string, approved: boolean): void }>()
 
 type Tone = 'positive' | 'warning' | 'danger' | 'info' | 'muted'
 const searchableCount = computed(() => props.documents?.filter(x => x.searchable).length ?? 0)
@@ -44,6 +48,19 @@ function approvalDetail(document: RagDocumentSummary): string {
   const where = document.approval_source ? APPROVAL_SOURCE_LABELS[document.approval_source] ?? document.approval_source : ''
   return [who, when, where].filter(Boolean).join(' · ')
 }
+/** Approval of vCPPS documents is recorded in the platform; ERP documents are governed in the ERP. */
+function approvable(document: RagDocumentSummary): boolean {
+  return Boolean(props.canApprove) && (document.source_system || 'vcpps') === 'vcpps'
+}
+function requestApproval(document: RagDocumentSummary) {
+  const approved = document.approval_status !== 'approved'
+  const name = document.title || document.filename || document.doc_id
+  const question = approved
+    ? `Approve "${name}" for AI use? The approval is recorded in the vCPPS platform under your name.`
+    : `Withdraw the AI approval of "${name}"? It leaves AI search.`
+  if (globalThis.confirm?.(question) === false) return
+  emit('approve', document.doc_id, approved)
+}
 function fileUrl(document: RagDocumentSummary): string | null {
   return isViewable(document) ? props.documentUrl?.(document.doc_id, props.vcppsId) ?? null : null
 }
@@ -55,6 +72,7 @@ function fileUrl(document: RagDocumentSummary): string | null {
       <StatusPill v-if="documents" :label="`${searchableCount}/${documents.length} SEARCHABLE`" :tone="searchableCount ? 'positive' : 'muted'" />
       <button type="button" class="reload" :disabled="disabled || loading" @click="emit('reload')">Reload</button>
     </template>
+    <div v-if="approvalMessage" :class="['approval-message', `approval-message--${approvalMessage.tone}`]" role="status">{{ approvalMessage.text }}</div>
     <div v-if="error" class="empty-state empty-state--error" role="status">The document register is not available. {{ error }}</div>
     <div v-else-if="!documents" class="empty-state">{{ loading ? 'Loading documents…' : 'Documents have not been loaded for this vCPPS.' }}</div>
     <div v-else-if="!documents.length" class="empty-state">No documents are registered for this vCPPS.</div>
@@ -72,7 +90,12 @@ function fileUrl(document: RagDocumentSummary): string | null {
             <td>{{ document.page_count ?? '—' }}</td>
             <td>{{ document.chunk_count ?? '—' }}</td>
             <td><StatusPill :label="document.status.toUpperCase()" :tone="statusTone(document.status)" /><small v-if="document.failure_code">{{ document.failure_code }}</small><small v-if="document.ocr" title="The text was read from page images by OCR and can contain reading errors.">OCR text</small></td>
-            <td><StatusPill :label="(document.approval_status || 'unknown').toUpperCase()" :tone="approvalTone(document.approval_status)" /><small v-if="approvalDetail(document)" class="note">{{ approvalDetail(document) }}</small></td>
+            <td>
+              <StatusPill :label="(document.approval_status || 'unknown').toUpperCase()" :tone="approvalTone(document.approval_status)" /><small v-if="approvalDetail(document)" class="note">{{ approvalDetail(document) }}</small>
+              <button v-if="approvable(document)" type="button" class="approve" :disabled="disabled || approving"
+                      :aria-label="`${document.approval_status === 'approved' ? 'Withdraw AI approval of' : 'Approve for AI use:'} ${document.title || document.filename || document.doc_id}`"
+                      @click="requestApproval(document)">{{ document.approval_status === 'approved' ? 'Withdraw' : 'Approve for AI' }}</button>
+            </td>
             <td>{{ document.searchable ? 'Yes' : 'No' }}</td>
             <td>
               <a v-if="fileUrl(document)" :href="fileUrl(document)!" target="_blank" rel="noopener noreferrer">Open PDF</a>
@@ -102,4 +125,10 @@ small.note { color:#8fa6b6; }
 a { color:#6fd6f5; font-weight:700; text-decoration:none; }
 a:hover { text-decoration:underline; }
 .muted { color:#587084; }
+.approve { margin-top:5px; height:22px; border:1px solid rgba(111,214,245,.35); border-radius:6px; padding:0 8px; background:rgba(23,53,73,.66); color:#bfe9f7; font:700 8px/1 var(--wb-font); cursor:pointer; }
+.approve:disabled { opacity:.36; cursor:not-allowed; }
+.approval-message { margin:0 0 8px; padding:7px 9px; border-radius:7px; font-size:9px; }
+.approval-message--positive { background:rgba(46,125,50,.18); color:#9fdca3; }
+.approval-message--warning { background:rgba(201,162,39,.16); color:#e7c879; }
+.approval-message--danger { background:rgba(225,153,164,.14); color:#e199a4; }
 </style>

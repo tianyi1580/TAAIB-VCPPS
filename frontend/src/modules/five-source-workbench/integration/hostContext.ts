@@ -12,11 +12,12 @@ export function hostContext(session: PlatformSession | null, workflow: ModelingC
     run_id: workflow?.runId?.trim() || undefined,
     time_window: { start: workflow?.timeRangeStartUtc, end: workflow?.timeRangeEndUtc },
   }
-  // Display-only identity. The server resolves actor/roles from the authenticated request.
+  // Display-only identity. The server resolves actor/roles from the authenticated request;
+  // the Admin role here only decides whether the approve action is offered.
   const actor: ActorContext = {
     user_id: session?.userId ?? undefined,
     display_name: session?.userName ?? session?.userUsername ?? undefined,
-    roles: [],
+    roles: session?.role === 'Admin' && session.tenantSource === 'vcpps_api_subscription_tenant' ? ['Admin'] : [],
   }
   let blockedReason: string | null = null
   if (!session?.authenticated || !tenant || !['vcpps_api_subscription_tenant', 'vcpps_api_company', 'token_claim'].includes(session.tenantSource ?? '')) {

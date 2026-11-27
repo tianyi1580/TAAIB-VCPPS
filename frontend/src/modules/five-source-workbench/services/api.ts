@@ -1,6 +1,7 @@
 import type {
   ActorContext,
   ContextSpine,
+  DocumentApprovalResult,
   RagDocumentSummary,
   SourceAvailability,
   SourceCode,
@@ -31,6 +32,7 @@ export interface WorkbenchApiLike {
   updatePolicy(profile: SourcePolicyProfile, actor: ActorContext): Promise<SourcePolicyProfile>
   listDocuments(context: ContextSpine): Promise<RagDocumentSummary[]>
   documentFileUrl(docId: string, vcppsId: string, page?: number | null): string | null
+  setDocumentApproval(docId: string, vcppsId: string, approved: boolean): Promise<DocumentApprovalResult>
 }
 
 export class WorkbenchApi implements WorkbenchApiLike {
@@ -128,6 +130,15 @@ export class WorkbenchApi implements WorkbenchApiLike {
 
   documentFileUrl(docId: string, vcppsId: string, page?: number | null): string | null {
     return documentFileUrl(this.documentsUrl, docId, vcppsId, page)
+  }
+
+  /** The server writes the approval to the platform as the signed-in user; only the decision is sent. */
+  async setDocumentApproval(docId: string, vcppsId: string, approved: boolean): Promise<DocumentApprovalResult> {
+    const q = new URLSearchParams({ vcpps_id: vcppsId })
+    return this.request(`/${encodeURIComponent(docId)}/ai-approval?${q.toString()}`, {
+      method: 'POST',
+      body: JSON.stringify({ approvedForAi: approved })
+    }, this.documentsUrl)
   }
 
   private headers(): Record<string, string> {

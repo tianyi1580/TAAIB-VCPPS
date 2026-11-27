@@ -4,6 +4,8 @@ export interface PlatformSession {
   authenticated?: boolean
   tenantId?: string | null
   tenantSource?: string
+  /** "Admin" for a Tenant Admin, as the platform reports it; null otherwise. */
+  role?: string | null
   userId?: string | null
   userName?: string | null
   userUsername?: string | null

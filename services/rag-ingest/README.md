@@ -115,8 +115,16 @@ INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose
   mirrors it onto the document, its cards and its points on every run, also for unchanged
   files: approved by an Admin with a named approver → `approved`, `approval_source: platform`;
   anything else, including an approval withdrawn in the platform → `pending`. `--approve`
-  is refused for such a source. If Qdrant rejects the update, the document keeps its old
-  state, the job exits 1 and the next `sync` retries.
+  is refused for such a source. If Qdrant rejects an approval, the document keeps its old
+  state, the job exits 1 and the next `sync` retries. A withdrawal updates the document and
+  its cards first, so the document leaves search even if Qdrant rejects the update (the job
+  still exits 1); search re-checks the cards and drops the stale point.
+- The live listing maps `approvedForAi`, `approverRole`, `approverUserId`, `approverName` and
+  `approvedAt`; a missing or non-boolean flag is not approved and empty strings are absent.
+- A Tenant Admin can also approve from the Workbench Documents panel
+  (`POST /rag/documents/{doc_id}/ai-approval` on ws-b). ws-a writes the approval to the
+  vCPPS document API as the signed-in user, and ws-d mirrors the recorded answer at once;
+  if that mirror fails, the next `sync` applies it.
 - Each document record carries `source_system`: `vcpps` for a file attached to the AAS
   (the default) or `erp`. Documents from both are kept per vCPPS.
 

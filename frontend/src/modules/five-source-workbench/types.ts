@@ -225,6 +225,17 @@ export interface RagDocumentSummary {
   updated_at?: string | null
 }
 
+/** Answer of the approve action: what the platform recorded and whether search follows it yet. */
+export interface DocumentApprovalResult {
+  doc_id: string
+  vcpps_id: string
+  correlation_id: string
+  approval: { approvedForAi: boolean; approverRole?: string; approverUserId?: string; approverName?: string; approvedAt?: string }
+  document: RagDocumentSummary | null
+  search_updated: boolean
+  index_updated: boolean
+}
+
 export type DocumentUrlBuilder = (docId: string, vcppsId: string, page?: number | null) => string | null
 
 export interface ContextOptionSet {

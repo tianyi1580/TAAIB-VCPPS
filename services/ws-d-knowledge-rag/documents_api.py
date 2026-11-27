@@ -4,6 +4,7 @@ The register is read from the existing document records. File bytes are not kept
 service: they come from a read-only file source, and a file is served only when its SHA-256
 matches the hash recorded at ingest, so the reader sees exactly the content that was indexed.
 """
+from datetime import datetime, timezone
 import hashlib
 import os
 from pathlib import Path
@@ -14,11 +15,13 @@ from fastapi.responses import Response
 
 try:
     from .helpers import RetrievalError
-    from .repository import QdrantMongoRepository, RepositoryUnavailable, ScopeError, scoped_filter
+    from .repository import (QdrantMongoRepository, RepositoryUnavailable, ScopeError,
+                             scoped_filter)
     from .retrieval_api import retrieval_http_error
 except ImportError:
     from helpers import RetrievalError
-    from repository import QdrantMongoRepository, RepositoryUnavailable, ScopeError, scoped_filter
+    from repository import (QdrantMongoRepository, RepositoryUnavailable, ScopeError,
+                            scoped_filter)
     from retrieval_api import retrieval_http_error
 
 MAX_FILE_BYTES = 100 * 1024 * 1024
@@ -103,6 +106,35 @@ def build_documents_router(get_repository, get_file_source=DirectoryFileSource.f
                 raise DocumentFileUnavailable("Original file is not available")
             return Response(content=content, media_type="application/pdf",
                             headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+        except RetrievalError as exc:
+            raise retrieval_http_error(exc) from exc
+
+    def doc_id_of(body):
+        scoped_filter(body.get("context"))
+        doc_id = body.get("doc_id")
+        if not isinstance(doc_id, str) or not doc_id.strip():
+            raise ScopeError("doc_id is required")
+        return doc_id
+
+    @router.post("/rag/documents/slot")
+    def document_slot(body: dict = Body(...)):
+        try:
+            slot = repository().document_slot(doc_id_of(body), body.get("context"))
+            if slot is None:
+                raise DocumentNotFound("Document not found for the selected vCPPS")
+            return slot
+        except RetrievalError as exc:
+            raise retrieval_http_error(exc) from exc
+
+    @router.post("/rag/documents/approval")
+    def document_approval(body: dict = Body(...)):
+        """Mirror an approval the platform has already recorded; ws-b calls this after the write-back."""
+        try:
+            summary, index_updated = repository().mirror_platform_approval(
+                doc_id_of(body), body.get("context"), body.get("approval"), datetime.now(timezone.utc))
+            if summary is None:
+                raise DocumentNotFound("Document not found for the selected vCPPS")
+            return {"document": summary, "index_updated": index_updated}
         except RetrievalError as exc:
             raise retrieval_http_error(exc) from exc
 

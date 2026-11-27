@@ -87,6 +87,8 @@ def build_session_payload(
     logo = None
     logo_content_type = None
     tenant_source = "none"
+    platform_user_id = None
+    platform_role = None
 
     api_key = _session_api_key()
     api_base_url = _session_api_base_url()
@@ -133,6 +135,11 @@ def build_session_payload(
                     tenant_id = company_id
                     tenant_name = company_name
                     tenant_source = "vcpps_api_company"
+                if data.get("user_id"):
+                    platform_user_id = str(data["user_id"])
+                # Only the platform's own answer can make a user a Tenant Admin.
+                if data.get("role") == "Admin":
+                    platform_role = "Admin"
                 if data.get("logo"):
                     logo = str(data["logo"])
                 if data.get("logo_content_type"):
@@ -189,6 +196,9 @@ def build_session_payload(
         "companyId": company_id,
         "companyName": company_name,
         "tenantSource": tenant_source,
+        # Set only when vcpps-api resolved the subscription tenant; never from a token or header.
+        "role": platform_role if tenant_source == "vcpps_api_subscription_tenant" else None,
+        "platformUserId": platform_user_id if tenant_source == "vcpps_api_subscription_tenant" else None,
         "email": email,
         "logo": logo,
         "logoContentType": logo_content_type,

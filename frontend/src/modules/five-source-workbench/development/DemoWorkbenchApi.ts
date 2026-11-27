@@ -193,6 +193,7 @@ export class DemoWorkbenchApi implements WorkbenchApiLike {
   // The development host has no document store: an empty register and no file links.
   async listDocuments(): Promise<[]> { return [] }
   documentFileUrl(): null { return null }
+  async setDocumentApproval(): Promise<never> { throw new Error('Document approval needs the platform') }
 }
 
 export const DEMO_CONTEXT: ContextSpine = contextDefaults

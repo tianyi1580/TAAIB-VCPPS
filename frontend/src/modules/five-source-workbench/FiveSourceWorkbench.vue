@@ -237,7 +237,11 @@ onMounted(async () => {
             :loading="wb.busy.has('documents')"
             :disabled="!wb.contextReady.value"
             :document-url="documentUrl"
+            :can-approve="wb.actor.roles.includes('Admin')"
+            :approving="wb.busy.has('document-approval')"
+            :approval-message="wb.approvalMessage.value"
             @reload="wb.loadDocuments"
+            @approve="(docId, approved) => wb.setDocumentApproval(docId, approved)"
           />
           <GapPolicyPanel :gaps="gaps" :policy-decisions="policyDecisions" />
           <ReplayAuditPanel :result="wb.result.value" :loading="wb.loading.value || !wb.contextReady.value" @replay="wb.loadReplay" />

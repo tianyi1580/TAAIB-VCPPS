@@ -76,6 +76,12 @@ def authorize_run_read(
 
 def resolve_run_identity(session_builder: Any, headers: Mapping[str, str]) -> tuple[str, str]:
     """Resolve existing host session; never treat browser X-TAAIB fields as identity."""
+    tenant, user, _session = resolve_session(session_builder, headers)
+    return tenant, user
+
+
+def resolve_session(session_builder: Any, headers: Mapping[str, str]) -> tuple[str, str, dict[str, Any]]:
+    """Tenant, user and the full session resolved by ws-a from the forwarded identity headers."""
     normalized_headers = {str(key).lower(): str(value) for key, value in headers.items()}
     forwarded = {
         key: value
@@ -110,4 +116,4 @@ def resolve_run_identity(session_builder: Any, headers: Mapping[str, str]) -> tu
         supplied = normalized_headers.get(header)
         if supplied and supplied != expected:
             raise HTTPException(status_code=403, detail="Host identity assertion mismatch")
-    return tenant, user
+    return tenant, user, session

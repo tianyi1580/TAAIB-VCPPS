@@ -23,11 +23,20 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 NARROWING = {"id_short", "submodel_kind", "sku_id", "doc_type"}
+APPROVER_ROLE = "Admin"
+_PENDING = {"approval_status": "pending", "approved_by": None, "approved_by_name": None,
+            "approved_by_role": None, "approved_at": None, "approval_source": None}
 
 
 class ScopeError(RetrievalError):
     code = "CONTEXT_UNRESOLVED"
     status_code = 400
+
+
+class NotPlatformDocument(RetrievalError):
+    """The document's approval is not recorded in the vCPPS platform (for example an ERP document)."""
+    code = "DOCUMENT_NOT_PLATFORM"
+    status_code = 409
 
 
 class RepositoryUnavailable(RetrievalError):
@@ -120,6 +129,23 @@ MAX_DOCUMENTS = 500
 
 def _iso(value):
     return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def platform_approval_fields(approval):
+    """Register fields for the platform's answer; same rule as the ingestion sync.
+
+    Approved only when the flag is true and the platform names an Admin approver; anything
+    else is pending, so the document stays out of search.
+    """
+    if not isinstance(approval, dict):
+        raise ScopeError("approval must be an object")
+    text = {k: approval.get(k).strip() if isinstance(approval.get(k), str) else ""
+            for k in ("approverRole", "approverUserId", "approverName", "approvedAt")}
+    if approval.get("approvedForAi") is True and text["approverRole"] == APPROVER_ROLE and text["approverUserId"]:
+        return {"approval_status": "approved", "approved_by": text["approverUserId"],
+                "approved_by_name": text["approverName"] or None, "approved_by_role": APPROVER_ROLE,
+                "approved_at": text["approvedAt"] or None, "approval_source": "platform"}
+    return dict(_PENDING)
 
 
 def document_summary(doc):
@@ -303,6 +329,51 @@ class QdrantMongoRepository(KnowledgeRepository):
         if not row or row.get("_id") != doc_id or any(row.get(k) != v for k, v in doc_scope.items()):
             return None
         return row
+
+    def document_slot(self, doc_id, context):
+        """Where the platform keeps this document, for writing its approval back; None if out of scope."""
+        row = self.get_document(doc_id, context)
+        if row is None:
+            return None
+        return {"doc_id": row["_id"], "source_system": row.get("source_system") or "vcpps",
+                "submodel_kind": row.get("submodel_kind"), "id_short": row.get("id_short"),
+                "sku_id": row.get("sku_id"), "status": row.get("status")}
+
+    def _set_index_approval(self, doc_id, status):
+        self._request("POST", self._qpath("/points/payload") + "?wait=true",
+                      {"payload": {"approval_status": status},
+                       "filter": {"must": [{"key": "doc_id", "match": {"value": doc_id}}]}})
+
+    def mirror_platform_approval(self, doc_id, context, approval, now):
+        """Mirror the platform's recorded answer onto the register, the cards and the index.
+
+        An approval updates the index first: until the register says approved, the card
+        re-check keeps the document out of search. A withdrawal updates the register and the
+        cards first, so the document leaves search even if the index cannot be updated; the
+        stale index entry is then dropped by the re-check. Returns (summary, index_updated).
+        """
+        wanted = platform_approval_fields(approval)
+        row = self.get_document(doc_id, context)
+        if row is None:
+            return None, False
+        if (row.get("source_system") or "vcpps") != "vcpps":
+            raise NotPlatformDocument("Approval of this document is not recorded in the vCPPS platform")
+        approved = wanted["approval_status"] == "approved"
+        index_updated = True
+        if approved:
+            self._set_index_approval(doc_id, "approved")
+        try:
+            self.cards.update_many({"doc_id": doc_id}, {"$set": {"approval_status": wanted["approval_status"]}})
+            self.documents.update_one({"_id": doc_id}, {"$set": {**wanted, "updated_at": now}})
+        except Exception as exc:
+            raise RepositoryUnavailable("RAG document store unavailable") from exc
+        if not approved:
+            try:
+                self._set_index_approval(doc_id, "pending")
+            except RepositoryUnavailable:
+                index_updated = False
+                logger.warning("approval withdrawn for %s; index payload not updated, re-check excludes it", doc_id)
+        return document_summary(self.get_document(doc_id, context)), index_updated
 
     def semantic_search(self, query, filters, limit):
         # Legacy /rag/query already sends the selected vCPPS in plant_id (api §6).

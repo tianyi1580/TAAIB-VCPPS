@@ -14,7 +14,7 @@ import type {
 } from '../types'
 import { WorkbenchApi, type WorkbenchApiLike } from '../services/api'
 
-export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | 'documents' | `test-${SourceCode}`
+export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | 'documents' | 'document-approval' | `test-${SourceCode}`
 
 export interface UseWorkbenchOptions {
   /** Policy writes stay off unless the host has bound admin authorization. */
@@ -44,6 +44,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
   // null: not loaded for this scope. The register's own error stays with its panel.
   const documents = ref<RagDocumentSummary[] | null>(null)
   const documentsError = ref<string | null>(null)
+  const approvalMessage = ref<{ tone: 'positive' | 'warning' | 'danger'; text: string } | null>(null)
   const policiesError = ref<string | null>(null)
   const sourceTests = ref<Partial<Record<SourceCode, SourceTestResponse>>>({})
   const busy = reactive(new Set<BusyOperation>())
@@ -99,6 +100,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     policies.value = []
     documents.value = null
     documentsError.value = null
+    approvalMessage.value = null
     policiesError.value = null
   }
 
@@ -262,6 +264,33 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
     return value?.items ?? undefined
   }
 
+  /** Approve a document for AI use, or withdraw the approval, then reload the register.
+   *  The outcome stays in the Documents panel; a refusal does not raise the global banner. */
+  async function setDocumentApproval(docId: string, approved: boolean) {
+    if (!requireContext()) return undefined
+    approvalMessage.value = null
+    const value = await withBusy('document-approval', async () => {
+      try {
+        return { result: await api.setDocumentApproval(docId, context.vcpps_id, approved), failure: null as string | null }
+      } catch (e) {
+        const text = e instanceof Error ? e.message : String(e)
+        // Show the server's sentence, not the JSON envelope around it.
+        return { result: null, failure: /"message":"([^"]+)"/.exec(text)?.[1] ?? text }
+      }
+    })
+    if (!value) return undefined
+    if (value.result) {
+      const done = approved ? 'Approved for AI use' : 'Approval withdrawn'
+      approvalMessage.value = { tone: value.result.search_updated ? 'positive' : 'warning', text: value.result.search_updated
+        ? `${done} in the vCPPS platform; search follows it now.`
+        : `${done} in the vCPPS platform; search follows at the next document sync.` }
+      await loadDocuments()
+    } else {
+      approvalMessage.value = { tone: 'danger', text: `Not changed. ${value.failure}` }
+    }
+    return value.result ?? undefined
+  }
+
   function clearError() { error.value = null }
   function clearTransaction() {
     planResult.value = null
@@ -283,7 +312,7 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
 
   return {
     mode, context, actor, question, availability, planResult, result, status, policies, sourceTests,
-    documents, documentsError, loadDocuments, policiesError,
+    documents, documentsError, loadDocuments, setDocumentApproval, approvalMessage, policiesError,
     busy, loading, executing, replaying, error, lastCompletedOperation, contextReady, queryReady,
     activePlan, decisions, selectedCount, contributedCount, blockingGaps, partialGaps,
     blockedReason, setBlockedReason, setContext, setActor, refreshStatus, refreshHealth, previewPlan, run, loadReplay,
