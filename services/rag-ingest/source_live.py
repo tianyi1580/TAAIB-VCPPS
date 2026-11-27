@@ -6,8 +6,26 @@ from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from config import ConfigError
-from models import SourceDocument
+from models import SourceApproval, SourceDocument
 from source_fixture import ScopeError
+
+
+def _text(value):
+    return value.strip() if isinstance(value, str) else ""
+
+
+def platform_approval(row):
+    """The platform's AI approval of one listed document.
+
+    The platform is the authority for vCPPS documents, so every live row carries a decision:
+    a missing or non-boolean flag counts as not approved, and empty strings stand for absent
+    approver fields. Whether the approver role is accepted is decided by the pipeline.
+    """
+    return SourceApproval(approved=row.get("approvedForAi") is True,
+                          approver_user_id=_text(row.get("approverUserId")),
+                          approver_name=_text(row.get("approverName")),
+                          approver_role=_text(row.get("approverRole")),
+                          approved_at=_text(row.get("approvedAt")))
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -59,7 +77,8 @@ def load_live(tenant, vcpps, limit):
                 data, sku_id=row.get("skuId"), basyx_meta={dest:row.get(src) for src,dest in
                 (("title","doc_title"),("version","doc_version"),("uploadedBy","uploaded_by"),
                  ("uploadedAt","uploaded_at"),("effectiveDate","effective_date"),("vendor","vendor"),
-                 ("tags","tags"),("description","description"))}))
+                 ("tags","tags"),("description","description"))},
+                approval=platform_approval(row)))
         return sources
     except (KeyError, ValueError, TypeError, AttributeError) as exc:
         raise ConfigError("invalid vcpps-api listing") from exc
