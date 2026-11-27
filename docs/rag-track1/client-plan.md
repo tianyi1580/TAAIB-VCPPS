@@ -96,7 +96,7 @@ These cover the remaining Track 1 requirements. They start in this order once th
 
 | ID | Stretch goal | Owner | Depends on |
 |---|---|---|---|
-| S1 | Document approval from the UI (the Seed governance views themselves are MVP task U-03). The Workbench shows the upload source (ERP or vCPPS), the approval status and the approver of each document, read from the platform; the approve action follows once the document API returns the approval fields | Bohan + Tianyi | U-03, Q-19 |
+| S1 | Document approval from the UI (the Seed governance views themselves are MVP task U-03). The Workbench shows the upload source (ERP or vCPPS), the approval status and the approver of each document, read from the platform (live since 23 Nov); the approve action writes back through the document API as the signed-in Tenant Admin | Bohan + Tianyi | U-03, Q-19, Q-20 |
 | S2 | All 100 matrix questions in execute mode on the deployed stack, with reviewed waivers | Tianyi | DEP-01, E-02 |
 | S3 | OCR for scanned PDFs (OpenDataLoader hybrid mode, local), so scanned manuals are indexed instead of failing | Bohan | DOC-01 |
 | S4 | Performance and observability: latency and concurrency of search and execute, MongoDB and Qdrant load, logs in the platform's existing format | Niki | DEP-01 |
@@ -168,6 +168,7 @@ We follow the Track 1 acceptance criteria of Kickoff p.80 and the definition of 
 | Q-04 | Approved text manuals for 3 demo vCPPS (testing already uses our synthetic corpus) | Sprint 3 |
 | Q-13 | May real client documents be processed on team laptops for local testing? (Kickoff p.130 #06) | Before documents are shared |
 | Q-03 | Who approves a document for AI use? | Answered 16 Nov: a Tenant Admin, in the platform; the document API will return the approval, the approver's role and the approver |
-| Q-19 | Should an approval made in the Workbench write back to the platform, so there is one record? That needs a write endpoint on the document API and the Admin role in `/user-context`. | Before the approve action is built |
+| Q-19 | Should an approval made in the Workbench write back to the platform, so there is one record? That needs a write endpoint on the document API and the Admin role in `/user-context`. | Answered and live on `api.tiemac.com` (Zayn, 23 Nov): yes. `/user-context` returns `role` Admin for a Tenant Admin; the document list returns `approvedForAi`, `approverRole`, `approverUserId`, `approverName`, `approvedAt`; `POST /vcpps/{id}/documents/{submodel}/{idShort}/ai-approval` writes the same record, Admin only. The Tenant Admin checkbox is on Simulation Documents in the dashboard; ERP documents stay with us |
+| Q-20 | A document listing that says when it is complete: `GET /vcpps/{id}/documents?strict=true` returns `complete`, `tenantId` and the AAS shell ID, and returns an error instead of an empty list when BaSyx cannot be read (a small change to vcpps-api on our branch, for Tiemac to review). Without it a BaSyx error looks like "no documents", so our sync cannot tell a removed document from an unreadable one and stops instead. | On `main` since 26 Nov (Zayn, `ec61390`, same contract); not deployed on 27 Nov |
 | Q-11 | Replay retention is ours to choose (3 Nov); we propose 90 days under Q-16. | With Q-16 |
 | Q-08 | Confirmation of the stretch order in section 2 and of the deviations in 3.3 | Sprint 2 |

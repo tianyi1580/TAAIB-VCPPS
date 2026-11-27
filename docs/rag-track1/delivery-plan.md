@@ -131,7 +131,7 @@ Planned owner: Usman | Built by: Bohan, Usman, Niki | **Done on the local stack*
 |---|---|---|---|
 | Backend | 5.1 Parse manuals with OpenDataLoader; chunk, register, index, supersede; CLI (DOC-01) | Bohan `d2aa87a` `146a6c2` `5cbe160` `256ea01` | Done |
 | Backend | 5.1 Search only approved documents of the selected vCPPS (DOC-03) | Usman `30b5c41` | Done; the shared environment still runs the mock repository |
-| Backend | 5.1 Live document source; `approve` and `retire` commands (DOC-04) | Usman `ecaade2` | On a branch, not merged |
+| Backend | 5.1 Live document source; `approve` and `retire` commands (DOC-04) | Usman `56b109c` (from `ecaade2`) | On the branch; live run waits for the complete listing to be deployed |
 | AI / Evidence | 5.2 Document name, version and page kept with each passage; grounded answer with a citation check (B-03) | Bohan (cards, in DOC-01); Niki `e664f5d` | Done |
 | Frontend / UI | 5.3 Citations open the PDF at the page; document list with status (U-02) | Bohan `ddb766e` | Done |
 | Testing | 5.4 Test manuals with known-page questions, out-of-scope questions and canary documents (C-02); retrieval evaluation (DOC-06) | Niki `1a9c24d`; Usman `ecaade2` | Correct page in the top 5 for 20 of 20; evaluation script not merged |
@@ -185,7 +185,7 @@ The rules match the wording of the client's list; a reworded question can select
 
 As a quality engineer, I want to open the evidence behind an answer, so that I can tell facts from forecasts and see what is missing.
 
-Planned owner: Bohan | Built by: Tianyi, Niki, Bohan | **Done** (keyboard fix of 16 Nov not yet pushed)
+Planned owner: Bohan | Built by: Tianyi, Niki, Bohan | **Done** (keyboard fix `39031dc`, 16 Nov)
 
 | Component / Concern | Task | Done by | Status |
 |---|---|---|---|
@@ -267,9 +267,9 @@ Planned owner: Tianyi | **Dropped.** The client removed Track 2; no work was don
 
 | Item | Who | State |
 |---|---|---|
-| `georgia-tech/usman-doc04-doc06` (`ecaade2`): DOC-04, DOC-06 | Usman | CI green, not merged. It also changes `vcpps-api/server.js`, a platform file, so Tiemac must review it |
+| `georgia-tech/usman-doc04-doc06` (`ecaade2`): DOC-04, DOC-06 | Usman | Applied on the branch on 27 Nov as `56b109c`; its `vcpps-api/server.js` change was replaced by Zayn's identical one on `main` (`ec61390`) |
 | Merge request 14, `feature/ci-validation-and-baseline-audit`: CI validation jobs and runtime baseline | Niki, 4 commits, 27 Oct | Open |
 | `bohan/b03-answer-composer`: first answer composer | Bohan, 6 commits, 3-4 Nov | Superseded by `e664f5d`; four of its fixes were re-applied on the branch |
-| Stretch S3: OCR for scanned PDFs (optional local OCR server; off by default) | Bohan, 16 Nov, local | Code done and run end to end on the local stack: the scanned test PDF is indexed with page and position, marked as read by OCR, and the Documents list shows "OCR text". Not pushed; citations do not show the mark yet |
-| Stretch S1: document approval from the UI | Bohan, Tianyi | Tiemac answered on 16 Nov; Zayn's approval API is on `main` (17 Nov) and merged into the branch. Done on the branch: the register keeps upload source, approver, role and where the approval was recorded (`def8f6a`); sync mirrors the platform's approval onto documents, cards and points, and a withdrawal removes a document from search (`91a4ef6`); the Documents list shows the approver. Open: reading the approval in the live source (Usman's branch), the approve action in the Workbench |
+| Stretch S3: OCR for scanned PDFs (optional local OCR server; off by default) | Bohan `55810a7` | On `georgia-tech/production`: the scanned test PDF is indexed with page and position, marked as read by OCR, and the Documents list shows "OCR text". Not deployed; citations do not show the mark yet |
+| Stretch S1: document approval from the UI | Bohan, Tianyi | Tiemac answered on 16 Nov; Zayn's approval API is on `main` (17 Nov) and merged into the branch. Done on the branch: the register keeps upload source, approver, role and where the approval was recorded (`def8f6a`); sync mirrors the platform's approval onto documents, cards and points, and a withdrawal removes a document from search (`91a4ef6`); the Documents list shows the approver. The API is live since 23 Nov. On `georgia-tech/production` since 27 Nov: Usman's live source (`56b109c`) reads the approval (`2915d2c`); a withdrawal leaves search even if Qdrant fails (`6418503`); a Tenant Admin can approve or withdraw from the Workbench Documents panel, written to the platform as the signed-in user and then mirrored into search (`110cf00`). Open: the complete listing is on `main` (Zayn, 26 Nov) but not deployed; not run against the live platform yet |
 | Stretch S2, S4-S6: 100 questions on a deployed stack, performance, document scope per module, hierarchy and throughput rework | — | Not started |
