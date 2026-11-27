@@ -22,6 +22,10 @@ spark-api/.env
 # Root compose secrets — copy from .env.example, never commit real values
 .env
 
+# Service-local env files (secrets). Production compose uses the root `.env`.
+dashboard/server/.env
+intelligence/.env.localworking
+
 # BaSyx AAS Web UI — cloned source, built into a custom Docker image.
 # Ignore build artifacts and deps only; source is tracked.
 /basyx-aas-web-ui/aas-web-ui/node_modules/

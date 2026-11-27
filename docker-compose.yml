@@ -4,8 +4,8 @@ services:
     container_name: mongo
     command: mongod --wiredTigerCacheSizeGB 4
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-taaib-mongo-admin}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:?missing}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?missing}
     ports:
       - '27017:27017'
     volumes:
@@ -27,7 +27,7 @@ services:
       - .env
     environment:
       - PORT=4000
-      - "MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin"
+      - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
       - MASTER_ENCRYPTION_KEY=${MASTER_ENCRYPTION_KEY}
       - GATEWAY_URL=http://aas-projection-gateway:5010
       - GATEWAY_API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
@@ -79,8 +79,8 @@ services:
     container_name: mongo-express
     environment:
       ME_CONFIG_MONGODB_SERVER: mongo
-      ME_CONFIG_MONGODB_ADMINUSERNAME: taaib-mongo-admin
-      ME_CONFIG_MONGODB_ADMINPASSWORD: 7rKxNv2mPqW9dLbT3z
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_ROOT_USER:?missing}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_ROOT_PASSWORD:?missing}
       ME_CONFIG_MONGODB_ENABLE_ADMIN: 'true'
       ME_CONFIG_BASICAUTH: 'false'
     expose:
@@ -403,7 +403,12 @@ services:
       - TIMESCALE_USER=${TIMESCALE_USER:-taaib_admin}
       - TIMESCALE_PASSWORD=${TIMESCALE_PASSWORD}
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
-      - TAAIB_MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - "TAAIB_MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      # Node-RED flows.json uses ${NODERED_MONGO_URI} as the entire mongodb4 uri (NR substitutes only whole properties).
+      - "NODERED_MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      - GRAFANA_INTERNAL_API_KEY=${GRAFANA_INTERNAL_API_KEY}
+      - INFLUX_TOKEN=${INFLUX_TOKEN}
+      - "NODERED_INFLUX_AUTHORIZATION=Bearer ${INFLUX_TOKEN}"
       # P0 identity (nodered/cp07-p0-identity/README.md). Rollback: TAAIB_IDENTITY_MODE=vcpps-url
       - TAAIB_IDENTITY_MODE=${TAAIB_IDENTITY_MODE:-keycloak-prefer}
       - TAAIB_SESSION_MAX_AGE_MS=${TAAIB_SESSION_MAX_AGE_MS:-3600000}
@@ -428,6 +433,12 @@ services:
       - ./basyx/aas-env.properties:/application/application.properties:z
     environment:
       - AAS_REGISTRY_URL=http://aas-registry:8080
+      - SPRING_DATA_MONGODB_HOST=${MONGO_HOST:?missing}
+      - SPRING_DATA_MONGODB_PORT=${MONGO_PORT:-27017}
+      - SPRING_DATA_MONGODB_DATABASE=aas-env
+      - SPRING_DATA_MONGODB_AUTHENTICATION_DATABASE=${MONGO_AUTH_SOURCE:-admin}
+      - SPRING_DATA_MONGODB_USERNAME=${MONGO_ROOT_USER:?missing}
+      - SPRING_DATA_MONGODB_PASSWORD=${MONGO_ROOT_PASSWORD:?missing}
     ports:
       - '8084:8081'
     restart: always
@@ -443,7 +454,7 @@ services:
     volumes:
       - ./basyx/aas-registry.yml:/workspace/config/application.yml:z
     environment:
-      - "SPRING_DATA_MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/aas-registry?authSource=admin"
+      - "SPRING_DATA_MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/aas-registry?authSource=${MONGO_AUTH_SOURCE:-admin}"
     restart: always
 
   sm-registry:
@@ -454,7 +465,7 @@ services:
     volumes:
       - ./basyx/sm-registry.yml:/workspace/config/application.yml:z
     environment:
-      - "SPRING_DATA_MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/sm-registry?authSource=admin"
+      - "SPRING_DATA_MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/sm-registry?authSource=${MONGO_AUTH_SOURCE:-admin}"
     restart: always
 
   aas-web-ui:
@@ -558,7 +569,7 @@ services:
     build: ./vcpps-api
     container_name: vcpps-api
     environment:
-      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
       - API_KEY=tsk_Xk9mP2rN5qL8vF3wJ7dB0hT4yC6uA1oE8nR3sW5iQpK2zL7fM9bH
       - PORT=5000
     expose:
@@ -569,7 +580,7 @@ services:
     build: ./aas-projection-gateway
     container_name: aas-projection-gateway
     environment:
-      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/vcpps?authSource=admin
+      - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - PORT=5010
       - API_KEY=f81fc011178cb72e134da344f18759dd0b1718dc3230514aed73a8eaa2425469
@@ -635,10 +646,10 @@ services:
       - INFLUX_HOST=http://45.17.104.83:8086/
       - INFLUX_DATABASE=basyx
       - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
-      - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGODB_DB=vcpps
-      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGO_DB=vcpps
+      - "MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/"
+      - MONGODB_DB=${MONGO_APP_DB:-vcpps}
+      - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      - MONGO_DB=${MONGO_APP_DB:-vcpps}
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - BASYX_API_TOKEN=
       - BASYX_TIMEOUT=20
@@ -684,10 +695,10 @@ services:
       - INFLUX_HOST=http://45.17.104.83:8086/
       - INFLUX_DATABASE=basyx
       - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
-      - MONGODB_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGODB_DB=vcpps
-      - MONGO_URI=mongodb://taaib-mongo-admin:7rKxNv2mPqW9dLbT3z@45.17.104.83:27017/
-      - MONGO_DB=vcpps
+      - "MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/"
+      - MONGODB_DB=${MONGO_APP_DB:-vcpps}
+      - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
+      - MONGO_DB=${MONGO_APP_DB:-vcpps}
       - BASYX_BASE_URL=https://basyx.tiemac.com
       - BASYX_API_TOKEN=
       - BASYX_TIMEOUT=20
