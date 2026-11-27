@@ -284,19 +284,29 @@ class _SyncRun:
                           "approval_source": APPROVAL_SOURCE_PLATFORM}
             if all(document.get(key) == value for key, value in wanted.items()):
                 continue
-            # Points first: if Qdrant fails, the document keeps its old state and the next sync retries.
-            if document["status"] == "indexed":
-                try:
-                    self.indexer.set_approval(document_id, wanted["approval_status"])
-                except QdrantError as exc:
-                    self.errors.append({"doc_id": document_id, "stage": "approval", "code": "INDEX_ERROR"})
-                    print(f"approval of {document_id} not applied, retried on the next sync: {exc}")
-                    continue
+            approving = wanted["approval_status"] == "approved"
+            indexed = document["status"] == "indexed"
+            # An approval updates the points first: if Qdrant fails, nothing changes and the next
+            # sync retries. A withdrawal updates the register and cards first, so the document
+            # leaves search even when Qdrant fails; search drops the stale point on its re-check.
+            if approving and indexed and not self._set_index_approval(document_id, "approved"):
+                continue
             self.store.update_cards(document_id, {"approval_status": wanted["approval_status"]})
             self.store.update_document(document_id, {**wanted, "updated_at": self.clock()})
             document.update(wanted)
             self.counts["approval_updated"] += 1
+            if not approving and indexed:
+                self._set_index_approval(document_id, wanted["approval_status"])
             self._report(document)
+
+    def _set_index_approval(self, document_id: str, status: str) -> bool:
+        try:
+            self.indexer.set_approval(document_id, status)
+            return True
+        except QdrantError as exc:
+            self.errors.append({"doc_id": document_id, "stage": "approval", "code": "INDEX_ERROR"})
+            print(f"approval of {document_id} not written to the index: {exc}")
+            return False
 
     def _retire_removed(self, tenant_id: str, vcpps_id: str, listed_slots: Set[Tuple[str, str]]) -> None:
         now = self.clock()

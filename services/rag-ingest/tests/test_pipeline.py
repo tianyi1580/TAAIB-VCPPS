@@ -194,6 +194,16 @@ class SyncTest(unittest.TestCase):
         self.sync(self.approved_by_platform())
         self.assert_searchable(self.current("sop.pdf"), True)
 
+    def test_withdrawal_leaves_search_even_when_the_index_fails(self):
+        self.sync(self.approved_by_platform())
+        self.indexer.fail_set_approval = True
+        result = self.sync(self.approved_by_platform(approved=False))
+        sop = self.current("sop.pdf")
+        self.assertEqual((result.exit_code, result.errors[-1]["stage"]), (1, "approval"))
+        self.assertEqual(sop["approval_status"], "pending")
+        for card in self.store.cards_for_doc(sop["_id"]):
+            self.assertEqual(card["approval_status"], "pending")  # the search re-check reads the cards
+
     def test_embedding_failure_leaves_no_cards_or_points_and_is_retried(self):
         result = self.sync([source("sop.pdf", "SOP", SOP)], embedder=FakeEmbedder(fail=True))
         failed = self.current("sop.pdf")
