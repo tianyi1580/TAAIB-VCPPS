@@ -3,7 +3,7 @@
 **Project:** TIEMAC vCPPS | **Team:** 6347 | **Client:** Michael Treasure, TIEMAC  
 **Members:** Usman Rashid, Keyang (Niki) Lyu, Tianyi Ma, Bohan Zhang
 
-This page follows the Iteration Plan (28 Sep): the same features, user stories, tasks and acceptance criteria, each with its status on **12 Nov 2026** and the person who did the work, taken from the commits on `georgia-tech/production` (at `2cbc034`, CI green). Task IDs in brackets refer to [delivery-plan-detail.md](delivery-plan-detail.md), which keeps the client's direction, sprint exit criteria, test strategy, handoff package and definition of done.
+This page follows the Iteration Plan (28 Sep): the same features, user stories, tasks and acceptance criteria, each with its status on **12 Nov 2026** (user stories 5 and 9-11 and the G4/G6 testing rows updated on 28 Nov) and the person who did the work, taken from the commits on `georgia-tech/production` (at `2cbc034`, CI green). Task IDs in brackets refer to [delivery-plan-detail.md](delivery-plan-detail.md), which keeps the client's direction, sprint exit criteria, test strategy, handoff package and definition of done.
 
 | Status | Meaning |
 |---|---|
@@ -28,10 +28,12 @@ Nothing is on `main` and nothing is deployed. In the acceptance criteria, a tick
 | G4 Testing and CI | CI test stage: backend, ws-d, ingestion and Seed tests, frontend build, secret and dependency scans (W-03) | Tianyi `ce57070` `647b213` `db8d9df`; fixes Bohan `c9e2e75` `f152294` `c82bd9e` `eb63211` | Done, green since 11 Nov |
 | G4 | Regression baseline for `/rag/query` and `/agentic/*` (W-05); review tooling | Bohan `66533aa` `56706b7` | Done, 12 of 12 on 8 Nov |
 | G4 | Matrix harness: 100 rows, plan and execute over HTTP (QA-3); licence inventory | Tianyi `6ec769a` `d2ede47` `8c702c2` `db8d9df` | Done with a stand-in answer model; run on a deployed stack not done |
-| G4 | Leakage suite (QA-1), ERP failure cases (QA-2), smoke checklist (QA-4) | Niki (assigned) | Not done |
+| G4 | Isolation and leakage suite (QA-1); failure cases for every source, including ERP 401, 403, 404, 503 and stale data (QA-2) | Niki `8aa0e6a` `5e6b709` | Done locally and in CI; synthetic stores, not a deployed check |
+| G4 | Smoke checklist for login, AAS, subscription and the other platform screens (QA-4) | Niki (assigned) | Not done |
 | G5 ERP handoff | ERP contract, credential storage, test policy | Niki | Contract coded (US6); runtime key not issued |
 | G6 Release and access | Start-up fail-fast switches, release version in `/health` (DEP-01) | Tianyi `6ec769a` `db8d9df` | Code done |
-| G6 | Deployment, legacy `/rag/query` hardening (L-01), rollback checklist, handoff package (H-01) | Tianyi, Niki, Bohan (assigned) | Not done; Tiemac has given no test environment |
+| G6 | Legacy `/rag/query` checks the session and the selected vCPPS like the Workbench; `plantId` is the vCPPS ID (L-01) | Niki `56fda20` `1a59cb8` | Done |
+| G6 | Deployment, rollback checklist, handoff package (H-01) | Tianyi, Niki, Bohan (assigned) | Not done; Tiemac has given no test environment |
 
 **Global acceptance criteria**
 
@@ -138,7 +140,7 @@ Planned owner: Usman | Built by: Bohan, Usman, Niki | **Done on the local stack*
 
 - [x] Sample answers cite the correct document, version and page (Q001 p. 1, Q002 p. 2, Q066 p. 4).
 - [x] Clicking a citation opens the cited page.
-- [ ] Documents from other assets and unapproved documents never appear: scope filters and canary checks pass; the automated leakage suite is not written.
+- [x] Documents from other assets and unapproved documents never appear: the isolation suite asks each canary document's question under the other vCPPS and finds nothing (Niki `8aa0e6a`, synthetic stores).
 - [x] With no matching document the assistant says so.
 
 ### User Story 6
@@ -207,37 +209,37 @@ Sprint 3, user stories 9-12.
 
 As a quality reviewer, I want to reopen the evidence behind a previous answer, so that I can audit what information supported it at the time.
 
-Planned owner: Bohan | Built by: Niki | **Partly: works, not durable**
+Planned owner: Bohan | Built by: Niki, Bohan | **Done, not durable**
 
 | Component / Concern | Task | Done by | Status |
 |---|---|---|---|
 | Frontend / UI | 9.1 Replay view with original timestamps and versions | Tianyi `f4dd5a8` (Seed view) | Done |
 | Backend | 9.2 Save the answer, source plan and policy results under a correlation ID (EV-01) | Niki `e664f5d` | Done in memory for 24 hours; durable storage waits for Tiemac's review |
-| Security | 9.3 Retention and redaction rules by ID and role | — | Not done |
-| Testing | 9.4 Replay is accurate and refused for another tenant | Tianyi `d2ede47` | Done; expiry not tested |
+| Security | 9.3 Retention and redaction rules by ID and role: kept 24 hours in memory; any member of the recorded tenant and vCPPS may replay it, in every mode; the record holds no requester identity or credentials, and evidence withheld at answer time stays withheld | Bohan `aec574a` | Done; durable retention waits for Tiemac's review |
+| Testing | 9.4 Replay is accurate and refused for another tenant; expiry and unknown IDs | Tianyi `d2ede47`; Bohan `aec574a` | Done |
 
 - [x] A correlation ID connects the recorded answer and its source plan.
 - [x] Historical values carry their original timestamps.
 - [x] Users cannot replay evidence outside their authorised context (403).
-- [ ] Expired or unavailable evidence is clearly marked: an unknown ID shows "Workbench API 404", but records are lost on restart.
+- [x] Expired or unavailable evidence is clearly marked: an expired record says so (only to a user of its tenant and vCPPS), an unknown ID says it may be mistyped, older than 24 hours or lost in a restart, and a loaded record shows until when it can be replayed. Records are still lost on restart.
 
 ### User Story 10
 
 As an integration administrator, I want to see whether ERP evidence was used and its audit was recorded, so that I can give the right business-context access to the right people.
 
-Planned owner: Niki | Built by: Niki | **Code only, no screen**
+Planned owner: Niki | Built by: Niki, Bohan | **Code only**: tested against the synthetic ERP; no live key
 
 | Component / Concern | Task | Done by | Status |
 |---|---|---|---|
-| Frontend / UI | Show the audit status with the correlation ID | — | Not done |
+| Frontend / UI | Show the audit status with the correlation ID: Replay / Audit panel shows not used, recorded or not recorded, each callback and its attempts, and the ID to find in the ERP diagnostics log | Bohan `aec574a` | Done |
 | Backend | Send the audit and usage callbacks for ERP-assisted answers | Niki `23bc095` | Code only |
-| Database / Data | Track delivery status and retries | — | Not done: no retries, nothing stored |
+| Database / Data | Track delivery status and retries: a callback the ERP did not accept (no connection, 429, 502, 503, 504) is sent again, at most 3 attempts; the status stays with the answer record | Bohan `aec574a` | Done in memory; no durable outbox |
 | Testing | Safe payloads, visible failures | Niki `23bc095` | Fixtures only |
 
 - [ ] Every ERP-assisted answer has an audit record or a failure: in code a failed callback withholds the answer; not run live.
-- [ ] Callbacks carry references and summaries, never prompts or credentials: not verified.
-- [ ] The audit separates evidence returned from evidence used: not verified.
-- [ ] Failed callbacks retry within limits: there are no retries.
+- [x] Callbacks carry references and summaries, never prompts or credentials (tests against the synthetic ERP).
+- [x] The audit separates evidence returned from evidence used: only cited ERP evidence is reported, and unused evidence sends no callback (synthetic ERP).
+- [x] Failed callbacks retry within limits: only when the ERP did not accept them, at most 3 attempts; a timeout or a refusal is not resent (synthetic ERP).
 
 ### User Story 11
 
@@ -249,12 +251,12 @@ Planned owner: Usman | Built by: Niki, Tianyi, Bohan | **Mostly done**
 |---|---|---|---|
 | Frontend / UI | Source-specific messages for blocked, stale or missing evidence; failed policy read shown in the governance views (U-03) | Tianyi `f4dd5a8`; Bohan `fd11c1a` | Done |
 | Backend | Checks for unresolved context, unavailable sources and insufficient evidence | Niki `e664f5d` `0136a73`; Bohan `30a5b10` | Done |
-| Testing | Fault injection per source; isolation; recheck of login, AAS and subscription flows | Tianyi `f4dd5a8` `d2ede47` | Partly: leakage suite and platform smoke check not done |
+| Testing | Fault injection per source; isolation; recheck of login, AAS and subscription flows | Tianyi `f4dd5a8` `d2ede47`; Niki `8aa0e6a` `5e6b709` | Partly: fault and isolation suites done; platform smoke check not done |
 | Other | Demo of selective sourcing, known limits, operator runbook | Bohan (local demo and question list) | Demo ready; runbook not written |
 
 - [x] Unresolved context stops the answer; missing ERP data blocks business-impact claims (Q010 and Q099 are withheld).
 - [x] Every failed or empty source gives a specific explanation and a safe next step.
-- [ ] Isolation and regression tests pass for all three vCPPS: the checks pass; the dedicated suite and the platform smoke check are not done.
+- [ ] Isolation and regression tests pass for all three vCPPS: the isolation suite passes; the platform smoke check is not done.
 - [ ] Demos cover all five sources: four are covered; E is not connected.
 
 ### User Story 12
