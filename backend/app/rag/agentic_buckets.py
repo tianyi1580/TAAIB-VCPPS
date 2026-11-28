@@ -236,11 +236,31 @@ class BucketStore:
 class InMemoryBucketStore(BucketStore):
     """In-memory implementation of BucketStore for testing."""
     
+    # Expired Workbench jobs leave only their recorded scope, so a replay can say
+    # "expired" to an authorised caller instead of "not found". Bounded; memory only.
+    EXPIRED_WORKBENCH_LIMIT = 10000
+
     def __init__(self):
         import threading
+        from collections import OrderedDict
         self._workbench_lock = threading.Lock()
         self._workbench_records = {}
+        self._expired_workbench: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
         self.jobs: Dict[str, Job] = {}
+
+    def _forget_job(self, job_id: str) -> None:
+        job = self.jobs.pop(job_id, None)
+        context = job.scope.constraints.get("workbench_context") if job else None
+        if context:
+            self._expired_workbench[job_id] = dict(context)
+            self._expired_workbench.move_to_end(job_id)
+            while len(self._expired_workbench) > self.EXPIRED_WORKBENCH_LIMIT:
+                self._expired_workbench.popitem(last=False)
+
+    def expired_workbench_context(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """The recorded scope of a Workbench job that expired in this process, if any."""
+        context = self._expired_workbench.get(job_id)
+        return dict(context) if context else None
     
     def check_workbench_capacity(self, limit: int) -> None:
         """Bound new Workbench jobs without changing legacy job lifetime."""
@@ -249,7 +269,7 @@ class InMemoryBucketStore(BucketStore):
         scoped = [job for job in self.jobs.values() if "workbench_context" in job.scope.constraints]
         for job in scoped:
             if job.is_stale():
-                self.delete_job(job.job_id)
+                self._forget_job(job.job_id)
         if sum(not job.is_stale() for job in scoped) >= limit:
             raise RuntimeError("Workbench job capacity reached")
 
@@ -285,5 +305,5 @@ class InMemoryBucketStore(BucketStore):
             if job.is_stale(threshold_seconds)
         ]
         for job_id in stale_ids:
-            del self.jobs[job_id]
+            self._forget_job(job_id)
         return len(stale_ids)

@@ -221,6 +221,65 @@ async def test_failed_audit_is_explicit_and_never_retried(erp):
     assert not any(request.url.path.endswith("/usage") for request in erp[0].requests)
 
 
+def callback_count(erp, operation):
+    return sum(request.url.path.endswith("/" + operation) for request in erp[0].requests)
+
+
+async def used_evidence(erp):
+    evidence, _ = await invoke(erp)
+    evidence[0].contributed = True
+    erp[2]._sleep = AsyncMock()
+    return evidence
+
+
+@pytest.mark.parametrize("failure", [503, 429, 502, 504, httpx.ConnectError, httpx.ConnectTimeout])
+async def test_undelivered_callback_is_sent_again_and_records_its_attempts(erp, failure):
+    evidence = await used_evidence(erp)
+    erp[0].fail_sequence["rag-audit"] = [failure]
+    traces, gaps = await erp[2].record_use(context=CONTEXT, actor=ACTOR, correlation_id="synthetic-execution", evidence=evidence)
+    assert not gaps and [trace.action for trace in traces] == ["rag-audit", "usage"]
+    assert [trace.safe_message for trace in traces] == ["2 attempts", "1 attempt"]
+    assert callback_count(erp, "rag-audit") == 2 and callback_count(erp, "usage") == 1
+    erp[2]._sleep.assert_awaited_once()
+
+
+async def test_callback_retries_stop_at_the_limit_and_withhold_the_answer(erp, monkeypatch):
+    monkeypatch.setenv("TAAIB_ERP_CALLBACK_ATTEMPTS", "3")
+    evidence = await used_evidence(erp)
+    erp[0].fail_sequence["usage"] = [503, 503, 503, 503]
+    traces, gaps = await erp[2].record_use(context=CONTEXT, actor=ACTOR, correlation_id="synthetic-execution", evidence=evidence)
+    assert gaps[0].code == "ERP_AUDIT_FAILED"
+    assert traces[0].action == "rag-audit" and traces[0].status == "success"
+    assert traces[-1].action == "usage" and traces[-1].error_code == "ERP_UNAVAILABLE"
+    assert traces[-1].safe_message == "ERP_UNAVAILABLE; 3 attempts"
+    assert callback_count(erp, "usage") == 3 and callback_count(erp, "rag-audit") == 1
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, 500, 401, 403, 404, 409])
+async def test_callback_that_may_have_been_accepted_or_was_refused_is_not_sent_again(erp, failure):
+    evidence = await used_evidence(erp)
+    erp[0].fail_sequence["rag-audit"] = [failure]
+    traces, gaps = await erp[2].record_use(context=CONTEXT, actor=ACTOR, correlation_id="synthetic-execution", evidence=evidence)
+    assert gaps[0].code == "ERP_AUDIT_FAILED" and traces[-1].action == "rag-audit"
+    assert traces[-1].safe_message.endswith("; 1 attempt")
+    assert callback_count(erp, "rag-audit") == 1 and callback_count(erp, "usage") == 0
+    erp[2]._sleep.assert_not_awaited()
+
+
+@pytest.mark.parametrize("value, expected", [("0", 1), ("9", 5), ("x", 3), ("2", 2)])
+def test_callback_attempts_are_bounded(monkeypatch, value, expected):
+    from taaib_workbench.integration.erp_source5 import callback_attempts
+    monkeypatch.setenv("TAAIB_ERP_CALLBACK_ATTEMPTS", value)
+    assert callback_attempts() == expected
+
+
+async def test_discovery_reads_are_never_retried(erp):
+    erp[0].fail_sequence["handshake"] = [503]
+    evidence, trace = await invoke(erp)
+    assert not evidence and trace.error_code == "ERP_UNAVAILABLE"
+    assert callback_count(erp, "handshake") == 1
+
+
 async def test_policy_revocation_after_retrieval_blocks_evidence_use(erp):
     evidence, _ = await invoke(erp)
     evidence[0].contributed = True

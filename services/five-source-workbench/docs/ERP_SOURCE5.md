@@ -81,10 +81,18 @@ resource codes, evidence references, retrieval mode, outcome and a fixed safe
 summary. No prompt, answer text, credential or raw business payload is sent.
 
 Policy revocation, stale evidence, failed callbacks or unconfirmed callback
-acknowledgement withhold the answer and expose an audit gap/trace. Callback
-attempts are not retried automatically; replay does not retrieve data, invoke
-the model or resend callbacks. Failed `usage` can follow an accepted `rag-audit`;
-both outcomes remain visible. No durable callback retry/outbox is provisioned.
+acknowledgement withhold the answer and expose an audit gap/trace. A callback is
+sent again only when the ERP did not accept it: no connection, or HTTP 429, 502,
+503 or 504. It is attempted at most `TAAIB_ERP_CALLBACK_ATTEMPTS` times (1-5,
+default 3) with a short backoff inside the same request. A read timeout, a dropped
+response or any other status may follow an accepted request, so it is not resent.
+Discovery and evidence reads are never retried. Each callback trace records the
+number of attempts, and the Workbench Replay / Audit panel shows the result of
+`rag-audit` and `usage` with the correlation ID to look up in ERP diagnostics.
+Replay does not retrieve data, invoke the model or resend callbacks. Failed
+`usage` can follow an accepted `rag-audit`; both outcomes remain visible. Delivery
+status lives in the answer record (memory lifetime); no durable outbox is
+provisioned.
 
 Local field redaction of Source-5 evidence withholds the entire record, including
 summary and citation copies, before it reaches the model or replay. This avoids

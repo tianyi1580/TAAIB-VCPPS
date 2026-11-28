@@ -22,6 +22,8 @@ class FakeERP:
         self.binding = selected or binding()
         self.requests = []
         self.errors = {}
+        # Per-operation failures consumed one request at a time: a status code or an httpx error class.
+        self.fail_sequence = {}
         self.patch = lambda operation, payload: payload
         self.response_resource = None
         self.postures = {code: "LIVE" for code in ROUTES}
@@ -50,6 +52,11 @@ class FakeERP:
         self.requests.append(request)
         path = request.url.path
         operation = path.rsplit("/", 1)[-1]
+        if self.fail_sequence.get(operation):
+            failure = self.fail_sequence[operation].pop(0)
+            if isinstance(failure, type):
+                raise failure("synthetic transport failure", request=request)
+            return httpx.Response(failure, json={"detail": "synthetic-upstream-private-error"})
         if operation in self.errors:
             return httpx.Response(self.errors[operation], json={"detail": "synthetic-upstream-private-error"},
                                   headers={"Location": "https://elsewhere.invalid/stolen"})

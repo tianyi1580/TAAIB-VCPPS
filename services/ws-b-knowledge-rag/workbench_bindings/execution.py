@@ -31,11 +31,12 @@ class ExistingAgenticExecution:
                 async with httpx.AsyncClient(trust_env=False) as client:
                     response = await send(client)
             if response.status_code != 200:
-                code = response.status_code if response.status_code in {401, 403, 404, 422} else 503
+                code = response.status_code if response.status_code in {401, 403, 404, 410, 422} else 503
                 detail = "AGENTIC_WORKBENCH_HTTP_" + str(code)
                 try:
                     upstream = response.json().get("detail")
-                    if upstream in {"WORKBENCH_SCOPE_MAPPING_UNAVAILABLE", "QUESTION_TOO_LONG"}:
+                    if upstream in {"WORKBENCH_SCOPE_MAPPING_UNAVAILABLE", "QUESTION_TOO_LONG",
+                                    "REPLAY_NOT_FOUND", "REPLAY_EXPIRED"}:
                         detail = upstream
                 except (ValueError, AttributeError, TypeError):
                     pass

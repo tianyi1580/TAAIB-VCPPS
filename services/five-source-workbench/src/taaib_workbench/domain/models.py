@@ -204,6 +204,8 @@ class QueryExecutionResponse(BaseModel):
 class ReplayRecord(QueryExecutionResponse):
     question: Optional[str] = None
     created_at: datetime = Field(default_factory=utc_now)
+    # When the record stops being replayable; set by the store that holds it.
+    expires_at: Optional[datetime] = None
     release_version: Optional[str] = None
     model_route: Optional[str] = None
     service_version: Optional[str] = None

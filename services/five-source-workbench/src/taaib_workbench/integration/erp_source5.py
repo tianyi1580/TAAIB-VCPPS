@@ -1,6 +1,7 @@
 """Governed Source-5 adapter under the existing Agentic Helpers authority."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 import json
 import os
@@ -15,7 +16,7 @@ from taaib_workbench.core.hashing import stable_hash
 from taaib_workbench.core.ids import new_evidence_id, new_trace_id
 from taaib_workbench.domain.enums import EligibilityState, FreshnessClass, SourceCode, SourceLifecycleState
 from taaib_workbench.domain.models import Citation, EvidenceEnvelope, GapRecord, SourceAvailability, SourceTrace, utc_now
-from .erp_client import ERPClient, ROUTES
+from .erp_client import ERPClient, ERPNotDelivered, ROUTES
 from .erp_contract import Binding, ERPError, EvidenceItem
 from .ws_a_security import HostAccessError, WsASecurity
 
@@ -35,6 +36,21 @@ CAPABILITY_RESOURCES = {
 CORE_FIELDS = {"resourceUri", "businessKey", "recordVersion", "sourceModule", "retrievedAt", "effectiveAt"}
 FORBIDDEN_FIELDS = {"apikey", "authorization", "password", "secret", "token", "tenantid", "body", "content", "contentbody",
                     "extractedtext", "blob", "storagepath", "connectionstring", "documentbody", "chunks"}
+# Evidence-use callbacks are sent again only when the ERP did not accept them.
+CALLBACK_BACKOFF_SECONDS = 0.5
+
+
+def callback_attempts() -> int:
+    """Attempts per callback, 1-5 (default 3) from TAAIB_ERP_CALLBACK_ATTEMPTS."""
+    try:
+        value = int(os.getenv("TAAIB_ERP_CALLBACK_ATTEMPTS", "3"))
+    except ValueError:
+        value = 3
+    return min(max(value, 1), 5)
+
+
+def _attempts_text(attempts: int) -> str:
+    return "1 attempt" if attempts == 1 else f"{attempts} attempts"
 
 
 class Source5Adapter(SourceAdapter):
@@ -43,6 +59,7 @@ class Source5Adapter(SourceAdapter):
 
     def __init__(self, bindings: list[Binding], security: WsASecurity, *, client: httpx.AsyncClient | None = None):
         self.security, self.client = security, client
+        self._sleep = asyncio.sleep
         self.bindings = {(binding.tenant_id, binding.vcpps_id): binding for binding in bindings}
         if len(self.bindings) != len(bindings):
             raise ValueError("Duplicate ERP tenant/vCPPS mapping")
@@ -194,7 +211,7 @@ class Source5Adapter(SourceAdapter):
         """Called once after existing Enforcement validates the final cited set."""
         if not evidence:
             return [], []
-        traces = []
+        traces, step, attempts = [], "evidence-use", 0
         try:
             binding = self.binding(context)
             await self.security.assert_context_access(actor, context, "erp.audit")
@@ -221,15 +238,26 @@ class Source5Adapter(SourceAdapter):
                         or (utc_now() - item.observed_at).total_seconds() > min(item.validity_seconds, resource.freshnessBudgetSeconds)):
                     raise ERPError("ERP_STALE_EVIDENCE")
             for operation in ("rag-audit", "usage"):
-                await client.callback(operation, payload, correlation_id)
+                step, attempts = operation, 0
+                while True:
+                    attempts += 1
+                    try:
+                        await client.callback(operation, payload, correlation_id)
+                        break
+                    except ERPNotDelivered:
+                        if attempts >= callback_attempts():
+                            raise
+                        await self._sleep(CALLBACK_BACKOFF_SECONDS * attempts)
                 traces.append(SourceTrace(trace_id=new_trace_id(), correlation_id=correlation_id, source=self.source,
                     action=operation, endpoint_or_tool="erp-source5/" + operation, status="success",
-                    record_count=len(evidence), finished_at=utc_now()))
+                    record_count=len(evidence), safe_message=_attempts_text(attempts), finished_at=utc_now()))
             return traces, []
         except (ERPError, HostAccessError, ValueError, KeyError) as exc:
             code = exc.code if isinstance(exc, (ERPError, HostAccessError)) else "ERP_AUDIT_FAILED"
+            message = code if not attempts else code + "; " + _attempts_text(attempts)
             traces.append(SourceTrace(trace_id=new_trace_id(), correlation_id=correlation_id, source=self.source,
-                action="evidence-use", status="error", error_code=code, safe_message=code, finished_at=utc_now()))
+                action=step, endpoint_or_tool="erp-source5/" + step if step != "evidence-use" else None,
+                status="error", error_code=code, safe_message=message, finished_at=utc_now()))
             return traces, [GapRecord(code="ERP_AUDIT_FAILED", source=self.source, required=True,
                 severity="error", message="ERP evidence-use recording was not confirmed; the answer was withheld.")]
 

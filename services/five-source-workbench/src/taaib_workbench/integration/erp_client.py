@@ -1,4 +1,9 @@
-"""Bounded, policy-discovered ERP Source-5 client. No retries or local persistence."""
+"""Bounded, policy-discovered ERP Source-5 client. No local persistence.
+
+Reads are never retried. A failure that shows the request was not accepted
+(no connection, or HTTP 429/502/503/504) raises ERPNotDelivered, which the
+evidence-use callbacks may retry within a fixed limit.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -16,6 +21,11 @@ from .erp_contract import Binding, ChangePage, ERPError, Envelope, EvidenceItem,
 ROUTES = json.loads(Path(__file__).with_name("erp_routes.json").read_text())
 REQUIRED_CAPABILITIES = {"resource-discovery", "module-discovery", "index-retrieval", "live-retrieval", "composite-context", "change-feed", "rag-audit", "usage"}
 MAX_RESPONSE_BYTES = 1024 * 1024
+NOT_DELIVERED_STATUS = {429, 502, 503, 504}
+
+
+class ERPNotDelivered(ERPError):
+    """The ERP did not accept the request; sending it again cannot duplicate it."""
 
 
 @dataclass(frozen=True)
@@ -42,7 +52,8 @@ class ERPClient:
                         raise ERPError("ERP_REDIRECT_BLOCKED")
                     codes = {401: "ERP_CREDENTIAL_REJECTED", 403: "ERP_POLICY_DENIED", 404: "ERP_NO_DATA",
                              409: "ERP_POLICY_CHANGED", 410: "ERP_CURSOR_EXPIRED", 429: "ERP_RATE_LIMITED"}
-                    raise ERPError(codes.get(response.status_code, "ERP_UNAVAILABLE"))
+                    error = ERPNotDelivered if response.status_code in NOT_DELIVERED_STATUS else ERPError
+                    raise error(codes.get(response.status_code, "ERP_UNAVAILABLE"))
                 data = bytearray()
                 async for chunk in response.aiter_bytes():
                     data.extend(chunk)
@@ -59,7 +70,10 @@ class ERPClient:
                 return await send(client)
         except ERPError:
             raise
+        except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
+            raise ERPNotDelivered("ERP_UNAVAILABLE") from exc
         except httpx.HTTPError as exc:
+            # A read timeout or dropped response may follow an accepted request.
             raise ERPError("ERP_UNAVAILABLE") from exc
         except (ValueError, TypeError, RecursionError) as exc:
             raise ERPError("ERP_INVALID_RESPONSE") from exc

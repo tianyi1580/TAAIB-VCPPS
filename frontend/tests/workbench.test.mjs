@@ -308,3 +308,39 @@ test('approval outcome stays in the Documents panel and reloads the register', a
   assert.deepEqual(refused.approvalMessage.value, { tone: 'danger', text: 'Not changed. Only a Tenant Admin can approve documents for AI use.' })
   assert.equal(refused.error.value, null)
 })
+
+test('a replay that expired or was never recorded says why, instead of a bare status code', async () => {
+  const { replayErrorMessage } = await import('../src/modules/five-source-workbench/utils/replay.ts')
+  for (const [failure, expected] of [
+    ['Workbench API 410: REPLAY_EXPIRED', /has expired.*24 hours.*restart/],
+    ['Workbench API 404: REPLAY_NOT_FOUND', /No replay record with this correlation ID/],
+    ['Workbench API 403: CONTEXT_UNAUTHORIZED', /not authorised/],
+  ]) {
+    const wb = useWorkbench(fakeApi({ replay: async () => { throw new Error(failure) } }))
+    wb.setContext(scope)
+    assert.equal(await wb.loadReplay('corr-a'), undefined)
+    assert.match(wb.error.value, expected, failure)
+    assert.equal(wb.result.value, null)
+  }
+  assert.equal(replayErrorMessage('Workbench API 503: AGENTIC_WORKBENCH_UNAVAILABLE'), 'Workbench API 503: AGENTIC_WORKBENCH_UNAVAILABLE')
+})
+
+test('the ERP audit status shows whether evidence use was recorded, step by step', async () => {
+  const { erpAuditStatus } = await import('../src/modules/five-source-workbench/utils/replay.ts')
+  const trace = (action, status, extra = {}) => ({ trace_id: action, correlation_id: 'corr-a', source: 'E', action, status, started_at: '2026-11-28T00:00:00Z', ...extra })
+  const policy = result => ({ policy_id: 'erp-evidence-use', source: 'E', result, reason_code: '', message: '', redacted_fields: [] })
+  assert.equal(erpAuditStatus({ ...response(), trace: [trace('invoke', 'success')] }).state, 'not_used')
+  const recorded = erpAuditStatus({ ...response(), policy_decisions: [policy('allowed')],
+    trace: [trace('invoke', 'success'), trace('rag-audit', 'success', { safe_message: '2 attempts' }), trace('usage', 'success', { safe_message: '1 attempt' })] })
+  assert.equal(recorded.state, 'recorded')
+  assert.deepEqual(recorded.steps.map(step => step.detail), ['recorded (2 attempts)', 'recorded (1 attempt)'])
+  const failed = erpAuditStatus({ ...response(), policy_decisions: [policy('blocked')],
+    trace: [trace('rag-audit', 'success'), trace('usage', 'error', { error_code: 'ERP_UNAVAILABLE', safe_message: 'ERP_UNAVAILABLE; 3 attempts' })] })
+  assert.equal(failed.state, 'not_recorded')
+  assert.deepEqual(failed.steps.map(step => [step.action, step.ok]), [['rag-audit', true], ['usage', false]])
+  assert.match(failed.steps[1].detail, /3 attempts/)
+  const { readFileSync } = await import('node:fs')
+  const panel = readFileSync(new URL('../src/modules/five-source-workbench/components/ReplayAuditPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /ERP diagnostics log/)
+  assert.match(panel, /Replayable until/)
+})

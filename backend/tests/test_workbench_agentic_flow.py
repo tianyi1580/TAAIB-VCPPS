@@ -298,8 +298,46 @@ async def test_lost_internal_identity_blocks_even_after_browser_gateway_check(fl
 async def test_expired_job_is_not_replayed(flow):
     data = (await ask(flow)).json()
     flow[1].bucket_store.get_job(data['correlation_id']).last_updated_at -= timedelta(days=2)
+    source_count, model_count = len(flow[3]['source_calls']), flow[4].call_count
     response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
-    assert response.status_code == 404
+    assert response.status_code == 410 and response.json()['detail'] == 'REPLAY_EXPIRED'
+    assert len(flow[3]['source_calls']) == source_count and flow[4].call_count == model_count
+
+
+async def test_replay_reports_its_expiry_and_keeps_expired_distinct_from_unknown(flow):
+    data = (await ask(flow)).json()
+    replay = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    expires = datetime.fromisoformat(replay.json()['expires_at'].replace('Z', '+00:00'))
+    assert timedelta(hours=23) < expires - datetime.now(timezone.utc) <= timedelta(hours=24)
+    unknown = await flow[0].get('/rag/workbench/evidence/never-recorded', headers=HEADERS)
+    assert unknown.status_code == 404 and unknown.json()['detail'] == 'REPLAY_NOT_FOUND'
+    # A later query clears the expired job; its scope is kept so the answer stays "expired".
+    flow[1].bucket_store.get_job(data['correlation_id']).last_updated_at -= timedelta(days=2)
+    assert (await ask(flow)).status_code == 200
+    assert flow[1].bucket_store.get_job(data['correlation_id']) is None
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 410 and response.json()['detail'] == 'REPLAY_EXPIRED'
+
+
+async def test_expired_replay_is_authorised_before_it_is_disclosed(flow):
+    data = (await ask(flow)).json()
+    flow[1].bucket_store.get_job(data['correlation_id']).last_updated_at -= timedelta(days=2)
+    flow[3]['tenant'] = 'tenant-b'
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 403
+    flow[3]['tenant'] = 'tenant-a'
+    flow[3]['lines'] = []
+    response = await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)
+    assert response.status_code == 403
+
+
+async def test_replay_record_carries_no_identity_or_credentials(flow):
+    data = (await ask(flow)).json()
+    replay = (await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)).json()
+    text = json.dumps(replay)
+    assert 'actor' not in replay
+    for value in ('operator-a', 'browser-admin', 'synthetic-identity', 'Bearer'):
+        assert value not in text
 
 
 async def test_internal_outage_has_no_seed_fallback(flow, monkeypatch):
@@ -424,6 +462,7 @@ async def erp_flow(flow):
     server = FakeERP(selected)
     async with httpx.AsyncClient(transport=httpx.MockTransport(server.handle)) as http:
         adapter = Source5Adapter([selected], flow[2].identity, client=http)
+        adapter._sleep = AsyncMock()
         infrastructure = flow[1].helpers.workbench_infrastructure()
         infrastructure.invocation.adapters[SourceCode.ERP] = adapter
         infrastructure.health.adapters[SourceCode.ERP] = adapter
@@ -455,10 +494,11 @@ async def test_erp_business_answer_uses_existing_agentic_path_and_audits_only_fi
     assert len(server.requests) == count
 
 
+@pytest.mark.parametrize('status, attempts', [(503, 3), (403, 1)])
 @pytest.mark.parametrize('failure', ['rag-audit', 'usage'])
-async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(erp_flow, failure):
+async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(erp_flow, failure, status, attempts):
     flow, server = erp_flow
-    server.errors[failure] = 503
+    server.errors[failure] = status
     flow[3]['model'] = 'The demand record reports a customer commitment [2].'
     response = await ask(flow, question='What customer commitments does ERP report?')
     assert response.status_code == 200
@@ -467,7 +507,12 @@ async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(e
     assert not data['answer']['cited_evidence_ids']
     assert not any(item['contributed'] for item in data['evidence'])
     assert any(gap['code'] == 'ERP_AUDIT_FAILED' for gap in data['gaps'])
-    assert sum(req.url.path.endswith('/' + failure) for req in server.requests) == 1
+    # Only a callback the ERP did not accept (503) is sent again, within the limit.
+    assert sum(req.url.path.endswith('/' + failure) for req in server.requests) == attempts
+    failed = [trace for trace in data['trace'] if trace['source'] == 'E' and trace['status'] == 'error']
+    assert failed[-1]['action'] == failure and failed[-1]['safe_message'].endswith(f'{attempts} attempt' + ('s' if attempts > 1 else ''))
+    replay = (await flow[0].get('/rag/workbench/evidence/' + data['correlation_id'], headers=HEADERS)).json()
+    assert replay['trace'] == data['trace']
 
 
 async def test_unused_erp_evidence_sends_no_callback(erp_flow):

@@ -13,6 +13,7 @@ import type {
   WorkbenchStatus
 } from '../types'
 import { WorkbenchApi, type WorkbenchApiLike } from '../services/api'
+import { replayErrorMessage } from '../utils/replay'
 
 export type BusyOperation = 'status' | 'health' | 'plan' | 'execute' | 'replay' | 'policies' | 'policy-save' | 'documents' | 'document-approval' | `test-${SourceCode}`
 
@@ -185,7 +186,9 @@ export function useWorkbench(api: WorkbenchApiLike = new WorkbenchApi(), options
   async function loadReplay(correlationId: string) {
     if (!requireContext() || !correlationId.trim()) return
     clearTransaction()
-    const value = await withBusy('replay', () => api.replay(correlationId.trim()))
+    const value = await withBusy('replay', () => api.replay(correlationId.trim()).catch((e: unknown) => {
+      throw new Error(replayErrorMessage(e instanceof Error ? e.message : String(e)))
+    }))
     if (value) {
       result.value = value
       planResult.value = {

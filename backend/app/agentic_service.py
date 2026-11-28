@@ -3076,8 +3076,28 @@ Respond with ONLY valid JSON (no markdown, no extra text):
 
     def workbench_record(self, correlation_id):
         """Memory-lifetime replay only; callers must reauthorize the stored scope."""
-        from taaib_workbench.domain.models import ReplayRecord
+        state, value = self.workbench_replay(correlation_id)
+        return value if state == "available" else None
+
+    def workbench_replay(self, correlation_id):
+        """Replay state of a Workbench record kept in this process.
+
+        Returns ("available", ReplayRecord with expires_at), ("expired", recorded
+        ContextSpine) or ("missing", None). Records live in memory for the job TTL
+        and are lost on restart. Callers must authorise the returned scope before
+        revealing either the record or that it expired.
+        """
+        from datetime import timedelta, timezone
+        from taaib_workbench.domain.models import ContextSpine, ReplayRecord
         job = self.bucket_store.get_job(correlation_id)
-        if not job or job.is_stale() or "workbench_record" not in job.validation_results:
-            return None
-        return ReplayRecord.model_validate(job.validation_results["workbench_record"])
+        if job and "workbench_record" in job.validation_results:
+            if job.is_stale():
+                return "expired", ContextSpine.model_validate(job.validation_results["workbench_record"]["context"])
+            record = ReplayRecord.model_validate(job.validation_results["workbench_record"])
+            expires = (job.last_updated_at + timedelta(seconds=job.ttl_seconds)).replace(tzinfo=timezone.utc)
+            return "available", record.model_copy(update={"expires_at": expires})
+        expired = getattr(self.bucket_store, "expired_workbench_context", None)
+        context = expired(correlation_id) if callable(expired) else None
+        if context:
+            return "expired", ContextSpine.model_validate(context)
+        return "missing", None

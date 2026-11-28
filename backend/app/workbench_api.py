@@ -47,11 +47,14 @@ def mount_agentic_workbench(app, service, *, security=None):
     async def replay(request: Request, correlation_id: str):
         try:
             actor = await actor_for(request)
-            record = service.workbench_record(correlation_id)
-            if record is None:
+            state, value = service.workbench_replay(correlation_id)
+            if state == "missing":
                 raise HTTPException(404, detail="REPLAY_NOT_FOUND")
-            await security.assert_context_access(actor, record.context, "evidence.replay")
-            return record
+            # Authorise the recorded scope before saying whether the record expired.
+            await security.assert_context_access(actor, value if state == "expired" else value.context, "evidence.replay")
+            if state == "expired":
+                raise HTTPException(410, detail="REPLAY_EXPIRED")
+            return value
         except HTTPException:
             raise
         except Exception as exc:

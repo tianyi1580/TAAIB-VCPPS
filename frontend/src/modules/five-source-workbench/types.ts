@@ -157,6 +157,8 @@ export interface WorkbenchResult extends WorkbenchPlanResult {
   gaps: GapRecord[]
   sufficiency: string
   answer?: AnswerRecord
+  // Set on a replayed record: when it stops being replayable.
+  expires_at?: string
 }
 
 export interface SourcePolicyProfile {

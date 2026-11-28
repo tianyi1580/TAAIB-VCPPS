@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { WorkbenchResult } from '../types'
 import { buildExportPayload, copyJson, downloadJson, type ExportKind } from '../utils/export'
+import { formatDateTime } from '../utils/format'
+import { REPLAY_RETENTION_TEXT, erpAuditStatus } from '../utils/replay'
 import PanelShell from './PanelShell.vue'
 import StatusPill from './StatusPill.vue'
 
@@ -9,6 +11,8 @@ const props = defineProps<{ result?: WorkbenchResult | null; loading?: boolean }
 const emit = defineEmits<{ (e: 'replay', correlationId: string): void }>()
 const replayId = ref('')
 const copied = ref(false)
+const erpAudit = computed(() => props.result ? erpAuditStatus(props.result) : null)
+const auditTone = computed(() => ({ recorded: 'positive', not_recorded: 'danger', not_used: 'muted' } as const)[erpAudit.value?.state ?? 'not_used'])
 
 function effectiveId() { return replayId.value.trim() || props.result?.correlation_id || '' }
 function doExport(kind: ExportKind) {
@@ -33,7 +37,24 @@ async function copyComplete() {
       </div>
       <code v-if="result">Current: {{ result.correlation_id }}</code>
       <p v-if="result" class="footnote">Recorded scope: {{ result.context.tenant_id }} / {{ result.context.vcpps_id }}. Your Guided Workflow selection stays unchanged.</p>
+      <p v-if="result" class="footnote retention">
+        <template v-if="result.expires_at">Replayable until {{ formatDateTime(result.expires_at) }}. </template>{{ REPLAY_RETENTION_TEXT }}
+      </p>
     </div>
+    <section v-if="result && erpAudit" class="erp-audit" aria-label="ERP evidence-use audit">
+      <div class="erp-audit__head">
+        <h4>ERP evidence-use audit</h4>
+        <StatusPill :label="erpAudit.label" :tone="auditTone" />
+      </div>
+      <p class="footnote">{{ erpAudit.summary }}</p>
+      <ul v-if="erpAudit.steps.length" class="erp-audit__steps">
+        <li v-for="(step, index) in erpAudit.steps" :key="index">
+          <span :class="step.ok ? 'ok' : 'failed'">{{ step.ok ? 'OK' : 'FAILED' }}</span>
+          <code>{{ step.action }}</code> {{ step.detail }}
+        </li>
+      </ul>
+      <p v-if="erpAudit.state !== 'not_used'" class="footnote">Find correlation ID <code>{{ result.correlation_id }}</code> in the ERP diagnostics log.</p>
+    </section>
     <div class="export-grid">
       <button type="button" :disabled="!result" @click="doExport('trace')"><span aria-hidden="true">↳</span>JSON Trace</button>
       <button type="button" :disabled="!result" @click="doExport('evidence')"><span aria-hidden="true">▤</span>Evidence Bundle</button>
@@ -59,4 +80,12 @@ code { color:#647e92; font:650 7px/1.3 ui-monospace,SFMono-Regular,Menlo,monospa
 .export-grid button { text-align:left; }
 .export-grid span { display:inline-block; width:16px; color:#57d8ff; }
 .footnote { margin:10px 0 0; color:#617a8d; font-size:7px; line-height:1.45; }
+.retention { margin-top:4px; }
+.erp-audit { margin-top:12px; padding-top:10px; border-top:1px solid rgba(111,154,187,.16); }
+.erp-audit__head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.erp-audit h4 { margin:0; color:#9fb4c2; font-size:8px; font-weight:850; letter-spacing:.06em; text-transform:uppercase; }
+.erp-audit__steps { margin:8px 0 0; padding:0; list-style:none; display:grid; gap:4px; color:#9fb4c2; font-size:7px; }
+.erp-audit__steps span { display:inline-block; min-width:38px; font-weight:850; }
+.erp-audit__steps .ok { color:#4cf0a5; }
+.erp-audit__steps .failed { color:#ff8a8a; }
 </style>
