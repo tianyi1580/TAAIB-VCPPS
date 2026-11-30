@@ -1,0 +1,41 @@
+{
+  "schemaVersion":"taaib.engine.config/1",
+  "plantId":"WATER_TREATMENT_CP06",
+  "modelVersion":"cp06-water-ramp-v1",
+  "description":"Multi-area water treatment: bounded pump speed slew, filtration throughput, BP threshold, concurrently accounted treated water SKUs.",
+  "processAreas":[{"id":"INTAKE"},{"id":"FILTRATION"}],
+  "machines":[
+    {"id":"PUMP","processAreaId":"INTAKE","ratedCapacity":120,"capacityUnit":"m3/h"},
+    {"id":"FILTER","processAreaId":"FILTRATION","ratedCapacity":110,"capacityUnit":"m3/h"}
+  ],
+  "sensors":[{"id":"TURBIDITY","machineId":"PUMP","value":2,"thresholds":{"HIGH":8}}],
+  "actuators":[
+    {"id":"PUMP_ON","machineId":"PUMP","type":"binary","initial":false},
+    {"id":"PUMP_SPEED","machineId":"PUMP","type":"percentage","min":0,"max":100,"unit":"%","initial":0},
+    {"id":"FILTER_ON","machineId":"FILTER","type":"binary","initial":false}
+  ],
+  "plcs":[{"id":"PLC_PUMP","processAreaId":"INTAKE"},{"id":"PLC_FILTER","processAreaId":"FILTRATION"}],
+  "plcVariables":[{"id":"PUMP_READY","plcId":"PLC_PUMP","type":"boolean","initial":false}],
+  "bpProfiles":[{"id":"BP_TURB","sensorId":"TURBIDITY","kind":"constant","base":2}],
+  "machineModels":[
+    {"machineId":"PUMP","controls":[{"actuatorId":"PUMP_ON","effect":"gate"},{"actuatorId":"PUMP_SPEED","effect":"capacityFraction","rampPerSecond":20}]},
+    {"machineId":"FILTER","controls":[{"actuatorId":"FILTER_ON","effect":"gate"}],"upstream":[{"machineId":"PUMP","ratio":1}]}
+  ],
+  "skuModels":[
+    {"id":"WATER_PROCESS","kind":"productive","unit":"m3","machineId":"FILTER","allocation":0.7},
+    {"id":"WATER_UTILITY","kind":"productive","unit":"m3","machineId":"FILTER","allocation":0.3},
+    {"id":"TOTAL_WATER","kind":"derived","unit":"m3","expression":{"op":"sum","args":[{"ref":"sku","id":"WATER_PROCESS","metric":"cumulative"},{"ref":"sku","id":"WATER_UTILITY","metric":"cumulative"}]}}
+  ],
+  "rules":[
+    {"id":"R_PUMP","plcId":"PLC_PUMP","priority":10,
+      "when":{"op":"lt","left":{"kind":"sensor","id":"TURBIDITY"},"right":{"kind":"symbol","id":"HIGH","sensorId":"TURBIDITY"}},
+      "then":[{"type":"binary","actuatorId":"PUMP_ON","value":true},{"type":"percentage","actuatorId":"PUMP_SPEED","value":100},{"type":"setVariable","variableId":"PUMP_READY","value":{"kind":"boolean","value":true}}],
+      "else":[{"type":"binary","actuatorId":"PUMP_ON","value":false},{"type":"setVariable","variableId":"PUMP_READY","value":{"kind":"boolean","value":false}}]
+    },
+    {"id":"R_FILTER","plcId":"PLC_FILTER","priority":10,
+      "when":{"op":"eq","left":{"kind":"variable","id":"PUMP_READY"},"right":{"kind":"boolean","value":true}},
+      "then":[{"type":"binary","actuatorId":"FILTER_ON","value":true}],
+      "else":[{"type":"binary","actuatorId":"FILTER_ON","value":false}]
+    }
+  ]
+}

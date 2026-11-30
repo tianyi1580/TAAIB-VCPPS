@@ -1,0 +1,37 @@
+{
+  "name": "node-red-contrib-taaib-vcpps-engine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TAAIB vCPPS Group 2 integrated engine, Node-RED/UI Builder additive five-view developer seed (host acceptance required)",
+  "license": "UNLICENSED",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "node-red",
+    "taaib",
+    "vcpps",
+    "smart-manufacturing",
+    "plc"
+  ],
+  "node-red": {
+    "nodes": {
+      "taaib-vcpps-execution-engine": "nodes/taaib-execution-engine.js"
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "smoke": "node scripts/smoke.js",
+    "check": "npm test && npm run smoke && npm run smoke:cp02 && npm run smoke:cp03 && npm run smoke:cp04 && npm run smoke:cp05 && npm run smoke:cp06",
+    "smoke:cp02": "node scripts/smoke-cp02.js",
+    "smoke:cp03": "node scripts/smoke-cp03.js",
+    "smoke:cp04": "node scripts/smoke-cp04.js",
+    "smoke:cp05": "node scripts/smoke-cp05.js",
+    "preview": "node integration/dev-preview-server.js",
+    "smoke:cp06": "node scripts/smoke-cp06.js",
+    "bench:cp06": "node scripts/benchmark-cp06.js"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

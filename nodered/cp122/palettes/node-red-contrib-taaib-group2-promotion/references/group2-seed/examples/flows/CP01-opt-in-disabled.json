@@ -1,0 +1,6 @@
+[
+  {"id":"taaib-cp01-tab","type":"tab","label":"TAAIB CP01 Sandbox - DISABLED BY DEFAULT","disabled":true,"info":"Isolated import example. Must remain disabled until host authentication / scope boundary is integrated."},
+  {"id":"taaib-cp01-engine","type":"taaib-vcpps-execution-engine","z":"taaib-cp01-tab","name":"TAAIB Engine CP01 - disabled","enabled":false,"maxRuns":8,"x":320,"y":100,"wires":[["taaib-cp01-replies"],["taaib-cp01-events"]]},
+  {"id":"taaib-cp01-replies","type":"debug","z":"taaib-cp01-tab","name":"CP01 reply (sandbox)","active":false,"tosidebar":true,"console":false,"tostatus":false,"complete":"payload","targetType":"msg","x":610,"y":80,"wires":[]},
+  {"id":"taaib-cp01-events","type":"debug","z":"taaib-cp01-tab","name":"CP01 event (sandbox)","active":false,"tosidebar":true,"console":false,"tostatus":false,"complete":"payload","targetType":"msg","x":620,"y":135,"wires":[]}
+]

@@ -1,0 +1,25 @@
+<script type="text/javascript">
+RED.nodes.registerType('taaib-vcpps-execution-engine', {
+  category: 'TAAIB vCPPS', color: '#193650', defaults: {
+    name: {value:'Group 2 Execution Engine'},
+    enabled: {value:false},
+    maxRuns: {value:8,validate:RED.validators.number()}
+  }, inputs:1, outputs:2,
+  icon:'font-awesome/fa-cogs',
+  label:function(){return this.name || 'Group 2 Execution Engine'},
+  paletteLabel:'vCPPS Engine',
+  outputLabels:['Replies','Events'],
+  inputLabels:'Trusted host command envelope'
+});
+</script>
+<script type="text/html" data-template-name="taaib-vcpps-execution-engine">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-enabled"><i class="fa fa-power-off"></i> Enabled</label><input type="checkbox" id="node-input-enabled" style="display:inline-block;width:auto;"></div>
+  <div class="form-row"><label for="node-input-maxRuns"><i class="fa fa-tachometer"></i> Max run contexts</label><input type="number" id="node-input-maxRuns" min="1" max="64"></div>
+  <div class="form-tips">Disabled by default. Enabling requires a trusted <code>taaibEngineAuthorize</code> Node-RED host hook. This seed node does not connect to or write to physical PLCs.</div>
+</script>
+<script type="text/html" data-help-name="taaib-vcpps-execution-engine">
+  <p>Opt-in Smart Manufacturing execution-engine boundary. One input accepts a typed <code>msg.payload.operation</code>; output 1 sends responses; output 2 sends ordered events.</p>
+  <p>Use only behind the existing authenticated, tenant-scoped Smart Manufacturing backend. Reject all requests unless a trusted authorization hook is configured. Installing this package does not replace or modify existing flows or UI Builder tabs.</p>
+  <p>CP04 adds synchronized productive and derived SKU accounting, an opt-in local atomic recovery store configured only by the trusted server-side <code>taaibEngineCheckpointDirectory</code>, deterministic journal replay, and a bounded telemetry outbox with read/ack commands. A real authenticated host consumer must persist downstream telemetry before acknowledging records.</p><p>CP05 adds the five-view additive Engine UI Builder component, bounded tenant-scoped UI projections and fail-closed browser reply routing via host settings taaibEngineUiRoute and taaibEngineResolveConfiguration; the existing tenant authorization hook remains mandatory. Actual host UI mounting, durable storage adapters, scale qualification and host regression tests remain outstanding. Do not enable in production.</p>
+</script>
