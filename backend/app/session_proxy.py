@@ -6,6 +6,25 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from fastapi import HTTPException
+
+# Same allow-list and env var as the dashboard (jwtVerifyService.assertAuthorizedParty).
+# Tokens from other TAAIBRealm clients (e.g. the *-dev test bed clients) are refused.
+_DEFAULT_ALLOWED_AZP = "taaib-vcpps-public,taaib-vcpps"
+
+
+def _allowed_azp() -> list[str]:
+    raw = os.getenv("KEYCLOAK_ALLOWED_AZP") or _DEFAULT_ALLOWED_AZP
+    return [s.strip() for s in raw.split(",") if s.strip()]
+
+
+def _is_allowed_client(payload: dict[str, Any]) -> bool:
+    azp = payload.get("azp") or payload.get("client_id")
+    if not azp:
+        return True
+    allowed = _allowed_azp()
+    return not allowed or str(azp) in allowed
+
 
 def _first_nonempty(*values: Optional[str]) -> Optional[str]:
     for value in values:
@@ -60,6 +79,8 @@ def build_session_payload(
     auth = authorization or ""
     token = auth[7:] if auth.startswith("Bearer ") else ""
     payload = _decode_jwt_payload(token) if token else None
+    if payload and not _is_allowed_client(payload):
+        raise HTTPException(status_code=403, detail="Token client not allowed")
 
     user_id = _first_nonempty(
         payload.get("sub") if payload else None,
