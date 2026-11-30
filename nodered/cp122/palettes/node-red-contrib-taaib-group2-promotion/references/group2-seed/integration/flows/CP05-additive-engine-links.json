@@ -1,0 +1,7 @@
+[
+  {"id":"f27a54d000000001","type":"tab","label":"TAAIB Group 2 Engine – additive connector (DISABLED)","disabled":true,"info":"Import without changing existing tabs. After host auth/target hooks exist, wire existing uibuilder output to ENGINE UI IN using Link Out and ENGINE UI REPLY to the existing uibuilder input using Link In; ensure no duplicate front-end instance is created."},
+  {"id":"f27a54d000000002","type":"link in","z":"f27a54d000000001","name":"ENGINE UI IN (connect existing uibuilder output)","links":[],"x":180,"y":130,"wires":[["f27a54d000000003"]]},
+  {"id":"f27a54d000000003","type":"taaib-vcpps-execution-engine","z":"f27a54d000000001","name":"Group 2 Engine CP05 – opt in only","enabled":false,"maxRuns":8,"x":460,"y":130,"wires":[["f27a54d000000004"],["f27a54d000000005"]]},
+  {"id":"f27a54d000000004","type":"link out","z":"f27a54d000000001","name":"ENGINE UI REPLY (connect existing uibuilder input)","mode":"link","links":[],"x":760,"y":100,"wires":[]},
+  {"id":"f27a54d000000005","type":"debug","z":"f27a54d000000001","name":"Engine events LOCAL ONLY – disabled","active":false,"tosidebar":false,"console":false,"tostatus":false,"complete":"payload","targetType":"msg","x":770,"y":175,"wires":[]}
+]

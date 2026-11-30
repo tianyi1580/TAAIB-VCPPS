@@ -1,0 +1,45 @@
+{
+  "schemaVersion":"taaib.engine.config/1",
+  "plantId":"GRAIN_PACKAGING_CP04",
+  "modelVersion":"cp04-multi-sku-v1",
+  "description":"Cross-industry fixture with two simultaneously produced case SKUs, shared capacity, derived net accounting and live rate.",
+  "processAreas":[{"id":"BLEND"},{"id":"PACK"}],
+  "machines":[{"id":"BLENDER","processAreaId":"BLEND","ratedCapacity":120,"capacityUnit":"cases/min"},
+    {"id":"PACKER","processAreaId":"PACK","ratedCapacity":100,"capacityUnit":"cases/min"}],
+  "sensors":[{"id":"TEMP","machineId":"BLENDER","value":25,"thresholds":{"TRIP":50}}],
+  "actuators":[{"id":"BLEND_ENABLE","machineId":"BLENDER","type":"binary","initial":false},
+    {"id":"PACK_ENABLE","machineId":"PACKER","type":"binary","initial":false}],
+  "plcs":[{"id":"PLC_BLEND","processAreaId":"BLEND"},{"id":"PLC_PACK","processAreaId":"PACK"}],
+  "plcVariables":[{"id":"READY","plcId":"PLC_BLEND","type":"boolean","initial":false}],
+  "symbols":{},
+  "bpProfiles":[{"id":"BP_TEMP","sensorId":"TEMP","kind":"constant","base":25}],
+  "ambpProfiles":[{"id":"PACK_AMBP","machineId":"PACKER","distribution":{"kind":"fixed","failureAfterMs":4000},"repairMs":2000}],
+  "machineModels":[{"machineId":"BLENDER","controls":[{"actuatorId":"BLEND_ENABLE","effect":"gate"}]},
+    {"machineId":"PACKER","controls":[{"actuatorId":"PACK_ENABLE","effect":"gate"}],
+      "upstream":[{"machineId":"BLENDER","ratio":0.5}]}],
+  "skuModels":[
+    {"id":"SKU_CEREAL_A","kind":"productive","unit":"cases","machineId":"PACKER","allocation":0.6,"yieldFraction":1},
+    {"id":"SKU_CEREAL_B","kind":"productive","unit":"cases","machineId":"PACKER","allocation":0.4,"yieldFraction":1},
+    {"id":"TOTAL_PACKED","kind":"derived","unit":"cases","expression":{"op":"sum","args":[
+      {"ref":"sku","id":"SKU_CEREAL_A","metric":"cumulative"},{"ref":"sku","id":"SKU_CEREAL_B","metric":"cumulative"}
+    ]}},
+    {"id":"LIVE_PACKING_RATE","kind":"derived","unit":"cases/s","expression":{"op":"sum","args":[
+      {"ref":"sku","id":"SKU_CEREAL_A","metric":"rate"},{"ref":"sku","id":"SKU_CEREAL_B","metric":"rate"}
+    ]}},
+    {"id":"UTILIZATION","kind":"derived","unit":"ratio","expression":{"op":"divide","args":[
+      {"ref":"sku","id":"LIVE_PACKING_RATE","metric":"value"},{"constant":1.6666666666666667,"unit":"cases/s"}
+    ]}}
+  ],
+  "rules":[
+    {"id":"ALLOW_BLEND","plcId":"PLC_BLEND","priority":10,
+      "when":{"op":"lt","left":{"kind":"sensor","id":"TEMP"},"right":{"kind":"symbol","id":"TRIP","sensorId":"TEMP"}},
+      "then":[{"type":"binary","actuatorId":"BLEND_ENABLE","value":true},
+        {"type":"setVariable","variableId":"READY","value":{"kind":"boolean","value":true}}],
+      "else":[{"type":"binary","actuatorId":"BLEND_ENABLE","value":false},
+        {"type":"setVariable","variableId":"READY","value":{"kind":"boolean","value":false}}]},
+    {"id":"ALLOW_PACK","plcId":"PLC_PACK","priority":10,
+      "when":{"op":"eq","left":{"kind":"variable","id":"READY"},"right":{"kind":"boolean","value":true}},
+      "then":[{"type":"binary","actuatorId":"PACK_ENABLE","value":true}],
+      "else":[{"type":"binary","actuatorId":"PACK_ENABLE","value":false}]}
+  ]
+}
