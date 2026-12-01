@@ -178,3 +178,27 @@ def test_session_role_comes_only_from_the_platform(monkeypatch, context, role, u
         authorization=None, x_forwarded_user=None, x_forwarded_email="admin@test",
         x_forwarded_preferred_username=None, x_taaib_tenant_id=None, x_taaib_user_id=None)
     assert payload["role"] == role and payload["platformUserId"] == user
+
+
+def _token(claims):
+    import base64, json
+    encode = lambda data: base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
+    return "Bearer " + encode({"alg": "none"}) + "." + encode(claims) + ".sig"
+
+
+def test_token_from_a_client_that_is_not_allowed_is_refused_not_unavailable(monkeypatch):
+    from app import session_proxy
+    monkeypatch.delenv("KEYCLOAK_ALLOWED_AZP", raising=False)
+    platform = Platform()
+    headers = {"Authorization": _token({"sub": "kc-1", "azp": "taaib-vcpps-dev", "tenantId": "tenant-a"})}
+    with pytest.raises(HTTPException) as caught:
+        write_approval(session_proxy.build_session_payload, listing, headers, body(), post=platform)
+    assert caught.value.status_code == 403 and not platform.calls
+
+
+def test_unexpected_session_failure_is_still_unavailable():
+    def broken(**_):
+        raise RuntimeError("ws-a down")
+    with pytest.raises(HTTPException) as caught:
+        write_approval(broken, listing, HEADERS, body(), post=Platform())
+    assert caught.value.status_code == 503

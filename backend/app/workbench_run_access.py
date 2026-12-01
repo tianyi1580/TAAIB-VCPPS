@@ -99,6 +99,9 @@ def resolve_session(session_builder: Any, headers: Mapping[str, str]) -> tuple[s
             x_taaib_tenant_id=None,
             x_taaib_user_id=None,
         )
+    except HTTPException:
+        # A refusal from ws-a (for example a token from a client that is not allowed) stays a refusal.
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Host session unavailable") from exc
     if not isinstance(session, dict) or session.get("authenticated") is not True:
