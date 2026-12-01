@@ -1,0 +1,17 @@
+{
+  "schemaVersion":"taaib.engine.config/1",
+  "plantId":"SANDBOX_PLANT",
+  "modelVersion":"seed-cp01",
+  "description":"Isolated unit fixture (not CCPP-specific)",
+  "processAreas":[{"id":"AREA_A"},{"id":"AREA_B"}],
+  "machines":[{"id":"M1","processAreaId":"AREA_A","ratedCapacity":100}],
+  "sensors":[{"id":"S_TEMP","machineId":"M1","value":60}],
+  "actuators":[{"id":"A_ENABLE","machineId":"M1","type":"binary"}],
+  "plcs":[{"id":"PLC_01"}],
+  "rules":[
+    {"id":"R_TEMP","plcId":"PLC_01","description":"Enable below upper temperature limit", "priority":100,
+     "when":{"op":"lt","left":{"kind":"sensor","id":"S_TEMP"},"right":{"kind":"number","value":80}},
+     "then":[{"type":"binary","actuatorId":"A_ENABLE","value":true}],
+     "else":[{"type":"binary","actuatorId":"A_ENABLE","value":false}]}
+  ]
+}

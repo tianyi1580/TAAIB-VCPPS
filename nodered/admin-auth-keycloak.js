@@ -14,6 +14,12 @@
 const ISSUER = process.env.KEYCLOAK_ISSUER_URL || 'https://keycloak.tiemac.com/realms/TAAIBRealm';
 const SUPER_ROLE = 'platform_super_admin';
 const JWKS_URL = `${ISSUER.replace(/\/$/, '')}/protocol/openid-connect/certs`;
+// Same allow-list and env var as the dashboard (jwtVerifyService.assertAuthorizedParty).
+// Tokens from other TAAIBRealm clients (e.g. the *-dev test bed clients) must not open the prod editor.
+const ALLOWED_AZP = String(process.env.KEYCLOAK_ALLOWED_AZP || 'taaib-vcpps-public,taaib-vcpps')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 let jwksClient = null;
 let jose = null;
@@ -63,6 +69,12 @@ function hasSuperAdminRole(payload) {
   return false;
 }
 
+function isAllowedClient(payload) {
+  const azp = payload?.azp || payload?.client_id;
+  if (!azp) return true;
+  return !ALLOWED_AZP.length || ALLOWED_AZP.includes(String(azp));
+}
+
 function decodePayloadUnverified(rawToken) {
   try {
     const parts = String(rawToken).split('.');
@@ -95,6 +107,10 @@ async function userFromToken(rawToken) {
     payload = decodePayloadUnverified(rawToken);
   }
   if (!payload) return null;
+  if (!isAllowedClient(payload)) {
+    console.warn('[admin-auth-keycloak] token client not allowed:', String(payload.azp || payload.client_id));
+    return null;
+  }
   if (!hasSuperAdminRole(payload)) {
     const roles = payload?.realm_access?.roles || [];
     console.warn(
@@ -169,5 +185,7 @@ module.exports = {
   httpAdminMiddleware,
   userFromToken,
   hasSuperAdminRole,
+  isAllowedClient,
+  ALLOWED_AZP,
   SUPER_ROLE,
 };
