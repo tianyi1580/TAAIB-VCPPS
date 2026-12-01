@@ -44,11 +44,16 @@
 # container-layer cluster comes back; do not compose up in that case.
 # Host-side work never chown's container files; volume ownership (UID
 # 1000) is set inside a helper container running as root (--user 0:0).
-# PGDATA is copied with docker cp / docker run, not a raw host path
-# into the container layer. The volume copy uses cp -a of contents
-# (not tar of "."), because tar trying to restore attributes on the
-# /dest mountpoint failed with "tar: .: Permission denied" (!62 job
-# 18532264472).
+# Named-volume mounts in those helpers work (job 18533668684: volume
+# empty-check and the wipe of /dest completed; only a host bind of the
+# runner backup dir failed with "ls: can't open '/src': Permission
+# denied" — userns/rootless-like). Helpers therefore never bind-mount
+# host paths. The live cluster is streamed with
+# `docker cp container:PGDATA - | docker run -i ... -v volume:/dest`.
+# A host-side `docker cp` to the backup root is kept (host writes as
+# the runner user work). The authoritative migration marker lives on
+# the volume (`.taaib-pgdata-migrated`) so a different backup root
+# cannot hide a completed copy; a host-side marker is also written.
 
 set -euo pipefail
 
@@ -119,70 +124,129 @@ volume_is_nonempty() {
     sh -c 'find /dest -mindepth 1 ! -name lost+found ! -path "/dest/lost+found/*" -print -quit 2>/dev/null | grep -q .'
 }
 
-# Copy STAGE onto the named volume via cp -a of contents (not tar of "."),
-# then chown 1000:1000 and verify the copy before the caller writes a marker.
+# Authoritative completed-migration marker, stored on the named volume
+# (not only under BACKUP_ROOT) so a later run with a different backup
+# root still sees it. Hidden file at the PGDATA root; Postgres ignores
+# unknown top-level files. Also written under BACKUP_ROOT as a copy.
+VOLUME_MARKER_NAME=".taaib-pgdata-migrated"
+
+volume_has_marker() {
+  local vol="$1"
+  docker run --rm --user 0:0 -v "${vol}:/dest" "$HELPER_IMAGE"     test -f "/dest/${VOLUME_MARKER_NAME}"
+}
+
+write_volume_marker() {
+  local vol="$1"
+  docker run --rm --user 0:0     -e "POSTGRES_UID=${POSTGRES_UID}"     -e "VOLUME_MARKER_NAME=${VOLUME_MARKER_NAME}"     -v "${vol}:/dest" "$HELPER_IMAGE"     sh -c '
+      set -e
+      date -u +%Y-%m-%dT%H:%M:%SZ >"/dest/${VOLUME_MARKER_NAME}"
+      chown "${POSTGRES_UID}:${POSTGRES_UID}" "/dest/${VOLUME_MARKER_NAME}"
+      chmod 600 "/dest/${VOLUME_MARKER_NAME}"
+      test -s "/dest/${VOLUME_MARKER_NAME}"
+    '
+}
+
+# File count and content-byte sum of the container-layer PGDATA, by
+# streaming `docker cp ... -` into a helper that only reads stdin
+# (no host bind, no --volumes-from: that would attach the named volume
+# at TARGET_PGDATA, not the ephemeral layer).
+inventory_container_pgdata_stream() {
+  docker cp "${CONTAINER_NAME}:${LIVE_PGDATA}" - | docker run -i --rm "$HELPER_IMAGE"     sh -c 'tar -tv | awk '"'"'$1 ~ /^-/ { files++; bytes += $3 } END { printf "%d %d\n", files+0, bytes+0 }'"'"''
+}
+
+# Stream the container-layer PGDATA onto the named volume. No host path
+# is bind-mounted into the helper. Extract into a subdir (not onto /dest
+# itself) so busybox tar never restores attributes on the volume
+# mountpoint. Flags: -o (no owner) and --no-same-permissions (alpine
+# busybox tar has these; we chown/chmod afterwards).
 copy_pgdata_onto_volume() {
   local vol="$1"
-  local stage="$2"
-  docker run --rm --user 0:0 \
-    -v "${vol}:/dest" \
-    -v "${stage}:/src:ro" \
-    -e "POSTGRES_UID=${POSTGRES_UID}" \
-    "$HELPER_IMAGE" \
-    sh -c '
+  docker cp "${CONTAINER_NAME}:${LIVE_PGDATA}" - | docker run -i --rm --user 0:0     -e "POSTGRES_UID=${POSTGRES_UID}"     -e "VOLUME_MARKER_NAME=${VOLUME_MARKER_NAME}"     -v "${vol}:/dest"     "$HELPER_IMAGE"     sh -c '
       set -e
       if [ "$(id -u)" != "0" ]; then
         echo "helper is not root (uid=$(id -u))" >&2
         exit 1
       fi
-      # Leftover files from a failed earlier copy are not live data.
       find /dest -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +
-      mkdir -p /dest
-      # Copy contents only. Do not tar "." onto the mountpoint — that tried
-      # to restore attributes on /dest and failed with "tar: .: Permission denied".
-      if [ ! -d /src ] || [ ! -f /src/PG_VERSION ]; then
-        echo "source stage is missing PG_VERSION or is unreadable" >&2
-        ls -la /src >&2 || true
-        exit 1
+      mkdir -p /dest/.taaib-unpack
+      tar -C /dest/.taaib-unpack -xf - -o --no-same-permissions
+      UN=/dest/.taaib-unpack
+      SRCROOT=""
+      if [ -f "$UN/PG_VERSION" ]; then
+        SRCROOT="$UN"
+      elif [ -f "$UN/data/PG_VERSION" ]; then
+        SRCROOT="$UN/data"
+      else
+        top=$(find "$UN" -mindepth 1 -maxdepth 1 -type d)
+        ntop=$(printf "%s\n" "$top" | sed "/^$/d" | wc -l | tr -d " ")
+        if [ "$ntop" = "1" ] && [ -f "$top/PG_VERSION" ]; then
+          SRCROOT="$top"
+        else
+          echo "extracted archive has no PG_VERSION" >&2
+          find "$UN" -maxdepth 3 >&2 || true
+          exit 1
+        fi
       fi
-      cp -a /src/. /dest/
+      find "$SRCROOT" -mindepth 1 -maxdepth 1 -exec mv {} /dest/ \;
+      rm -rf /dest/.taaib-unpack
       chown -R "${POSTGRES_UID}:${POSTGRES_UID}" /dest
       chmod 700 /dest
       if [ ! -s /dest/PG_VERSION ]; then
         echo "copy is missing PG_VERSION" >&2
         exit 1
       fi
-      src_n=$(find /src -type f | wc -l | tr -d " ")
-      dst_n=$(find /dest -type f | wc -l | tr -d " ")
-      src_b=$(du -sb /src | tr -s "[:space:]" " " | cut -d" " -f1)
-      dst_b=$(du -sb /dest | tr -s "[:space:]" " " | cut -d" " -f1)
-      echo "copy verify: source ${src_n} files / ${src_b} bytes, dest ${dst_n} files / ${dst_b} bytes"
-      if [ -z "$src_n" ] || [ -z "$dst_n" ] || [ "$src_n" -lt 1 ]; then
+      dest_n=$(find /dest -type f ! -name "$VOLUME_MARKER_NAME" ! -path "/dest/lost+found/*" | wc -l | tr -d " ")
+      dest_b=$(find /dest -type f ! -name "$VOLUME_MARKER_NAME" ! -path "/dest/lost+found/*" -exec wc -c {} \; | awk "{ s += \$1 } END { printf \"%d\\n\", s+0 }")
+      echo "copy verify: dest ${dest_n} files / ${dest_b} bytes"
+      if [ -z "$dest_n" ] || [ "$dest_n" -lt 1 ]; then
         echo "could not count copied files" >&2
         exit 1
       fi
-      if [ "$dst_n" -lt "$src_n" ] || [ $((dst_n - src_n)) -gt 2 ]; then
-        echo "file count mismatch: source ${src_n} vs dest ${dst_n}" >&2
-        exit 1
-      fi
-      if [ -z "$src_b" ] || [ -z "$dst_b" ] || [ "$src_b" -lt 1 ]; then
-        echo "could not measure copied size" >&2
-        exit 1
-      fi
-      if [ "$src_b" -gt "$dst_b" ]; then
-        delta=$((src_b - dst_b))
-      else
-        delta=$((dst_b - src_b))
-      fi
-      tol=$((src_b / 20))
-      if [ "$tol" -lt 1048576 ]; then
-        tol=1048576
-      fi
-      if [ "$delta" -gt "$tol" ]; then
-        echo "size mismatch: source ${src_b} vs dest ${dst_b} (delta ${delta}, tol ${tol})" >&2
-        exit 1
-      fi
     '
+}
+
+# Compare volume-only dest counts with the earlier stream inventory.
+verify_volume_copy() {
+  local vol="$1"
+  local src_n="$2"
+  local src_b="$3"
+  local info dest_n dest_b delta tol
+  info="$(
+    docker run --rm --user 0:0       -e "VOLUME_MARKER_NAME=${VOLUME_MARKER_NAME}"       -v "${vol}:/dest"       "$HELPER_IMAGE"       sh -c '
+        set -e
+        if [ ! -s /dest/PG_VERSION ]; then
+          echo "volume copy is missing PG_VERSION" >&2
+          exit 1
+        fi
+        dest_n=$(find /dest -type f ! -name "$VOLUME_MARKER_NAME" ! -path "/dest/lost+found/*" | wc -l | tr -d " ")
+        dest_b=$(find /dest -type f ! -name "$VOLUME_MARKER_NAME" ! -path "/dest/lost+found/*" -exec wc -c {} \; | awk "{ s += \$1 } END { printf \"%d\\n\", s+0 }")
+        echo "${dest_n} ${dest_b}"
+      '
+  )"
+  dest_n="${info%% *}"
+  dest_b="${info##* }"
+  log "Volume verify: dest ${dest_n} files / ${dest_b} bytes; stream inventory ${src_n} files / ${src_b} bytes"
+  if [[ ! "$dest_n" =~ ^[1-9][0-9]*$ || ! "$src_n" =~ ^[1-9][0-9]*$ ]]; then
+    die "could not compare file counts (dest=${dest_n} stream=${src_n})"
+  fi
+  if [[ "$dest_n" -lt "$src_n" || $((dest_n - src_n)) -gt 2 ]]; then
+    die "file count mismatch: stream ${src_n} vs volume ${dest_n}"
+  fi
+  if [[ ! "$dest_b" =~ ^[1-9][0-9]*$ || ! "$src_b" =~ ^[1-9][0-9]*$ ]]; then
+    die "could not compare sizes (dest=${dest_b} stream=${src_b})"
+  fi
+  if [[ "$src_b" -gt "$dest_b" ]]; then
+    delta=$((src_b - dest_b))
+  else
+    delta=$((dest_b - src_b))
+  fi
+  tol=$((src_b / 20))
+  if [[ "$tol" -lt 1048576 ]]; then
+    tol=1048576
+  fi
+  if [[ "$delta" -gt "$tol" ]]; then
+    die "size mismatch: stream ${src_b} vs volume ${dest_b} (delta ${delta}, tol ${tol})"
+  fi
 }
 
 container_pgdata_env() {
@@ -461,24 +525,38 @@ if [[ -z "$VOLUME_NAME" ]]; then
   die "live cluster is in the container layer, but the named volume could not be resolved"
 fi
 
-# Need a writable backup root before we can look for a previous marker
-# or start the copy. Fail-closed if none is usable.
-resolve_backup_root
-
-MARKER="$(marker_path "$VOLUME_NAME")"
 VOL_NONEMPTY=0
 if volume_is_nonempty "$VOLUME_NAME" || [[ "$VOL_OK" -eq 1 ]]; then
   VOL_NONEMPTY=1
 fi
+VOL_MARKED=0
+if volume_has_marker "$VOLUME_NAME"; then
+  VOL_MARKED=1
+fi
+
+# Volume-side marker is authoritative (does not depend on BACKUP_ROOT).
+if [[ "$VOL_OK" -eq 1 && "$VOL_MARKED" -eq 1 ]]; then
+  log "Named volume already has a cluster and a volume-side migration marker; safe to compose up"
+  exit 0
+fi
+if [[ "$VOL_OK" -eq 1 && "${TAAIB_TS_MIGRATE_CONFIRM_VOLUME:-}" == "1" ]]; then
+  log "Volume already has a cluster and TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1 is set; safe to compose up"
+  exit 0
+fi
+
+# Host-side marker is a fallback for copies completed before the
+# volume-side marker existed. Needs a writable backup root to locate it.
+resolve_backup_root
+HOST_MARKER="$(marker_path "$VOLUME_NAME")"
 
 if [[ "$VOL_NONEMPTY" -eq 1 ]]; then
-  if [[ -f "$MARKER" || "${TAAIB_TS_MIGRATE_CONFIRM_VOLUME:-}" == "1" ]]; then
-    log "Volume already has a cluster and a previous migration marker (or confirm override) is present; safe to compose up"
+  if [[ -f "$HOST_MARKER" ]]; then
+    log "Named volume already has a cluster and a host-side migration marker at ${HOST_MARKER}; recording a volume-side marker and treating the copy as done"
+    write_volume_marker "$VOLUME_NAME" || log "WARNING: could not write volume-side marker; host marker will still be used"
     exit 0
   fi
-  # No marker: leftover from a failed copy (job 18532264472 left the
-  # volume possibly partial). The live cluster is the container layer
-  # (LIVE_OLD=1 means a valid PG_VERSION there). Wipe + re-copy later.
+  # No marker: leftover from a failed copy. The live cluster is the
+  # container layer (LIVE_OLD=1 means a valid PG_VERSION there).
   log "Named volume ${VOLUME_NAME} is not empty but has no migration marker; live cluster is in the container layer (${LIVE_PGDATA}). Treating the volume as leftover (not live data) and will wipe it before re-copying."
 fi
 
@@ -524,12 +602,21 @@ log "Physical copy of ${LIVE_PGDATA} to ${STAGE} via docker cp"
 docker cp "${CONTAINER_NAME}:${LIVE_PGDATA}/." "${STAGE}/" || die "docker cp of PGDATA failed"
 [[ -s "${STAGE}/PG_VERSION" ]] || die "physical copy is missing PG_VERSION"
 
-log "Copying PGDATA onto volume ${VOLUME_NAME} (wipe leftover, cp -a contents, chown ${POSTGRES_UID}:${POSTGRES_UID}) inside a helper container as root"
-copy_pgdata_onto_volume "$VOLUME_NAME" "$STAGE" || die "copy onto named volume failed or verification failed"
+log "Inventory of container-layer ${LIVE_PGDATA} via docker cp stream (no host bind)"
+STREAM_INV="$(inventory_container_pgdata_stream)" || die "could not inventory container-layer PGDATA from docker cp stream"
+STREAM_FILES="${STREAM_INV%% *}"
+STREAM_BYTES="${STREAM_INV##* }"
+log "Stream inventory: ${STREAM_FILES} files / ${STREAM_BYTES} bytes"
+[[ "$STREAM_FILES" =~ ^[1-9][0-9]*$ && "$STREAM_BYTES" =~ ^[1-9][0-9]*$ ]]   || die "invalid stream inventory: ${STREAM_INV}"
 
-date -u +%Y-%m-%dT%H:%M:%SZ >"$MARKER"
-chmod 600 "$MARKER"
+log "Streaming container-layer ${LIVE_PGDATA} onto volume ${VOLUME_NAME} (named volume only, no host bind; then chown ${POSTGRES_UID}:${POSTGRES_UID})"
+copy_pgdata_onto_volume "$VOLUME_NAME" || die "copy onto named volume failed"
+verify_volume_copy "$VOLUME_NAME" "$STREAM_FILES" "$STREAM_BYTES"
+
+write_volume_marker "$VOLUME_NAME" || die "copy verified but could not write the volume-side migration marker"
+date -u +%Y-%m-%dT%H:%M:%SZ >"$HOST_MARKER"
+chmod 600 "$HOST_MARKER"
 RESTORE_CONTAINER=0
-log "Migration complete. Volume ${VOLUME_NAME} has a verified PG_VERSION. Backups: ${DUMP:-none} and ${STAGE}"
+log "Migration complete. Volume ${VOLUME_NAME} has a verified PG_VERSION and volume-side marker. Backups: ${DUMP:-none} and ${STAGE}"
 log "Safe to docker compose up timescaledb with PGDATA=${TARGET_PGDATA}. Leaving the container stopped; do not docker start the old container if it would write new data to the ephemeral layer"
 exit 0
