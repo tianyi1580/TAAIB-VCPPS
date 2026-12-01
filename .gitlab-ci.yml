@@ -12,7 +12,7 @@ deploy-database:
     - echo "Deploying MongoDB, Mongo-Express, InfluxDB, and TimescaleDB on DatabaseVM + Spark worker + Mistral"
     - 'echo "Host IP(s): $(hostname -I 2>/dev/null || true)"'
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d --build --force-recreate influx-token-proxy oauth2-influxdb nginxdb
-    - echo "TimescaleDB: migrate PGDATA onto the named volume if needed (idempotent, fail-closed)"
+    - 'echo "TimescaleDB: migrate PGDATA onto the named volume if needed (idempotent, fail-closed)"'
     - bash scripts/timescaledb-migrate-pgdata-volume.sh
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb timescaledb oauth2-proxy spark-worker mistral
     - echo "Waiting for MongoDB to be healthy..."
