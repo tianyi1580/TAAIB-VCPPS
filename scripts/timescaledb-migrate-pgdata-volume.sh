@@ -13,32 +13,47 @@
 # Usage on Database VM (.83), from the compose project directory:
 #   bash scripts/timescaledb-migrate-pgdata-volume.sh
 #
-# Backups (mode 700/600) go to /var/backups/taaib-timescaledb — outside
-# the GitLab build dir so git clean will not delete them. The dump file
-# contains roles; do not print, commit, or copy it off-box casually.
+# Backups (mode 700/600) go outside the GitLab checkout so git clean
+# will not delete them. The runner cannot write /var/backups (deploy-
+# database !61: Permission denied). First writable directory wins:
+#   $TIMESCALE_BACKUP_ROOT (or $BACKUP_ROOT if set)
+#   /var/backups/taaib-timescaledb
+#   /srv/gitlab-runner/backups/taaib-timescaledb
+#   $HOME/taaib-timescaledb-backups
+# The dump file contains roles; do not print, commit, or copy it
+# off-box casually.
 #
 # Env (optional):
-#   CONTAINER_NAME   default timescaledb
-#   TARGET_PGDATA    default /var/lib/postgresql/data (must match compose)
+#   CONTAINER_NAME    default timescaledb
+#   TARGET_PGDATA     default /var/lib/postgresql/data (must match compose)
 #   DEFAULT_HA_PGDATA default /home/postgres/pgdata/data
-#   BACKUP_ROOT      default /var/backups/taaib-timescaledb
-#   POSTGRES_UID     default 1000 (HA image postgres user)
-#   HELPER_IMAGE     default alpine:3.20
+#   TIMESCALE_BACKUP_ROOT  preferred backup directory (must be writable)
+#   BACKUP_ROOT       alias for TIMESCALE_BACKUP_ROOT
+#   POSTGRES_UID      default 1000 (HA image postgres user)
+#   HELPER_IMAGE      default alpine:3.20
 #   TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1
 #     only if the named volume already has a cluster AND the container
 #     layer still has one, and you have confirmed the volume copy is the
 #     one to keep (otherwise the script refuses).
 #
 # This script does not start the container. CI / compose up follows.
+# Host-side work never chown's container files; volume ownership (UID
+# 1000) is set inside a helper container running as root. PGDATA is
+# copied with docker cp / docker run, not a raw host path into the
+# container layer.
 
 set -euo pipefail
 
 CONTAINER_NAME="${CONTAINER_NAME:-timescaledb}"
 TARGET_PGDATA="${TARGET_PGDATA:-/var/lib/postgresql/data}"
 DEFAULT_HA_PGDATA="${DEFAULT_HA_PGDATA:-/home/postgres/pgdata/data}"
-BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/taaib-timescaledb}"
 POSTGRES_UID="${POSTGRES_UID:-1000}"
 HELPER_IMAGE="${HELPER_IMAGE:-alpine:3.20}"
+# Capture env before resolve_backup_root reuses BACKUP_ROOT as the chosen path.
+# Do not default here: an empty assignment would hide a caller-set BACKUP_ROOT.
+ENV_TIMESCALE_BACKUP_ROOT="${TIMESCALE_BACKUP_ROOT:-}"
+ENV_BACKUP_ROOT="${BACKUP_ROOT:-}"
+BACKUP_ROOT=""
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
@@ -98,14 +113,179 @@ resolve_volume() {
 
 chown_volume() {
   local vol="$1"
+  # chown must run inside Docker as root (UID 0). The CI runner is not root
+  # and must not chown host paths under /var/lib/docker.
   docker run --rm --user 0:0 -v "${vol}:/dest" "$HELPER_IMAGE" \
     sh -c "chown -R ${POSTGRES_UID}:${POSTGRES_UID} /dest && chmod 700 /dest"
 }
 
-ensure_backup_root() {
-  mkdir -p "$BACKUP_ROOT"
-  chmod 700 "$BACKUP_ROOT"
+checkout_dir() {
+  local d="${CI_PROJECT_DIR:-}"
+  if [[ -z "$d" ]]; then
+    d="$(pwd)"
+  fi
+  (cd "$d" && pwd -P) 2>/dev/null || printf '%s\n' "$d"
 }
+
+path_is_inside_checkout() {
+  local dir="$1"
+  local checkout resolved
+  checkout="$(checkout_dir)"
+  resolved="$(cd "$dir" 2>/dev/null && pwd -P)" || return 1
+  [[ -n "$checkout" && ( "$resolved" == "$checkout" || "$resolved" == "$checkout"/* ) ]]
+}
+
+# mkdir, chmod 700, and a write probe. Refuse paths inside the git checkout
+# (git clean would delete backups).
+backup_root_usable() {
+  local dir="$1"
+  [[ -n "$dir" ]] || return 1
+  mkdir -p "$dir" 2>/dev/null || return 1
+  if path_is_inside_checkout "$dir"; then
+    log "Skipping backup path ${dir}: it is inside the git checkout"
+    return 1
+  fi
+  chmod 700 "$dir" 2>/dev/null || return 1
+  local probe="${dir}/.taaib-write-test.$$"
+  if ! : >"$probe" 2>/dev/null; then
+    return 1
+  fi
+  rm -f "$probe"
+  return 0
+}
+
+resolve_backup_root() {
+  local -a candidates=()
+  local c chosen=""
+  [[ -n "${ENV_TIMESCALE_BACKUP_ROOT:-}" ]] && candidates+=("${ENV_TIMESCALE_BACKUP_ROOT}")
+  [[ -n "${ENV_BACKUP_ROOT:-}" ]] && candidates+=("${ENV_BACKUP_ROOT}")
+  candidates+=(
+    /var/backups/taaib-timescaledb
+    /srv/gitlab-runner/backups/taaib-timescaledb
+  )
+  if [[ -n "${HOME:-}" ]]; then
+    candidates+=("${HOME}/taaib-timescaledb-backups")
+  fi
+
+  local -A seen=()
+  for c in "${candidates[@]}"; do
+    [[ -n "$c" ]] || continue
+    [[ -z "${seen[$c]:-}" ]] || continue
+    seen[$c]=1
+    if backup_root_usable "$c"; then
+      chosen="$c"
+      break
+    fi
+    log "Backup path not writable: ${c}"
+  done
+
+  if [[ -z "$chosen" ]]; then
+    die "no writable backup directory. Tried \$TIMESCALE_BACKUP_ROOT / \$BACKUP_ROOT, /var/backups/taaib-timescaledb, /srv/gitlab-runner/backups/taaib-timescaledb, and \$HOME/taaib-timescaledb-backups. Create one of those for the runner user (outside the git checkout) and rerun; not starting the migration"
+  fi
+  BACKUP_ROOT="$chosen"
+  log "Using backup root: ${BACKUP_ROOT}"
+}
+
+fs_avail_bytes() {
+  local path="$1"
+  local kb
+  kb="$(df -Pk "$path" 2>/dev/null | awk 'NR==2 {print $4}')"
+  [[ "$kb" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$((kb * 1024))"
+}
+
+fs_device() {
+  df -Pk "$1" 2>/dev/null | awk 'NR==2 {print $1}'
+}
+
+# Size of LIVE_PGDATA in bytes. Prefer du inside a running container.
+# For a stopped container, SizeRw is a conservative upper bound.
+pgdata_size_bytes() {
+  local path="$1"
+  local n=""
+  if container_running; then
+    n="$(docker exec "$CONTAINER_NAME" sh -c "du -sb \"$path\" 2>/dev/null" | awk '{print $1}')"
+  fi
+  if [[ ! "$n" =~ ^[1-9][0-9]*$ ]]; then
+    n="$(docker inspect --size --format '{{.SizeRw}}' "$CONTAINER_NAME" 2>/dev/null || true)"
+  fi
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || return 1
+  printf '%s\n' "$n"
+}
+
+# Fail-closed if backup (dump + physical copy) or the volume filesystem
+# lacks room. Same filesystem needs both plus the volume copy (3x).
+# Globals kept for the post-dump re-check.
+DISK_PG_BYTES=0
+DISK_MARGIN=0
+DISK_SAME_FS=0
+
+require_disk_space() {
+  local backup_need volume_need combined_need
+  local bak_avail vol_mp vol_avail bak_dev vol_dev docker_root
+  DISK_PG_BYTES="$(pgdata_size_bytes "$LIVE_PGDATA")" \
+    || die "could not measure PGDATA size at ${LIVE_PGDATA}; refusing to migrate"
+  DISK_MARGIN=$((DISK_PG_BYTES / 10))
+  if [[ "$DISK_MARGIN" -lt 268435456 ]]; then
+    DISK_MARGIN=268435456
+  fi
+  backup_need=$((DISK_PG_BYTES * 2 + DISK_MARGIN))
+  volume_need=$((DISK_PG_BYTES + DISK_MARGIN))
+  combined_need=$((DISK_PG_BYTES * 3 + DISK_MARGIN))
+
+  bak_avail="$(fs_avail_bytes "$BACKUP_ROOT")" \
+    || die "df failed on backup root ${BACKUP_ROOT}"
+
+  vol_mp="$(docker volume inspect -f '{{.Mountpoint}}' "$VOLUME_NAME" 2>/dev/null || true)"
+  vol_avail=""
+  bak_dev="$(fs_device "$BACKUP_ROOT" || true)"
+  vol_dev=""
+  DISK_SAME_FS=0
+  docker_root="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+  if [[ -n "$vol_mp" ]]; then
+    vol_avail="$(fs_avail_bytes "$vol_mp" 2>/dev/null || true)"
+    vol_dev="$(fs_device "$vol_mp" || true)"
+  fi
+  # The runner often cannot df /var/lib/docker/volumes/... ; fall back to DockerRootDir.
+  if [[ ( -z "$vol_avail" || -z "$vol_dev" ) && -n "$docker_root" ]]; then
+    [[ -n "$vol_avail" ]] || vol_avail="$(fs_avail_bytes "$docker_root" 2>/dev/null || true)"
+    [[ -n "$vol_dev" ]] || vol_dev="$(fs_device "$docker_root" || true)"
+    [[ -n "$vol_mp" ]] || vol_mp="$docker_root"
+  fi
+
+  if [[ -n "$vol_avail" && -n "$bak_dev" && -n "$vol_dev" && "$bak_dev" == "$vol_dev" ]]; then
+    DISK_SAME_FS=1
+    log "Backup and Docker volume share filesystem ${bak_dev}; needing dump + physical copy + volume copy"
+    if [[ "$bak_avail" -lt "$combined_need" ]]; then
+      die "insufficient free space on ${BACKUP_ROOT} (same fs as the Docker volume): have ${bak_avail} bytes, need ${combined_need} (PGDATA ${DISK_PG_BYTES}, dump, physical copy, volume copy, and 256MiB/10% margin)"
+    fi
+  else
+    if [[ "$bak_avail" -lt "$backup_need" ]]; then
+      die "insufficient free space on ${BACKUP_ROOT}: have ${bak_avail} bytes, need ${backup_need} (PGDATA ${DISK_PG_BYTES}, dump, physical copy, and 256MiB/10% margin)"
+    fi
+    if [[ -n "$vol_avail" && "$vol_avail" -lt "$volume_need" ]]; then
+      die "insufficient free space on Docker volume filesystem (${vol_mp}): have ${vol_avail} bytes, need ${volume_need} (PGDATA ${DISK_PG_BYTES} plus margin)"
+    fi
+    if [[ -z "$vol_avail" ]]; then
+      log "Could not df the Docker volume mountpoint or Docker root; checked backup filesystem only"
+    fi
+  fi
+  log "Disk check OK: PGDATA=${DISK_PG_BYTES}B, backup free=${bak_avail}B (need ${backup_need}B)"
+}
+
+require_space_after_dump() {
+  local bak_avail post_need
+  bak_avail="$(fs_avail_bytes "$BACKUP_ROOT")" \
+    || die "df failed on backup root ${BACKUP_ROOT} after dump"
+  post_need=$((DISK_PG_BYTES + DISK_MARGIN))
+  if [[ "$DISK_SAME_FS" -eq 1 ]]; then
+    post_need=$((DISK_PG_BYTES * 2 + DISK_MARGIN))
+  fi
+  if [[ "$bak_avail" -lt "$post_need" ]]; then
+    die "insufficient free space on ${BACKUP_ROOT} after dump: have ${bak_avail} bytes, need ${post_need} for the physical copy (and volume copy if on the same filesystem)"
+  fi
+}
+
 
 marker_path() {
   local vol="$1"
@@ -177,22 +357,26 @@ if [[ -z "$VOLUME_NAME" ]]; then
   die "live cluster is in the container layer, but the named volume could not be resolved"
 fi
 
+# Need a writable backup root before we can look for a previous marker
+# or start the copy. Fail-closed if none is usable.
+resolve_backup_root
+
 if [[ "$VOL_OK" -eq 1 ]]; then
   MARKER="$(marker_path "$VOLUME_NAME")"
   if [[ -f "$MARKER" || "${TAAIB_TS_MIGRATE_CONFIRM_VOLUME:-}" == "1" ]]; then
     log "Volume already has a cluster and a previous migration marker (or confirm override) is present; safe to compose up"
     exit 0
   fi
-  die "named volume ${VOLUME_NAME} already has PG_VERSION, and the container still has a cluster at ${LIVE_PGDATA}. Refusing to overwrite the volume or drop the container layer. Inspect both, restore from /var/backups/taaib-timescaledb if needed, and rerun with TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1 only if the volume copy is the one to keep"
+  die "named volume ${VOLUME_NAME} already has PG_VERSION, and the container still has a cluster at ${LIVE_PGDATA}. Refusing to overwrite the volume or drop the container layer. Inspect both, restore from ${BACKUP_ROOT} if a previous backup exists, and rerun with TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1 only if the volume copy is the one to keep"
 fi
 
-ensure_backup_root
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP="${BACKUP_ROOT}/pg_dumpall-${STAMP}.sql"
 STAGE="${BACKUP_ROOT}/pgdata-${STAMP}"
 MARKER="$(marker_path "$VOLUME_NAME")"
 
 log "Live cluster is in the container layer (${LIVE_PGDATA}); named volume is empty. Starting fail-closed migration"
+require_disk_space
 
 if container_running; then
   log "Waiting for Postgres to accept connections before dump"
@@ -209,6 +393,7 @@ if container_running; then
   chmod 600 "$DUMP"
   [[ -s "$DUMP" ]] || die "pg_dumpall produced an empty file"
   log "Logical backup size: $(wc -c <"$DUMP") bytes"
+  require_space_after_dump
   log "Stopping ${CONTAINER_NAME} for a consistent physical copy (container is kept, not removed)"
   docker stop -t 60 "$CONTAINER_NAME" >/dev/null || die "docker stop failed"
 else
@@ -217,11 +402,11 @@ fi
 
 mkdir -p "$STAGE"
 chmod 700 "$STAGE"
-log "Physical copy of ${LIVE_PGDATA} to ${STAGE}"
+log "Physical copy of ${LIVE_PGDATA} to ${STAGE} via docker cp"
 docker cp "${CONTAINER_NAME}:${LIVE_PGDATA}/." "${STAGE}/" || die "docker cp of PGDATA failed"
 [[ -s "${STAGE}/PG_VERSION" ]] || die "physical copy is missing PG_VERSION"
 
-log "Copying PGDATA onto volume ${VOLUME_NAME} and chown ${POSTGRES_UID}:${POSTGRES_UID}"
+log "Copying PGDATA onto volume ${VOLUME_NAME} and chown ${POSTGRES_UID}:${POSTGRES_UID} inside a helper container"
 docker run --rm --user 0:0 \
   -v "${VOLUME_NAME}:/dest" \
   -v "${STAGE}:/src:ro" \
