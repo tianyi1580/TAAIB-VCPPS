@@ -72,7 +72,7 @@ Before the first `docker compose up` that applies this change, on the Database V
 bash scripts/timescaledb-migrate-pgdata-volume.sh
 ```
 
-`deploy-database` runs this automatically (fail-closed, idempotent). Do **not** recreate `timescaledb` until live PGDATA has been copied onto the volume — a bare compose up would start an empty cluster and drop tenant schemas. Logical + physical backups go to `/var/backups/taaib-timescaledb` (outside the GitLab build dir). Init SQL under `timescaledb/init/` runs only when PGDATA is empty (no `PG_VERSION`).
+`deploy-database` runs this automatically (fail-closed, idempotent). Do **not** recreate `timescaledb` until live PGDATA has been copied onto the volume — a bare compose up would start an empty cluster and drop tenant schemas. Logical + physical backups are written outside the GitLab checkout (so `git clean` cannot delete them). The script uses the first writable path among `$TIMESCALE_BACKUP_ROOT` (or `$BACKUP_ROOT`), `/var/backups/taaib-timescaledb`, `/srv/gitlab-runner/backups/taaib-timescaledb` (preferred default on the Database runner; `builds/` is already writable under `/srv/gitlab-runner`), and `$HOME/taaib-timescaledb-backups`, and exits if none can be created. It also checks free disk space (dump + physical copy, plus the volume copy when they share a filesystem) and refuses if there is not enough room. Init SQL under `timescaledb/init/` runs only when PGDATA is empty (no `PG_VERSION`).
 
 ## TimescaleDB firewall allowlist (TCP `6543`)
 
