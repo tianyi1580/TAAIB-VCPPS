@@ -62,6 +62,18 @@ firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKE
 firewall-cmd --reload
 ```
 
+## TimescaleDB data volume
+
+`timescale/timescaledb-ha:pg16` defaults to `PGDATA=/home/postgres/pgdata/data` (container writable layer). Compose sets `PGDATA=/var/lib/postgresql/data` so the named volume `timescaledb_data` persists the cluster (postgres UID `1000`).
+
+Before the first `docker compose up` that applies this change, on the Database VM:
+
+```
+bash scripts/timescaledb-migrate-pgdata-volume.sh
+```
+
+`deploy-database` runs this automatically (fail-closed, idempotent). Do **not** recreate `timescaledb` until live PGDATA has been copied onto the volume — a bare compose up would start an empty cluster and drop tenant schemas. Logical + physical backups go to `/var/backups/taaib-timescaledb` (outside the GitLab build dir). Init SQL under `timescaledb/init/` runs only when PGDATA is empty (no `PG_VERSION`).
+
 ## TimescaleDB firewall allowlist (TCP `6543`)
 
 **Where:** only on **Database VM** (`45.17.104.83`) — host that publishes `timescaledb` `6543:5432`.  

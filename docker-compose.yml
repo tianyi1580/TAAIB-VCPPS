@@ -217,6 +217,12 @@ services:
       - POSTGRES_USER=${TIMESCALE_USER:-taaib_admin}
       - POSTGRES_PASSWORD=${TIMESCALE_PASSWORD}
       - POSTGRES_DB=${TIMESCALE_DB:-taaib_telemetry}
+      # HA image default PGDATA=/home/postgres/pgdata/data (container layer).
+      # Point PGDATA at the named volume (path outside /home/postgres, UID 1000).
+      # BEFORE the first compose up that applies this, run
+      #   bash scripts/timescaledb-migrate-pgdata-volume.sh
+      # (deploy-database does this automatically, fail-closed).
+      - PGDATA=/var/lib/postgresql/data
     # Host 6543 avoids clash with any other Postgres on 5432. Inside Docker network use timescaledb:5432.
     # Cross-VM: ApplicationVM + WebServerVM MUST reach DatabaseVM:6543. Do NOT bind 127.0.0.1.
     # Public internet block = HOST FIREWALL allowlist (App + Web IPs only), not loopback bind.
