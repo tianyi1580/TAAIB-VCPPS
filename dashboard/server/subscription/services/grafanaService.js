@@ -14,6 +14,7 @@ const {
   buildTimescaleSensorPanelSql,
   TIMESCALE_DS_CONFIG_VERSION,
   syncVcppsLabelsForCompany,
+  verifyTenantTimescaleAccess,
 } = require('./timescaleTenantService');
 const { DASHBOARD_TEMPLATE_VERSION, buildTenantOverviewDashboard } = require('./grafanaDashboardTemplate');
 const { mapTenantRoleToGrafanaAccess, tenantUserEligibleForGrafana } = require('./grafanaRoleMapping');
@@ -1221,7 +1222,22 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
       // Timescale/Postgres datasource per tenant org (soft-fail beside Influx).
       // Runs for existing READY tenants, not only the first outbox provision.
       let timescaleResult = { skipped: true };
-      if (!state.grafanaTimescaleDatasourceUid || !state.details?.timescaleOk || state.details?.timescaleHealthOk === false || !state.details?.timescaleIsDefault || state.details?.timescaleDsConfigVersion !== TIMESCALE_DS_CONFIG_VERSION) {
+      const needsTimescaleEnsure =
+        !state.grafanaTimescaleDatasourceUid ||
+        !state.details?.timescaleOk ||
+        state.details?.timescaleHealthOk === false ||
+        !state.details?.timescaleIsDefault ||
+        state.details?.timescaleDsConfigVersion !== TIMESCALE_DS_CONFIG_VERSION;
+      let timescaleVerify = null;
+      if (!needsTimescaleEnsure) {
+        timescaleVerify = await verifyTenantTimescaleAccess(state.tenantId);
+        if (timescaleVerify && !timescaleVerify.ok) {
+          console.warn(
+            `[grafanaService] Timescale self-heal tenant=${state.tenantId} reason=${timescaleVerify.reason}`
+          );
+        }
+      }
+      if (needsTimescaleEnsure || (timescaleVerify && !timescaleVerify.ok)) {
         const saTokenTs = await configService.getConfig(grafanaSaTokenConfigKey(state.tenantId));
         const orgCredsTs = saTokenTs ? { token: saTokenTs } : auth;
         try {
@@ -1264,6 +1280,11 @@ async function reconcileReadyTenantMemberships({ limit = 20 } = {}) {
             }
           );
         }
+      } else if (timescaleVerify?.ok) {
+        await GrafanaTenantProvisioning.updateOne(
+          { _id: state._id },
+          { $set: { 'details.timescaleVerifiedAt': new Date() } }
+        );
       }
 
       // Managed Overview: seed + upgrade template (vCPPS selectors). Does not touch tenant-created dashboards.

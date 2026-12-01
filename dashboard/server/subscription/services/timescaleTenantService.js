@@ -17,7 +17,7 @@ const { tenantIdShort, influxDbName } = require('./stampVcppsInfluxRouting');
 const configService = require('./configService');
 const SubscriptionTenant = require('../models/SubscriptionTenant');
 
-const TIMESCALE_DS_CONFIG_VERSION = 6;
+const TIMESCALE_DS_CONFIG_VERSION = 7;
 
 /** Same naming as Influx database / Node-RED ensure-timescale-tenant-schema. */
 function timescaleSchemaName(tenantId) {
@@ -482,6 +482,60 @@ async function dropTenantTimescale(tenantId) {
 }
 
 /**
+ * Cheap, read-only check: tenant schema and RO role exist, and the stored
+ * PlatformConfiguration password can authenticate. Does not create or alter.
+ */
+async function verifyTenantTimescaleAccess(tenantId) {
+  if (!isTimescaleConfigured()) {
+    return { ok: false, reason: 'timescale_not_configured' };
+  }
+  const schema = timescaleSchemaName(tenantId);
+  const role = timescaleRoleName(tenantId);
+  if (!isSafeTenantSchema(schema) || !role) {
+    return { ok: false, reason: 'invalid_schema_or_role', schema };
+  }
+
+  const cfg = resolveTimescaleAdminConfig();
+  const admin = new Client(cfg);
+  try {
+    await admin.connect();
+    const found = await admin.query(
+      `SELECT
+         EXISTS(SELECT 1 FROM pg_namespace WHERE nspname = $1) AS schema_ok,
+         EXISTS(SELECT 1 FROM pg_roles WHERE rolname = $2) AS role_ok`,
+      [schema, role]
+    );
+    if (!found.rows[0]?.schema_ok) return { ok: false, reason: 'schema_missing', schema, role };
+    if (!found.rows[0]?.role_ok) return { ok: false, reason: 'role_missing', schema, role };
+  } catch (err) {
+    return { ok: false, reason: 'admin_check_failed', error: err.message, schema, role };
+  } finally {
+    try {
+      await admin.end();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const opened = await openTenantReadClient(tenantId);
+  if (opened.client) {
+    try {
+      await opened.client.end();
+    } catch {
+      /* ignore */
+    }
+    return { ok: true, schema, role };
+  }
+  return {
+    ok: false,
+    reason: opened.authFailed ? 'auth_failed' : (opened.reason || 'query_failed'),
+    error: opened.error,
+    schema,
+    role,
+  };
+}
+
+/**
  * Upsert friendly vCPPS names into tenant schema so Grafana variables can
  * show __text (name) / __value (vcpps_id). Source of truth: Mongo Vcpps.
  */
@@ -503,8 +557,7 @@ async function syncVcppsLabels(schema, labels = [], tenantId = null) {
 
   const cfg = resolveTimescaleAdminConfig();
   const client = new Client(cfg);
-  try {
-    await client.connect();
+  const upsertLabels = async () => {
     await client.query(`
       CREATE TABLE IF NOT EXISTS ${name}.vcpps_labels (
         vcpps_id      TEXT PRIMARY KEY,
@@ -532,6 +585,21 @@ async function syncVcppsLabels(schema, labels = [], tenantId = null) {
       } catch (grantErr) {
         console.warn('[timescaleTenantService] vcpps_labels grant failed:', grantErr.message);
       }
+    }
+    return upserted;
+  };
+  try {
+    await client.connect();
+    let upserted;
+    try {
+      upserted = await upsertLabels();
+    } catch (err) {
+      const missingSchema =
+        err.code === '3F000' || /schema ".*" does not exist/i.test(err.message);
+      if (!missingSchema || !tenantId) throw err;
+      const ensured = await ensureTenantTimescaleSchema(tenantId);
+      if (!ensured?.ensured) throw err;
+      upserted = await upsertLabels();
     }
     return { schema: name, upserted };
   } catch (err) {
@@ -597,4 +665,5 @@ module.exports = {
   tenantIdShort,
   syncVcppsLabels,
   syncVcppsLabelsForCompany,
+  verifyTenantTimescaleAccess,
 };
