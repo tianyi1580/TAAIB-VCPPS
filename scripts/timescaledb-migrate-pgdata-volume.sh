@@ -32,15 +32,23 @@
 #   POSTGRES_UID      default 1000 (HA image postgres user)
 #   HELPER_IMAGE      default alpine:3.20
 #   TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1
-#     only if the named volume already has a cluster AND the container
-#     layer still has one, and you have confirmed the volume copy is the
-#     one to keep (otherwise the script refuses).
+#     keep the named volume and skip the copy when the volume already
+#     has a cluster AND the container layer still has one. Default
+#     without a migration marker is to treat the volume as leftover
+#     from a failed copy (not live data), wipe it, and re-copy from
+#     the container layer, but only if that layer has a valid PG_VERSION.
 #
-# This script does not start the container. CI / compose up follows.
+# A successful run leaves the container stopped so CI can compose up
+# with PGDATA on the volume. If the script fails after stopping
+# timescaledb, it starts the existing container again so the
+# container-layer cluster comes back; do not compose up in that case.
 # Host-side work never chown's container files; volume ownership (UID
-# 1000) is set inside a helper container running as root. PGDATA is
-# copied with docker cp / docker run, not a raw host path into the
-# container layer.
+# 1000) is set inside a helper container running as root (--user 0:0).
+# PGDATA is copied with docker cp / docker run, not a raw host path
+# into the container layer. The volume copy uses cp -a of contents
+# (not tar of "."), because tar trying to restore attributes on the
+# /dest mountpoint failed with "tar: .: Permission denied" (!62 job
+# 18532264472).
 
 set -euo pipefail
 
@@ -57,6 +65,26 @@ BACKUP_ROOT=""
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
+
+# If set after the container has been stopped for the copy, EXIT restarts
+# it so a failed migration does not leave Timescale down.
+RESTORE_CONTAINER=0
+# shellcheck disable=SC2317 # invoked via trap EXIT
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  if [[ "${RESTORE_CONTAINER:-0}" -eq 1 ]]; then
+    RESTORE_CONTAINER=0
+    log "Migration did not finish after stopping ${CONTAINER_NAME}; starting it to restore availability from the container-layer cluster"
+    if docker start "$CONTAINER_NAME" >/dev/null; then
+      log "Started ${CONTAINER_NAME} (live PGDATA is still in the container layer). Do not docker compose up timescaledb until a later run completes the migration."
+    else
+      log "ERROR: docker start ${CONTAINER_NAME} failed; the database may be down — start the existing container by hand, do not compose up timescaledb"
+    fi
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
 
 container_exists() {
   docker inspect "$CONTAINER_NAME" >/dev/null 2>&1
@@ -82,6 +110,79 @@ container_has_pg_version() {
 volume_has_pg_version() {
   local vol="$1"
   docker run --rm --user 0:0 -v "${vol}:/dest" "$HELPER_IMAGE" test -f /dest/PG_VERSION
+}
+
+# True if the volume has anything besides an empty root (and lost+found).
+volume_is_nonempty() {
+  local vol="$1"
+  docker run --rm --user 0:0 -v "${vol}:/dest" "$HELPER_IMAGE" \
+    sh -c 'find /dest -mindepth 1 ! -name lost+found ! -path "/dest/lost+found/*" -print -quit 2>/dev/null | grep -q .'
+}
+
+# Copy STAGE onto the named volume via cp -a of contents (not tar of "."),
+# then chown 1000:1000 and verify the copy before the caller writes a marker.
+copy_pgdata_onto_volume() {
+  local vol="$1"
+  local stage="$2"
+  docker run --rm --user 0:0 \
+    -v "${vol}:/dest" \
+    -v "${stage}:/src:ro" \
+    -e "POSTGRES_UID=${POSTGRES_UID}" \
+    "$HELPER_IMAGE" \
+    sh -c '
+      set -e
+      if [ "$(id -u)" != "0" ]; then
+        echo "helper is not root (uid=$(id -u))" >&2
+        exit 1
+      fi
+      # Leftover files from a failed earlier copy are not live data.
+      find /dest -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} +
+      mkdir -p /dest
+      # Copy contents only. Do not tar "." onto the mountpoint — that tried
+      # to restore attributes on /dest and failed with "tar: .: Permission denied".
+      if [ ! -d /src ] || [ ! -f /src/PG_VERSION ]; then
+        echo "source stage is missing PG_VERSION or is unreadable" >&2
+        ls -la /src >&2 || true
+        exit 1
+      fi
+      cp -a /src/. /dest/
+      chown -R "${POSTGRES_UID}:${POSTGRES_UID}" /dest
+      chmod 700 /dest
+      if [ ! -s /dest/PG_VERSION ]; then
+        echo "copy is missing PG_VERSION" >&2
+        exit 1
+      fi
+      src_n=$(find /src -type f | wc -l | tr -d " ")
+      dst_n=$(find /dest -type f | wc -l | tr -d " ")
+      src_b=$(du -sb /src | tr -s "[:space:]" " " | cut -d" " -f1)
+      dst_b=$(du -sb /dest | tr -s "[:space:]" " " | cut -d" " -f1)
+      echo "copy verify: source ${src_n} files / ${src_b} bytes, dest ${dst_n} files / ${dst_b} bytes"
+      if [ -z "$src_n" ] || [ -z "$dst_n" ] || [ "$src_n" -lt 1 ]; then
+        echo "could not count copied files" >&2
+        exit 1
+      fi
+      if [ "$dst_n" -lt "$src_n" ] || [ $((dst_n - src_n)) -gt 2 ]; then
+        echo "file count mismatch: source ${src_n} vs dest ${dst_n}" >&2
+        exit 1
+      fi
+      if [ -z "$src_b" ] || [ -z "$dst_b" ] || [ "$src_b" -lt 1 ]; then
+        echo "could not measure copied size" >&2
+        exit 1
+      fi
+      if [ "$src_b" -gt "$dst_b" ]; then
+        delta=$((src_b - dst_b))
+      else
+        delta=$((dst_b - src_b))
+      fi
+      tol=$((src_b / 20))
+      if [ "$tol" -lt 1048576 ]; then
+        tol=1048576
+      fi
+      if [ "$delta" -gt "$tol" ]; then
+        echo "size mismatch: source ${src_b} vs dest ${dst_b} (delta ${delta}, tol ${tol})" >&2
+        exit 1
+      fi
+    '
 }
 
 container_pgdata_env() {
@@ -343,6 +444,9 @@ if [[ "$LIVE_OLD" -eq 0 && "$VOL_OK" -eq 1 ]]; then
 fi
 
 if [[ "$LIVE_OLD" -eq 0 && "$VOL_OK" -eq 0 ]]; then
+  if [[ -n "$VOLUME_NAME" ]] && volume_is_nonempty "$VOLUME_NAME"; then
+    die "named volume ${VOLUME_NAME} has leftover files but no PG_VERSION, and no live cluster was found in the container layer. Refusing to treat it as an empty volume for initdb; inspect or wipe it by hand"
+  fi
   if [[ -n "$VOLUME_NAME" ]]; then
     log "No existing cluster detected; ensuring volume ownership ${POSTGRES_UID}:${POSTGRES_UID} for a future initdb"
     chown_volume "$VOLUME_NAME" || die "could not chown empty volume"
@@ -361,21 +465,32 @@ fi
 # or start the copy. Fail-closed if none is usable.
 resolve_backup_root
 
-if [[ "$VOL_OK" -eq 1 ]]; then
-  MARKER="$(marker_path "$VOLUME_NAME")"
+MARKER="$(marker_path "$VOLUME_NAME")"
+VOL_NONEMPTY=0
+if volume_is_nonempty "$VOLUME_NAME" || [[ "$VOL_OK" -eq 1 ]]; then
+  VOL_NONEMPTY=1
+fi
+
+if [[ "$VOL_NONEMPTY" -eq 1 ]]; then
   if [[ -f "$MARKER" || "${TAAIB_TS_MIGRATE_CONFIRM_VOLUME:-}" == "1" ]]; then
     log "Volume already has a cluster and a previous migration marker (or confirm override) is present; safe to compose up"
     exit 0
   fi
-  die "named volume ${VOLUME_NAME} already has PG_VERSION, and the container still has a cluster at ${LIVE_PGDATA}. Refusing to overwrite the volume or drop the container layer. Inspect both, restore from ${BACKUP_ROOT} if a previous backup exists, and rerun with TAAIB_TS_MIGRATE_CONFIRM_VOLUME=1 only if the volume copy is the one to keep"
+  # No marker: leftover from a failed copy (job 18532264472 left the
+  # volume possibly partial). The live cluster is the container layer
+  # (LIVE_OLD=1 means a valid PG_VERSION there). Wipe + re-copy later.
+  log "Named volume ${VOLUME_NAME} is not empty but has no migration marker; live cluster is in the container layer (${LIVE_PGDATA}). Treating the volume as leftover (not live data) and will wipe it before re-copying."
 fi
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DUMP="${BACKUP_ROOT}/pg_dumpall-${STAMP}.sql"
 STAGE="${BACKUP_ROOT}/pgdata-${STAMP}"
-MARKER="$(marker_path "$VOLUME_NAME")"
 
-log "Live cluster is in the container layer (${LIVE_PGDATA}); named volume is empty. Starting fail-closed migration"
+if [[ "$VOL_NONEMPTY" -eq 1 ]]; then
+  log "Live cluster is in the container layer (${LIVE_PGDATA}); named volume has leftover files. Starting fail-closed migration (dump, stop, wipe volume, re-copy)"
+else
+  log "Live cluster is in the container layer (${LIVE_PGDATA}); named volume is empty. Starting fail-closed migration"
+fi
 require_disk_space
 
 if container_running; then
@@ -396,8 +511,11 @@ if container_running; then
   require_space_after_dump
   log "Stopping ${CONTAINER_NAME} for a consistent physical copy (container is kept, not removed)"
   docker stop -t 60 "$CONTAINER_NAME" >/dev/null || die "docker stop failed"
+  RESTORE_CONTAINER=1
 else
   log "Container is already stopped; skipping pg_dumpall and copying PGDATA as-is"
+  # If the copy fails, start it again so the container-layer cluster comes back.
+  RESTORE_CONTAINER=1
 fi
 
 mkdir -p "$STAGE"
@@ -406,25 +524,12 @@ log "Physical copy of ${LIVE_PGDATA} to ${STAGE} via docker cp"
 docker cp "${CONTAINER_NAME}:${LIVE_PGDATA}/." "${STAGE}/" || die "docker cp of PGDATA failed"
 [[ -s "${STAGE}/PG_VERSION" ]] || die "physical copy is missing PG_VERSION"
 
-log "Copying PGDATA onto volume ${VOLUME_NAME} and chown ${POSTGRES_UID}:${POSTGRES_UID} inside a helper container"
-docker run --rm --user 0:0 \
-  -v "${VOLUME_NAME}:/dest" \
-  -v "${STAGE}:/src:ro" \
-  "$HELPER_IMAGE" \
-  sh -c "set -e
-    if [ -f /dest/PG_VERSION ]; then
-      echo 'destination volume already has PG_VERSION' >&2
-      exit 1
-    fi
-    mkdir -p /dest
-    tar -C /src -cf - . | tar -C /dest -xf -
-    chown -R ${POSTGRES_UID}:${POSTGRES_UID} /dest
-    chmod 700 /dest
-    test -f /dest/PG_VERSION
-  " || die "copy onto named volume failed"
+log "Copying PGDATA onto volume ${VOLUME_NAME} (wipe leftover, cp -a contents, chown ${POSTGRES_UID}:${POSTGRES_UID}) inside a helper container as root"
+copy_pgdata_onto_volume "$VOLUME_NAME" "$STAGE" || die "copy onto named volume failed or verification failed"
 
 date -u +%Y-%m-%dT%H:%M:%SZ >"$MARKER"
 chmod 600 "$MARKER"
-log "Migration complete. Volume ${VOLUME_NAME} has PG_VERSION. Backups: ${DUMP:-none} and ${STAGE}"
+RESTORE_CONTAINER=0
+log "Migration complete. Volume ${VOLUME_NAME} has a verified PG_VERSION. Backups: ${DUMP:-none} and ${STAGE}"
 log "Safe to docker compose up timescaledb with PGDATA=${TARGET_PGDATA}. Leaving the container stopped; do not docker start the old container if it would write new data to the ephemeral layer"
 exit 0
