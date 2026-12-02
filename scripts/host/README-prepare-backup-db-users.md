@@ -37,7 +37,7 @@ The compose file runs `influxdb:3.8.2-core`, i.e. **InfluxDB 3 Core** (not 1.x/2
   1. A root-owned wrapper on .83 (the existing `taaib-backup-exec-wrapper` mechanism, an approved command file in `bin/approved/`) that runs the export inside the container and writes into `/var/lib/taaib-backup/artifacts`. The admin token never leaves the host. Recommended.
   2. File-level copy of `influxdb/data3` (object store = plain files on the host) with the container stopped or from a snapshot.
   3. Upgrade to Enterprise for resource tokens (licence cost, not planned).
-- Separately noticed: `influxdb/admin-token.json` is tracked in git. Treat that token as exposed; rotation is already planned (TNI-3).
+- Separately noticed: `influxdb/admin-token.json` is tracked in git. Treat that token as exposed; rotation is handled by `rotate-influx-token.sh` (see README-rotate-influx-token.md); after it, the file holds the new root-only `_admin` token and is no longer tracked.
 
 ## Passwords and secrets
 
