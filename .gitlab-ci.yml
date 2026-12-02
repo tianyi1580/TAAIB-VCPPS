@@ -11,6 +11,8 @@ deploy-database:
   script:
     - echo "Deploying MongoDB, Mongo-Express, InfluxDB, and TimescaleDB on DatabaseVM + Spark worker + Mistral"
     - 'echo "Host IP(s): $(hostname -I 2>/dev/null || true)"'
+    - 'echo "InfluxDB token: the token file and INFLUX_ADMIN_TOKEN live on this server only (not in git); restore them if a checkout removed the file"'
+    - bash scripts/host/influx-token-ensure.sh db
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/database/docker-compose.override.yml up -d --build --force-recreate influx-token-proxy oauth2-influxdb nginxdb
     - 'echo "TimescaleDB: migrate PGDATA onto the named volume if needed (idempotent, fail-closed)"'
     - bash scripts/timescaledb-migrate-pgdata-volume.sh
@@ -365,6 +367,8 @@ deploy-application:
     - application-server
   script:
     - echo "Deploying ApplicationVM stack (including spark-api + oauth2-llm) Grafana, Streamsheets, and Node-RED on ApplicationVM"
+    - 'echo "Check INFLUX_TOKEN in the root .env (grafana, nodered); fails before anything is changed"'
+    - bash scripts/host/influx-token-ensure.sh consumer
     - docker network inspect taaib-vcpps_default >/dev/null 2>&1 || docker network create taaib-vcpps_default
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml -f calculator/compose.calculator.yml build nodered taaib-calculator nginxapp
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/application/docker-compose.override.yml -f calculator/compose.calculator.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets spark-master spark-api oauth2-llm oauth2-spark-master taaib-calculator
@@ -389,6 +393,8 @@ deploy-webserver:
     - web-server
   script:
     - echo "Deploying AAS Services on WebServerVM (45.17.104.90)"
+    - 'echo "Check INFLUX_TOKEN in the root .env (server, telegraf, ws-a); fails before anything is changed"'
+    - bash scripts/host/influx-token-ensure.sh consumer
     - mkdir -p ./keycloak_data
     - sudo chown -R 1000:1000 ./keycloak_data || true
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build keycloak dashboard server intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag aas-projection-gateway aas-web-ui

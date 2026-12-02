@@ -15,4 +15,5 @@ datasources:
       httpMode: GET
       httpHeaderName1: "Authorization"
     secureJsonData:
-      httpHeaderValue1: "Token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q=="
+      # Grafana expands $INFLUX_TOKEN from the container environment (root .env on the Application VM).
+      httpHeaderValue1: "Token $INFLUX_TOKEN"
