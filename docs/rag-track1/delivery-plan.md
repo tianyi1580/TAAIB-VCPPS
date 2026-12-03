@@ -5,7 +5,7 @@
 
 > **2 December handoff updates:**
 > - [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) records published feature `2efa90e` / MR !69, completed feasible offline governance/QA-4 work and Niki's H-01 inputs.
-> - [Tianyi handoff and DD v2 contribution](handoff/2026-12-02-tianyi/README.md) records reconciled branch `5a9071c` (`georgia-tech/production` `390cc2f` + `main` `ec61390`), 4-source Booster/Enforcement/StoryGame fixes, `DG-03` canonical `.pkl` trainer + `15/15` `MIG-15/MIG-16` contract proof, final offline `QA-3`/`S2` 100-question matrix report, reconciled `baseline-audit.md`, `DEP-01` non-destructive rollback checklist, `45/45` SPDX license verification, MR !69 review, and Tianyi's `DD v2` inputs.
+> - [Tianyi handoff and DD v2 contribution](handoff/2026-12-02-tianyi/README.md) records reconciled branch `4d748d1` (`georgia-tech/production` `390cc2f` + `main` `ec61390`), 4-source Booster/Enforcement/StoryGame fixes, `DG-03` convergence-clean `.pkl` trainer + `15/15` `MIG-15/MIG-16` contract proof, `US3`/`S6` scoped `vcpps_states` throughput KPI + empty-window `"No data"` guards, `ws-d` 26-CVE `pip-audit` remediation (`0` CVEs), final offline `QA-3`/`S2` 100-question matrix report, reconciled `baseline-audit.md`, `DEP-01` rollback checklist, `49/49` SPDX license verification, MR !69 review, and Tianyi's `DD v2` inputs.
 > - Neither branch is merged to `main` or deployed; live ERP (`Q-07`) and final platform/release/handoff acceptance (`Q-12`, `Q-16`, `Q-18`, `V-03`) remain open. The older dated story rows below retain their stated evidence scope.
 
 This page follows the Iteration Plan (28 Sep): the same features, user stories, tasks and acceptance criteria, each with its status on **12 Nov 2026** (user stories 5 and 9-11 and the G4/G6 testing rows updated on 28 Nov) and the person who did the work, taken from the commits on `georgia-tech/production` (at `2cbc034`, CI green). Task IDs in brackets refer to [delivery-plan-detail.md](delivery-plan-detail.md), which keeps the client's direction, sprint exit criteria, test strategy, handoff package and definition of done.
@@ -92,15 +92,17 @@ Planned owner: Usman | Built by: Tiemac's platform; Bohan (names) | **Platform f
 
 As an operations planner, I want to view throughput for the selected asset and time window, so that I can assess production using measurements from the factory machines.
 
-Planned owner: Tianyi | Built by: nobody on the team | **Not built**
+Planned owner: Tianyi | Built by: Tianyi (`4d748d1`) | **Done on the branch**
 
 | Component / Concern | Task | Done by | Status |
 |---|---|---|---|
-| All four | Throughput display, scoped MongoDB aggregation, shared data for Descriptive AI and GRASP, tests | — | Not done; throughput belongs to Tiemac's dashboard (stretch S6) |
+| Frontend / UI | Throughput display with unit, time window, source and UTC timestamp provenance; empty windows and unconfigured `0` daily targets render `"No data"` (`KPICards.vue`, `kpiPresentation.ts`) | Tianyi `4d748d1` | Done |
+| Backend | Scoped MongoDB `vcpps_states` + TimescaleDB machine-counter throughput aggregation (`aggregate_vcpps_states_throughput`, `load_vcpps_states_window_throughput`), shared into `kpi_proxy["throughput"]` for Descriptive AI & GRASP; empty-window `no_data` guard in `build_dashboard` | Tianyi `4d748d1` | Done |
+| Testing | Window/process-area/machine scoping, counter-reset rollover, cross-tenant denial, empty-window non-reuse of stale runs, and `KPICards` provenance (`test_us3_throughput_kpi.py`, `workbench.test.mjs`) | Tianyi `4d748d1` | Done |
 
-- [ ] The display identifies units, time window, source and timestamp.
-- [ ] An empty window is labelled no data: on the synthetic plant the platform shows throughput as "0 units, from vCPPS skuProduction" and the other KPIs as "Not on the vCPPS document"; not our code.
-- [ ] Changing context changes the query, and existing analytics still pass.
+- [x] The display identifies units, time window, source and timestamp (`sourceLabel`, `windowLabel`, `timestampUtc` on `KPIStat` and `KPICards.vue`).
+- [x] An empty window is labelled no data: empty windows and `total`-mode `dailyVolume=0` plants without a counter show `"No data"` (`sourceMode="no_data"`) instead of `"0 units, From vCPPS skuProduction"`, and never reuse an earlier run's numbers.
+- [x] Changing context changes the query, and existing analytics still pass (`388` backend + `45` frontend tests green, `DG-02` `unavailable` GRASP+RL guard preserved).
 
 ### User Story 4
 
