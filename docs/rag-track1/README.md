@@ -16,6 +16,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [data-model.md](data-model.md) | Document registry, chunks, vector index, replay and lifecycle |
 | [api.md](api.md) | External contracts, proposed internal interfaces and CLI status |
 | [delivery-plan.md](delivery-plan.md) | Status by user story and task, in the Iteration Plan's layout: who did what, acceptance criteria |
+| [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) | December 2 feature/MR, local QA-4 evidence, acceptance checklist, runbook and remaining owners; no live ERP/deployment claim |
 | [delivery-plan-detail.md](delivery-plan-detail.md) | Task descriptions, dependencies, sprint exit criteria, tests, handoff package and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
 | [local-env/](local-env/README.md) | Team local environment: the same Intelligence Layer stack with stand-ins and synthetic data on every machine (`./local.sh setup`) |

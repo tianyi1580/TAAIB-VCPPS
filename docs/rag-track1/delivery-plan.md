@@ -3,6 +3,8 @@
 **Project:** TIEMAC vCPPS | **Team:** 6347 | **Client:** Michael Treasure, TIEMAC  
 **Members:** Usman Rashid, Keyang (Niki) Lyu, Tianyi Ma, Bohan Zhang
 
+> **2 December Niki handoff update:** [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) records published feature `2efa90e` / MR !69, completed feasible offline governance/QA-4 work and Niki's H-01 inputs. The feature is not merged/deployed; live ERP and final platform/release/handoff acceptance remain open. The older dated story rows below retain their stated evidence scope.
+
 This page follows the Iteration Plan (28 Sep): the same features, user stories, tasks and acceptance criteria, each with its status on **12 Nov 2026** (user stories 5 and 9-11 and the G4/G6 testing rows updated on 28 Nov) and the person who did the work, taken from the commits on `georgia-tech/production` (at `2cbc034`, CI green). Task IDs in brackets refer to [delivery-plan-detail.md](delivery-plan-detail.md), which keeps the client's direction, sprint exit criteria, test strategy, handoff package and definition of done.
 
 | Status | Meaning |
@@ -233,13 +235,13 @@ Planned owner: Niki | Built by: Niki, Bohan | **Code only**: tested against the 
 |---|---|---|---|
 | Frontend / UI | Show the audit status with the correlation ID: Replay / Audit panel shows not used, recorded or not recorded, each callback and its attempts, and the ID to find in the ERP diagnostics log | Bohan `aec574a` | Done |
 | Backend | Send the audit and usage callbacks for ERP-assisted answers | Niki `23bc095` | Code only |
-| Database / Data | Track delivery status and retries: a callback the ERP did not accept (no connection, 429, 502, 503, 504) is sent again, at most 3 attempts; the status stays with the answer record | Bohan `aec574a` | Done in memory; no durable outbox |
+| Database / Data | Track delivery status and retries: a callback the ERP did not accept (no connection, 429, 502, 503, 504) is sent again, three attempts by default (code configurable from one to five; operational bound needs review before activation); the status stays with the answer record | Bohan `aec574a` | Done in memory; no durable outbox |
 | Testing | Safe payloads, visible failures | Niki `23bc095` | Fixtures only |
 
 - [ ] Every ERP-assisted answer has an audit record or a failure: in code a failed callback withholds the answer; not run live.
 - [x] Callbacks carry references and summaries, never prompts or credentials (tests against the synthetic ERP).
 - [x] The audit separates evidence returned from evidence used: only cited ERP evidence is reported, and unused evidence sends no callback (synthetic ERP).
-- [x] Failed callbacks retry within limits: only when the ERP did not accept them, at most 3 attempts; a timeout or a refusal is not resent (synthetic ERP).
+- [x] Failed callbacks retry within limits: only when the ERP did not accept them, three attempts by default, configurable from one to five; an ambiguous read timeout or a refusal is not resent (synthetic ERP).
 
 ### User Story 11
 
