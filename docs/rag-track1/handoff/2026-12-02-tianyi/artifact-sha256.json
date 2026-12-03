@@ -1,9 +1,9 @@
 {
-  "DD_V2_INPUT.md": "bfbbe17c9e96537d3f4f55768de04ce93c3370cd53423b3f76d9b0682a3c483d",
-  "README.md": "5906b07db607ab3b339a67c41779ffe89f94760a4c05ee541d0893b44b735b3e",
+  "DD_V2_INPUT.md": "d07f65b546d4dc4386705cafc21409c9f2115276e2a397c00f46ca0cfe585fd5",
+  "README.md": "48203ead0502df1bcd173dc36d35b210cf2d5efd4d3b208005ffad1401f6f371",
   "dep01-security-and-release-notes.md": "c6fda5cf3f2f997bfc766b0477437dcfdab60a70c178dfdc7215f75a811a858f",
   "dg03-descriptive-ai-provenance.md": "029117f794d8df2b40f52f1017f47b52eedfd440e064d675c075fd93f0346564",
-  "final-meeting-brief-tianyi.md": "db1ca7c77e0d0bec8502ecb37e0e8433d80eef8b6928f3647df4b54568074ae1",
-  "qa3-matrix-report.md": "0839d1b6afa20932869f4be062c7a922984ccfa55145e2b63bcf466e43542718",
-  "release-evidence.json": "baa2dd75352ee32c96d1e619743a7fd47d027d36fdc5375f804d0379807c4108"
+  "final-meeting-brief-tianyi.md": "144b4c04fde8dd50e3d1b11b0c1d00430ea0c81a3298910845f694c5131b7dce",
+  "qa3-matrix-report.md": "f775d5529822df9bad1e386f413398e38ce0904494eac7df121d015ee656abed",
+  "release-evidence.json": "c086aad9dd98137231cd0b4d9fa22ba8ef27093fc0ff67664600c0a802473660"
 }

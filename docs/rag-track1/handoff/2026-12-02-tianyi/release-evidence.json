@@ -1,18 +1,18 @@
 {
-  "tested_commit": "4d748d1cc7ead63c229095da5bddd7dde368ca75",
+  "tested_commit": "add49ea87bb6edafea4d9f7a1a988fff9490fdfa",
   "integration_merge_base": "df91735",
   "georgia_tech_production_base": "390cc2fe40381e05e48572d45ec50c755b379fcd",
   "main_base": "ec61390f7725f7207a73d66d7ae78d91e99bf28a",
   "environment": "local synthetic HTTP and isolated stores; no live deployment or live ERP access",
   "summary": {
-    "review_date": "2026-12-02",
+    "review_date": "2026-12-03",
     "baseline_commit": "df91735",
     "synced_remotes": {
       "georgia_tech_production": "390cc2fe40381e05e48572d45ec50c755b379fcd",
       "main": "ec61390f7725f7207a73d66d7ae78d91e99bf28a"
     },
     "core_python": {
-      "passed": 618,
+      "passed": 620,
       "failed": 0,
       "convergence_warnings": 0
     },
@@ -92,7 +92,7 @@
       "passed": true,
       "w05_golden_exit_code": 0,
       "w05_golden_output": "PASS: 12 offline legacy route responses match golden.json",
-      "declared_components_checked": 45,
+      "declared_components_checked": 49,
       "unknown_license_count": 0
     }
   },
@@ -122,23 +122,23 @@
     "all_10_source_plans_match_matrix": true,
     "all_8_positive_demo_questions_answered_and_cited": true,
     "four_source_q037_and_q093_zero_budget_or_coverage_blocks": true,
-    "prompts_and_replies_within_512_token_guard": true,
     "pdf_citations_have_page_links": true,
     "intended_refusals_q010_and_q099_zero_llm": true,
     "cross_vcpps_canary_isolation_holds": true,
     "replay_200_own_and_403_cross_tenant": true,
-    "stage3_governed_erp_source5_contract_fixture": true
+    "stage3_governed_erp_source5_contract_fixture": true,
+    "prompts_and_replies_aligned_with_4096_token_budget": true
   },
   "qa3_http_matrix_invariants": {},
   "source_hash_manifest": {
     ".gitlab-ci.yml": "900624b675e2e901d42936af7be83b4031f475a187125cd95db6b423fd0f4d5c",
-    "backend/app/agentic_service.py": "a13d55cdf93bdccbabc5201286f1e50edc10ad22d3a87fc7d3d2ffa9b32500d8",
+    "backend/app/agentic_service.py": "06ad97fb516a80c9bc018a231f9542bee18148135a43db6d83daae94cdaaae0b",
     "backend/app/live_anomaly_model.py": "fa9e0a1b32918ea411e3867694357f5c5e19e568008700d467a56011a96fabf2",
     "backend/app/live_forecast_model.py": "ed4e2a1818d1ed1ce819887fb1cd6637995cb26f698712f40af9a5bd5795492b",
     "backend/app/live_pdm_model.py": "7fb58fe030f4bd02df871873a3fcd73150cfdc3f97f395c934bfb3cbcc46291b",
-    "backend/app/rag/agentic_booster.py": "73c7efd34850e74d24086ff9463acc7d8863d6acb7910ba914e5b4355e17676a",
+    "backend/app/rag/agentic_booster.py": "95699784fa3a7ca0b87ea84dbc3e43429a21441e368bb18bc0fe03dff4a735cf",
     "backend/app/rag/agentic_enforcement.py": "f46a14d649b641fc8239fcc977eeda8a3b82b4c43172feb531b0398be3ce702d",
-    "backend/app/rag/agentic_storygame.py": "df9b1440ee236c93f6b84cc2a74e5185b443e3f9c31fe22bc0a64b1156b3c17b",
+    "backend/app/rag/agentic_storygame.py": "f51a126d69d9074f645671c34af3da2c43304c9f06bf4d4b438c04c1c045c906",
     "backend/app/run_compute.py": "0f148bf72cf1ba184e74758e0a765409357e1aec6e33a0faec4dc79d035477d3",
     "backend/app/schemas.py": "87b0785a97de6271d7e5ecd6af14d97436ff484fd992ba4c19fe4db8ea86adfe",
     "backend/app/services.py": "373eae6a979d89d45c02f5c09aba6a4f5db0ac42ea2bca456f5d90dfc8da399f",
@@ -156,13 +156,14 @@
     "scripts/track1-review/license-inventory.csv": "052130dc58562889971211171e359a7ea12f5fcc1b8afd43be5a42f090dc810e",
     "scripts/track1-review/run_director_matrix.py": "3704b1b1f07542d971deca893a877790f999565b31aa98b98bdacb6a4cd3854f",
     "scripts/track1-review/run_full_matrix_execute.py": "38c24ab5eacbf68f0ceefb84b884830e24c612399015009193201837b744736c",
-    "scripts/track1-review/run_nov19_demo_rehearsal.py": "249b2700b651114a2748684589a4171a50a4f9e407b890cf3143eb42d68415a9",
+    "scripts/track1-review/run_nov19_demo_rehearsal.py": "19fc994dd9807cff43a584ae7e75e6c20e7c997126829fd84dbed286f625d87a",
     "scripts/track1-review/verify_tianyi_sprint3_gates.py": "e36d5bc7afe67f1ed1755fdab70a93cfa48624d21a512e0594620565a3e5913a",
     "scripts/train_descriptive_models.py": "117ab8c82e52e100abee92f8f317d278bb1872c529bbbc479195613b0adc3036",
     "services/embeddings/requirements.txt": "b5184787491f01b664330c53d85d3181193291c74e9daa1fe0414e468f1b31d3",
-    "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": "995171a42975d9aa9939e24324add8c05e6b364b0a71775a4e107126d4bddf79",
+    "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": "103ba865a613c8b7512b420446d3398261671af60145d0c5ae2d71cb1a83f836",
     "services/ws-d-knowledge-rag/app.py": "19774ebd57bf9a857481c37e443af012996edfd4d70e84c2e1079e0ef9460dec",
     "services/ws-d-knowledge-rag/requirements-test.txt": "239dac68df2d3dd9ec6c6180678f91fdcb053cd2c216f862dc419397ddd16932",
-    "services/ws-d-knowledge-rag/requirements.txt": "0fc3937fb275e22fe995709f2d7b03373dc6720ce3fd1ebf481bbeaa8f1292f3"
+    "services/ws-d-knowledge-rag/requirements.txt": "0fc3937fb275e22fe995709f2d7b03373dc6720ce3fd1ebf481bbeaa8f1292f3",
+    "services/ws-b-knowledge-rag/workbench_bindings/execution.py": "6d4dcc712961619a29d0aa597463daa389d8797f84c4e34d4dfe66ce2f26d52f"
   }
 }

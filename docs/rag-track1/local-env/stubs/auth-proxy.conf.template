@@ -12,6 +12,6 @@ server {
     proxy_set_header X-Forwarded-User "demo-operator-a";
     proxy_set_header X-Forwarded-Email "demo.operator@example.test";
     proxy_set_header X-Forwarded-Preferred-Username "demo.operator";
-    proxy_read_timeout 180s;
+    proxy_read_timeout 300s;
   }
 }

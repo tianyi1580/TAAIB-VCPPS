@@ -74,8 +74,9 @@ services:
       WS_C_BASE_URL: http://ws-c:8002
   ws-c:
     environment:
-      # Local only: a four-source question is about 20 KB of evidence, over the 16384-byte default.
-      WORKBENCH_EVIDENCE_BYTE_BUDGET: "24576"
+      # Aligned with llama-server 32768-token context and spark-api 4096-token reply cap.
+      WORKBENCH_EVIDENCE_BYTE_BUDGET: "65536"
+      WORKBENCH_EVIDENCE_TOKEN_BUDGET: "16384"
       LLM_API_URL: ${LLM_API_URL:?started through local.sh}
       LLM_API_TOKEN: ${LLM_API_TOKEN:?started through local.sh}
   ws-d-rag:
