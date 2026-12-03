@@ -270,3 +270,47 @@ test('evidence view stays usable by keyboard: no focus outline is removed and th
   assert.match(inspector, /type="search"[^>]*aria-label=/)
   assert.match(read('components/ReplayAuditPanel.vue'), /<label for="workbench-replay-id">/)
 })
+
+test('US3 throughput KPI cards format no-data windows and surface unit, window, source and timestamp provenance', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { formatKpiValue, formatKpiTimestampUtc, hasKpiProvenanceMeta, isKpiNoData, isKpiUnavailable } = await import('../src/utils/kpiPresentation.ts')
+
+  const emptyThroughput = {
+    id: 'throughput',
+    label: 'Throughput',
+    value: 0,
+    unit: 'units/hr',
+    deltaValue: 0,
+    deltaLabel: 'No data in selected time window',
+    status: 'neutral',
+    sourceMode: 'no_data',
+    sourceLabel: 'No machine observations in window',
+    windowLabel: '2026-12-01 00:00 – 2026-12-01 04:00 UTC (4h)',
+    timestampUtc: null,
+  }
+  assert.equal(isKpiNoData(emptyThroughput), true)
+  assert.equal(isKpiUnavailable(emptyThroughput), false)
+  assert.equal(formatKpiValue(emptyThroughput), 'No data')
+  assert.equal(hasKpiProvenanceMeta(emptyThroughput), true)
+
+  const measuredThroughput = {
+    id: 'throughput',
+    label: 'Throughput',
+    value: 180.4,
+    unit: 'units/hr',
+    deltaValue: 0,
+    deltaLabel: 'Measured (MongoDB vcpps_states (produced_units))',
+    status: 'neutral',
+    sourceMode: 'measured',
+    sourceLabel: 'MongoDB vcpps_states (produced_units)',
+    windowLabel: '2026-12-02 20:00 – 2026-12-02 22:00 UTC (2h)',
+    timestampUtc: '2026-12-02T21:55:00Z',
+  }
+  assert.equal(formatKpiValue(measuredThroughput), '180')
+  assert.equal(formatKpiTimestampUtc(measuredThroughput.timestampUtc), '2026-12-02 21:55:00 UTC')
+
+  const kpiSfc = readFileSync(new URL('../src/components/KPICards.vue', import.meta.url), 'utf8')
+  assert.match(kpiSfc, /Source:<\/span>\s*\{\{\s*kpi\.sourceLabel\s*\}\}/)
+  assert.match(kpiSfc, /Window:<\/span>\s*\{\{\s*kpi\.windowLabel\s*\}\}/)
+  assert.match(kpiSfc, /As of:<\/span>\s*\{\{\s*formatKpiTimestampUtc\(kpi\.timestampUtc\)\s*\}\}/)
+})

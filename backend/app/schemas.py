@@ -11,6 +11,9 @@ class KPIStat(BaseModel):
     deltaLabel: str
     status: str  # success | warning | danger | neutral
     sourceMode: Optional[str] = None
+    sourceLabel: Optional[str] = None
+    windowLabel: Optional[str] = None
+    timestampUtc: Optional[str] = None
 
 
 class ZoneAlert(BaseModel):

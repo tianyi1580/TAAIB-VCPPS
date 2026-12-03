@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import HuberRegressor, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error
@@ -179,11 +180,14 @@ def _build_feature_frame(gold_df: pd.DataFrame) -> tuple[pd.DataFrame, str, str]
     df["forecast_signal_mode"] = _infer_signal_mode(df, target_col)
     df["target_coverage_ratio"] = coverage
 
-    # Leakage-safe temporal features: only past/current values at each row.
+    # Leakage-safe temporal features: only past/current values at each row (pad initial prefix with t=0 value, never 0.0).
+    initial_target = float(df["throughput_model_target"].iloc[0])
+    dqi_series = pd.to_numeric(df["dqi"], errors="coerce").ffill().bfill() if "dqi" in df.columns else None
+    initial_dqi = float(dqi_series.iloc[0]) if dqi_series is not None and bool(dqi_series.notna().any()) else 0.0
     for lag in [1, 2, 3, 6, 12]:
-        df[f"throughput_lag_{lag}"] = df["throughput_model_target"].shift(lag)
-        if "dqi" in df.columns:
-            df[f"dqi_lag_{lag}"] = pd.to_numeric(df["dqi"], errors="coerce").shift(lag)
+        df[f"throughput_lag_{lag}"] = df["throughput_model_target"].shift(lag).fillna(initial_target)
+        if dqi_series is not None:
+            df[f"dqi_lag_{lag}"] = dqi_series.shift(lag).fillna(initial_dqi)
     for window in [3, 6, 12]:
         df[f"throughput_roll_mean_{window}"] = df["throughput_model_target"].rolling(window, min_periods=1).mean()
         df[f"throughput_roll_std_{window}"] = df["throughput_model_target"].rolling(window, min_periods=1).std().fillna(0.0)
@@ -222,9 +226,6 @@ def _build_training_frame(gold_df: pd.DataFrame) -> tuple[pd.DataFrame, str, str
 def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 64) -> List[str]:
     stable_cols = [
         "throughput_model_target",
-        "throughput_kpi_units_per_hour",
-        "throughput_units_per_hour",
-        "throughput_proxy",
         "anomaly_density_proxy",
         "instability_proxy",
         "sensor_failures_proxy",
@@ -605,7 +606,11 @@ def _bundle_needs_retrain(bundle: Dict[str, Any], df: pd.DataFrame, target_col: 
     if bundle_signal_mode and bundle_signal_mode != current_signal_mode:
         return True, f"signal_mode_changed:{bundle_signal_mode}->{current_signal_mode}"
 
-    if target_col == "throughput_kpi_units_per_hour" and "throughput_kpi_units_per_hour" not in feature_cols:
+    if (
+        target_col == "throughput_kpi_units_per_hour"
+        and "throughput_kpi_units_per_hour" not in feature_cols
+        and "throughput_model_target" not in feature_cols
+    ):
         return True, "kpi_target_missing_from_bundle_features"
 
     bounds = bundle.get("target_bounds") or {}
@@ -741,7 +746,15 @@ def train_live_forecast_model(
         candidate_defs.extend(
             [
                 {"name": "ridge", "kind": "model", "estimator": Ridge(alpha=1.0), "scaled": True},
-                {"name": "huber", "kind": "model", "estimator": HuberRegressor(max_iter=500), "scaled": True},
+                {
+                    "name": "huber",
+                    "kind": "model",
+                    "estimator": TransformedTargetRegressor(
+                        regressor=HuberRegressor(max_iter=2000, alpha=1.0, tol=1e-3),
+                        transformer=StandardScaler(),
+                    ),
+                    "scaled": True,
+                },
                 {
                     "name": "rf",
                     "kind": "model",
@@ -820,9 +833,14 @@ def train_live_forecast_model(
         if candidate["kind"] == "model":
             candidate_result["model"] = estimator
             candidate_result["scaler"] = scaler if candidate["scaled"] else None
+            model_cls = (
+                type(estimator.regressor).__name__
+                if isinstance(estimator, TransformedTargetRegressor)
+                else type(estimator).__name__
+            )
             candidate_result["params"] = {
                 "strategy": str(candidate["name"]),
-                "model_type": type(estimator).__name__,
+                "model_type": model_cls,
             }
         candidate_results.append(candidate_result)
 

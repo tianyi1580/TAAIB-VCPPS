@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import type { KPIStat } from '../types'
+import {
+  formatKpiTimestampUtc,
+  formatKpiValue,
+  hasKpiProvenanceMeta,
+  isKpiNoData,
+  isKpiUnavailable,
+} from '../utils/kpiPresentation'
 
 const props = withDefaults(defineProps<{
   stats: KPIStat[]
@@ -12,7 +19,8 @@ const props = withDefaults(defineProps<{
   unavailableMessage: null,
 })
 
-function statusValueClass(status: string): string {
+function statusValueClass(status: string, kpi?: KPIStat): string {
+  if (kpi && isKpiNoData(kpi)) return 'text-gray-500 dark:text-slate-400'
   if (status === 'success') return 'text-emerald-500'
   if (status === 'danger') return 'text-rose-400'
   if (status === 'warning') return 'text-amber-400'
@@ -21,22 +29,6 @@ function statusValueClass(status: string): string {
 
 const wholeNumberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 const oneDecimalFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const twoDecimalFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })
-
-function isUnavailable(kpi: KPIStat): boolean {
-  return String(kpi.sourceMode ?? '').toLowerCase() === 'unavailable'
-}
-
-function formatKpiValue(kpi: KPIStat): string {
-  if (isUnavailable(kpi)) return '—'
-  const value = Number(kpi.value ?? 0)
-  const unit = (kpi.unit ?? '').toLowerCase()
-  if (!Number.isFinite(value)) return '0'
-  if (unit === 'units/hr' || unit === 'rows/hr') return wholeNumberFormatter.format(Math.round(value))
-  if (unit === '%' || unit === 'min') return oneDecimalFormatter.format(value)
-  if (Number.isInteger(value)) return wholeNumberFormatter.format(value)
-  return twoDecimalFormatter.format(value)
-}
 
 function displayKpiLabel(kpi: KPIStat): string {
   const clean = String(kpi.label ?? '').replace(/\bproxy\b/gi, '').replace(/\s+/g, ' ').trim()
@@ -56,6 +48,7 @@ function displayDeltaLabel(kpi: KPIStat): string {
 }
 
 function isMeaningfulDelta(kpi: KPIStat): boolean {
+  if (isKpiUnavailable(kpi) || isKpiNoData(kpi)) return false
   const delta = Number(kpi.deltaValue)
   if (!Number.isFinite(delta)) return false
   const label = displayDeltaLabel(kpi).toLowerCase()
@@ -107,9 +100,9 @@ function hasDeltaNote(kpi: KPIStat): boolean {
       class="tiemac-panel p-5"
     >
       <div class="text-[12px] uppercase tracking-wide text-[#7f6a5b] dark:text-[#bfa898] mb-2">{{ displayKpiLabel(kpi) }}</div>
-      <div :class="['text-[34px] leading-tight font-semibold mb-1.5 text-gray-900 dark:text-slate-50', statusValueClass(kpi.status)]">
+      <div :class="[isKpiNoData(kpi) ? 'text-[24px]' : 'text-[34px]', 'leading-tight font-semibold mb-1.5 text-gray-900 dark:text-slate-50', statusValueClass(kpi.status, kpi)]">
         {{ formatKpiValue(kpi) }}
-        <span v-if="kpi.unit && !isUnavailable(kpi)" class="text-[14px] text-[#7f6a5b] dark:text-[#bfa898] ml-1">{{ kpi.unit }}</span>
+        <span v-if="kpi.unit && !isKpiUnavailable(kpi) && !isKpiNoData(kpi)" class="text-[14px] text-[#7f6a5b] dark:text-[#bfa898] ml-1">{{ kpi.unit }}</span>
       </div>
       <div
         v-if="isMeaningfulDelta(kpi)"
@@ -138,6 +131,11 @@ function hasDeltaNote(kpi: KPIStat): boolean {
       </div>
       <div v-else-if="hasDeltaNote(kpi)" class="text-[11px] text-gray-500 dark:text-slate-400">
         {{ displayDeltaLabel(kpi) }}
+      </div>
+      <div v-if="hasKpiProvenanceMeta(kpi)" class="mt-2 pt-2 border-t border-gray-200/60 dark:border-slate-700/60 space-y-0.5 text-[11px] text-gray-500 dark:text-slate-400">
+        <div v-if="kpi.sourceLabel"><span class="font-medium text-gray-600 dark:text-slate-300">Source:</span> {{ kpi.sourceLabel }}<span v-if="kpi.unit && isKpiNoData(kpi)"> ({{ kpi.unit }})</span></div>
+        <div v-if="kpi.windowLabel"><span class="font-medium text-gray-600 dark:text-slate-300">Window:</span> {{ kpi.windowLabel }}</div>
+        <div v-if="kpi.timestampUtc"><span class="font-medium text-gray-600 dark:text-slate-300">As of:</span> {{ formatKpiTimestampUtc(kpi.timestampUtc) }}</div>
       </div>
     </div>
     </div>

@@ -12,9 +12,11 @@ python,backend/requirements.txt,httpx,"httpx>=0.27,<1",0.27.0,BSD-3-Clause,revie
 python,backend/requirements.txt,pyarrow,pyarrow,24.0.0,Apache-2.0,review metadata
 python,backend/requirements.txt,fastparquet,fastparquet,not installed,Apache-2.0,upstream pypi/github verified (dask/fastparquet)
 python,backend/requirements.txt,pyspark,pyspark==4.1.1,not installed,Apache-2.0,upstream pypi/apache verified (apache/spark)
-python,services/embeddings/requirements.txt,fastapi,fastapi==0.104.1,0.111.0,License :: OSI Approved :: MIT License,review metadata
-python,services/embeddings/requirements.txt,uvicorn,uvicorn==0.24.0,0.30.1,BSD-3-Clause,review metadata
-python,services/embeddings/requirements.txt,pydantic,pydantic==2.5.0,2.12.5,MIT,review metadata
+python,services/embeddings/requirements.txt,fastapi,"fastapi>=0.135.0,<1",0.111.0,License :: OSI Approved :: MIT License,review metadata
+python,services/embeddings/requirements.txt,starlette,"starlette>=1.3.1,<2",0.37.2,BSD-3-Clause,review metadata
+python,services/embeddings/requirements.txt,anyio,"anyio>=4.14.2,<5",4.12.1,MIT,review metadata
+python,services/embeddings/requirements.txt,uvicorn,"uvicorn>=0.34.0,<1",0.30.1,BSD-3-Clause,review metadata
+python,services/embeddings/requirements.txt,pydantic,"pydantic>=2.10.0,<3",2.12.5,MIT,review metadata
 python,services/embeddings/requirements.txt,sentence-transformers,sentence-transformers==3.3.1,not installed,Apache-2.0,upstream pypi/github verified (UKPLab/sentence-transformers)
 python,services/embeddings/requirements.txt,transformers,transformers==4.46.3,5.5.4,Apache 2.0 License,review metadata
 python,services/embeddings/requirements.txt,huggingface-hub,huggingface-hub==0.26.2,1.11.0,License :: OSI Approved :: Apache Software License,review metadata
@@ -27,13 +29,15 @@ python,services/ws-b-knowledge-rag/requirements.txt,httpx,httpx>=0.27.0,0.27.0,B
 python,services/ws-b-knowledge-rag/requirements.txt,pydantic,pydantic>=2.7.0,2.12.5,MIT,review metadata
 python,services/ws-c-agentic-orchestration/requirements.txt,fastapi,fastapi,0.111.0,License :: OSI Approved :: MIT License,review metadata
 python,services/ws-c-agentic-orchestration/requirements.txt,uvicorn,uvicorn[standard],0.30.1,BSD-3-Clause,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,fastapi,fastapi==0.104.1,0.111.0,License :: OSI Approved :: MIT License,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,uvicorn,uvicorn==0.24.0,0.30.1,BSD-3-Clause,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,pydantic,pydantic==2.5.0,2.12.5,MIT,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,pymongo,pymongo==4.6.0,not installed,Apache-2.0,upstream pypi/github verified (mongodb/mongo-python-driver)
-python,services/ws-d-knowledge-rag/requirements.txt,python-dotenv,python-dotenv==1.0.0,1.0.0,License :: OSI Approved :: BSD License,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,pandas,pandas==2.1.3,2.2.2,License :: OSI Approved :: BSD License,review metadata
-python,services/ws-d-knowledge-rag/requirements.txt,numpy,"numpy>=1.26,<2",1.26.4,License :: OSI Approved :: BSD License,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,fastapi,"fastapi>=0.135.0,<1",0.111.0,License :: OSI Approved :: MIT License,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,starlette,"starlette>=1.3.1,<2",0.37.2,BSD-3-Clause,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,anyio,"anyio>=4.14.2,<5",4.12.1,MIT,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,uvicorn,"uvicorn>=0.34.0,<1",0.30.1,BSD-3-Clause,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,pydantic,"pydantic>=2.10.0,<3",2.12.5,MIT,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,pymongo,"pymongo>=4.18.3,<5",not installed,Apache-2.0,upstream pypi/github verified (mongodb/mongo-python-driver)
+python,services/ws-d-knowledge-rag/requirements.txt,python-dotenv,"python-dotenv>=1.2.2,<2",1.0.0,License :: OSI Approved :: BSD License,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,pandas,"pandas>=2.2.3,<3",2.2.2,License :: OSI Approved :: BSD License,review metadata
+python,services/ws-d-knowledge-rag/requirements.txt,numpy,"numpy>=1.26.4,<3",1.26.4,License :: OSI Approved :: BSD License,review metadata
 npm,dependencies,recharts,^2.15.0,2.15.4,MIT,review metadata
 npm,dependencies,vue,^3.4.0,3.5.44,MIT,review metadata
 npm,devDependencies,@vitejs/plugin-vue,^5.0.0,5.2.4,MIT,review metadata
