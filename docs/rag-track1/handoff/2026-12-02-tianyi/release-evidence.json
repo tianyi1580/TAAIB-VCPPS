@@ -1,0 +1,152 @@
+{
+  "tested_commit": "5a9071c3e3f6e2a033e15c113c98322ede041ff8",
+  "integration_merge_base": "df91735",
+  "georgia_tech_production_base": "390cc2fe40381e05e48572d45ec50c755b379fcd",
+  "main_base": "ec61390f7725f7207a73d66d7ae78d91e99bf28a",
+  "environment": "local synthetic HTTP and isolated stores; no live deployment or live ERP access",
+  "summary": {
+    "review_date": "2026-12-02",
+    "baseline_commit": "df91735",
+    "synced_remotes": {
+      "georgia_tech_production": "390cc2fe40381e05e48572d45ec50c755b379fcd",
+      "main": "ec61390f7725f7207a73d66d7ae78d91e99bf28a"
+    },
+    "core_python": {
+      "passed": 613,
+      "failed": 0
+    },
+    "other_python": {
+      "ws_d": 33,
+      "ingestion": 70,
+      "embeddings": 4,
+      "skipped_real_store_ingestion": 8
+    },
+    "qa1_qa2_runners": {
+      "scoped_isolation_passed": true,
+      "source_failures_passed": true
+    },
+    "frontend": {
+      "node": "22.14.0",
+      "clean_install": true,
+      "passed": 44,
+      "build": "passed",
+      "prod_audit_vulnerabilities": 0
+    },
+    "legacy_goldens": 12,
+    "actual_director_source_sets": 100,
+    "http_matrix_plan_passed": 100,
+    "http_matrix_execute_passed": 100,
+    "http_matrix_answered_count": 19,
+    "http_matrix_zero_llm_refusals": 81,
+    "simulated_erp_rows_verified": 74,
+    "demo_rehearsal_checks_passed": 10,
+    "dg03_mig15_mig16_contract_cases": 15,
+    "declared_licenses_verified": 45,
+    "unknown_licenses": 0,
+    "app_secret_scan_files": 448,
+    "app_secret_scan_findings": 0,
+    "legacy_compose_literal_matches": 39,
+    "fixture_plans": 100,
+    "fixture_failure_scenarios": 7,
+    "python": "3.11.0",
+    "deployed": false,
+    "security_release_gate": "blocked_on_legacy_compose_literals"
+  },
+  "kickoff_p80_gates": {
+    "criterion_1_and_dep01_startup": {
+      "passed": true,
+      "release_tag_tested": "0.3.0-sprint3-rc1",
+      "ws_a_health_release": "0.3.0-sprint3-rc1",
+      "ws_b_health_release": "0.3.0-sprint3-rc1",
+      "ws_c_health_release": "0.3.0-sprint3-rc1",
+      "workbench_status_release": "0.3.0-sprint3-rc1",
+      "cp05_switches_enforced": [
+        "TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY",
+        "TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER",
+        "TAAIB_WORKBENCH_VERIFY_TLS"
+      ],
+      "dead_identity_fallback_removed": true
+    },
+    "criterion_3_hierarchy_and_u04_names": {
+      "passed": true,
+      "formatted_label": "Carton Sealer (M1)",
+      "hierarchy_machine_label": "Carton Sealer (M1)",
+      "aas_summary": "Packaging (P1), status ready: 1 machine(s): Carton Sealer (M1) (1 sensors, 1 actuators)."
+    },
+    "criterion_4_d_grasp_dg03_and_sku_kpi": {
+      "passed": true,
+      "sku_production_4h_units": 400.0,
+      "throughput_card_source_mode": "measured",
+      "non_document_kpi_source_mode": "unavailable",
+      "grasp_when_kpis_missing": "unavailable",
+      "dg03_validated_models": {
+        "anomaly_detection": "ok",
+        "predictive_maintenance": "ok",
+        "forecasting": "ok"
+      },
+      "mig15_mig16_contract_cases_passed": 15
+    },
+    "criterion_8_w05_goldens_and_w01_licenses": {
+      "passed": true,
+      "w05_golden_exit_code": 0,
+      "w05_golden_output": "PASS: 12 offline legacy route responses match golden.json",
+      "declared_components_checked": 45,
+      "unknown_license_count": 0
+    }
+  },
+  "dg03_mig15_mig16_contract_checks": {
+    "passed": true,
+    "checked_cases": 15,
+    "statuses": {
+      "anomaly_empty": "empty_gold_frame",
+      "anomaly_scope_mismatch": "scope_validation_failed",
+      "anomaly_no_timestamps": "no_valid_time_rows",
+      "anomaly_too_few_rows": "insufficient_data",
+      "anomaly_sparse_features": "sparse_feature_coverage",
+      "pdm_empty": "empty_silver_frame",
+      "pdm_scope_mismatch": "scope_validation_failed",
+      "pdm_no_timestamps": "empty_machine_bucket_frame",
+      "pdm_sparse_signals": "sparse_feature_coverage",
+      "pdm_single_bucket": "insufficient_data",
+      "forecast_empty": "empty_gold_frame",
+      "forecast_scope_mismatch": "scope_validation_failed",
+      "forecast_no_timestamps": "sparse_or_invalid_target_window",
+      "forecast_too_few_rows": "insufficient_data",
+      "forecast_sparse_target": "sparse_or_invalid_target_window"
+    }
+  },
+  "demo_rehearsal_checks": {
+    "stage1_dg03_models_live_roundtrip": true,
+    "all_10_source_plans_match_matrix": true,
+    "all_8_positive_demo_questions_answered_and_cited": true,
+    "four_source_q037_and_q093_zero_budget_or_coverage_blocks": true,
+    "prompts_and_replies_within_512_token_guard": true,
+    "pdf_citations_have_page_links": true,
+    "intended_refusals_q010_and_q099_zero_llm": true,
+    "cross_vcpps_canary_isolation_holds": true,
+    "replay_200_own_and_403_cross_tenant": true,
+    "stage3_governed_erp_source5_contract_fixture": true
+  },
+  "qa3_http_matrix_invariants": {},
+  "source_hash_manifest": {
+    ".gitlab-ci.yml": "900624b675e2e901d42936af7be83b4031f475a187125cd95db6b423fd0f4d5c",
+    "backend/app/agentic_service.py": "a13d55cdf93bdccbabc5201286f1e50edc10ad22d3a87fc7d3d2ffa9b32500d8",
+    "backend/app/live_anomaly_model.py": "fa9e0a1b32918ea411e3867694357f5c5e19e568008700d467a56011a96fabf2",
+    "backend/app/live_forecast_model.py": "36c22679014119eb14f2fd968473075592e4b7dde3e654b556f9f6f4a6ea30a4",
+    "backend/app/live_pdm_model.py": "7fb58fe030f4bd02df871873a3fcd73150cfdc3f97f395c934bfb3cbcc46291b",
+    "backend/app/rag/agentic_booster.py": "73c7efd34850e74d24086ff9463acc7d8863d6acb7910ba914e5b4355e17676a",
+    "backend/app/rag/agentic_enforcement.py": "f46a14d649b641fc8239fcc977eeda8a3b82b4c43172feb531b0398be3ce702d",
+    "backend/app/rag/agentic_storygame.py": "df9b1440ee236c93f6b84cc2a74e5185b443e3f9c31fe22bc0a64b1156b3c17b",
+    "docu/baseline-audit.md": "f4a5155390ace8be4050dfeb3ba8ea6377ca03f9dca7d7744e6f8114276469d7",
+    "frontend/tests/register-typescript.mjs": "2cc913c8f46eaf848635c2f7cbe2db30f9e00b4eb3d1d3bd9f876786727c9e82",
+    "scripts/train_descriptive_models.py": "117ab8c82e52e100abee92f8f317d278bb1872c529bbbc479195613b0adc3036",
+    "scripts/track1-review/dep01-deployment-and-rollback-checklist.md": "b2185d3b299114c43d7c78a1369568479b7f5164f3430607c9ffaa7deb6198c8",
+    "scripts/track1-review/inventory_licenses.py": "28038a0f2e8ec989addf024fc16b3745293dbf92dd1b349d1cb724a69bb56bc0",
+    "scripts/track1-review/license-inventory.csv": "3c476880b5a8ac9e7b6dcc9e3fc792015258815a8ba58874e9e85020e760d760",
+    "scripts/track1-review/run_director_matrix.py": "3704b1b1f07542d971deca893a877790f999565b31aa98b98bdacb6a4cd3854f",
+    "scripts/track1-review/run_full_matrix_execute.py": "38c24ab5eacbf68f0ceefb84b884830e24c612399015009193201837b744736c",
+    "scripts/track1-review/run_nov19_demo_rehearsal.py": "249b2700b651114a2748684589a4171a50a4f9e407b890cf3143eb42d68415a9",
+    "scripts/track1-review/verify_tianyi_sprint3_gates.py": "e36d5bc7afe67f1ed1755fdab70a93cfa48624d21a512e0594620565a3e5913a",
+    "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": "29a7d72724df08290d1a37d865c5d0d856646f7f99a6ffd0416764f2b5077dbf"
+  }
+}

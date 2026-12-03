@@ -17,6 +17,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [api.md](api.md) | External contracts, proposed internal interfaces and CLI status |
 | [delivery-plan.md](delivery-plan.md) | Status by user story and task, in the Iteration Plan's layout: who did what, acceptance criteria |
 | [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) | December 2 feature/MR, local QA-4 evidence, acceptance checklist, runbook and remaining owners; no live ERP/deployment claim |
+| [Tianyi handoff and DD v2 contribution](handoff/2026-12-02-tianyi/README.md) | December 2 release reconciliation (`5a9071c`), `QA-3`/`S2` 100-question matrix report, `DG-03` provenance & `15/15` contracts, `DEP-01` rollback/security notes, MR !69 review, and `DD v2` inputs |
 | [delivery-plan-detail.md](delivery-plan-detail.md) | Task descriptions, dependencies, sprint exit criteria, tests, handoff package and demo |
 | [client-plan.md](client-plan.md) | Current client-facing schedule, scope and questions |
 | [local-env/](local-env/README.md) | Team local environment: the same Intelligence Layer stack with stand-ins and synthetic data on every machine (`./local.sh setup`) |
@@ -26,6 +27,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [sprint2/diagram/](sprint2/diagram/TAAIB_Intelligence_Data_Flow_2026-11-08.png) | Earlier versions of the same diagram: 8 Nov and 3 Nov |
 | [sprint2/v03-review-package.md](sprint2/v03-review-package.md) | Review package for Tiemac before integration reaches `main`: diagram, baseline map, evidence and replay example, regression |
 | [sprint2/dg01-d-gap-audit.md](sprint2/dg01-d-gap-audit.md) | First pass of the Descriptive AI and GRASP+RL gap audit (DG-01) |
+| [sprint3/nov19-checkin-package.md](sprint3/nov19-checkin-package.md) | November 19 check-in & technical demo readiness package (4-source Booster/Enforcement/StoryGame fixes, `DG-03` `.pkl` bundles, `DEP-01` rollback checklist, `10/10` demo rehearsal) |
 | [client-access.md](client-access.md) | Client API endpoints and credentials received on 27 Oct (vcpps-api, LLM, Spark master) |
 
 ## 1. Goal

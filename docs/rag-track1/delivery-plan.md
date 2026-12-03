@@ -3,7 +3,10 @@
 **Project:** TIEMAC vCPPS | **Team:** 6347 | **Client:** Michael Treasure, TIEMAC  
 **Members:** Usman Rashid, Keyang (Niki) Lyu, Tianyi Ma, Bohan Zhang
 
-> **2 December Niki handoff update:** [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) records published feature `2efa90e` / MR !69, completed feasible offline governance/QA-4 work and Niki's H-01 inputs. The feature is not merged/deployed; live ERP and final platform/release/handoff acceptance remain open. The older dated story rows below retain their stated evidence scope.
+> **2 December handoff updates:**
+> - [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) records published feature `2efa90e` / MR !69, completed feasible offline governance/QA-4 work and Niki's H-01 inputs.
+> - [Tianyi handoff and DD v2 contribution](handoff/2026-12-02-tianyi/README.md) records reconciled branch `5a9071c` (`georgia-tech/production` `390cc2f` + `main` `ec61390`), 4-source Booster/Enforcement/StoryGame fixes, `DG-03` canonical `.pkl` trainer + `15/15` `MIG-15/MIG-16` contract proof, final offline `QA-3`/`S2` 100-question matrix report, reconciled `baseline-audit.md`, `DEP-01` non-destructive rollback checklist, `45/45` SPDX license verification, MR !69 review, and Tianyi's `DD v2` inputs.
+> - Neither branch is merged to `main` or deployed; live ERP (`Q-07`) and final platform/release/handoff acceptance (`Q-12`, `Q-16`, `Q-18`, `V-03`) remain open. The older dated story rows below retain their stated evidence scope.
 
 This page follows the Iteration Plan (28 Sep): the same features, user stories, tasks and acceptance criteria, each with its status on **12 Nov 2026** (user stories 5 and 9-11 and the G4/G6 testing rows updated on 28 Nov) and the person who did the work, taken from the commits on `georgia-tech/production` (at `2cbc034`, CI green). Task IDs in brackets refer to [delivery-plan-detail.md](delivery-plan-detail.md), which keeps the client's direction, sprint exit criteria, test strategy, handoff package and definition of done.
 
@@ -33,16 +36,16 @@ Nothing is on `main` and nothing is deployed. In the acceptance criteria, a tick
 | G4 | Isolation and leakage suite (QA-1); failure cases for every source, including ERP 401, 403, 404, 503 and stale data (QA-2) | Niki `8aa0e6a` `5e6b709` | Done locally and in CI; synthetic stores, not a deployed check |
 | G4 | Smoke checklist for login, AAS, subscription and the other platform screens (QA-4) | Niki (assigned) | Not done |
 | G5 ERP handoff | ERP contract, credential storage, test policy | Niki | Contract coded (US6); runtime key not issued |
-| G6 Release and access | Start-up fail-fast switches, release version in `/health` (DEP-01) | Tianyi `6ec769a` `db8d9df` | Code done |
+| G6 Release and access | Start-up fail-fast switches, release version in `/health`, deployment & non-destructive rollback checklist (DEP-01) | Tianyi `6ec769a` `db8d9df` `5a9071c` | Code & rollback runbook done ([dep01 notes](handoff/2026-12-02-tianyi/dep01-security-and-release-notes.md)) |
 | G6 | Legacy `/rag/query` checks the session and the selected vCPPS like the Workbench; `plantId` is the vCPPS ID (L-01) | Niki `56fda20` `1a59cb8` | Done |
-| G6 | Deployment, rollback checklist, handoff package (H-01) | Tianyi, Niki, Bohan (assigned) | Not done; Tiemac has given no test environment |
+| G6 | Live deployment, final handoff assembly (H-01) | Tianyi, Niki, Bohan (assigned; Niki & Tianyi inputs published) | Live deploy awaits `Q-12`/`Q-16`; Bohan leads final `H-01` assembly |
 
 **Global acceptance criteria**
 
 - [x] A teammate can start the services from the documented setup without committing secrets.
 - [x] Routes, embedding dimensions and scoped test assets are documented.
 - [ ] Automated checks run locally and in CI, and baseline platform flows have recorded results: CI is green and the `/rag/query` and `/agentic/*` responses are recorded; login, AAS and subscription flows are not.
-- [ ] The release approach preserves rollback and requires the agreed review: we never push to `main` and Tiemac merges; the review package is not sent and there is no rollback checklist.
+- [ ] The release approach preserves rollback and requires the agreed review: we never push to `main`, Tiemac merges, and the rollback checklist is published (`dep01-deployment-and-rollback-checklist.md`); `V-03` review sign-off from Tiemac remains pending.
 
 ## Feature 1: Reliable Asset Context
 
@@ -111,7 +114,7 @@ Planned owner: Niki | Built by: Tianyi | **Done, without validated model files**
 | Backend | Read the analytics of the selected vCPPS and saved run: D adapter (D-01), staleness check | Tianyi `aaeef71` `db8d9df` | Done |
 | Integration | Gap audit of the Descriptive AI and GRASP+RL pipelines (DG-01); a missing input gives "unavailable", not 0 (DG-02) | Tianyi, Bohan (audit); Tianyi `aaeef71` | Done |
 | Testing | Model input contracts, empty and sparse cases | Tianyi `db8d9df` | Done, 15 of 15 |
-| Added 4 Nov | Offline trainer for anomaly, forecast and predictive maintenance (DG-03); validated model files on a persistent volume | Tianyi `aaeef71` `db8d9df` | Trainer done; no model files produced or deployed |
+| Added 4 Nov | Offline trainer for anomaly, forecast and predictive maintenance (DG-03); validated model files on a persistent volume | Tianyi `aaeef71` `db8d9df` `5a9071c` | Trainer + canonical `.pkl` demo bundle generator (`TAAIB_MODELS_LIVE_DIR`, `synthetic_demo_baseline`) & `15/15` contracts done; live client-data `.pkl` placement awaits `Q-18` |
 
 - [x] Switching assets clears earlier results (Workbench).
 - [x] Existing outputs stay available; one deliberate change: a missing input is "unavailable", not 0.

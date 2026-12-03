@@ -1,0 +1,46 @@
+# Final Meeting Brief & Speaker Run Sheet — Tianyi Ma (3 December 2026)
+
+## 1. Pre-Meeting Local Stack Checklist (15 Minutes Before)
+
+1. Ensure `docs/rag-track1/local-env/.env` points `TAAIB_REPO` at your local client repository checkout (at reconciled commit `5a9071c`).
+2. Start and refresh synthetic telemetry + saved run (telemetry expires after 1 hour):
+   ```bash
+   cd docs/rag-track1/local-env
+   ./local.sh up --build
+   ./local.sh refresh
+   ```
+3. *(Optional if demonstrating all 3 `DG-03` models locally instead of `"Anomaly model unavailable"`):*
+   ```bash
+   cd "$TAAIB_REPO"
+   python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir models/live
+   ```
+   *(Note: In the standard team demo sequence, leaving `models/live` empty on the Overview tab intentionally proves **MIG-16** — Anomaly & PdM show `"unavailable"` rather than a fabricated `0`, while Forecast shows `"Provenance: Runtime-trained baseline (unvalidated)"`!)*
+4. Open `http://127.0.0.1:8088/intelligence/` → **Select plant: Synthetic Line 01 (demo)** → **Open Dashboard** (wait ~30s for Step 7 run compute to finish before asking `Q037` or `Q011`).
+
+---
+
+## 2. Tianyi's Key Talking Points During the Demo Sequence
+
+| Demo Beat | What to Point At | Tianyi's Concise Talking Point |
+| --- | --- | --- |
+| **Step 1 (`Q001`) — US7 Source Selection** | Source tiles (`A, R` used; `T, D, E` skipped with `NO_LIVE_STATE_INTENT`, `NO_ANALYTICS_INTENT`, `NO_BUSINESS_INTENT`) | *"All five sources run through the single existing `ws-c` `AgenticDirector`. Across the client's 100-question validation matrix, our word-boundary rule table matches expected source selection 100 out of 100 with zero waivers."* |
+| **Step 2 (`Overview` tab) — US4 & `DG-01`/`DG-02`** | Trend Outlook (`Runtime-trained baseline (unvalidated)`), AI Insight (`Anomaly model unavailable`), GRASP+RL / Health (`unavailable`) | *"In our `DG-01` audit we found GRASP+RL previously coerced a missing quality-yield KPI to `0.0`, fabricating a `'degraded'` regime and numeric policy candidates. Under `DG-02` and `MIG-16`, missing inputs report `'unavailable'` with zero fabricated candidates, and runtime-fit forecasts carry an explicit unvalidated baseline badge."* |
+| **Step 3 (`Q037` or `Q011`) — US4 Source `D` & Multi-Source Booster** | `D` tile `RETURNED`; 13–18 evidence cards across `A, T, D, R`; concise `<4`-sentence cited answer | *"`SavedRunDescriptiveAdapter` (`D-01`) reads the authorized Step 7 run with `evidenceOnly=true`—never triggering background compute or mutating plant scope—and stamps `provenance_modes` and `freshness_status`. We also compacted Booster's multi-source prompt packet and wired `/tokenize` so 4-source `A+T+D+R` queries stay well within budget and under the ~512-token LLM proxy cap."* |
+| **Step 4 (`Q010` / `Q099`) — Zero-LLM Fail-Closed Gating** | `"No answer released"` / `"Answer withheld"`, `SOURCE_UNAVAILABLE`, `PLANT_AUTHORITY_NOT_BOUND` | *"Across all 81 unanswerable or unbound rows in our 100-question HTTP execute run, Enforcement blocks before StoryGame—making zero LLM calls—while `Source5Adapter` is verified against Contract 1.1 fixtures and stays disabled (`TAAIB_ERP_ENABLED=false`) until `Q-07`."* |
+| **Release & CI Posture (`W-03` / `DEP-01`)** | `/intelligence/health` release version & `.gitlab-ci.yml` | *"Every push runs 720 Python tests, 44 frontend tests, `QA-1`/`QA-2` isolation and failure suites, `12/12` `W-05` legacy goldens, `15/15` `DG-03` model input contracts, `45/45` SPDX license checks (`0 UNKNOWN`), and `CP05 §9` startup fail-fast checks, backed by a `<2 min` non-destructive containment rollback."* |
+
+---
+
+## 3. Ready Answers for Client / Professor Q&A
+
+### "What did you personally build?" (Tianyi Ma)
+> *"I owned Seed workbench integration, orchestration hardening, Descriptive AI (`US4`), CI/security gates, and the 100-question `QA-3` evaluation:*
+> 1. *Vendored the Seed workbench (`W-04`), externalized hard-coded LLM credentials (`W-02`), mounted `/rag/workbench` on `ws-b` (`B-01`), reconciled the canonical baseline audit and `45/45` SPDX license inventory (`W-01`/`V-01`), and built the multi-stage GitLab CI test/security pipeline (`W-03`).*
+> 2. *Co-authored the `DG-01` Descriptive AI & GRASP+RL gap audit, built the fail-closed `SavedRunDescriptiveAdapter` (`D-01`) with `evidenceOnly=true` and staleness gating, eliminated `0`-coercion score fabrication and added honest provenance badges (`DG-02`), and built the offline `DG-03` `.pkl` trainer verifying `15/15` `MIG-15/MIG-16` input contracts.*
+> 3. *Fixed 4-source Booster packet compaction + `/tokenize` budgeting, multi-source Enforcement coverage, and `<850`-char StoryGame answers (`B-02`/`B-03`), implemented `DEP-01` `CP05 §9` production startup switches, `/health` release parity, and the non-destructive rollback runbook, and ran the `100/100` `QA-3`/`S2` HTTP plan-and-execute matrix."*
+
+### "Why aren't validated `.pkl` model files deployed yet (`DG-03`)?"
+> *"We confirmed `train_live_{anomaly,pdm,forecast}_model` are the sole trainers in the repo and built `scripts/train_descriptive_models.py` to emit canonical `trained_model.pkl` + `scaler.pkl` + chronological backtest reports, passing all `15/15` `MIG-15/MIG-16` empty/sparse/scope contracts. Mounting `validated_model_artifact` files in production requires real client Gold/Silver Parquet exports and Marek's `Q-18` check of `/app/models/live/` on WebServerVM—so until then, runtime outputs label themselves `runtime_trained_baseline` or `unavailable` rather than claiming validation."*
+
+### "How did the team verify Niki's ERP-origin document governance (`MR !69`) and `S1` approval?"
+> *"I reviewed both changes against our orchestration invariants: `S1` (`110cf00`) writes Tenant Admin approvals through `ws-a` as the authenticated user and withdraws revoked documents from search even if Qdrant is unreachable; `MR !69` (`2efa90e`) checks server-managed ERP document hashes/versions against fresh ERP `knowledge-governance` twice—before Booster reasoning and before answer release—without altering Director source plans or leaking ERP-origin documents onto the legacy `/rag/query` route."*
