@@ -1,11 +1,13 @@
+include:
+  - local: .gitlab/ci/branch-sync.yml
+
 stages:
   - test
   - deploy
 
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
-  MONGO_ADMIN_USER: "taaib-mongo-admin"
-  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env
+  GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env --exclude=dashboard/server/.env --exclude=intelligence/.env.localworking
 
 # ==========================================
 # Automated Test & Security Stage (W-03)
@@ -15,6 +17,10 @@ variables:
 security:secret-scan:
   stage: test
   image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
   script:
     - python3 scripts/security_scan.py
 
@@ -22,6 +28,10 @@ security:dependency-scan:
   stage: test
   image: python:3.11-slim
   allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends nodejs npm
     - pip install --no-cache-dir pip-audit
@@ -31,7 +41,7 @@ security:dependency-scan:
     - pip-audit -r services/ws-b-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-b.json || true
     - pip-audit -r services/ws-c-agentic-orchestration/requirements.txt --format json -o reports/pip-audit-ws-c.json || true
     - pip-audit -r services/ws-d-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-d.json || true
-    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/pip-audit-rag-ingest.json || true
+    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/rag-ingest-pip-audit.json || true
     - pip-audit -r services/embeddings/requirements.txt --format json -o reports/pip-audit-embeddings.json || true
     - cd frontend && npm audit --omit=dev --json > ../reports/npm-audit-prod.json || true
     - npm audit --json > ../reports/npm-audit.json 2>&1 || true
@@ -43,6 +53,10 @@ security:dependency-scan:
 test:backend-and-rag:
   stage: test
   image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
     - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic mongomock
@@ -91,6 +105,10 @@ test:backend-and-rag:
 test:seed-workbench-matrix:
   stage: test
   image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git curl
     - pip install --no-cache-dir fastapi uvicorn pydantic httpx pytest pytest-asyncio
@@ -112,8 +130,12 @@ test:seed-workbench-matrix:
 
 test:frontend:
   stage: test
-  # The test loader uses module.registerHooks, which needs Node 22.15 or newer.
+  # The test loader uses module.registerHooks (with Node 20.6+ register fallback).
   image: node:22-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
   script:
     - cd frontend
     - npm ci
@@ -128,7 +150,6 @@ test:frontend:
 # ==========================================
 # Deployment Jobs (Main Branch Only)
 # ==========================================
-
 deploy-database:
   stage: deploy
   tags:
@@ -141,10 +162,12 @@ deploy-database:
     - echo "Waiting for MongoDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} mongo 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     - echo "Setting MongoDB Feature Compatibility Version..."
-    - 'MONGO_PASS="${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}"'
-    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval ''db.version().split(".").slice(0,2).join(".")'' 2>/dev/null | tail -1)'
+    - 'MONGO_USER="${MONGO_ROOT_USER:-$(docker exec mongo printenv MONGO_INITDB_ROOT_USERNAME 2>/dev/null || echo "")}"'
+    - 'MONGO_PASS="${MONGO_ROOT_PASSWORD:-${MONGO_INITDB_ROOT_PASSWORD:-$(docker exec mongo printenv MONGO_INITDB_ROOT_PASSWORD 2>/dev/null || echo "")}}"'
+    - test -n "$MONGO_USER" && test -n "$MONGO_PASS"
+    - 'MONGO_VER=$(docker exec mongo mongosh --quiet --username "$MONGO_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval ''db.version().split(".").slice(0,2).join(".")'' 2>/dev/null | tail -1)'
     - echo "Detected MongoDB version $MONGO_VER — setting FCV"
-    - 'docker exec mongo mongosh --username "$MONGO_ADMIN_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
+    - 'docker exec mongo mongosh --username "$MONGO_USER" --password "$MONGO_PASS" --authenticationDatabase admin --eval "db.adminCommand({setFeatureCompatibilityVersion: \"$MONGO_VER\", confirm: true})"'
     - echo "Waiting for TimescaleDB to be healthy..."
     - timeout 120 bash -c 'until [ "$(docker inspect --format={{.State.Health.Status}} timescaledb 2>/dev/null)" = "healthy" ]; do sleep 5; done'
     # T1-temp (docu/OPEN_POINTS.md): do NOT re-lock 6543 while Intelligence local
@@ -160,8 +183,11 @@ deploy-database:
     - docker restart nginxdb
     - docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}" | grep -E "nginxdb|oauth2-influx|influx-token|influxdb|timescaledb|oauth2-proxy" || true
     - curl -sI https://influxdb.tiemac.com/ | head -20 || true
-  only:
-    - main
+  rules:
+    # Skip deploys when the scheduled/manual main->integration sync pipeline runs.
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
 
 # Manual, read-only diagnostics for the Application VM (.82).
@@ -492,9 +518,14 @@ deploy-application:
     - docker exec -u 0 nodered sh -lc 'mkdir -p /data/uibuilder && chown -R node-red:node-red /data/uibuilder && chmod -R u+rwX,g+rwX /data/uibuilder'
     - echo "Applying CP12.2 Node-RED host files (idempotent)"
     - sh nodered/cp122/apply-host.sh
+    - echo "Deploying Node-RED flows from nodered/flows.json (backup, Admin API, health, rollback)"
+    - sh scripts/nodered-deploy-flows.sh
     - docker restart nginxapp
-  only:
-    - main
+  rules:
+    # Skip deploys when the scheduled/manual main->integration sync pipeline runs.
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'
 
 deploy-webserver:
   stage: deploy
@@ -511,5 +542,8 @@ deploy-webserver:
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T server sh -c 'test -n "$TIMESCALE_HOST" && test -n "$TIMESCALE_PORT" && test -n "$TIMESCALE_USER" && test -n "$TIMESCALE_PASSWORD" && test -n "$TIMESCALE_DB"'
     # Starter docs storage must be mode 0700 (no group/other); volume often remounts as 0755 after recreate
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T -u root server sh -c 'mkdir -p /var/lib/taaib/starter-docs/originals /var/lib/taaib/starter-docs/previews && chmod -R 700 /var/lib/taaib/starter-docs && ls -ld /var/lib/taaib/starter-docs'
-  only:
-    - main
+  rules:
+    # Skip deploys when the scheduled/manual main->integration sync pipeline runs.
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH == "main"'

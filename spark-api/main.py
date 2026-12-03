@@ -17,6 +17,7 @@ caches the first SparkSession.
 """
 
 from fastapi import FastAPI, Request, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pyspark import SparkConf
@@ -53,6 +54,9 @@ def _get_bearer_token(auth_header: str | None) -> str | None:
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
     """If LLM_API_KEY is set, require Bearer or X-API-Key."""
+    path = request.url.path.rstrip("/") or "/"
+    if path in {"/docs", "/redoc", "/health"} or request.url.path == "/openapi.json":
+        return await call_next(request)
     api_key = os.getenv("LLM_API_KEY")
     if api_key:
         provided = (
@@ -60,7 +64,8 @@ async def require_api_key(request: Request, call_next):
             or request.headers.get("x-api-key")
         )
         if provided != api_key:
-            raise HTTPException(status_code=401, detail="Unauthorized")
+            # HTTPException inside middleware becomes 500; return a real 401 instead.
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
     return await call_next(request)
 
 
