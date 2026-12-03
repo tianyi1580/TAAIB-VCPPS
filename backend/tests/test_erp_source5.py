@@ -226,7 +226,8 @@ def callback_count(erp, operation):
 
 
 async def used_evidence(erp):
-    evidence, _ = await invoke(erp)
+    evidence, trace = await invoke(erp)
+    assert evidence, trace.model_dump()
     evidence[0].contributed = True
     erp[2]._sleep = AsyncMock()
     return evidence

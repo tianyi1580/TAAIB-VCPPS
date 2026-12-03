@@ -198,6 +198,21 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaises(ScopeError):
             self.repo.get_by_asset("machine-1", "SOP")
 
+    def test_document_origin_and_version_come_from_parent_not_card(self):
+        card = self.db["knowledge_cards"].rows[0]
+        card.update(source_system="vcpps", content_sha256="stale", doc_version="stale")
+        self.db["rag_documents"].rows[0].update(source_system="erp", content_sha256="a" * 64,
+                                               basyx_meta={"doc_version": "3.2"})
+        result = self.repo.search("procedure", SCOPE)["results"][0]["card"]
+        self.assertEqual((result["source_system"], result["content_sha256"], result["doc_version"]),
+                         ("erp", "a" * 64, "3.2"))
+        self.assertEqual(self.repo.get_cards(["chunk-1"], SCOPE)[0], result)
+
+    def test_legacy_rag_cannot_bypass_erp_governance(self):
+        for origin in ("erp", "unknown", None):
+            self.db["rag_documents"].rows[0]["source_system"] = origin
+            self.assertEqual(self.repo.semantic_search("procedure", SCOPE, 5), [])
+
     def test_readiness_reports_real_dependencies(self):
         self.assertEqual(self.repo.readiness()["collection"], Settings().collection)
         with patch.object(self.repo, "request", side_effect=TimeoutError()):

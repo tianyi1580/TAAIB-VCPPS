@@ -8,6 +8,7 @@
     "callbacks_enabled": false,
     "business_keys": {},
     "run_business_keys": {},
+    "document_bindings": {},
     "capability_resources": {
       "get_order_context": ["product-demand"],
       "get_financial_context": ["product-cost", "product-margin"]

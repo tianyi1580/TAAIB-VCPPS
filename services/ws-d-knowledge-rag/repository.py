@@ -229,7 +229,14 @@ class QdrantMongoRepository(KnowledgeRepository):
                     continue
                 parent = parents.get(card.get("doc_id"))
                 if parent and all(parent.get(k) == v for k, v in parent_scope.items()):
-                    valid[card["_id"]] = card
+                    # Origin and content identity come from the Mongo document SoR,
+                    # never from stale index/card payloads or request parameters.
+                    origin = parent.get("source_system", "vcpps")
+                    version = (parent.get("basyx_meta") or {}).get("doc_version", parent.get("doc_version"))
+                    valid[card["_id"]] = {**card,
+                        "source_system": origin,
+                        "content_sha256": parent.get("content_sha256"),
+                        "doc_version": version if origin != "vcpps" else version or card.get("doc_version")}
             missing = len(set(ids) - set(valid))
             if missing:
                 logger.error("SECURITY_FILTER_MISMATCH: dropped %d unavailable or ineligible cards", missing)
@@ -385,7 +392,10 @@ class QdrantMongoRepository(KnowledgeRepository):
             context["aas_shell_id"] = filters["aas_shell_id"]
         narrow = {k: filters[k] for k in NARROWING if k in filters}
         result = self.search(query, context, narrow, limit)
-        return [self._legacy_card(row["card"]) for row in result["results"]]
+        # This inherited path has no ERP governance binding. It cannot turn a
+        # locally approved ERP document into AI-eligible evidence.
+        return [self._legacy_card(row["card"]) for row in result["results"]
+                if row["card"].get("source_system") == "vcpps"]
 
     @staticmethod
     def _legacy_card(card):

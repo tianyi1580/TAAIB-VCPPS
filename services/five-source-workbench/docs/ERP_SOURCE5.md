@@ -69,7 +69,30 @@ text and storage internals are excluded from allowed facts; Source 4 remains the
 document content authority. Returned knowledge must report Published, Approved,
 Ready and AI-eligible state with content-body/extracted-text exclusion flags.
 This does not independently grant Source-4 eligibility or replace its approval
-rules; cross-source governance binding remains a separate integration concern.
+rules. The existing Agentic Helpers additionally check ERP-origin Source-4
+passages through `integration/document_governance.py` before model input and
+again before answer release. Platform documents retain platform approval authority.
+
+Each server-managed binding may define `document_bindings`, keyed by local
+document ID, with `document_key`, `version_label` and `content_sha256`. These
+reviewed links pin the exact local content version to the ERP governance record;
+an empty mapping permits no ERP-origin document. See the example configuration.
+ws-d obtains origin, hash and version from the Mongo parent document, overriding
+stale card values. The check requires an exact ERP business key/version, ACTUAL
+reality, current policy/freshness and the eligibility flags described above.
+Each phase has a shared 15-second deadline and checks at most 100 distinct
+documents, reusing its result for repeated passages of the same document.
+Unknown origins, missing mappings, unavailable ERP or policy/record changes
+during composition withhold the answer. Denied passage text and links are removed
+from returned evidence and replay. The inherited legacy RAG route has no such
+binding and excludes ERP-origin documents. No ERP content importer is added.
+
+Governance checks are read-only authorization dependencies of R, traced as R;
+they do not change Director source selection, become prompt-visible E business
+evidence or generate business-evidence usage callbacks. Historical authorized
+replay returns the recorded decision without a new ERP request. It does not
+claim the historical document is currently eligible. Checks occur at two points
+in the request; there is no distributed atomic lock against later revocation.
 
 ## Answer release and evidence-use callbacks
 
@@ -138,3 +161,6 @@ Live acceptance requires the approved binding/key, actual effective policy and
 populated business keys, an authorized environment/release, comparison of source
 records with API/UI evidence, and the execution correlation ID in ERP diagnostics.
 Local tests do not establish these facts or authorize ERP writes/deployment.
+
+See [operations and release verification](OPERATIONS.md) for the runtime/port map,
+configuration review, ingestion/approval, replay, acceptance and rollback runbook.
