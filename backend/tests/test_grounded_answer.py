@@ -253,3 +253,26 @@ def test_certificate_failure_uses_extractive_fallback_without_insecure_retry(ser
     assert answer['cited_evidence_ids'] == ['e1']
     post.assert_called_once()
     assert post.call_args.kwargs['verify'] is True
+
+
+def test_grounded_prompt_includes_selected_sources_and_512_token_reply_guard(service):
+    captured = {}
+
+    def _capture(prompt):
+        captured["prompt"] = prompt
+        return "Startup checklist requires TRAINING mode and guard confirmation [1, 2]."
+
+    answer = service.storygame.compose_grounded_answer(
+        question="What sources should be used for a root-cause question?",
+        scope=SCOPE,
+        evidence=[AAS, passage("e1", text="Alarm threshold is 37 degrees.")],
+        gaps=[],
+        generate=_capture,
+        validate_citations=service.enforcement.validate_citations,
+        selected_sources=["A", "T", "D", "R"],
+    )
+    assert answer.outcome == "answered"
+    assert "Selected sources: A, T, D, R" in captured["prompt"]
+    assert "under 850 characters" in captured["prompt"]
+    assert "under 850 characters" in GROUNDED_ANSWER_SYSTEM_MESSAGE
+

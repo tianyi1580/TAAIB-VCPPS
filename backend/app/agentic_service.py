@@ -2913,6 +2913,27 @@ Respond with ONLY valid JSON (no markdown, no extra text):
         response_text = self._call_llm(prompt)
         return self._parse_json_from_response(response_text)
 
+    @staticmethod
+    def _workbench_token_counter() -> Optional[Any]:
+        """Return an embeddings /tokenize counter when EMBEDDINGS_URL is configured on ws-c."""
+        embeddings_url = (os.getenv("EMBEDDINGS_URL") or "").strip().rstrip("/")
+        if not embeddings_url:
+            return None
+
+        def _count(text: str) -> int:
+            resp = requests.post(
+                f"{embeddings_url}/tokenize",
+                json={"texts": [text]},
+                timeout=float(os.getenv("WORKBENCH_TOKENIZE_TIMEOUT_SECONDS", "2.0")),
+            )
+            resp.raise_for_status()
+            counts = resp.json().get("counts")
+            if not isinstance(counts, list) or not counts or not isinstance(counts[0], int):
+                raise ValueError("Invalid /tokenize response payload")
+            return counts[0]
+
+        return _count
+
     def compose_workbench_answer(
         self,
         question: str,
@@ -2920,6 +2941,7 @@ Respond with ONLY valid JSON (no markdown, no extra text):
         vcpps_id: str,
         evidence: List[Dict[str, Any]],
         gaps: List[Dict[str, Any]],
+        selected_sources: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """Compose a cited answer for the Five-Source Workbench through StoryGame and Enforcement."""
         answer = self.storygame.compose_grounded_answer(
@@ -2929,6 +2951,7 @@ Respond with ONLY valid JSON (no markdown, no extra text):
             gaps=gaps,
             generate=lambda prompt: self._call_llm(prompt, system_message=GROUNDED_ANSWER_SYSTEM_MESSAGE),
             validate_citations=self.enforcement.validate_citations,
+            selected_sources=selected_sources,
         )
         return {**asdict(answer), "prompt_version": GROUNDED_ANSWER_PROMPT_VERSION}
 
@@ -2992,7 +3015,9 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                 if item.evidence_id not in {e.evidence_id for e in permitted}:
                     item.rejected_reason = item.rejected_reason or "PRE_ANSWER_WITHHELD"
             job.update_stage(WorkflowStage.REASON.value)
-            packet = PromptPackageBuilder.build_workbench_packet(request, permitted)
+            packet = PromptPackageBuilder.build_workbench_packet(
+                request, permitted, token_counter=self._workbench_token_counter()
+            )
             released_ids = {item["evidence_id"] for item in packet["evidence"]}
             released = [item for item in permitted if item.evidence_id in released_ids]
             if packet["omitted_evidence_ids"]:
@@ -3007,9 +3032,10 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                          "document_title": item.structured_data.get("doc_title"),
                          "confidence": item.confidence, "freshness_class": item.freshness_class.value,
                          "reality_class": item.structured_data.get("realityClass")} for item in released]
+                selected_codes = [d.source.value for d in plan.decisions if d.selected]
                 result = await asyncio.to_thread(self.compose_workbench_answer,
                     request.question, context.tenant_id, context.vcpps_id, rows,
-                    [g.model_dump(mode="json") for g in gaps])
+                    [g.model_dump(mode="json") for g in gaps], selected_codes)
                 answer = AnswerRecord.model_validate(result)
                 gaps.extend(GapRecord.model_validate(g) for g in result.get("gaps", []))
             job.update_stage(WorkflowStage.ENFORCE.value)

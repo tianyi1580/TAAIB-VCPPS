@@ -394,7 +394,7 @@ class PromptPackageBuilder:
         import json
         import os
         budget = int(os.getenv("WORKBENCH_EVIDENCE_TOKEN_BUDGET", "4096") if token_counter else
-                     os.getenv("WORKBENCH_EVIDENCE_BYTE_BUDGET", "16384"))
+                     os.getenv("WORKBENCH_EVIDENCE_BYTE_BUDGET", "24576"))
         if budget <= 0:
             raise ValueError("Workbench evidence budget must be positive")
         # UTF-8 byte count is a conservative bound, explicitly not a token estimate.
@@ -405,9 +405,9 @@ class PromptPackageBuilder:
             if item.rejected_reason:
                 continue
             row = item.model_dump(mode="json", exclude_none=True)
-            # Raw references and large raw payloads are not necessary in the prompt.
-            row.pop("raw_reference", None)
-            row["structured_data"] = {
+            # Strip envelope transport boilerplate and raw payloads so 4- and 5-source
+            # queries are measured on prompt-relevant fields rather than redundant metadata.
+            filtered_structured = {
                 key: value
                 for key, value in row.get("structured_data", {}).items()
                 if key in {
@@ -421,7 +421,31 @@ class PromptPackageBuilder:
                     "provenance_modes",
                 }
             }
-            candidate = [*packet["evidence"], row]
+            compact_citations = [
+                {
+                    k: v
+                    for k, v in citation.items()
+                    if k in {"label", "source_ref", "page", "uri"} and v is not None
+                }
+                for citation in row.get("citations", [])
+                if isinstance(citation, dict)
+            ]
+            compact_row = {
+                key: value
+                for key, value in {
+                    "evidence_id": row.get("evidence_id"),
+                    "source": row.get("source"),
+                    "capability": row.get("capability"),
+                    "source_ref": row.get("source_ref"),
+                    "summary": row.get("summary"),
+                    "confidence": row.get("confidence"),
+                    "freshness_class": row.get("freshness_class"),
+                    "citations": compact_citations or None,
+                    "structured_data": filtered_structured or None,
+                }.items()
+                if value is not None
+            }
+            candidate = [*packet["evidence"], compact_row]
             try:
                 size = count(json.dumps(candidate, ensure_ascii=False))
             except Exception:

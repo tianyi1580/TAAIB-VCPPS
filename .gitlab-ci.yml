@@ -41,7 +41,8 @@ security:dependency-scan:
     - pip-audit -r services/ws-b-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-b.json || true
     - pip-audit -r services/ws-c-agentic-orchestration/requirements.txt --format json -o reports/pip-audit-ws-c.json || true
     - pip-audit -r services/ws-d-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-d.json || true
-    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/rag-ingest-pip-audit.json || true
+    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/pip-audit-rag-ingest.json || true
+    - pip-audit -r services/rag-ocr/requirements.txt --format json -o reports/pip-audit-rag-ocr.json || true
     - pip-audit -r services/embeddings/requirements.txt --format json -o reports/pip-audit-embeddings.json || true
     - cd frontend && npm audit --omit=dev --json > ../reports/npm-audit-prod.json || true
     - npm audit --json > ../reports/npm-audit.json 2>&1 || true
@@ -78,11 +79,13 @@ test:backend-and-rag:
     - echo "Running actual ws-c 100-row Director source-selection matrix..."
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_director_matrix.py --out-dir reports/director
     - echo "Running DG-03 offline model trainer smoke test and MIG-15/MIG-16 contract checks..."
-    - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir reports/dg03-demo-models
     - echo "Running representative 5-source end-to-end HTTP verification..."
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_five_source_e2e_check.py --out reports/five-source-e2e
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/scoped-evidence-isolation/run.py --out-dir reports/scoped-isolation
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/source-failure-verification/run.py --out-dir reports/source-failures
+    - echo "Running technical demo rehearsal and governed ERP Source-5 contract verification..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_nov19_demo_rehearsal.py --out reports/nov19-demo-rehearsal
     # These pin an older FastAPI than the backend tests need, so they are installed after the backend/ws-b/E2E suites.
     - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
     - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true

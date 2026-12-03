@@ -111,7 +111,7 @@ def _build_synthetic_frames(rows: int = 72) -> tuple[pd.DataFrame, pd.DataFrame]
     return gold_df, silver_long_df
 
 
-def _redirect_model_paths(module: Any, target_dir: Path, prefix: str) -> dict[str, Any]:
+def _redirect_model_paths(module: Any, target_dir: Path, results_name: str) -> dict[str, Any]:
     target_dir.mkdir(parents=True, exist_ok=True)
     originals = {
         "_MODEL_DIR": getattr(module, "_MODEL_DIR", None),
@@ -123,12 +123,12 @@ def _redirect_model_paths(module: Any, target_dir: Path, prefix: str) -> dict[st
         "_BACKTEST_REPORT_PATH": getattr(module, "_BACKTEST_REPORT_PATH", None),
     }
     module._MODEL_DIR = target_dir
-    module._MODEL_PATH = target_dir / f"{prefix}_trained_model.joblib"
-    module._SCALER_PATH = target_dir / f"{prefix}_scaler.joblib"
-    module._METRICS_PATH = target_dir / f"{prefix}_metrics.json"
-    module._RESULTS_PATH = target_dir / f"{prefix}_results.csv"
-    module._BACKTEST_ROWS_PATH = target_dir / f"{prefix}_backtest_rows.csv"
-    module._BACKTEST_REPORT_PATH = target_dir / f"{prefix}_backtest_report.json"
+    module._MODEL_PATH = target_dir / "trained_model.pkl"
+    module._SCALER_PATH = target_dir / "scaler.pkl"
+    module._METRICS_PATH = target_dir / "evaluation_metrics.json"
+    module._RESULTS_PATH = target_dir / results_name
+    module._BACKTEST_ROWS_PATH = target_dir / "backtest_rows.csv"
+    module._BACKTEST_REPORT_PATH = target_dir / "backtest_report.json"
     return originals
 
 
@@ -214,6 +214,7 @@ def run_training_pipeline(
     silver_long_df: pd.DataFrame,
     output_dir: Path | None = None,
     verify_contracts: bool = False,
+    provenance_mode: str = "validated_model_artifact",
 ) -> dict[str, Any]:
     from backend.app import live_anomaly_model, live_forecast_model, live_pdm_model
 
@@ -221,24 +222,30 @@ def run_training_pipeline(
     try:
         if output_dir is not None:
             saved_paths.append(
-                (live_anomaly_model, _redirect_model_paths(live_anomaly_model, output_dir / "anomaly", "live_anomaly"))
+                (live_anomaly_model, _redirect_model_paths(live_anomaly_model, output_dir / "anomaly", "anomaly_results.csv"))
             )
             saved_paths.append(
-                (live_pdm_model, _redirect_model_paths(live_pdm_model, output_dir / "pdm", "live_pdm"))
+                (live_pdm_model, _redirect_model_paths(live_pdm_model, output_dir / "pdm", "pdm_results.csv"))
             )
             saved_paths.append(
-                (live_forecast_model, _redirect_model_paths(live_forecast_model, output_dir / "forecast", "live_forecast"))
+                (live_forecast_model, _redirect_model_paths(live_forecast_model, output_dir / "forecast", "forecast_results.csv"))
             )
 
-        anomaly_metrics = live_anomaly_model.train_live_anomaly_model(gold_df)
+        anomaly_metrics = live_anomaly_model.train_live_anomaly_model(
+            gold_df,
+            provenance_mode=provenance_mode,
+        )
         _, anomaly_score_summary = live_anomaly_model.score_live_gold_frame(gold_df)
 
-        pdm_metrics = live_pdm_model.train_live_pdm_model(silver_long_df)
+        pdm_metrics = live_pdm_model.train_live_pdm_model(
+            silver_long_df,
+            provenance_mode=provenance_mode,
+        )
         _, pdm_score_summary = live_pdm_model.score_live_pdm_frame(silver_long_df)
 
         forecast_metrics = live_forecast_model.train_live_forecast_model(
             gold_df,
-            provenance_mode="validated_model_artifact",
+            provenance_mode=provenance_mode,
         )
         _, forecast_score_summary = live_forecast_model.score_live_forecast_frame(
             gold_df,
@@ -258,7 +265,7 @@ def run_training_pipeline(
 
         manifest = {
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-            "provenance_mode": "validated_model_artifact",
+            "provenance_mode": provenance_mode,
             "models": {
                 "anomaly_detection": {
                     "provenance_mode": anomaly_metrics.get("provenance_mode"),
@@ -280,7 +287,7 @@ def run_training_pipeline(
         }
         if contract_report is not None:
             manifest["mig15_mig16_contract_checks"] = contract_report
-        manifest_dir = output_dir if output_dir is not None else (REPO_ROOT / "backend" / "models")
+        manifest_dir = output_dir if output_dir is not None else (REPO_ROOT / "models" / "live")
         manifest_dir.mkdir(parents=True, exist_ok=True)
         manifest_path = manifest_dir / "training_manifest.json"
         manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -301,36 +308,46 @@ def main(argv: list[str] | None = None) -> int:
         "--output-dir",
         type=Path,
         default=None,
-        help="Optional directory for model artifacts (defaults to canonical backend/models paths, or a temp dir in --smoke-test).",
+        help="Optional directory for model artifacts (defaults to canonical models/live paths, or a temp dir in --smoke-test).",
     )
     parser.add_argument(
         "--smoke-test",
         action="store_true",
-        help="Run offline training + validation against a deterministic synthetic dataset in an isolated directory.",
+        help="Run offline training + validation against a deterministic synthetic dataset.",
     )
     parser.add_argument(
         "--verify-contracts",
         action="store_true",
         help="Verify MIG-15/MIG-16 empty, sparse, missing-timestamp, and multi-scope input contracts on all 3 models.",
     )
+    parser.add_argument(
+        "--provenance-mode",
+        choices=("validated_model_artifact", "synthetic_demo_baseline"),
+        default=None,
+        help="Explicit artifact provenance mode (defaults to synthetic_demo_baseline when materializing --smoke-test --output-dir, else validated_model_artifact).",
+    )
     args = parser.parse_args(argv)
 
     if args.smoke_test:
         gold_df, silver_long_df = _build_synthetic_frames()
         if args.output_dir is not None:
+            effective_provenance = args.provenance_mode or "synthetic_demo_baseline"
             manifest = run_training_pipeline(
                 gold_df=gold_df,
                 silver_long_df=silver_long_df,
                 output_dir=args.output_dir,
                 verify_contracts=args.verify_contracts,
+                provenance_mode=effective_provenance,
             )
         else:
+            effective_provenance = args.provenance_mode or "validated_model_artifact"
             with tempfile.TemporaryDirectory(prefix="dg03_smoke_") as tmp:
                 manifest = run_training_pipeline(
                     gold_df=gold_df,
                     silver_long_df=silver_long_df,
                     output_dir=Path(tmp),
                     verify_contracts=args.verify_contracts,
+                    provenance_mode=effective_provenance,
                 )
         payload: dict[str, Any] = {
             "status": "ok",
@@ -341,6 +358,8 @@ def main(argv: list[str] | None = None) -> int:
                 for name, info in manifest["models"].items()
             },
         }
+        if args.output_dir is not None:
+            payload["manifest_path"] = manifest["manifest_path"]
         if "mig15_mig16_contract_checks" in manifest:
             payload["mig15_mig16_contract_checks"] = manifest["mig15_mig16_contract_checks"]
         print(json.dumps(payload, indent=2))
@@ -351,11 +370,13 @@ def main(argv: list[str] | None = None) -> int:
 
     gold_df = pd.read_parquet(args.gold_parquet)
     silver_long_df = pd.read_parquet(args.silver_long_parquet)
+    effective_provenance = args.provenance_mode or "validated_model_artifact"
     manifest = run_training_pipeline(
         gold_df=gold_df,
         silver_long_df=silver_long_df,
         output_dir=args.output_dir,
         verify_contracts=args.verify_contracts,
+        provenance_mode=effective_provenance,
     )
     print(json.dumps({"status": "ok", "manifest_path": manifest["manifest_path"], "provenance_mode": manifest["provenance_mode"]}, indent=2))
     return 0

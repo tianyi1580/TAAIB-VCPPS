@@ -583,13 +583,40 @@ class AgenticEnforcement:
             gaps.append(GapRecord(code="QUESTION_NOT_COVERED", message="The context spine cannot answer this question.", required=True, severity="error"))
         docs = [item for item in permitted if item.source == SourceCode.RAG_DOCUMENTS]
         if docs:
-            stop = {"what", "does", "the", "this", "that", "for", "with", "from", "which", "please", "manual", "document", "procedure", "say", "unique", "scope", "isolation", "marker", "about", "how", "can", "should", "before", "after", "please", "tell"}
-            terms = {word for word in re.findall(r"[a-z0-9]+", q) if len(word) > 2 and word not in stop}
-            text = " ".join(item.summary.lower() for item in docs)
-            matched = {word for word in terms if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text)}
-            if terms and len(matched) < min(2, len(terms)):
-                gaps.append(GapRecord(code="QUESTION_NOT_COVERED", source=SourceCode.RAG_DOCUMENTS,
-                    message="Retrieved passages do not establish coverage of the question.", required=True, severity="error"))
+            is_meta_sources_question = bool(re.search(r"\bwhat sources should be used\b", q))
+            has_operational_sources = bool(returned - {SourceCode.AAS, SourceCode.RAG_DOCUMENTS})
+            if not is_meta_sources_question:
+                base_stop = {
+                    "what", "does", "the", "this", "that", "for", "with", "from", "which", "please",
+                    "manual", "document", "procedure", "say", "unique", "scope", "isolation", "marker",
+                    "about", "how", "can", "should", "before", "after", "tell",
+                }
+                if not has_operational_sources:
+                    terms = {word for word in re.findall(r"[a-z0-9]+", q) if len(word) > 2 and word not in base_stop}
+                    text = " ".join(item.summary.lower() for item in docs)
+                    matched = {word for word in terms if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text)}
+                    if terms and len(matched) < min(2, len(terms)):
+                        gaps.append(GapRecord(code="QUESTION_NOT_COVERED", source=SourceCode.RAG_DOCUMENTS,
+                            message="Retrieved passages do not establish coverage of the question.", required=True, severity="error"))
+                else:
+                    multi_stop = base_stop | {
+                        "selected", "current", "vcpps", "line", "asset", "question", "sources", "used",
+                        "most", "strongly", "observed", "relate", "relating", "require", "supports",
+                    }
+                    terms = {word for word in re.findall(r"[a-z0-9]+", q) if len(word) > 2 and word not in multi_stop}
+                    combined_text = " ".join(
+                        f"{item.summary} {item.capability} {item.structured_data.get('doc_title', '')}".lower()
+                        for item in permitted
+                    )
+                    matched = {
+                        word
+                        for word in terms
+                        if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", combined_text)
+                        or (len(word) >= 5 and word[:5] in combined_text)
+                    }
+                    if terms and not matched:
+                        gaps.append(GapRecord(code="QUESTION_NOT_COVERED", source=SourceCode.RAG_DOCUMENTS,
+                            message="Retrieved multi-source evidence does not establish coverage of the question.", required=True, severity="error"))
             target = re.search(r"(?:marker|procedure|manual|status) for (.+?)[?.!]*$", q)
             if target:
                 named = target.group(1).strip("?.! ")

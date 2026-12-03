@@ -1,25 +1,25 @@
 # Baseline audit checklist
 
-Source/confirmed topology mapping is recorded in [the canonical audit](../../../docu/baseline-audit.md). Checked means identified in source, not deployed acceptance.
+Source and confirmed topology mapping are recorded in [the canonical audit](../../../docu/baseline-audit.md) (reconciled with the 31 October code trace in `docs/rag-track1/sprint2/baseline-audit-reconciliation.md`). Checked means verified in source and local tests, not deployed production acceptance.
 
-- [x] Entrypoints and deployed-versus-planned topology distinguished.
-- [x] Director: ws-c `AgenticDirector.plan_sources`; existing legacy workflow unchanged.
-- [x] Buckets: ws-c service-owned store; legacy memory and planned persistent workbench records distinguished.
-- [x] Booster: ws-c `PromptPackageBuilder`, bounded workbench packet.
-- [x] Helpers: `HelpersRegistry`; existing Helpers dispatches Seed source adapters once and validates normalization/scope.
-- [x] Helpers_Utils: `AgenticHelpersUtils`; scope validation.
-- [x] Enforcement: `AgenticEnforcement`, pre-answer gate and separate post-answer citation check.
-- [x] StoryGame: existing `AgenticStoryGame`/private LLM answer path, B-03 compatible compose route.
-- [x] Mongo registry/card/job/replay/bucket schemas and bootstrap indexes documented.
-- [x] Qdrant actual collection/model/dimension and mandatory governance filters documented.
-- [x] A/T/D/R/E interfaces and gaps identified.
-- [x] Vue context ownership, read-only workflow binding and selected run identified.
-- [x] Actual `WsASecurity` factory binding and stored-scope replay tests identified.
-- [x] License inventory artifact and unresolved license review status identified.
-- [ ] Tiemac Q-16 review and approved Database VM credentials.
-- [ ] Real service provisioning and scoped client-document ingestion.
-- [ ] Hosted CI, unresolved security/dependency findings and credential rotation evidence.
-- [ ] V-03 real-binding review, deployed ingress/isolation and regression captures.
-- [ ] Authoritative AAS hierarchy and throughput acceptance ownership confirmed.
+- [x] Entrypoints (`ws-a`, `ws-a` worker, `ws-b`, `ws-c`, `ws-d`, `embeddings`) and deployed-versus-planned topology distinguished.
+- [x] Separate seven-module boundaries documented (`ws-c` `Agentic*` vs `ws-d` legacy `/rag/retrieve` & `/rag/plan`; GenAI Assistant calls `ws-c` `/agentic/*`).
+- [x] Director: `ws-c` `AgenticDirector.plan_sources` (`100/100` matrix agreement); existing legacy workflow unchanged (`12/12` `W-05` goldens).
+- [x] Buckets: `ws-c` service-owned store; legacy in-memory jobs and scoped Workbench handles (`retain_workbench`) distinguished.
+- [x] Booster: `ws-c` `PromptPackageBuilder.build_workbench_packet`, compact multi-source packet with `/tokenize` + UTF-8 fallback budget.
+- [x] Helpers & Helpers_Utils: `HelpersRegistry` + `AgenticHelpersUtils` dispatch scoped `A`/`T`/`D`/`R`/`E` adapters once and validate scope.
+- [x] Enforcement: `AgenticEnforcement` pre-answer scope/freshness/coverage gate and post-answer citation + ERP evidence-use gate.
+- [x] StoryGame: `AgenticStoryGame.compose_grounded_answer` (`grounded-answer-v1`, bounded `<850`-char cited replies for 512-token endpoint, extractive fallback).
+- [x] Mongo registry/card/job/replay/bucket schemas, `vcpps` DB separation guards, and `bootstrap-knowledge.js` documented; 16 Nov `Q-03` Tenant Admin + ERP approval authority recorded.
+- [x] Qdrant collection (`rag_chunks__bge_small_en_v1_5__384`), `BAAI/bge-small-en-v1.5` 384-d embeddings, and mandatory scope/approval filters documented.
+- [x] Source bindings verified in code: `A` (`ws-a` + catalog names), `T` (`WsATelemetryAdapter` saved window), `D` (`SavedRunDescriptiveAdapter` + `DG-02`/`DG-03`), `R` (`ws-d` `QdrantMongoRepository` + optional `rag-ocr` `55810a7` + platform approval sync `91a4ef6`), and `E` (`ErpSource5Adapter` contract 1.1, disabled until `Q-07`).
+- [x] Vue SPA state ownership (`App.vue`, no `vue-router`, `dashboard.ts`, `useGenAi.ts`, read-only `hostContext.ts`) documented.
+- [x] `WsASecurity` factory binding, legacy `POST /rag/query` host-context authorization (`L-01`, `56fda20`/`b28203f`), `CP05 §9` production startup fail-fast switches, `QA-1` scoped isolation (`8aa0e6a`), `QA-2` source-failure verification (`5e6b709`), and stored-scope replay isolation (`200`/`403`) verified.
+- [x] Hosted GitLab CI `test` stage passing on instance runners (`c82bd9e`, `9ebb3f2`, `db8d9df`) and `45/45` component licenses verified (`0` `UNKNOWN`).
+- [ ] Tiemac `Q-16` review and approved Database VM scoped credentials before persistent MongoDB / Qdrant activation.
+- [ ] Tiemac `Q-07` live ERP runtime `X-API-Key` / `deploymentCode` proof and Marek `Q-18` WebServerVM `/app/models/live/` check.
+- [ ] `V-03` client review sign-off, deployed `?strict=true` listing (`Q-20`), real client-document ingestion, and live `main` deployment (`DEP-01`).
+- [ ] Platform-wide compose credential rotation (`39` legacy compose matches after `main` `31b861b`/`72aff16`) and `ws-d` pinned dependency upgrades.
+- [ ] Final deployed UI smoke captures (login, AAS, subscription, hierarchy, throughput) for `QA-4`.
 
-Qdrant/embeddings/rag-ingest were absent from confirmed deployment. Do not check these items off from source code or local fixture reports.
+`qdrant`, `embeddings`, and `rag-ingest` remain absent from root `docker-compose.yml` until `Q-16` closes (`L-01` code gate is closed on `ws-b`).

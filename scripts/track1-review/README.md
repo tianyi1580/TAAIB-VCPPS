@@ -1,6 +1,6 @@
 # Workbench integration review and reproduction
 
-This branch is an unmerged compatibility extension. No client provisioning, data ingestion, message sending or deployment is performed by these review tools. Local results are in [verification.md](verification.md); remaining gates are in [release-blockers.md](release-blockers.md).
+This branch is an unmerged compatibility extension synced with `main` (`ec61390`) and `georgia-tech/production` (`390cc2f`). No client provisioning, data ingestion, message sending or deployment is performed by these review tools. Local results are in [verification.md](verification.md), the November 19 check-in & demo package is in [nov19-checkin-package.md](nov19-checkin-package.md), the deployment/rollback runbook is in [dep01-deployment-and-rollback-checklist.md](dep01-deployment-and-rollback-checklist.md), and remaining gates are in [release-blockers.md](release-blockers.md).
 
 ## Runtime path
 
@@ -32,10 +32,10 @@ D resolves `ContextSpine.run_id` to an authorized saved contract, then reads `/a
 - ws-b: `WS_C_BASE_URL=http://ws-c:8002`, `WS_A_BASE_URL=http://ws-a:8000`.
 - ws-c Dockerfile installs Seed contracts and copies the shared source bindings. In source execution, the same JSON is read from its repository location; override with `WORKBENCH_SOURCE_BINDINGS_FILE` if necessary.
 - Source URL overrides and `TAAIB_SOURCE_CAPABILITY_BINDINGS_JSON` are applied in ws-c. Existing A/R defaults remain in the shared bindings JSON. T/E remain unconfigured until their owning integrations supply reviewed bindings.
-- `WORKBENCH_EVIDENCE_TOKEN_BUDGET=4096`. If ws-c `EMBEDDINGS_URL` is configured, Booster uses its `/tokenize`; on tokenizer failure it rebuilds the packet under a conservative UTF-8 byte budget and labels the unit honestly. This is an evidence budget, not a promise about the full LLM context window.
+- `WORKBENCH_EVIDENCE_TOKEN_BUDGET=4096`. If ws-c `EMBEDDINGS_URL` is configured, Booster (`PromptPackageBuilder.build_workbench_packet`) calls its `/tokenize` endpoint; on tokenizer failure or when `EMBEDDINGS_URL` is unset, it compacts envelope metadata and measures against `WORKBENCH_EVIDENCE_BYTE_BUDGET` (default `24576` UTF-8 bytes) and labels the unit honestly. StoryGame (`grounded-answer-v1`) bounds replies to at most 4 short sentences (`< 850` chars) so Tiemac's ~512-token endpoint never truncates mid-citation.
 - `LLM_VERIFY_TLS=true` controls the existing LLM call. Workbench source TLS must also remain verified.
 - Set `TAAIB_WORKBENCH_ENVIRONMENT=production` in ws-b to make a failed mount or any unset/false `CP05 §9` security switch (`TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER`, `TAAIB_WORKBENCH_VERIFY_TLS`) a fail-closed startup error (`assert_production_security_switches`). Factory identity/context checks are always required, and the legacy unbound `workbench_bindings/identity.py` fallback has been removed.
-- `SavedRunDescriptiveAdapter` (`D`) stamps `freshness_status` (`fresh` vs `stale` against `TAAIB_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS`, default `86400`s) and supports strict stale rejection (`TAAIB_DESCRIPTIVE_REJECT_STALE=true` -> `D_SAVED_RUN_STALE`). Offline model training (`scripts/train_descriptive_models.py --smoke-test --verify-contracts`) validates 15 `MIG-15`/`MIG-16` empty, sparse, missing-timestamp, and multi-scope input contracts across Anomaly, PdM, and Forecasting.
+- `SavedRunDescriptiveAdapter` (`D`) stamps `freshness_status` (`fresh` vs `stale` against `TAAIB_DESCRIPTIVE_FRESHNESS_LIMIT_SECONDS`, default `86400`s) and supports strict stale rejection (`TAAIB_DESCRIPTIVE_REJECT_STALE=true` -> `D_SAVED_RUN_STALE`). Set `TAAIB_MODELS_LIVE_DIR` to point `ws-a` / `ws-a-worker` at canonical `{anomaly,pdm,forecast}/{trained_model.pkl,scaler.pkl}` artifacts. Offline model training (`scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir models/live`) validates 15 `MIG-15`/`MIG-16` empty, sparse, missing-timestamp, and multi-scope input contracts and stamps `synthetic_demo_baseline` on synthetic demo artifacts (reserving `validated_model_artifact` for real Gold/Silver parquet inputs).
 - Set `TAAIB_RELEASE_VERSION` on ws-a and the corresponding `TAAIB_WORKBENCH_RELEASE_VERSION` on ws-b to the reviewed release label. `/intelligence/health` forwards ws-a's additive release field; default `unreleased` never claims a deployment release.
 - Replay and workbench Buckets: `TAAIB_WORKBENCH_AUDIT_STORE=mongo`, `TAAIB_WORKBENCH_MONGO_DATABASE=plant_knowledge`, service-specific `TAAIB_WORKBENCH_MONGO_URI` credentials. Bootstrap indexes/validators after review; ordinary ingestion sync no longer creates Mongo indexes or requires index-administrator privileges.
 
@@ -51,7 +51,7 @@ python3.12 -m venv /tmp/track1-implementation
 
 /tmp/track1-implementation/bin/python -m pytest backend/tests
 /tmp/track1-implementation/bin/python -m pytest services/five-source-workbench/tests \
-  services/ws-b-knowledge-rag/tests services/ws-c-agentic-orchestration/tests --import-mode=importlib
+  services/ws-b-knowledge-rag/tests scripts/track1-review/tests --import-mode=importlib
 python3.12 -m venv /tmp/track1-ingest
 /tmp/track1-ingest/bin/pip install -r services/rag-ingest/requirements.txt pytest
 PYTHONPATH=services/rag-ingest /tmp/track1-ingest/bin/python -m pytest services/rag-ingest/tests
@@ -66,8 +66,9 @@ PYTHONPATH=services/embeddings /tmp/track1-wsd/bin/python -m pytest services/emb
 
 /tmp/track1-implementation/bin/python scripts/track1-regression/run.py
 /tmp/track1-implementation/bin/python scripts/track1-review/run_director_matrix.py --out-dir /tmp/track1-reports/director
-/tmp/track1-implementation/bin/python scripts/train_descriptive_models.py --smoke-test --verify-contracts
+/tmp/track1-implementation/bin/python scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir /tmp/track1-reports/models-live
 /tmp/track1-implementation/bin/python scripts/track1-review/run_five_source_e2e_check.py --out /tmp/track1-reports/five-source-e2e
+/tmp/track1-implementation/bin/python scripts/track1-review/run_nov19_demo_rehearsal.py --out /tmp/track1-reports/nov19-demo
 /tmp/track1-implementation/bin/python scripts/track1-review/run_full_matrix_execute.py --include-seed-erp-sim --out-dir /tmp/track1-reports/matrix-100-http
 /tmp/track1-implementation/bin/python scripts/track1-review/verify_tianyi_sprint3_gates.py --out-dir /tmp/track1-reports/tianyi-gates
 /tmp/track1-implementation/bin/python services/five-source-workbench/scripts/run_question_matrix.py --mode fixture --out-dir /tmp/track1-reports/matrix

@@ -600,3 +600,132 @@ def test_bucket_store_retains_scoped_handles_and_rejects_cross_scope_reuse(monke
     monkeypatch.setenv('TAAIB_WORKBENCH_MONGO_DATABASE', 'vcpps')
     with pytest.raises(ValueError, match='Invalid workbench persistence configuration'):
         store.retain_workbench('corr-2', [env_a], ctx_a)
+
+
+def test_four_source_booster_packet_compacts_envelopes_and_supports_tokenizer_fallback(monkeypatch):
+    from backend.app.rag.agentic_booster import PromptPackageBuilder
+    from taaib_workbench.domain.models import Citation, ContextSpine, EvidenceEnvelope, QueryRequest
+
+    ctx = ContextSpine(tenant_id='tenant-a', vcpps_id='line-a', run_id='run-a')
+    req = QueryRequest(question='Which constraint is limiting the selected vCPPS most strongly?', context=ctx)
+    envelopes = []
+    for idx in range(18):
+        source = [SourceCode.AAS, SourceCode.TELEMETRY, SourceCode.DESCRIPTIVE_AI, SourceCode.RAG_DOCUMENTS][idx % 4]
+        envelopes.append(
+            EvidenceEnvelope(
+                evidence_id=f'ev-{idx}',
+                correlation_id='corr-4src',
+                source=source,
+                capability='search' if source == SourceCode.RAG_DOCUMENTS else 'read',
+                context=ctx,
+                source_ref=f'ref-{idx}',
+                source_record_id=f'rec-{idx}',
+                summary='Operating limit and thermal variance observation across packaging line. ' * 4,
+                citations=[
+                    Citation(
+                        label=f'Doc {idx}',
+                        source_ref=f'ref-{idx}',
+                        page=1 + (idx % 4),
+                        bbox=[36.0, 100.0, 540.0, 240.0],
+                    )
+                ],
+                raw_reference='x' * 600,
+                structured_data={
+                    'doc_title': 'Operating Manual',
+                    'provenance_modes': {'forecasting': 'runtime_trained_baseline'},
+                    'unused_large_nested': {'payload': 'y' * 600},
+                },
+            )
+        )
+    # Even under the earlier 16 KB byte limit, 18 multi-source envelopes now fit cleanly.
+    monkeypatch.setenv('WORKBENCH_EVIDENCE_BYTE_BUDGET', '16384')
+    packet = PromptPackageBuilder.build_workbench_packet(req, envelopes)
+    assert packet['omitted_evidence_ids'] == []
+    assert len(packet['evidence']) == 18
+    assert packet['budget_unit'] == 'utf8_bytes'
+
+    # Configured tokenizer supplies token counts; tokenizer failure falls back safely to utf8_bytes.
+    tok_packet = PromptPackageBuilder.build_workbench_packet(req, envelopes, token_counter=lambda txt: len(txt.split()))
+    assert tok_packet['budget_unit'] == 'tokens'
+    assert tok_packet['omitted_evidence_ids'] == []
+
+    def _broken_tokenizer(_txt: str) -> int:
+        raise RuntimeError('tokenizer unreachable')
+
+    fallback_packet = PromptPackageBuilder.build_workbench_packet(req, envelopes, token_counter=_broken_tokenizer)
+    assert fallback_packet['budget_unit'] == 'utf8_bytes'
+    assert fallback_packet['omitted_evidence_ids'] == []
+
+
+def test_enforcement_allows_q037_and_q093_multi_source_while_blocking_ar_out_of_scope():
+    from backend.app.rag.agentic_enforcement import AgenticEnforcement
+    from taaib_workbench.domain.enums import EligibilityState
+    from taaib_workbench.domain.models import ContextSpine, EvidenceEnvelope, QueryRequest, SourceDecision, SourcePlan
+
+    enforcement = AgenticEnforcement()
+    ctx = ContextSpine(tenant_id='tenant-a', vcpps_id='line-01', run_id='run-a')
+
+    def _env(eid: str, src: SourceCode, cap: str, summary: str) -> EvidenceEnvelope:
+        return EvidenceEnvelope(
+            evidence_id=eid,
+            correlation_id='corr-enf',
+            source=src,
+            capability=cap,
+            context=ctx,
+            source_ref=f'{src.value}:{eid}',
+            source_record_id=eid,
+            summary=summary,
+            approval_status='approved' if src == SourceCode.RAG_DOCUMENTS else None,
+            structured_data={'status': 'active', 'doc_title': 'Operating Manual'} if src == SourceCode.RAG_DOCUMENTS else {},
+        )
+
+    plan_4 = SourcePlan(
+        intent_class='root_cause',
+        decisions=[
+            SourceDecision(
+                source=s,
+                eligible=EligibilityState.ELIGIBLE,
+                selected=True,
+                required=True,
+                capability='search',
+                reason_code='TEST',
+                rationale='test',
+            )
+            for s in (SourceCode.AAS, SourceCode.TELEMETRY, SourceCode.DESCRIPTIVE_AI, SourceCode.RAG_DOCUMENTS)
+        ],
+    )
+    items_4 = [
+        _env('a1', SourceCode.AAS, 'describe_context', 'Amber Carton Line line-01 context.'),
+        _env('t1', SourceCode.TELEMETRY, 'get_latest_window', 'Seal temperature mean 44.5 max 48.6 over saved window.'),
+        _env('d1', SourceCode.DESCRIPTIVE_AI, 'rank_constraints', 'Saved descriptive run: throughput forecast decreasing.'),
+        _env('r1', SourceCode.RAG_DOCUMENTS, 'search', 'The training profile permits at most 18 virtual packs per minute.'),
+    ]
+    for q in (
+        'Which constraint is limiting the selected vCPPS most strongly?',
+        'What sources should be used for a root-cause question?',
+    ):
+        _, gaps, _ = enforcement.evaluate_workbench(QueryRequest(question=q, context=ctx), plan_4, items_4)
+        assert not any(g.code == 'QUESTION_NOT_COVERED' for g in gaps), (q, gaps)
+
+    plan_ar = SourcePlan(
+        intent_class='manual_lookup',
+        decisions=[
+            SourceDecision(
+                source=s,
+                eligible=EligibilityState.ELIGIBLE,
+                selected=True,
+                required=True,
+                capability='search',
+                reason_code='TEST',
+                rationale='test',
+            )
+            for s in (SourceCode.AAS, SourceCode.RAG_DOCUMENTS)
+        ],
+    )
+    _, oos_gaps, _ = enforcement.evaluate_workbench(
+        QueryRequest(question='What dividend did the fictional holding company declare in 2037?', context=ctx),
+        plan_ar,
+        [items_4[0], items_4[3]],
+    )
+    assert any(g.code == 'QUESTION_NOT_COVERED' for g in oos_gaps)
+

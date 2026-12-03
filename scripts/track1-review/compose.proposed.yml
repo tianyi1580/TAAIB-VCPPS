@@ -27,5 +27,20 @@ services:
       EMBEDDINGS_URL: http://embeddings:8080
       EMBEDDING_DIM: '384'
     restart: 'no'
+  # Review-gated persistent live model volume overlay for ws-a & ws-a-worker (DG-03 / Q-18).
+  # Apply only after Marek confirms existing /app/models/live contents and Tiemac approves the volume.
+  ws-a:
+    profiles: [track1-reviewed]
+    environment:
+      TAAIB_MODELS_LIVE_DIR: /app/models/live
+    volumes:
+      - track1_live_models:/app/models/live:ro
+  ws-a-worker:
+    profiles: [track1-reviewed]
+    environment:
+      TAAIB_MODELS_LIVE_DIR: /app/models/live
+    volumes:
+      - track1_live_models:/app/models/live:ro
 volumes:
   track1_qdrant_storage:
+  track1_live_models:

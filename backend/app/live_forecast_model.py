@@ -17,13 +17,48 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODEL_DIR = _REPO_ROOT / "models" / "live" / "forecast"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "models" / "live" / "forecast"
+_MODEL_DIR = _DEFAULT_MODEL_DIR
 _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "forecast_results.csv"
 _BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
 _BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+
+
+def _active_model_paths() -> Dict[str, Path]:
+    if _MODEL_DIR != _DEFAULT_MODEL_DIR or _MODEL_PATH != (_DEFAULT_MODEL_DIR / "trained_model.pkl"):
+        return {
+            "dir": _MODEL_DIR,
+            "model": _MODEL_PATH,
+            "scaler": _SCALER_PATH,
+            "metrics": _METRICS_PATH,
+            "results": _RESULTS_PATH,
+            "backtest_rows": _BACKTEST_ROWS_PATH,
+            "backtest_report": _BACKTEST_REPORT_PATH,
+        }
+    env_root = (os.getenv("TAAIB_MODELS_LIVE_DIR") or "").strip()
+    if env_root:
+        base = Path(env_root).expanduser() / "forecast"
+        return {
+            "dir": base,
+            "model": base / "trained_model.pkl",
+            "scaler": base / "scaler.pkl",
+            "metrics": base / "evaluation_metrics.json",
+            "results": base / "forecast_results.csv",
+            "backtest_rows": base / "backtest_rows.csv",
+            "backtest_report": base / "backtest_report.json",
+        }
+    return {
+        "dir": _MODEL_DIR,
+        "model": _MODEL_PATH,
+        "scaler": _SCALER_PATH,
+        "metrics": _METRICS_PATH,
+        "results": _RESULTS_PATH,
+        "backtest_rows": _BACKTEST_ROWS_PATH,
+        "backtest_report": _BACKTEST_REPORT_PATH,
+    }
 
 _META_COLUMNS = {
     "tenant_id",
@@ -77,11 +112,12 @@ def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
 
 
 def live_forecast_model_exists() -> bool:
-    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+    paths = _active_model_paths()
+    return paths["model"].exists() and paths["scaler"].exists()
 
 
 def _ensure_dir() -> None:
-    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    _active_model_paths()["dir"].mkdir(parents=True, exist_ok=True)
 
 
 def _resolve_target_column(df: pd.DataFrame) -> tuple[str, str]:
@@ -664,7 +700,7 @@ def train_live_forecast_model(
     *,
     provenance_mode: str = "runtime_trained_baseline",
 ) -> Dict[str, Any]:
-    if provenance_mode not in {"runtime_trained_baseline", "validated_model_artifact"}:
+    if provenance_mode not in {"runtime_trained_baseline", "validated_model_artifact", "synthetic_demo_baseline"}:
         raise ValueError(f"Unsupported forecast provenance_mode: {provenance_mode}")
     _ensure_dir()
     df, target_col, target_mode = _build_training_frame(gold_df)
@@ -895,26 +931,28 @@ def train_live_forecast_model(
             "selected_beats_rolling_on_test": bool(rmse <= baseline_roll_rmse + 1e-9),
         },
     }
-    joblib.dump(model_bundle, _MODEL_PATH)
+    paths = _active_model_paths()
+    joblib.dump(model_bundle, paths["model"])
     joblib.dump(
         {
+            "provenance_mode": provenance_mode,
             "feature_columns": feature_cols,
             "strategy": best_strategy,
             "target_column": target_col,
             "target_mode": target_mode,
         },
-        _SCALER_PATH,
+        paths["scaler"],
     )
 
     results = test_df.copy()
     results["actual"] = y_test
     results["predicted"] = pred_test
     results["residual"] = results["actual"] - results["predicted"]
-    results.to_csv(_RESULTS_PATH, index=False)
+    results.to_csv(paths["results"], index=False)
 
     backtest_rows, backtest_report = _backtest_report_rows(results)
-    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
-    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    backtest_rows.to_csv(paths["backtest_rows"], index=False)
+    paths["backtest_report"].write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
 
     metrics = {
         "RMSE": round(rmse, 6),
@@ -939,7 +977,7 @@ def train_live_forecast_model(
         "scope_validation_status": scope_status,
         "split_strategy": "chronological_time_split",
     }
-    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    paths["metrics"].write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     return metrics
 
 
@@ -947,6 +985,8 @@ def _forecast_provenance_label(provenance_mode: str) -> str:
     normalized = str(provenance_mode or "").strip().lower()
     if normalized == "validated_model_artifact":
         return "Validated model artifact"
+    if normalized == "synthetic_demo_baseline":
+        return "Synthetic demo model artifact (unvalidated)"
     if normalized == "runtime_trained_baseline":
         return "Runtime-trained baseline (unvalidated)"
     if normalized == "rule_based_heuristic":
@@ -1041,7 +1081,8 @@ def score_live_forecast_frame(
             }
         train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
 
-    bundle = joblib.load(_MODEL_PATH)
+    paths = _active_model_paths()
+    bundle = joblib.load(paths["model"])
     needs_retrain, retrain_reason = _bundle_needs_retrain(bundle, feature_df, target_col)
     bundle_provenance = str(bundle.get("provenance_mode") or "runtime_trained_baseline")
     if require_validated and (bundle_provenance != "validated_model_artifact" or needs_retrain):
@@ -1064,7 +1105,7 @@ def score_live_forecast_frame(
     retrain_metrics: Optional[Dict[str, Any]] = None
     if needs_retrain:
         retrain_metrics = train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
-        bundle = joblib.load(_MODEL_PATH)
+        bundle = joblib.load(paths["model"])
         retrained = True
         logger.info("Live forecast model auto-retrained before scoring: reason=%s metrics=%s", retrain_reason, retrain_metrics)
 
@@ -1199,12 +1240,12 @@ def score_live_forecast_frame(
         "reliabilityFactors": reliability_factors,
         "futureForecast": future_df.to_dict(orient="records"),
         "artifactPaths": {
-            "trainedModel": str(_MODEL_PATH),
-            "scaler": str(_SCALER_PATH),
-            "metrics": str(_METRICS_PATH),
-            "results": str(_RESULTS_PATH),
-            "backtestRows": str(_BACKTEST_ROWS_PATH),
-            "backtestReport": str(_BACKTEST_REPORT_PATH),
+            "trainedModel": str(paths["model"]),
+            "scaler": str(paths["scaler"]),
+            "metrics": str(paths["metrics"]),
+            "results": str(paths["results"]),
+            "backtestRows": str(paths["backtest_rows"]),
+            "backtestReport": str(paths["backtest_report"]),
         },
     }
     return df, summary

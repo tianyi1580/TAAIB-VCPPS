@@ -11,7 +11,7 @@ python,backend/requirements.txt,requests,requests,2.32.5,License :: OSI Approved
 python,backend/requirements.txt,httpx,"httpx>=0.27,<1",0.27.0,BSD-3-Clause,review metadata
 python,backend/requirements.txt,pyarrow,pyarrow,24.0.0,Apache-2.0,review metadata
 python,backend/requirements.txt,fastparquet,fastparquet,not installed,Apache-2.0,upstream pypi/github verified (dask/fastparquet)
-python,backend/requirements.txt,pyspark,pyspark,not installed,Apache-2.0,upstream pypi/apache verified (apache/spark)
+python,backend/requirements.txt,pyspark,pyspark==4.1.1,not installed,Apache-2.0,upstream pypi/apache verified (apache/spark)
 python,services/embeddings/requirements.txt,fastapi,fastapi==0.104.1,0.111.0,License :: OSI Approved :: MIT License,review metadata
 python,services/embeddings/requirements.txt,uvicorn,uvicorn==0.24.0,0.30.1,BSD-3-Clause,review metadata
 python,services/embeddings/requirements.txt,pydantic,pydantic==2.5.0,2.12.5,MIT,review metadata
@@ -20,6 +20,7 @@ python,services/embeddings/requirements.txt,transformers,transformers==4.46.3,5.
 python,services/embeddings/requirements.txt,huggingface-hub,huggingface-hub==0.26.2,1.11.0,License :: OSI Approved :: Apache Software License,review metadata
 python,services/rag-ingest/requirements.txt,opendataloader-pdf,opendataloader-pdf==2.5.12,not installed,Apache-2.0,upstream pypi/github verified (opendataloader-project/opendataloader-pdf)
 python,services/rag-ingest/requirements.txt,pymongo,pymongo==4.6.0,not installed,Apache-2.0,upstream pypi/github verified (mongodb/mongo-python-driver)
+python,services/rag-ocr/requirements.txt,opendataloader-pdf,opendataloader-pdf[hybrid]==2.5.12,not installed,Apache-2.0,upstream pypi/github verified (opendataloader-project/opendataloader-pdf)
 python,services/ws-b-knowledge-rag/requirements.txt,fastapi,fastapi,0.111.0,License :: OSI Approved :: MIT License,review metadata
 python,services/ws-b-knowledge-rag/requirements.txt,uvicorn,uvicorn[standard],0.30.1,BSD-3-Clause,review metadata
 python,services/ws-b-knowledge-rag/requirements.txt,httpx,httpx>=0.27.0,0.27.0,BSD-3-Clause,review metadata

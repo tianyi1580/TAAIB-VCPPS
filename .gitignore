@@ -80,3 +80,6 @@ __pycache__/
 *.class
 .pytest_cache/
 regression-output/
+
+# Locally generated DG-03 model artifacts (mounted or generated on-demand)
+/models/live/

@@ -237,6 +237,10 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
             output_dir=Path(tmp),
             verify_contracts=True,
         )
+        canonical_pkls_exist = all(
+            (Path(tmp) / sub / "trained_model.pkl").exists() and (Path(tmp) / sub / "scaler.pkl").exists()
+            for sub in ("anomaly", "pdm", "forecast")
+        )
 
     passed = (
         units_4h == 400.0
@@ -246,6 +250,7 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
         and grasp_unavail["status"] == "unavailable"
         and grasp_unavail["policy_candidates"] == []
         and manifest["provenance_mode"] == "validated_model_artifact"
+        and canonical_pkls_exist
         and manifest["mig15_mig16_contract_checks"]["passed"] is True
         and manifest["mig15_mig16_contract_checks"]["checked_cases"] == 15
     )
