@@ -1,6 +1,6 @@
 # QA-3 & Stretch S2 Matrix Report (Handoff §3.1 #9)
 
-**Owner:** Tianyi Ma | **Reconciled Commit:** `5a9071c3e3f6e2a033e15c113c98322ede041ff8` (`georgia-tech/production` `390cc2f` + `main` `ec61390` + Sprint 3 reconciliation)  
+**Owner:** Tianyi Ma | **Reconciled Commit:** `35342d7c47fbe63f31048c15c3c065f6ce140a2e` (`georgia-tech/production` `390cc2f` + `main` `ec61390` + Sprint 3 / final handoff reconciliation)  
 **Evidence Scope:** Reproducible local HTTP service execution (`ws-b -> ws-c -> ws-d` + `ws-a` saved-run/telemetry contracts + stand-in LLM, plus November 12/19 local stack runs against Tiemac's Ministral 14B endpoint). Not a deployed production run (`Q-12` and `Q-07` remain open).
 
 ---

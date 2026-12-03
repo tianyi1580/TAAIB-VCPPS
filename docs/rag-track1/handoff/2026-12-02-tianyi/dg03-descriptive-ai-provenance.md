@@ -1,7 +1,7 @@
 # Descriptive AI, GRASP+RL & Throughput Provenance Report (Acceptance Area #4 / `DG-01`–`DG-03`)
 
 **Owners:** Tianyi Ma, Keyang (Niki) Lyu (audit first pass with Bohan Zhang)  
-**Reconciled Commit:** `5a9071c3e3f6e2a033e15c113c98322ede041ff8`
+**Reconciled Commit:** `35342d7c47fbe63f31048c15c3c065f6ce140a2e`
 
 ---
 
@@ -19,7 +19,7 @@
 
 ## 2. `DG-03` Offline Model Trainer & `15/15` `MIG-15/MIG-16` Contract Verification
 
-Command executed on `5a9071c`:
+Command executed on `35342d7` (`0` `ConvergenceWarning`s across all target scales via causal `t=0` lag padding and `TransformedTargetRegressor(StandardScaler())`, enforced in CI via `-W error::sklearn.exceptions.ConvergenceWarning`):
 
 ```sh
 PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py \

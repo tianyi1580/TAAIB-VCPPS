@@ -1,14 +1,14 @@
 # DEP-01 Deployment, Rollback, Security & License Notes (Handoff §3.1 #1, #2, #5, #13)
 
 **Owners:** Tianyi Ma, Keyang (Niki) Lyu  
-**Reconciled Commit:** `5a9071c3e3f6e2a033e15c113c98322ede041ff8` (`georgia-tech/production` `390cc2f` + `main` `ec61390`)  
+**Reconciled Commit:** `35342d7c47fbe63f31048c15c3c065f6ce140a2e` (`georgia-tech/production` `390cc2f` + `main` `ec61390`)  
 **Canonical Repo Files:** `scripts/track1-review/dep01-deployment-and-rollback-checklist.md`, `scripts/track1-review/compose.proposed.yml`, `scripts/track1-review/bootstrap-knowledge.js`, `docu/baseline-audit.md`, `scripts/track1-review/license-inventory.csv`
 
 ---
 
 ## 1. Release Readiness & Pre-Merge Gate Status (`DEP-01` / Kickoff p.80 #1)
 
-| Gate | Requirement | Status on `5a9071c` |
+| Gate | Requirement | Status on `35342d7` |
 | --- | --- | --- |
 | **`G-SYNC` (`main` reconciliation)** | Clean merge with latest `main` (`ec61390`), `12/12` `W-05` goldens, green CI `test` stage | **Complete** (`0` tracked `frontend/dist` conflicts; `.gitlab/ci/branch-sync.yml` preserved) |
 | **`CP05 §9` Fail-Closed Startup** | `TAAIB_WORKBENCH_ENVIRONMENT=production` aborts startup if `/rag/workbench` mount fails or any of `REQUIRE_HOST_IDENTITY`, `REQUIRE_CONTEXT_AUTHORIZER`, `VERIFY_TLS` is unset/false | **Complete & tested** (`assert_production_security_switches`, dead `identity.py` fallback removed) |
@@ -45,9 +45,9 @@
 
 ## 3. Security, Dependency & Open-Source License Posture (Handoff §3.1 #13)
 
-| Check | Result on `5a9071c` | Notes / Disposition |
+| Check | Result on `35342d7` | Notes / Disposition |
 | --- | --- | --- |
-| **Application Secret Scan (`scripts/security_scan.py`)** | **PASS (`448` files, `0` findings)** | Scans `backend/`, `services/`, `frontend/src/`, `pipelines/`, `scripts/`, `intelligence/`, and `.gitlab-ci.yml`. Hard-coded LLM URLs/tokens removed (`W-02`). |
+| **Application Secret Scan (`scripts/security_scan.py`)** | **PASS (`450` files, `0` findings)** | Scans `backend/`, `services/`, `frontend/src/`, `pipelines/`, `scripts/`, `intelligence/`, and `.gitlab-ci.yml`. Hard-coded LLM URLs/tokens removed (`W-02`). |
 | **Compose Credential Scan (`--include-compose`)** | **`39` inherited matches** (down from `52` after `main` `31b861b`/`72aff16`) | Pre-existing platform compose literals outside Track 1 scope; tracked in `release-blockers.md` for platform admin rotation. |
 | **Read-Only Source & TLS Enforcement** | **PASS** | Zero plant, BaSyx, PLC, or ERP business write routes (`PUT`/`PATCH`/`DELETE` absent; only governed ERP `rag-audit`/`usage` callbacks and Tenant Admin platform `ai-approval` pass-through). TLS verification enforced on both source HTTP and LLM HTTP without insecure retry. |
 | **Frontend Runtime Audit (`npm audit --omit=dev`)** | **`0` vulnerabilities** | Enforced in `.gitlab-ci.yml` `test:frontend`. (`5` dev-only Vite/esbuild toolchain advisories do not ship in the static Nginx bundle.) |

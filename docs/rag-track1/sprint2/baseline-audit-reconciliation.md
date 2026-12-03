@@ -66,7 +66,7 @@ On 12 November a rebase onto Tianyi's commits made both files conflict. Tianyi's
 ## What is left to decide
 
 1. **Tianyi (Done, reconciled on `5a9071c`):** carried the missing 31 Oct rows (`ws-d` `/rag/retrieve` & `/rag/plan` routes and per-module methods, GenAI Assistant calling `ws-c` `/agentic/*`, `ws-a` compute worker and embeddings `:8080`, Vue `App.vue`/`dashboard.ts` ownership, and inherited compose credential notes) into `docu/baseline-audit.md` and `BASELINE_AUDIT_CHECKLIST.md`.
-2. **Tianyi (Done, reconciled on `5a9071c`):** updated CI state, `T` (`WsATelemetryAdapter`), `R` (`L-01` legacy auth `b28203f`, `S3` optional `rag-ocr` `55810a7`, Tenant Admin approval sync `91a4ef6`), `E` (`Source5Adapter` `23bc095`), `45/45` SPDX licenses (`0` `UNKNOWN`), and the `main`-synced source baseline (`390cc2f` + `ec61390`) in `docu/baseline-audit.md`.
+2. **Tianyi (Done, reconciled on `5a9071c` / `35342d7`):** updated CI state, `T` (`WsATelemetryAdapter`), `R` (`L-01` legacy auth `b28203f`, `S3` optional `rag-ocr` `55810a7`, Tenant Admin approval sync `91a4ef6`), `E` (`Source5Adapter` `23bc095`), `US3`/`S6` `vcpps_states` throughput KPI, `49/49` SPDX licenses (`0` `UNKNOWN`), and the `main`-synced source baseline (`390cc2f` + `ec61390`) in `docu/baseline-audit.md`.
 3. **Bohan:** drop the `git stash` entry once `5a9071c` is merged. The copy in this folder stays.
 
 The delivery plan still says the correction is "uncommitted, for Tianyi's review"; that line now points here.

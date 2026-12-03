@@ -1,5 +1,5 @@
 {
-  "tested_commit": "add49ea87bb6edafea4d9f7a1a988fff9490fdfa",
+  "tested_commit": "35342d7c47fbe63f31048c15c3c065f6ce140a2e",
   "integration_merge_base": "df91735",
   "georgia_tech_production_base": "390cc2fe40381e05e48572d45ec50c755b379fcd",
   "main_base": "ec61390f7725f7207a73d66d7ae78d91e99bf28a",
@@ -12,7 +12,7 @@
       "main": "ec61390f7725f7207a73d66d7ae78d91e99bf28a"
     },
     "core_python": {
-      "passed": 620,
+      "passed": 621,
       "failed": 0,
       "convergence_warnings": 0
     },
@@ -29,7 +29,7 @@
     "frontend": {
       "node": "22.14.0",
       "clean_install": true,
-      "passed": 45,
+      "passed": 46,
       "build": "passed",
       "prod_audit_vulnerabilities": 0
     },
@@ -86,7 +86,9 @@
         "predictive_maintenance": "ok",
         "forecasting": "ok"
       },
-      "mig15_mig16_contract_cases_passed": 15
+      "mig15_mig16_contract_cases_passed": 15,
+      "vcpps_states_units_per_hour": 100.0,
+      "empty_window_throughput_mode": "no_data"
     },
     "criterion_8_w05_goldens_and_w01_licenses": {
       "passed": true,
@@ -131,14 +133,14 @@
   },
   "qa3_http_matrix_invariants": {},
   "source_hash_manifest": {
-    ".gitlab-ci.yml": "900624b675e2e901d42936af7be83b4031f475a187125cd95db6b423fd0f4d5c",
+    ".gitlab-ci.yml": "8834ea9fcee6ac27ffdb3a776ab5fb1a365424b98bebe3df0ca3a287c43f5a6c",
     "backend/app/agentic_service.py": "06ad97fb516a80c9bc018a231f9542bee18148135a43db6d83daae94cdaaae0b",
     "backend/app/live_anomaly_model.py": "fa9e0a1b32918ea411e3867694357f5c5e19e568008700d467a56011a96fabf2",
     "backend/app/live_forecast_model.py": "ed4e2a1818d1ed1ce819887fb1cd6637995cb26f698712f40af9a5bd5795492b",
     "backend/app/live_pdm_model.py": "7fb58fe030f4bd02df871873a3fcd73150cfdc3f97f395c934bfb3cbcc46291b",
     "backend/app/rag/agentic_booster.py": "95699784fa3a7ca0b87ea84dbc3e43429a21441e368bb18bc0fe03dff4a735cf",
     "backend/app/rag/agentic_enforcement.py": "f46a14d649b641fc8239fcc977eeda8a3b82b4c43172feb531b0398be3ce702d",
-    "backend/app/rag/agentic_storygame.py": "f51a126d69d9074f645671c34af3da2c43304c9f06bf4d4b438c04c1c045c906",
+    "backend/app/rag/agentic_storygame.py": "04b436a413da02cdf8884eac451cbe7e30ae23fa080cda1c400f3ebe541d34c2",
     "backend/app/run_compute.py": "0f148bf72cf1ba184e74758e0a765409357e1aec6e33a0faec4dc79d035477d3",
     "backend/app/schemas.py": "87b0785a97de6271d7e5ecd6af14d97436ff484fd992ba4c19fe4db8ea86adfe",
     "backend/app/services.py": "373eae6a979d89d45c02f5c09aba6a4f5db0ac42ea2bca456f5d90dfc8da399f",
@@ -146,7 +148,7 @@
     "backend/app/vcpps_sku.py": "f501d7481613971c32cc3a9855af9cbd4683c162ed4ffb63451ffd5e711fe775",
     "backend/tests/test_live_forecast_model.py": "afce4abe5017ca9e2be63fe13402c21d02ae1192e85f3c443648e532f3c5b515",
     "backend/tests/test_us3_throughput_kpi.py": "e17675a3b022d0af94462a54f66160e015d607d48183dbd7789b5727c5804f48",
-    "docu/baseline-audit.md": "a26fef3abac6d01c4c505d568fa40c2774fbaf9b0df9e7dff423613c397eff5b",
+    "docu/baseline-audit.md": "660048147b6bc4e84f954001f27179c738801341b4f20980a3e586c0a8d96efb",
     "frontend/src/components/KPICards.vue": "c81977d65b94065057694df91035dd680cbd13e15896c62559c3f2e9d195f61a",
     "frontend/src/types.ts": "8f7cb4fc7368279e0cd38c74b4f976cb591bc05a943d976b24f0a4e2a8290190",
     "frontend/src/utils/kpiPresentation.ts": "270b4fa8a729c540ecfcaa1089632e705fa0539a0f54a8dbb8d369eabdb278f3",
@@ -157,13 +159,15 @@
     "scripts/track1-review/run_director_matrix.py": "3704b1b1f07542d971deca893a877790f999565b31aa98b98bdacb6a4cd3854f",
     "scripts/track1-review/run_full_matrix_execute.py": "38c24ab5eacbf68f0ceefb84b884830e24c612399015009193201837b744736c",
     "scripts/track1-review/run_nov19_demo_rehearsal.py": "19fc994dd9807cff43a584ae7e75e6c20e7c997126829fd84dbed286f625d87a",
-    "scripts/track1-review/verify_tianyi_sprint3_gates.py": "e36d5bc7afe67f1ed1755fdab70a93cfa48624d21a512e0594620565a3e5913a",
+    "scripts/track1-review/verify_tianyi_sprint3_gates.py": "e6a4b96309d77519b581eda1f3f30369d327f1f832068a54d3cfa17d3e32c6bc",
     "scripts/train_descriptive_models.py": "117ab8c82e52e100abee92f8f317d278bb1872c529bbbc479195613b0adc3036",
     "services/embeddings/requirements.txt": "b5184787491f01b664330c53d85d3181193291c74e9daa1fe0414e468f1b31d3",
     "services/five-source-workbench/docs/BASELINE_AUDIT_CHECKLIST.md": "103ba865a613c8b7512b420446d3398261671af60145d0c5ae2d71cb1a83f836",
     "services/ws-d-knowledge-rag/app.py": "19774ebd57bf9a857481c37e443af012996edfd4d70e84c2e1079e0ef9460dec",
     "services/ws-d-knowledge-rag/requirements-test.txt": "239dac68df2d3dd9ec6c6180678f91fdcb053cd2c216f862dc419397ddd16932",
     "services/ws-d-knowledge-rag/requirements.txt": "0fc3937fb275e22fe995709f2d7b03373dc6720ce3fd1ebf481bbeaa8f1292f3",
-    "services/ws-b-knowledge-rag/workbench_bindings/execution.py": "6d4dcc712961619a29d0aa597463daa389d8797f84c4e34d4dfe66ce2f26d52f"
+    "services/ws-b-knowledge-rag/workbench_bindings/execution.py": "6d4dcc712961619a29d0aa597463daa389d8797f84c4e34d4dfe66ce2f26d52f",
+    "frontend/src/modules/five-source-workbench/components/OrchestrationFlow.vue": "12625c13ff2de16ba9170b32b6fa27a8858cfc6c4333a59bff908af702719c00",
+    "frontend/src/modules/five-source-workbench/utils/format.ts": "ec9b70bc71beb838f6bcd6f5bbe2d2cb0ede9c06f2b1d7e6fb01a776a2ebf3d0"
   }
 }

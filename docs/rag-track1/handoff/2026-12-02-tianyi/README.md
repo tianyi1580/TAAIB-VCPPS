@@ -2,7 +2,7 @@
 
 **State:** all feasible offline engineering, release reconciliation, `QA-3`/`S2` 100-question matrix verification, `DG-03` model contract checks, `DEP-01` rollback/security documentation, and `DD v2` inputs owned by **Tianyi Ma** are complete and published here for `H-01` assembly (led by Bohan Zhang) ahead of the final meeting on **3 December 2026**. Live client deployment (`Q-12`), live ERP runtime activation (`Q-07`), Database VM / container sign-off (`Q-16`), and live WebServerVM `/app/models/live/` inspection (`Q-18`) remain external client gates.
 
-**Reconciled code commit:** **`add49ea87bb6edafea4d9f7a1a988fff9490fdfa`** (`feature/tianyi-final-handoff` / local `georgia-tech/production`, merging `georgia-tech/production` `390cc2f` + `main` `ec61390` + reconciled Sprint 3 orchestration, `32,768`-context / `4,096`-reply LLM budget alignment, `DG-03` convergence fix, `ws-d` CVE remediation, `US3`/`S6` scoped throughput KPI & empty-window `"No data"` guards, baseline audit, and `DEP-01` updates).
+**Reconciled code commit:** **`35342d7c47fbe63f31048c15c3c065f6ce140a2e`** (`feature/tianyi-final-handoff` / local `georgia-tech/production`, merging `georgia-tech/production` `390cc2f` + `main` `ec61390` + reconciled Sprint 3 orchestration, `32,768`-context / `4,096`-reply LLM budget alignment, `OrchestrationFlow.vue` `"Answer withheld"` UI fix, `DG-03` convergence fix, `ws-d` CVE remediation, `US3`/`S6` scoped throughput KPI & empty-window `"No data"` guards, baseline audit, and `DEP-01` updates).
 
 ---
 
@@ -24,13 +24,15 @@
 
 | File | Handoff §3.1 / Acceptance Coverage |
 | --- | --- |
-| [DD_V2_INPUT.md](DD_V2_INPUT.md) | Ready-to-merge `DD v2` contribution for Seed integration, CI/security, Descriptive AI (`D-01`/`DG-01`–`DG-03`), orchestration fixes, `QA-3` matrix, and `DEP-01` release readiness |
+| [DD_V2_INPUT.md](DD_V2_INPUT.md) | Ready-to-merge `DD v2` contribution for Seed integration, CI/security, Descriptive AI (`D-01`/`DG-01`–`DG-03`), `US3`/`S6` throughput KPI, orchestration fixes, `QA-3` matrix, and `DEP-01` release readiness |
+| [architecture-and-developer-guide.md](architecture-and-developer-guide.md) | **Handoff §3.1 #2 & #14**: Guided Workflow Steps 1–7 -> Workbench `ContextSpine` map, Seven-Module & Seed-Port -> production class crosswalk, env var reference, and developer verification commands |
+| [api-contract-examples.json](api-contract-examples.json) | **Handoff §3.1 #3, #4, #9, #11**: Captured synthetic request/response contract payloads for `/intelligence/health` release parity, `US3` `KPIStat` provenance, `/query/plan`, `/query/execute` (`Q001, Q006, Q037, Q093, Q010, Q099`), and `200`/`403` replay |
 | [qa3-matrix-report.md](qa3-matrix-report.md) | **Handoff §3.1 #9**: 100-row Director plan (`100/100`), representative + full 100-row HTTP execute results, waivers (`0` required), Seed simulated-ERP comparison, and live CLI runbook |
-| [dg03-descriptive-ai-provenance.md](dg03-descriptive-ai-provenance.md) | **Kickoff p.80 #4 / Handoff §3.1 #3**: per-module `MIG-15`/`MIG-16` contract & provenance crosswalk, `15/15` contract statuses, US3 `skuProduction` boundary, and `Q-18` model volume spec |
-| [dep01-security-and-release-notes.md](dep01-security-and-release-notes.md) | **Kickoff p.80 #1 / Handoff §3.1 #1, #2, #5, #13**: `DEP-01` pre-merge gates, `CP05 §9` startup switches, non-destructive rollback runbook, `45/45` SPDX licenses, secret & dependency scans, and `baseline-audit.md` summary |
+| [dg03-descriptive-ai-provenance.md](dg03-descriptive-ai-provenance.md) | **Kickoff p.80 #4 / Handoff §3.1 #3**: per-module `MIG-15`/`MIG-16` contract & provenance crosswalk, `15/15` contract statuses, `US3` `vcpps_states` + `skuProduction` throughput boundary, and `Q-18` model volume spec |
+| [dep01-security-and-release-notes.md](dep01-security-and-release-notes.md) | **Kickoff p.80 #1 / Handoff §3.1 #1, #2, #5, #13**: `DEP-01` pre-merge gates, `CP05 §9` startup switches, non-destructive rollback runbook, `49/49` SPDX licenses, `ws-d` `0`-CVE remediation, secret scan (`450` files), and `baseline-audit.md` summary |
 | [release-evidence.json](release-evidence.json) | Portable machine-readable verification summary (zero local host paths): test counts, `4/4` Sprint 3 gates, `15/15` `DG-03` contracts, `10/10` demo rehearsal, and `QA-3` matrix invariants |
-| [final-meeting-brief-tianyi.md](final-meeting-brief-tianyi.md) | Speaker cues, demo checkpoints (US4, US7, QA-3, CI/DEP-01), MR !69 review notes, and personal Q&A talking points for the 3 December final meeting |
-| [artifact-sha256.json](artifact-sha256.json) | SHA-256 integrity manifest for all files in this handoff package and key implementation files on `5a9071c` |
+| [final-meeting-brief-tianyi.md](final-meeting-brief-tianyi.md) | Speaker cues, demo checkpoints (`US3`, `US4`, `US7`, `QA-3`, `CI`/`DEP-01`), MR !69 review notes, and personal Q&A talking points for the 3 December final meeting |
+| [artifact-sha256.json](artifact-sha256.json) | SHA-256 integrity manifest for all files in this handoff package on `35342d7` |
 
 ---
 
