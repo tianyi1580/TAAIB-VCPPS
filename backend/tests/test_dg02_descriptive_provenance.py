@@ -166,3 +166,49 @@ def test_forecast_runtime_baseline_vs_validated_artifact_and_strict_gate(tmp_pat
     contract_checks = manifest["mig15_mig16_contract_checks"]
     assert contract_checks["passed"] is True
     assert contract_checks["checked_cases"] == 15
+
+
+def test_dg03_canonical_pkl_layout_and_models_live_dir_env_roundtrip(tmp_path, monkeypatch):
+    from backend.app import live_anomaly_model, live_forecast_model, live_pdm_model
+    from scripts.train_descriptive_models import _build_synthetic_frames, main as cli_main
+
+    demo_dir = tmp_path / "demo_models_live"
+    rc = cli_main(["--smoke-test", "--output-dir", str(demo_dir)])
+    assert rc == 0
+
+    for sub in ("anomaly", "pdm", "forecast"):
+        assert (demo_dir / sub / "trained_model.pkl").exists()
+        assert (demo_dir / sub / "scaler.pkl").exists()
+        assert (demo_dir / sub / "evaluation_metrics.json").exists()
+        assert (demo_dir / sub / "backtest_report.json").exists()
+    assert (demo_dir / "training_manifest.json").exists()
+
+    # Point runtime modules at TAAIB_MODELS_LIVE_DIR without monkeypatching _MODEL_PATH.
+    monkeypatch.setenv("TAAIB_MODELS_LIVE_DIR", str(demo_dir))
+    monkeypatch.setenv("TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT", "0")
+    assert live_anomaly_model.live_model_exists() is True
+    assert live_pdm_model.live_pdm_model_exists() is True
+    assert live_forecast_model.live_forecast_model_exists() is True
+
+    gold_df, silver_long_df = _build_synthetic_frames()
+    _, anom_summary = live_anomaly_model.score_live_gold_frame(gold_df)
+    _, pdm_summary = live_pdm_model.score_live_pdm_frame(silver_long_df)
+    _, fc_summary = live_forecast_model.score_live_forecast_frame(gold_df, horizon_seconds=1800)
+
+    # Synthetic --smoke-test --output-dir artifacts stamp synthetic_demo_baseline honestly,
+    # never claiming validated_model_artifact on unvalidated synthetic data.
+    assert anom_summary["status"] == "ok"
+    assert anom_summary["provenance_mode"] == "synthetic_demo_baseline"
+    assert "Synthetic demo" in anom_summary["provenanceLabel"]
+    assert pdm_summary["status"] == "ok"
+    assert pdm_summary["provenance_mode"] == "synthetic_demo_baseline"
+    assert fc_summary["status"] == "ok"
+    assert fc_summary["provenanceMode"] == "synthetic_demo_baseline"
+    assert "Synthetic demo" in fc_summary["provenanceLabel"]
+
+    # Strict validated-artifact production gate still rejects synthetic_demo_baseline.
+    monkeypatch.setenv("TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT", "1")
+    strict_df, strict_summary = live_forecast_model.score_live_forecast_frame(gold_df, horizon_seconds=1800)
+    assert strict_df is None
+    assert strict_summary["status"] == "unvalidated_or_incompatible_forecast_artifact"
+

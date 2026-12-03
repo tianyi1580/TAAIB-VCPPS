@@ -1,4 +1,4 @@
-# Compatible with this service's pinned FastAPI/Starlette TestClient.
+# Compatible with upgraded FastAPI/Starlette TestClient.
 -r requirements.txt
-httpx==0.25.2
-pytest>=7,<10
+httpx>=0.28.0,<1
+pytest>=8,<10

@@ -158,7 +158,7 @@ if FASTAPI_AVAILABLE:
         try:
             logger.info(f"Received RAG request: {request.query[:100]}")
 
-            user_context_dict = request.user_context.dict()
+            user_context_dict = request.user_context.model_dump()
             
             result = orchestrator.process_request(
                 user_query=request.query,
@@ -190,7 +190,7 @@ if FASTAPI_AVAILABLE:
         - Session ID for tracking
         """
         try:
-            user_context_dict = request.user_context.dict()
+            user_context_dict = request.user_context.model_dump()
             
             result = orchestrator.process_request(
                 user_query=request.query,

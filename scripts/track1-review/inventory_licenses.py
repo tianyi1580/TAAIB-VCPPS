@@ -32,6 +32,8 @@ VERIFIED_UPSTREAM_LICENSES: dict[str, tuple[str, str]] = {
     "opendataloader-pdf": ("Apache-2.0", "upstream pypi/github verified (opendataloader-project/opendataloader-pdf)"),
     "httpx": ("BSD-3-Clause", "upstream pypi/github verified (encode/httpx)"),
     "numpy": ("BSD-3-Clause", "upstream pypi/github verified (numpy/numpy)"),
+    "starlette": ("BSD-3-Clause", "upstream pypi/github verified (encode/starlette)"),
+    "anyio": ("MIT", "upstream pypi/github verified (agronholm/anyio)"),
 }
 
 VERIFIED_MODEL_LICENSES: dict[str, tuple[str, str]] = {

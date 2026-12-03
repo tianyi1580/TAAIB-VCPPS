@@ -1156,17 +1156,20 @@ def _throughput_units_from_sku_production(
     vcpps_id: str,
     sku_values: list[str],
     window_seconds: float,
-) -> Optional[float]:
-    """Window target from Mongo ``skuProduction``. None keeps the telemetry card."""
+) -> tuple[Optional[float], bool]:
+    """Window target and whether a positive daily target is configured on ``skuProduction``."""
     from .telemetry_adapter import load_vcpps_sku_production
-    from .vcpps_sku import sku_production_window_units
+    from .vcpps_sku import has_configured_daily_target, sku_production_window_units
 
     try:
         production = load_vcpps_sku_production(vcpps_id)
     except Exception as exc:
         logger.warning("skuProduction throughput skipped for %s: %s", vcpps_id, exc)
-        return None
-    return sku_production_window_units(production, sku_values, window_seconds)
+        return None, False
+    return (
+        sku_production_window_units(production, sku_values, window_seconds),
+        has_configured_daily_target(production, sku_values),
+    )
 
 
 def _resolve_sku_scope(ctx: Dict[str, Any]) -> tuple[str, list[str], Dict[str, Any]]:
@@ -1762,7 +1765,7 @@ def _detect_missing_grasp_kpi_inputs(
             if not isinstance(card, dict):
                 continue
             source_mode = str(card.get("sourceMode") or "").strip().lower()
-            if source_mode == "unavailable":
+            if source_mode in {"unavailable", "no_data"}:
                 missing.append(kpi_key)
             elif (
                 card_id == "throughput"
@@ -2072,8 +2075,14 @@ def _ready_production_kpis(
     vcpps: str,
     sku_values: list[str],
     window_seconds: float,
+    start_ts: Any = None,
+    end_ts: Any = None,
+    latest_timestamp_utc: Optional[str] = None,
 ) -> tuple[list[Dict[str, Any]], Optional[float], bool, str]:
     """KPI cards that can be shown before model scoring finishes."""
+    from .vcpps_sku import format_kpi_window_label
+
+    window_label = format_kpi_window_label(start_ts, end_ts, window_seconds)
     throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
     throughput_note = str(production_metrics.get("signal_note") or "").strip()
     if not throughput_note:
@@ -2089,6 +2098,15 @@ def _ready_production_kpis(
         "proxy" in str(throughput_alignment_source or "").lower()
         or str(production_metrics.get("signal_status") or "").lower() != "ok"
     )
+    measured_machine_throughput: Optional[float] = None
+    measured_machine_source: Optional[str] = None
+    if str(production_metrics.get("signal_status") or "").lower() == "ok":
+        raw_rate = production_metrics.get("throughput_units_per_hour")
+        if raw_rate is not None and float(raw_rate) > 0.0:
+            measured_machine_throughput = float(raw_rate)
+            sig_name = str(production_metrics.get("signal_name") or "production_counter")
+            backend_kind = str(production_metrics.get("measurement_backend") or "TimescaleDB machine counter")
+            measured_machine_source = f"{backend_kind} ({sig_name})"
     quality_source_mode = ""
     if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
         quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
@@ -2105,10 +2123,13 @@ def _ready_production_kpis(
             downtime_source_mode = str(downtime_modes.value_counts().idxmax())
     downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
     oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
-    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    document_window_units, configured_daily_target = _throughput_units_from_sku_production(
+        vcpps, sku_values, window_seconds
+    )
+    base_source_label = measured_machine_source or ("TimescaleDB telemetry proxy" if throughput_is_proxy else "TimescaleDB production telemetry")
     cards = apply_document_production_kpis(
         [
-            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
+            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured", "sourceLabel": base_source_label},
             {
                 "id": "throughput",
                 "label": "Throughput",
@@ -2118,13 +2139,24 @@ def _ready_production_kpis(
                 "deltaLabel": "" if throughput_available else throughput_note,
                 "status": "neutral" if throughput_available else "warning",
                 "sourceMode": "estimated" if throughput_is_proxy else "measured",
+                "sourceLabel": base_source_label,
             },
-            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
-            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
+            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured", "sourceLabel": base_source_label},
+            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured", "sourceLabel": base_source_label},
         ],
         document_window_units,
+        configured_daily_target=configured_daily_target,
+        measured_machine_throughput=measured_machine_throughput,
+        measured_machine_source=measured_machine_source,
+        window_label=window_label,
+        timestamp_utc=latest_timestamp_utc,
     )
-    return cards, document_window_units, document_window_units is not None, throughput_note
+    throughput_from_document = bool(
+        measured_machine_throughput is None
+        and document_window_units is not None
+        and configured_daily_target
+    )
+    return cards, document_window_units, throughput_from_document, throughput_note
 
 
 def _history_forecast_while_scoring(
@@ -2289,13 +2321,18 @@ def compute_and_persist_run_dashboard(
     _note_run_stage(run_id, "reading")
     # CP04: save already returned; if Timescale is down now, fail the job cleanly
     # before Spark so the operator keeps the saved setup and a clear detail.
-    from .telemetry_adapter import timescale_readiness
+    from .telemetry_adapter import load_vcpps_states_window_throughput, timescale_readiness
+    from .vcpps_sku import build_empty_window_kpi_cards, format_kpi_window_label
 
     ts_ok, ts_detail = timescale_readiness()
     if not ts_ok:
         return None, f"timescale_unavailable_after_save:{ts_detail}"
+    window_label = format_kpi_window_label(start_ts, end_ts, window_seconds)
+    early_units, early_configured = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
     early_kpis = document_throughput_cards(
-        _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+        early_units,
+        configured_daily_target=early_configured,
+        window_label=window_label,
     )
     if early_kpis:
         _note_run_partial(run_id, kpis=early_kpis, zone_cards=[])
@@ -2369,10 +2406,12 @@ def compute_and_persist_run_dashboard(
     required_cols = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in scoped_raw_df.columns]
     scoped_clean_df = scoped_raw_df.dropna(subset=required_cols).copy()
     if scoped_clean_df.empty:
+        _note_run_partial(run_id, kpis=build_empty_window_kpi_cards(window_label=window_label), zone_cards=[])
         return None, "no_valid_rows_after_spark_materialization"
     scoped_clean_df["time"] = pd.to_datetime(scoped_clean_df["time"], utc=True, errors="coerce")
     scoped_clean_df = scoped_clean_df[scoped_clean_df["time"].notna()].copy()
     if scoped_clean_df.empty:
+        _note_run_partial(run_id, kpis=build_empty_window_kpi_cards(window_label=window_label), zone_cards=[])
         return None, "no_valid_time_rows_after_spark_materialization"
 
     scope_validation = {}
@@ -2428,6 +2467,28 @@ def compute_and_persist_run_dashboard(
     tag_limit_rows = int(pd.to_numeric(silver_wide_df.get("limit_violation_count"), errors="coerce").fillna(0.0).sum()) if not silver_wide_df.empty else 0
 
     production_metrics = _derive_production_throughput_from_frame(scoped_clean_df, window_seconds)
+    if str(production_metrics.get("signal_status") or "").lower() == "ok":
+        production_metrics["measurement_backend"] = "TimescaleDB machine counter"
+    else:
+        mongo_states_metrics = load_vcpps_states_window_throughput(
+            vcpps,
+            tenant_id=tenant,
+            start_ts=start_ts,
+            end_ts=end_ts,
+            window_seconds=window_seconds,
+            machine_ids=machine_ids,
+        )
+        if str(mongo_states_metrics.get("signal_status") or "").lower() == "ok":
+            production_metrics = {
+                **mongo_states_metrics,
+                "measurement_backend": "MongoDB vcpps_states",
+            }
+    latest_obs_ts = scoped_clean_df["time"].max()
+    latest_obs_iso = (
+        latest_obs_ts.isoformat().replace("+00:00", "Z")
+        if pd.notna(latest_obs_ts)
+        else production_metrics.get("latest_timestamp_utc")
+    )
     throughput_by_process_area = dict(production_metrics.get("throughput_by_process_area") or {})
     throughput_by_machine_scope = dict(production_metrics.get("throughput_by_machine_scope") or {})
     throughput_alignment_source = "spark_gold_throughput"
@@ -2548,6 +2609,9 @@ def compute_and_persist_run_dashboard(
         vcpps=vcpps,
         sku_values=sku_values,
         window_seconds=window_seconds,
+        start_ts=start_ts,
+        end_ts=end_ts,
+        latest_timestamp_utc=latest_obs_iso,
     )
     quality_available = not any(
         isinstance(card, dict)

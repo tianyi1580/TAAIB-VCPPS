@@ -1,10 +1,12 @@
 import math
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.exceptions import ConvergenceWarning
 
 import backend.app.live_forecast_model as lfm
 
@@ -165,6 +167,16 @@ class LiveForecastModelTests(unittest.TestCase):
         last_hist_ts = pd.to_datetime(scored["bucket_start_utc"].iloc[-1], utc=True, errors="coerce")
         first_future_ts = pd.to_datetime(future[0].get("timestampUtc"), utc=True, errors="coerce")
         self.assertTrue(first_future_ts > last_hist_ts)
+
+    def test_trainer_converges_without_sklearn_convergence_warnings_across_scales(self) -> None:
+        for base_value, amplitude in ((0.7, 0.4), (180.0, 28.0), (42000.0, 7000.0)):
+            gold = _build_gold_frame(rows=100, base_value=base_value, amplitude=amplitude)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always", ConvergenceWarning)
+                metrics = lfm.train_live_forecast_model(gold)
+            conv_warnings = [w for w in caught if issubclass(w.category, ConvergenceWarning)]
+            self.assertEqual(conv_warnings, [], f"Unexpected ConvergenceWarning for base={base_value}: {conv_warnings}")
+            self.assertIn("RMSE", metrics)
 
 
 if __name__ == "__main__":

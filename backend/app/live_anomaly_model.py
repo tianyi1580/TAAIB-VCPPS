@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,13 +16,58 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODEL_DIR = _REPO_ROOT / "models" / "live" / "anomaly"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "models" / "live" / "anomaly"
+_MODEL_DIR = _DEFAULT_MODEL_DIR
 _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "anomaly_results.csv"
 _BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
 _BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+_ALLOWED_PROVENANCE_MODES = {"validated_model_artifact", "synthetic_demo_baseline"}
+
+
+def _active_model_paths() -> Dict[str, Path]:
+    if _MODEL_DIR != _DEFAULT_MODEL_DIR or _MODEL_PATH != (_DEFAULT_MODEL_DIR / "trained_model.pkl"):
+        return {
+            "dir": _MODEL_DIR,
+            "model": _MODEL_PATH,
+            "scaler": _SCALER_PATH,
+            "metrics": _METRICS_PATH,
+            "results": _RESULTS_PATH,
+            "backtest_rows": _BACKTEST_ROWS_PATH,
+            "backtest_report": _BACKTEST_REPORT_PATH,
+        }
+    env_root = (os.getenv("TAAIB_MODELS_LIVE_DIR") or "").strip()
+    if env_root:
+        base = Path(env_root).expanduser() / "anomaly"
+        return {
+            "dir": base,
+            "model": base / "trained_model.pkl",
+            "scaler": base / "scaler.pkl",
+            "metrics": base / "evaluation_metrics.json",
+            "results": base / "anomaly_results.csv",
+            "backtest_rows": base / "backtest_rows.csv",
+            "backtest_report": base / "backtest_report.json",
+        }
+    return {
+        "dir": _MODEL_DIR,
+        "model": _MODEL_PATH,
+        "scaler": _SCALER_PATH,
+        "metrics": _METRICS_PATH,
+        "results": _RESULTS_PATH,
+        "backtest_rows": _BACKTEST_ROWS_PATH,
+        "backtest_report": _BACKTEST_REPORT_PATH,
+    }
+
+
+def _provenance_label(provenance_mode: str) -> str:
+    normalized = str(provenance_mode or "").strip().lower()
+    if normalized == "validated_model_artifact":
+        return "Validated model artifact"
+    if normalized == "synthetic_demo_baseline":
+        return "Synthetic demo model artifact (unvalidated)"
+    return "Unavailable"
 
 _METADATA_COLUMNS = {
     "tenant_id",
@@ -54,11 +100,12 @@ def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
 
 
 def live_model_exists() -> bool:
-    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+    paths = _active_model_paths()
+    return paths["model"].exists() and paths["scaler"].exists()
 
 
 def _ensure_dir() -> None:
-    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    _active_model_paths()["dir"].mkdir(parents=True, exist_ok=True)
 
 
 def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
@@ -213,7 +260,13 @@ def _backtest_report_rows(scored_df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[s
     return rows, {"groupBy": group_cols, "rows": int(len(rows)), "metrics": metrics}
 
 
-def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
+def train_live_anomaly_model(
+    gold_df: pd.DataFrame,
+    *,
+    provenance_mode: str = "validated_model_artifact",
+) -> Dict[str, Any]:
+    if provenance_mode not in _ALLOWED_PROVENANCE_MODES:
+        raise ValueError(f"Unsupported anomaly provenance_mode: {provenance_mode}")
     if gold_df.empty:
         raise ValueError("Gold dataframe is empty.")
     if "regime" not in gold_df.columns or "dqi" not in gold_df.columns:
@@ -320,8 +373,9 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     if auc is not None and (np.isnan(auc) or np.isinf(auc)):
         auc = None
 
+    paths = _active_model_paths()
     model_bundle = {
-        "provenance_mode": "validated_model_artifact",
+        "provenance_mode": provenance_mode,
         "feature_columns": feature_cols,
         "model": best_model,
         "scaler": scaler,
@@ -337,21 +391,21 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             "test_rows": int(len(test_df)),
         },
     }
-    joblib.dump(model_bundle, _MODEL_PATH)
+    joblib.dump(model_bundle, paths["model"])
     joblib.dump(
         {
-            "provenance_mode": "validated_model_artifact",
+            "provenance_mode": provenance_mode,
             "feature_columns": feature_cols,
             "derivation_contract": derivation_contract,
             "base_threshold": best_threshold,
             "label_mode": label_mode,
             "label_column": label_col,
         },
-        _SCALER_PATH,
+        paths["scaler"],
     )
 
     metrics = {
-        "provenance_mode": "validated_model_artifact",
+        "provenance_mode": provenance_mode,
         "precision": float(round(precision, 6)),
         "recall": float(round(recall, 6)),
         "f1_score": float(round(f1, 6)),
@@ -367,11 +421,11 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "label_column": label_col,
         "split_strategy": "chronological_time_split",
     }
-    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    paths["metrics"].write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
     backtest_rows, backtest_report = _backtest_report_rows(test_scored)
-    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
-    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    backtest_rows.to_csv(paths["backtest_rows"], index=False)
+    paths["backtest_report"].write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
 
     keep_cols = [
         col
@@ -393,16 +447,17 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         ]
         if col in test_scored.columns
     ]
-    test_scored[keep_cols].to_csv(_RESULTS_PATH, index=False)
+    test_scored[keep_cols].to_csv(paths["results"], index=False)
     return metrics
 
 
 def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+    paths = _active_model_paths()
     if not live_model_exists():
         return None, {
             "status": "missing_live_model",
             "provenance_mode": "unavailable",
-            "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}.",
+            "detail": f"Expected {paths['model']} and {paths['scaler']}.",
         }
     if gold_df.empty:
         return None, {
@@ -446,7 +501,7 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "receivedRows": int(valid_mask.sum()),
         }
 
-    bundle = joblib.load(_MODEL_PATH)
+    bundle = joblib.load(paths["model"])
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in gold_df.columns]
     if missing:
@@ -500,6 +555,8 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
     summary = {
         "status": "ok",
         "provenance_mode": provenance_mode,
+        "provenanceMode": provenance_mode,
+        "provenanceLabel": _provenance_label(provenance_mode),
         "modelUsed": "LIVE_INFLUX_IF",
         "selectedFeatureCount": len(feature_cols),
         "anomalyRate": round(float(df["is_anomaly"].mean()), 6),
@@ -514,12 +571,12 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "isAnomaly": bool(latest.get("is_anomaly")),
         },
         "artifactPaths": {
-            "trainedModel": str(_MODEL_PATH),
-            "scaler": str(_SCALER_PATH),
-            "metrics": str(_METRICS_PATH),
-            "results": str(_RESULTS_PATH),
-            "backtestRows": str(_BACKTEST_ROWS_PATH),
-            "backtestReport": str(_BACKTEST_REPORT_PATH),
+            "trainedModel": str(paths["model"]),
+            "scaler": str(paths["scaler"]),
+            "metrics": str(paths["metrics"]),
+            "results": str(paths["results"]),
+            "backtestRows": str(paths["backtest_rows"]),
+            "backtestReport": str(paths["backtest_report"]),
         },
     }
     return df, summary

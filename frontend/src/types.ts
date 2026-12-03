@@ -9,6 +9,9 @@ export interface KPIStat {
   deltaLabel: string
   status: string
   sourceMode?: string
+  sourceLabel?: string | null
+  windowLabel?: string | null
+  timestampUtc?: string | null
 }
 
 export interface ZoneCard {

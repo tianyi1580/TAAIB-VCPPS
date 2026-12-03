@@ -3121,7 +3121,18 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
         vcpps = str((context or {}).get("vcppsId") or (context or {}).get("vcpps") or "").strip()
         stream = str((context or {}).get("streamId") or (context or {}).get("stream") or "").strip() or None
         horizon = str((context or {}).get("horizon") or "").strip() or None
-        if tenant and vcpps:
+        raw_compute_status = str((context or {}).get("run_compute_status") or "").strip().lower()
+        is_empty_window_failure = any(
+            token in raw_compute_status
+            for token in (
+                "no_valid_rows",
+                "no_valid_time_rows",
+                "no_telemetry_rows",
+                "empty_window",
+                "empty_telemetry",
+            )
+        )
+        if tenant and vcpps and not is_empty_window_failure:
             requested_sku_mode = str((context or {}).get("sku_mode") or "").strip() or None
             raw_sku_values = (context or {}).get("sku_values") or []
             if isinstance(raw_sku_values, str):
@@ -3170,8 +3181,27 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
 
     unavailable_reason = str((context or {}).get("run_compute_status") or "no_computed_results_available")
     human_unavailable_reason = _humanize_unavailable_reason(unavailable_reason)
+    is_empty_window = any(
+        token in unavailable_reason.lower()
+        for token in (
+            "no_valid_rows",
+            "no_valid_time_rows",
+            "no_telemetry_rows",
+            "empty_window",
+            "empty_telemetry",
+        )
+    )
+    fallback_kpis: list[Dict[str, Any]] = []
+    if is_empty_window:
+        from .vcpps_sku import build_empty_window_kpi_cards, format_kpi_window_label
+
+        ctx_window_label = format_kpi_window_label(
+            (context or {}).get("window_start") or (context or {}).get("startTs"),
+            (context or {}).get("window_end") or (context or {}).get("endTs"),
+        )
+        fallback_kpis = build_empty_window_kpi_cards(window_label=ctx_window_label)
     payload = {
-        "kpis": [],
+        "kpis": fallback_kpis,
         "zoneStatus": [],
         "insight": _unavailable_insight(context, reason=unavailable_reason).model_dump() if anomaly_selected else {},
         "forecast": _unavailable_forecast(context, reason=unavailable_reason).model_dump() if forecast_selected else {},
@@ -3179,7 +3209,7 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
         "meta": {
             "effective_selected_descriptive_models": effective_selected_models,
             "model_execution_status": execution_status,
-            "data_status": "unavailable",
+            "data_status": "no_data" if is_empty_window else "unavailable",
             "data_reason": human_unavailable_reason,
             "data_reason_raw": unavailable_reason,
             "kpi_unavailable_reason": human_unavailable_reason,
