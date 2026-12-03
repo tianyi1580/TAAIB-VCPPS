@@ -173,7 +173,7 @@ class ClarificationEngine:
 GROUNDED_ANSWER_PROMPT_VERSION = "grounded-answer-v1"
 GROUNDED_ANSWER_SYSTEM_MESSAGE = (
     "You answer questions for the TAAIB vCPPS Platform using only the numbered evidence supplied. "
-    "Write a concise, direct answer in at most 4 short full sentences (under 850 characters total) so the reply is never cut off. "
+    "Write a clear, complete, direct answer in full sentences, covering all relevant evidence without unnecessary padding. "
     "End each sentence with the number of the evidence that supports it, for example: "
     "Close the valve before starting the line [1]. "
     "When some sub-models or metrics in the evidence are marked unavailable while other evidence items apply, "
@@ -547,7 +547,7 @@ class AgenticStoryGame:
             "",
             f"Question: {question}",
             "",
-            "Write a concise answer in at most 4 short sentences (under 850 characters) using only the evidence above, citing each sentence as [n].",
+            "Write a clear, complete answer in full sentences using only the evidence above, citing each sentence as [n].",
         ]
         return "\n".join(lines)
 

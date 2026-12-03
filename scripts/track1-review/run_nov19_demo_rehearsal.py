@@ -9,7 +9,7 @@ Exercises the exact post-2cbc034 + main-synced stack end-to-end across three sta
      stand-in embedder on Q093) and 7 saved-window telemetry series:
      - Tech demo & canonical questions: Q065, Q001, Q066, Q006, Q008, Q011, Q037, Q093, Q010, Q099
      - Confirms 4-source A+T+D+R queries (Q037, Q093) emit zero `EVIDENCE_BUDGET_LIMIT` or
-       `QUESTION_NOT_COVERED` errors and keep prompts/replies inside Tiemac's 512-token limit.
+       `QUESTION_NOT_COVERED` errors and align prompts/replies with Tiemac's 32k-context / 4,096-token budget.
      - Confirms cross-vCPPS canary isolation (`line-01` vs `line-02`) and `200`/`403` replay.
   3. Governed `Source5Adapter` (`23bc095`, contract 1.1 / ERP 8.5.2) synthetic-fixture proof
      (`SYNTHETIC_CONTRACT_FIXTURE`): Q010 answered across `A, D, E, T` with `rag-audit` + `usage`
@@ -762,10 +762,10 @@ def main(argv: list[str] | None = None) -> int:
             and by_id[qid]["evidence_sources"] == ["A", "D", "R", "T"]
             for qid in ("Q037", "Q093")
         ),
-        "prompts_and_replies_within_512_token_guard": (
+        "prompts_and_replies_aligned_with_4096_token_budget": (
             bool(llm_prompts)
-            and all("under 850 characters" in p and "Selected sources:" in p for p in llm_prompts)
-            and all(by_id[qid]["answer_chars"] < 850 for qid in positive_ids)
+            and all("citing each sentence as [n]" in p and "Selected sources:" in p for p in llm_prompts)
+            and all(by_id[qid]["answer_chars"] < 14000 for qid in positive_ids)
         ),
         "pdf_citations_have_page_links": bool(by_id["Q001"]["pdf_page_uris"]) and bool(by_id["Q066"]["pdf_page_uris"]),
         "intended_refusals_q010_and_q099_zero_llm": all(

@@ -6,10 +6,10 @@ Source and confirmed topology mapping are recorded in [the canonical audit](../.
 - [x] Separate seven-module boundaries documented (`ws-c` `Agentic*` vs `ws-d` legacy `/rag/retrieve` & `/rag/plan`; GenAI Assistant calls `ws-c` `/agentic/*`).
 - [x] Director: `ws-c` `AgenticDirector.plan_sources` (`100/100` matrix agreement); existing legacy workflow unchanged (`12/12` `W-05` goldens).
 - [x] Buckets: `ws-c` service-owned store; legacy in-memory jobs and scoped Workbench handles (`retain_workbench`) distinguished.
-- [x] Booster: `ws-c` `PromptPackageBuilder.build_workbench_packet`, compact multi-source packet with `/tokenize` + UTF-8 fallback budget.
+- [x] Booster: `ws-c` `PromptPackageBuilder.build_workbench_packet`, compact multi-source packet with single-pass `/tokenize` (`16384` tokens) + `65536`-byte UTF-8 fallback budget aligned with `32k` LLM context.
 - [x] Helpers & Helpers_Utils: `HelpersRegistry` + `AgenticHelpersUtils` dispatch scoped `A`/`T`/`D`/`R`/`E` adapters once and validate scope.
 - [x] Enforcement: `AgenticEnforcement` pre-answer scope/freshness/coverage gate and post-answer citation + ERP evidence-use gate.
-- [x] StoryGame: `AgenticStoryGame.compose_grounded_answer` (`grounded-answer-v1`, bounded `<850`-char cited replies for 512-token endpoint, extractive fallback).
+- [x] StoryGame: `AgenticStoryGame.compose_grounded_answer` (`grounded-answer-v1`, complete per-sentence cited replies aligned with `spark-api` `4096`-token reply cap, extractive fallback).
 - [x] Mongo registry/card/job/replay/bucket schemas, `vcpps` DB separation guards, and `bootstrap-knowledge.js` documented; 16 Nov `Q-03` Tenant Admin + ERP approval authority recorded.
 - [x] Qdrant collection (`rag_chunks__bge_small_en_v1_5__384`), `BAAI/bge-small-en-v1.5` 384-d embeddings, and mandatory scope/approval filters documented.
 - [x] Source bindings verified in code: `A` (`ws-a` + catalog names), `T` (`WsATelemetryAdapter` saved window), `D` (`SavedRunDescriptiveAdapter` + `DG-02`/`DG-03`), `R` (`ws-d` `QdrantMongoRepository` + optional `rag-ocr` `55810a7` + platform approval sync `91a4ef6`), and `E` (`ErpSource5Adapter` contract 1.1, disabled until `Q-07`).
