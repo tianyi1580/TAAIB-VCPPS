@@ -1,4 +1,13 @@
-import type { LifecycleState, SourceCode, SourceDecision, SourceAvailability } from '../types'
+import type { AnswerRecord, LifecycleState, SourceCode, SourceDecision, SourceAvailability } from '../types'
+
+/** A returned refusal object is not a released answer. */
+export function answerStage(answer?: AnswerRecord | null): { label: string; state: 'done' | 'partial' | 'idle' } {
+  if (!answer) return { label: 'Await execution', state: 'idle' }
+  if (answer.outcome === 'answered') return { label: 'Answer available', state: 'done' }
+  if (answer.outcome === 'extractive') return { label: 'Extractive answer available', state: 'done' }
+  if (answer.outcome === 'clarification') return { label: 'Clarification needed', state: 'partial' }
+  return { label: 'Answer withheld', state: 'partial' }
+}
 
 export interface SourcePresentation {
   code: SourceCode

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { WorkbenchResult, WorkbenchPlanResult } from '../types'
 import { formatDuration } from '../utils/format'
+import { answerStage } from '../utils/sourcePresentation'
 import StatusPill from './StatusPill.vue'
 
 const props = defineProps<{
@@ -12,6 +13,7 @@ const props = defineProps<{
 
 const traces = computed(() => props.result?.trace ?? [])
 const totalLatency = computed(() => traces.value.reduce((acc, item) => acc + (item.latency_ms ?? 0), 0))
+const answerState = computed(() => answerStage(props.result?.answer))
 
 const stages = computed(() => [
   {
@@ -46,8 +48,8 @@ const stages = computed(() => [
     n: 5, label: 'Answer + Evidence', lines: [
       'Compose grounded response',
       'Cite evidence references',
-      props.result?.answer ? 'Answer available' : 'Await execution'
-    ], state: props.result?.answer ? 'done' : props.result ? 'partial' : 'idle'
+      answerState.value.label
+    ], state: answerState.value.state
   }
 ])
 </script>

@@ -547,6 +547,21 @@ class HelpersRegistry:
         infrastructure = self.workbench_infrastructure()
         plan, evidence, trace, policies, gaps = await infrastructure.invocation.execute(
             plan, context=request.context, actor=request.actor, correlation_id=correlation_id)
+        from taaib_workbench.domain.enums import SourceCode
+        from taaib_workbench.integration.document_governance import check_documents
+        governance_trace, governance_policy, governance_gaps = await check_documents(
+            infrastructure.invocation.adapters.get(SourceCode.ERP), evidence=evidence,
+            context=request.context, actor=request.actor, correlation_id=correlation_id, phase="retrieval")
+        trace.extend(governance_trace)
+        policies.extend(governance_policy)
+        gaps.extend(governance_gaps)
+        if governance_gaps:
+            from taaib_workbench.domain.enums import EligibilityState, PolicyResultState, SourceLifecycleState
+            for decision in plan.decisions:
+                if decision.source == SourceCode.RAG_DOCUMENTS:
+                    decision.eligible = EligibilityState.INELIGIBLE
+                    decision.policy_result = PolicyResultState.BLOCKED
+                    decision.state = SourceLifecycleState.BLOCKED
         evidence, redaction = await infrastructure.policy.apply_to_evidence(evidence)
         if not utils.validate_workbench_evidence(request.context, evidence):
             raise ValueError("EVIDENCE_SCOPE_MISMATCH")

@@ -3017,6 +3017,25 @@ Respond with ONLY valid JSON (no markdown, no extra text):
             from taaib_workbench.domain.enums import SourceCode
             infrastructure = self.helpers.workbench_infrastructure()
             erp = infrastructure.invocation.adapters.get(SourceCode.ERP)
+            if passed and answer.outcome in {"answered", "extractive"}:
+                from taaib_workbench.integration.document_governance import check_documents
+                governance_trace, governance_policy, governance_gaps = await check_documents(erp,
+                    evidence=released, context=context, actor=request.actor,
+                    correlation_id=correlation_id, phase="release")
+                traces.extend(governance_trace)
+                policies.extend(governance_policy)
+                gaps.extend(governance_gaps)
+                if governance_gaps:
+                    passed = False
+                    from taaib_workbench.domain.enums import EligibilityState, PolicyResultState, SourceLifecycleState
+                    for decision in plan.decisions:
+                        if decision.source == SourceCode.RAG_DOCUMENTS:
+                            decision.eligible = EligibilityState.INELIGIBLE
+                            decision.policy_result = PolicyResultState.BLOCKED
+                            decision.state = SourceLifecycleState.BLOCKED
+                    # Replace any prompt-time copies in Buckets before retaining replay.
+                    self.bucket_store.retain_workbench(correlation_id, evidence, context)
+                    job.validation_results["source_evidence"] = [item.model_dump(mode="json") for item in evidence]
             if (passed and answer.outcome in {"answered", "extractive"}
                     and callable(getattr(erp, "record_use", None))
                     and any(decision.source == SourceCode.ERP and decision.selected and decision.required for decision in plan.decisions)

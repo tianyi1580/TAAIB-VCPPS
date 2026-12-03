@@ -22,6 +22,14 @@ class ERPError(Exception):
         self.code = code
 
 
+class DocumentBinding(BaseModel):
+    """Reviewed link from a local content version to an ERP governance record."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    document_key: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    version_label: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    content_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Binding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     tenant_id: str = Field(min_length=1, max_length=200, pattern=r"\S")
@@ -34,6 +42,7 @@ class Binding(BaseModel):
     run_business_keys: dict[str, dict[str, str]] = Field(default_factory=dict)
     capability_resources: dict[str, list[str]] = Field(default_factory=dict)
     allowed_fields: dict[str, list[str]] = Field(default_factory=dict)
+    document_bindings: dict[str, DocumentBinding] = Field(default_factory=dict, max_length=1000)
     callbacks_enabled: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
@@ -45,6 +54,8 @@ class Binding(BaseModel):
             raise ValueError("ERP requires a credential-free HTTPS Source-5 base URL")
         if not self.api_key.get_secret_value().strip():
             raise ValueError("ERP binding credential is required")
+        if any(not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}", key) for key in self.document_bindings):
+            raise ValueError("Invalid local document ID in ERP governance mapping")
         for keys in [self.business_keys, *self.run_business_keys.values()]:
             if set(keys) - BUSINESS_KEYS or any(
                 not value.strip() or len(value) > 200 or any(ord(c) < 32 for c in value)

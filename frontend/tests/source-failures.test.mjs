@@ -2,7 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { useWorkbench } from '../src/modules/five-source-workbench/composables/useWorkbench.ts'
-import { resolveLifecycleState, lifecycleLabel } from '../src/modules/five-source-workbench/utils/sourcePresentation.ts'
+import { answerStage, resolveLifecycleState, lifecycleLabel } from '../src/modules/five-source-workbench/utils/sourcePresentation.ts'
+
+test('answer flow distinguishes a returned refusal from a released answer', () => {
+  assert.deepEqual(answerStage(), { label: 'Await execution', state: 'idle' })
+  assert.equal(answerStage({ outcome: 'answered', text: 'Cited answer [1].' }).state, 'done')
+  assert.equal(answerStage({ outcome: 'extractive', text: 'Quoted passage [1].' }).label, 'Extractive answer available')
+  for (const outcome of ['no_evidence', 'error', undefined]) {
+    assert.deepEqual(answerStage({ outcome, text: 'An answer was withheld.' }), { label: 'Answer withheld', state: 'partial' })
+  }
+})
 
 const context = { tenant_id: 'tenant-a', vcpps_id: 'line-a' }
 function transaction(source, state, code, severity = 'error', outcome = 'no_evidence') {

@@ -139,7 +139,8 @@ async def flow(monkeypatch):
             else:
                 payload = {'results': [] if state['empty'] else [{'score': 0.9, 'chunk_id': 'chunk-a', 'card': {
                     'doc_id': 'manual-a', 'doc_title': 'Startup Manual', 'text': 'Close the valve before startup.',
-                    'locations': [{'page': 3}], 'status': state['doc_status'], 'approval_status': state['approval']}}]}
+                    'locations': [{'page': 3}], 'status': state['doc_status'], 'approval_status': state['approval'],
+                    **state.get('document_fields', {})}}]}
             return TransportResponse(ok=True, status_code=200, data=payload)
 
         for code in (SourceCode.AAS, SourceCode.RAG_DOCUMENTS):
@@ -469,10 +470,11 @@ async def erp_flow(flow):
         yield flow, server
 
 
-async def test_erp_business_answer_uses_existing_agentic_path_and_audits_only_final_citations(erp_flow):
+async def test_erp_business_answer_uses_existing_agentic_path_and_audits_only_final_citations(erp_flow, record_property):
     flow, server = erp_flow
     flow[3]['model'] = 'The ERP demand record reports an open customer commitment [2].'
     response = await ask(flow, question='What customer commitments does ERP report?')
+    record_property('api_response', response.text)
     assert response.status_code == 200, response.text
     data = response.json()
     assert data['answer']['outcome'] == 'answered', data['gaps']
@@ -496,11 +498,12 @@ async def test_erp_business_answer_uses_existing_agentic_path_and_audits_only_fi
 
 @pytest.mark.parametrize('status, attempts', [(503, 3), (403, 1)])
 @pytest.mark.parametrize('failure', ['rag-audit', 'usage'])
-async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(erp_flow, failure, status, attempts):
+async def test_erp_callback_failure_withholds_final_answer_and_remains_visible(erp_flow, failure, status, attempts, record_property):
     flow, server = erp_flow
     server.errors[failure] = status
     flow[3]['model'] = 'The demand record reports a customer commitment [2].'
     response = await ask(flow, question='What customer commitments does ERP report?')
+    record_property('api_response', response.text)
     assert response.status_code == 200
     data = response.json()
     assert data['answer']['outcome'] == 'no_evidence'

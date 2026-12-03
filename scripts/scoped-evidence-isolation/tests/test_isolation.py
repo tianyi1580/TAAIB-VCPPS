@@ -23,6 +23,52 @@ def audit(record_property, system):
     record_property('mongo_scope_queries', json.dumps(system[1]['mongo_queries'], sort_keys=True))
 
 
+@pytest.mark.parametrize('failure', ['revoked', 'unavailable', 'mapping_missing'])
+async def test_erp_document_governance_uses_parent_identity_and_blocks_native_retrieval(system, failure, record_property):
+    api, state, repo, db, model, service, _, security = system
+    origin = state['origins'][0]
+    doc_id = origin['card']['doc_id']
+    parent = db.rag_documents.find_one({'_id': doc_id})
+    db.rag_documents.update_one({'_id': doc_id}, {'$set': {
+        'source_system': 'erp', 'basyx_meta': {'doc_version': 'synthetic-v1'}}})
+    selected = binding(tenant_id=parent['tenant_id'], vcpps_id=parent['vcpps_id'],
+        document_bindings={doc_id: {'document_key': 'DOC-SYNTH', 'version_label': 'synthetic-v1',
+                                  'content_sha256': parent['content_sha256']}})
+    server = FakeERP(selected)
+    def patch(operation, payload):
+        if operation == 'DOC-SYNTH':
+            payload['data'][0].update(businessKey='DOC-SYNTH', VersionLabel='synthetic-v1')
+        return payload
+    server.patch = patch
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server.handle)) as http:
+        adapter = Source5Adapter([selected], security, client=http)
+        service.helpers.workbench_infrastructure().invocation.adapters[adapter.source] = adapter
+        own = await ask(system, origin['query'], origin['source_context'])
+        assert own.status_code == 200 and own.json()['answer']['outcome'] in {'answered', 'extractive'}, own.text
+        assert origin['forbidden_phrase'] in model.call_args.args[0]
+        before = model.call_count
+        if failure == 'unavailable': server.errors['DOC-SYNTH'] = 503
+        elif failure == 'mapping_missing': adapter.bindings[(parent['tenant_id'], parent['vcpps_id'])] = binding(
+            tenant_id=parent['tenant_id'], vcpps_id=parent['vcpps_id'])
+        else:
+            def denied(operation, payload):
+                payload = patch(operation, payload)
+                if operation == 'DOC-SYNTH': payload['data'][0]['AIIndexingAllowed'] = False
+                return payload
+            server.patch = denied
+        response = await ask(system, origin['query'], origin['source_context'])
+        assert response.status_code == 200 and response.json()['answer']['outcome'] == 'no_evidence'
+        assert model.call_count == before and origin['forbidden_phrase'] not in response.text
+        replay = await api.get('/rag/workbench/evidence/' + response.json()['correlation_id'],
+                               headers=HEADERS(parent['tenant_id']))
+        assert replay.status_code == 200 and origin['forbidden_phrase'] not in replay.text
+        legacy = await api.post('/rag/query', json={'query': origin['query'], 'tenantId': parent['tenant_id'],
+            'plantId': parent['vcpps_id']}, headers=HEADERS(parent['tenant_id']))
+        assert legacy.status_code == 200 and legacy.json()['mongo_evidence'] == []
+        record_property('api_response', response.text)
+        audit(record_property, system)
+
+
 @pytest.mark.parametrize('case', CASES, ids=[c['id'] for c in CASES])
 async def test_canary_positive_then_foreign_context_has_no_evidence_or_model_call(system, case, record_property):
     api, state, _, _, model, service, *_ = system
