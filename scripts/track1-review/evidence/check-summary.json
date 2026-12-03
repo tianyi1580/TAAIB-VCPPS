@@ -6,7 +6,7 @@
     "main": "ec61390f7725f7207a73d66d7ae78d91e99bf28a"
   },
   "core_python": {
-    "passed": 620,
+    "passed": 621,
     "failed": 0,
     "convergence_warnings": 0
   },
@@ -23,7 +23,7 @@
   "frontend": {
     "node": "22.14.0",
     "clean_install": true,
-    "passed": 45,
+    "passed": 46,
     "build": "passed",
     "prod_audit_vulnerabilities": 0
   },

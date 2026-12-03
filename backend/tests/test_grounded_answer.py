@@ -290,3 +290,21 @@ def test_call_llm_honors_timeout_and_optional_max_tokens(service, monkeypatch):
     assert post.call_args.kwargs["json"]["max_tokens"] == 4096
     assert post.call_args.kwargs["verify"] is True
 
+
+def test_inline_not_covered_tag_stripped_when_partial_answer_has_valid_citations(service):
+    answer = service.storygame.compose_grounded_answer(
+        question="Why did throughput drop and what alarm applies?",
+        scope=SCOPE,
+        evidence=[AAS, passage("e1", text="Alarm threshold is 37 degrees.")],
+        gaps=[],
+        generate=lambda _prompt: (
+            "No evidence directly explains a throughput drop [1] [NOT_COVERED]. "
+            "Alarm threshold is 37 degrees [2]."
+        ),
+        validate_citations=service.enforcement.validate_citations,
+        selected_sources=["A", "R"],
+    )
+    assert answer.outcome == "answered"
+    assert "[NOT_COVERED]" not in answer.text
+    assert answer.cited_evidence_ids == ["a1", "e1"]
+
