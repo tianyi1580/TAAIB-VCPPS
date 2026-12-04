@@ -308,3 +308,27 @@ def test_inline_not_covered_tag_stripped_when_partial_answer_has_valid_citations
     assert "[NOT_COVERED]" not in answer.text
     assert answer.cited_evidence_ids == ["a1", "e1"]
 
+
+
+def test_bold_markers_are_removed_because_the_answer_is_shown_as_plain_text(service):
+    captured = {}
+
+    def _reply(prompt):
+        captured["prompt"] = prompt
+        return "The **diagnostic run** shows a throughput deviation [1]. **Alarm threshold** is 37 degrees [2]."
+
+    answer = service.storygame.compose_grounded_answer(
+        question="What sources should be used for a root-cause question?",
+        scope=SCOPE,
+        evidence=[AAS, passage("e1", text="Alarm threshold is 37 degrees.")],
+        gaps=[],
+        generate=_reply,
+        validate_citations=service.enforcement.validate_citations,
+        selected_sources=["A", "R"],
+    )
+    assert answer.outcome == "answered"
+    assert "**" not in answer.text
+    assert answer.text.startswith("The diagnostic run shows a throughput deviation [1].")
+    assert answer.cited_evidence_ids == ["a1", "e1"]
+    assert "without Markdown" in captured["prompt"]
+    assert "no Markdown" in GROUNDED_ANSWER_SYSTEM_MESSAGE

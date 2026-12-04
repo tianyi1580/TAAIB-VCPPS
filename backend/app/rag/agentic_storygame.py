@@ -174,6 +174,7 @@ GROUNDED_ANSWER_PROMPT_VERSION = "grounded-answer-v1"
 GROUNDED_ANSWER_SYSTEM_MESSAGE = (
     "You answer questions for the TAAIB vCPPS Platform using only the numbered evidence supplied. "
     "Write a clear, complete, direct answer in full sentences, covering all relevant evidence without unnecessary padding. "
+    "Write plain text: the answer is shown as is, so use no Markdown such as **bold**. "
     "End each sentence with the number of the evidence that supports it, for example: "
     "Close the valve before starting the line [1]. "
     "When some sub-models or metrics in the evidence are marked unavailable while other evidence items apply, "
@@ -409,6 +410,8 @@ class AgenticStoryGame:
             return self._not_covered_answer(scope, limits)
         import re
         text = re.sub(r"\s*\[NOT_COVERED\]", "", text, flags=re.IGNORECASE).strip()
+        # The Workbench shows the answer as plain text, so bold markers the model adds anyway would appear as "**".
+        text = text.replace("**", "")
 
         check = validate_citations(text, len(evidence))
         if check.level.value != "pass":
@@ -550,7 +553,7 @@ class AgenticStoryGame:
             "",
             f"Question: {question}",
             "",
-            "Write a clear, complete answer in full sentences using only the evidence above, citing each sentence as [n].",
+            "Write a clear, complete answer in plain text without Markdown, in full sentences using only the evidence above, citing each sentence as [n].",
         ]
         return "\n".join(lines)
 
