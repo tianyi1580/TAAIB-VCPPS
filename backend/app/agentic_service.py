@@ -2456,21 +2456,41 @@ class AgenticService:
         "plant-floor tone. When you lack evidence for a claim, say so and suggest what data to check."
     )
 
-    def _call_llm(self, prompt: str, system_message: Optional[str] = None) -> str:
+    def _call_llm(
+        self,
+        prompt: str,
+        system_message: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Call the LLM API and return the text response."""
         headers = {
             "Authorization": f"Bearer {LLM_API_TOKEN}",
             "Content-Type": "application/json"
         }
-        data = {
+        data: Dict[str, Any] = {
             "messages": [
                 {"role": "system", "content": system_message or self._SYSTEM_MESSAGE},
                 {"role": "user", "content": prompt},
             ]
         }
+        env_max_tokens = (os.getenv("LLM_MAX_TOKENS") or "").strip()
+        effective_max_tokens = max_tokens if max_tokens is not None else (
+            int(env_max_tokens) if env_max_tokens.isdigit() else None
+        )
+        if effective_max_tokens is not None and effective_max_tokens > 0:
+            data["max_tokens"] = effective_max_tokens
+        timeout_seconds = float(os.getenv("LLM_TIMEOUT_SECONDS", "180"))
+        if timeout_seconds <= 0:
+            timeout_seconds = 180.0
+        verify_tls = (os.getenv("LLM_VERIFY_TLS", "true") or "true").strip().lower() not in {"0", "false", "no"}
         try:
-            # Increased timeout to 120s for slow LLM responses
-            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=True, timeout=120)
+            response = requests.post(
+                LLM_API_URL,
+                headers=headers,
+                json=data,
+                verify=verify_tls,
+                timeout=timeout_seconds,
+            )
             response.raise_for_status()
             result = response.json()
             # Try multiple response formats
@@ -2488,8 +2508,8 @@ class AgenticService:
             else:
                 raise ValueError("Unexpected language-model response format")
         except requests.Timeout:
-            print(f"LLM API timeout after 120s")
-            raise TimeoutError("LLM API request timed out after 120 seconds")
+            print(f"LLM API timeout after {timeout_seconds:g}s")
+            raise TimeoutError(f"LLM API request timed out after {timeout_seconds:g} seconds")
         except Exception as e:
             print(f"LLM API error: {type(e).__name__}")
             raise
@@ -2678,7 +2698,7 @@ INSTRUCTIONS:
 3. Rank the most likely causes that are relevant to the question.
 4. Be specific: reference actual values, scores, and time windows from the evidence.
 5. Use a professional plant-floor tone — concise, actionable, no marketing language.
-6. Keep JSON values short (under 300 chars each) to avoid truncation.
+6. Keep JSON values clear and well-structured within the 4,096-token reply budget.
 
 Respond with ONLY valid JSON (no markdown, no extra text):
 {{
@@ -2704,14 +2724,13 @@ Respond with ONLY valid JSON (no markdown, no extra text):
         }
         saved_ids = [record_id for record_id, _ in saved_refs.values()]
         if saved_ids:
-            # The answer model cuts long replies off, and a cut-off reply is rejected below. Record IDs are long,
-            # so the model cites short references, which are mapped back to the record IDs before Enforcement.
+            # Incomplete JSON replies are rejected without repair below. Record IDs are long (64 chars),
+            # so the model cites short references (T1, T2, ...), which are mapped back to the record IDs before Enforcement.
             prompt += (
                 "\nThis request has verified observation aggregates only. Describe these observations and their saved window; "
                 "units, standard deviation, trend, health and cause are unknown. Return likely_causes as an empty list. "
-                "Long replies are cut off and rejected, so keep the whole JSON under 900 characters: what_happened at most "
-                "3 sentences, each evidence_summary value at most 20 words, at most 2 assumptions and 2 next_checks of one "
-                "short sentence each. Include cited_evidence_ids as a non-empty list of the short references of the "
+                "Incomplete JSON is rejected, so return a complete, valid JSON object within the 4,096-token reply budget. "
+                "Include cited_evidence_ids as a non-empty list of the short references of the "
                 "observations you used, never the long record IDs. Short reference of each source_record_id: "
                 + json.dumps({ref: {"source_record_id": record_id, "signal": signal} for ref, (record_id, signal) in saved_refs.items()})
             )

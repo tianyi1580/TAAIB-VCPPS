@@ -705,6 +705,94 @@ def test_four_source_booster_packet_compacts_envelopes_and_supports_tokenizer_fa
     assert fallback_packet['omitted_evidence_ids'] == []
 
 
+def test_booster_default_budgets_fit_large_rag_top_k_20_and_five_sources(monkeypatch):
+    from backend.app.rag.agentic_booster import PromptPackageBuilder
+    from taaib_workbench.domain.models import Citation, ContextSpine, EvidenceEnvelope, QueryRequest
+
+    monkeypatch.delenv('WORKBENCH_EVIDENCE_TOKEN_BUDGET', raising=False)
+    monkeypatch.delenv('WORKBENCH_EVIDENCE_BYTE_BUDGET', raising=False)
+    ctx = ContextSpine(tenant_id='tenant-a', vcpps_id='line-01', run_id='run-a')
+    req = QueryRequest(question='Summarize full five-source plant context and all 20 retrieved passages.', context=ctx)
+    sources = (
+        [SourceCode.RAG_DOCUMENTS] * 20
+        + [SourceCode.TELEMETRY] * 5
+        + [SourceCode.DESCRIPTIVE_AI] * 3
+        + [SourceCode.AAS, SourceCode.ERP]
+    )
+    envelopes = [
+        EvidenceEnvelope(
+            evidence_id=f'large-{idx}',
+            correlation_id='corr-large',
+            source=src,
+            capability='search_documents' if src == SourceCode.RAG_DOCUMENTS else 'summary',
+            source_ref=f'ref-{idx}',
+            context=ctx,
+            summary=f'Passage {idx}: ' + ('operating procedure limit and sensor window observation ' * 24),
+            citations=[Citation(label=f'Doc {idx}', source_ref=f'ref-{idx}', page=1 + (idx % 10))],
+        )
+        for idx, src in enumerate(sources)
+    ]
+
+    byte_packet = PromptPackageBuilder.build_workbench_packet(req, envelopes)
+    assert byte_packet['budget'] == 65536
+    assert byte_packet['budget_unit'] == 'utf8_bytes'
+    assert len(byte_packet['evidence']) == 30
+    assert byte_packet['omitted_evidence_ids'] == []
+
+    calls = 0
+
+    def _counting_tokenizer(txt: str) -> int:
+        nonlocal calls
+        calls += 1
+        return len(txt.split())
+
+    tok_packet = PromptPackageBuilder.build_workbench_packet(req, envelopes, token_counter=_counting_tokenizer)
+    assert tok_packet['budget'] == 16384
+    assert tok_packet['budget_unit'] == 'tokens'
+    assert len(tok_packet['evidence']) == 30
+    assert tok_packet['omitted_evidence_ids'] == []
+    assert calls == 1  # single-pass fast path when entire packet fits within budget
+
+    monkeypatch.setenv('WORKBENCH_EVIDENCE_TOKEN_BUDGET', '600')
+    tight_packet = PromptPackageBuilder.build_workbench_packet(req, envelopes, token_counter=_counting_tokenizer)
+    assert len(tight_packet['evidence']) > 0
+    assert len(tight_packet['omitted_evidence_ids']) > 0
+    assert len(tight_packet['evidence']) + len(tight_packet['omitted_evidence_ids']) == 30
+
+    # Default expanded budgets (16,384 tokens / 65,536 UTF-8 bytes) fit high-volume 5-source
+    # packets (e.g., RAG_TOP_K=20 passages + telemetry + descriptive + ERP) in 1 /tokenize call.
+    monkeypatch.delenv('WORKBENCH_EVIDENCE_BYTE_BUDGET', raising=False)
+    monkeypatch.delenv('WORKBENCH_EVIDENCE_TOKEN_BUDGET', raising=False)
+    large_envelopes = [
+        EvidenceEnvelope(
+            evidence_id=f'ev-large-{idx}',
+            correlation_id='corr-large',
+            source=[SourceCode.RAG_DOCUMENTS, SourceCode.TELEMETRY, SourceCode.DESCRIPTIVE_AI, SourceCode.ERP, SourceCode.AAS][idx % 5],
+            capability='retrieve_sop',
+            source_ref=f'ref-large-{idx}',
+            context=ctx,
+            summary=f'Detailed passage {idx}: ' + ('operating procedure limit 37C and pressure 4.2 bar ' * 12),
+        )
+        for idx in range(40)
+    ]
+    calls = {'n': 0}
+
+    def _counting_tokenizer(txt: str) -> int:
+        calls['n'] += 1
+        return len(txt.split())
+
+    default_byte_pkt = PromptPackageBuilder.build_workbench_packet(req, large_envelopes)
+    assert default_byte_pkt['budget'] == 65536
+    assert default_byte_pkt['omitted_evidence_ids'] == []
+    assert len(default_byte_pkt['evidence']) == 40
+
+    default_tok_pkt = PromptPackageBuilder.build_workbench_packet(req, large_envelopes, token_counter=_counting_tokenizer)
+    assert default_tok_pkt['budget'] == 16384
+    assert default_tok_pkt['omitted_evidence_ids'] == []
+    assert len(default_tok_pkt['evidence']) == 40
+    assert calls['n'] == 1
+
+
 def test_enforcement_allows_q037_and_q093_multi_source_while_blocking_ar_out_of_scope():
     from backend.app.rag.agentic_enforcement import AgenticEnforcement
     from taaib_workbench.domain.enums import EligibilityState

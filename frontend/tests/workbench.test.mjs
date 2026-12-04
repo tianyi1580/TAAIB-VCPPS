@@ -388,3 +388,51 @@ test('US3 throughput KPI cards format no-data windows and surface unit, window, 
   assert.match(kpiSfc, /Window:<\/span>\s*\{\{\s*kpi\.windowLabel\s*\}\}/)
   assert.match(kpiSfc, /As of:<\/span>\s*\{\{\s*formatKpiTimestampUtc\(kpi\.timestampUtc\)\s*\}\}/)
 })
+
+test('OrchestrationFlow distinguishes withheld refusals from released answers and U-03 JSON exports stay scoped', async () => {
+  const { describeAnswerStage } = await import('../src/modules/five-source-workbench/utils/format.ts')
+  const { buildExportPayload } = await import('../src/modules/five-source-workbench/utils/export.ts')
+
+  assert.deepEqual(describeAnswerStage(null), {
+    line: 'Await execution',
+    state: 'idle',
+    bannerLabel: 'IDLE',
+    bannerTone: 'muted',
+  })
+  assert.deepEqual(describeAnswerStage({ answer: { outcome: 'answered' } }), {
+    line: 'Answer available',
+    state: 'done',
+    bannerLabel: 'COMPLETED',
+    bannerTone: 'positive',
+  })
+  assert.deepEqual(describeAnswerStage({ answer: { outcome: 'no_evidence' } }), {
+    line: 'Answer withheld',
+    state: 'partial',
+    bannerLabel: 'ANSWER WITHHELD',
+    bannerTone: 'warning',
+  })
+  assert.deepEqual(describeAnswerStage({ answer: { outcome: 'extractive' } }), {
+    line: 'Source passages shown',
+    state: 'partial',
+    bannerLabel: 'EXTRACTIVE',
+    bannerTone: 'warning',
+  })
+
+  const sampleResult = {
+    correlation_id: 'corr-export-1',
+    request_id: 'req-export-1',
+    context: { tenant_id: 'tenant-a', vcpps_id: 'line-01' },
+    availability: [],
+    plan: { intent_class: 'manual_lookup', decisions: [] },
+    trace: [{ trace_id: 't1', correlation_id: 'corr-export-1', source: 'A', action: 'resolve', status: 'ok', started_at: '2026-12-03T00:00:00Z' }],
+    evidence: [],
+    policy_decisions: [],
+    gaps: [{ code: 'SOURCE_UNAVAILABLE', message: 'ERP disabled', required: true, severity: 'error' }],
+    sufficiency: 'insufficient',
+    answer: { outcome: 'no_evidence', text: 'An answer was withheld.' },
+  }
+  const evidenceExport = buildExportPayload(sampleResult, 'evidence')
+  assert.equal(evidenceExport.correlation_id, 'corr-export-1')
+  assert.equal(evidenceExport.gaps[0].code, 'SOURCE_UNAVAILABLE')
+  assert.equal('trace' in evidenceExport, false)
+})

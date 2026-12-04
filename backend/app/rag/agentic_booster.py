@@ -393,14 +393,16 @@ class PromptPackageBuilder:
         """Budget the exact JSON released to StoryGame, including citation metadata."""
         import json
         import os
-        budget = int(os.getenv("WORKBENCH_EVIDENCE_TOKEN_BUDGET", "4096") if token_counter else
-                     os.getenv("WORKBENCH_EVIDENCE_BYTE_BUDGET", "24576"))
+        # Aligned with llama-server --ctx-size 32768 and spark-api MISTRAL_MAX_TOKENS=4096 (~28.6k input tokens).
+        budget = int(os.getenv("WORKBENCH_EVIDENCE_TOKEN_BUDGET", "16384") if token_counter else
+                     os.getenv("WORKBENCH_EVIDENCE_BYTE_BUDGET", "65536"))
         if budget <= 0:
             raise ValueError("Workbench evidence budget must be positive")
         # UTF-8 byte count is a conservative bound, explicitly not a token estimate.
         count = token_counter or (lambda value: len(value.encode("utf-8")))
         packet = {"evidence": [], "citation_map": {}, "omitted_evidence_ids": [],
                   "budget": budget, "budget_unit": "tokens" if token_counter else "utf8_bytes"}
+        prepared_rows = []
         for item in evidence:
             if item.rejected_reason:
                 continue
@@ -445,17 +447,32 @@ class PromptPackageBuilder:
                 }.items()
                 if value is not None
             }
+            prepared_rows.append((item.evidence_id, compact_row))
+        if not prepared_rows:
+            return packet
+        all_rows = [compact_row for _, compact_row in prepared_rows]
+        try:
+            full_size = count(json.dumps(all_rows, ensure_ascii=False))
+        except Exception:
+            # A failed tokenizer never releases an unbounded or inconsistently measured packet.
+            return PromptPackageBuilder.build_workbench_packet(request, evidence, token_counter=None)
+        if full_size <= budget:
+            packet["evidence"] = all_rows
+            packet["citation_map"] = {
+                str(idx): evidence_id for idx, (evidence_id, _) in enumerate(prepared_rows, 1)
+            }
+            return packet
+        for evidence_id, compact_row in prepared_rows:
             candidate = [*packet["evidence"], compact_row]
             try:
                 size = count(json.dumps(candidate, ensure_ascii=False))
             except Exception:
-                # A failed tokenizer never releases an unbounded or inconsistently measured packet.
                 return PromptPackageBuilder.build_workbench_packet(request, evidence, token_counter=None)
             if size > budget:
-                packet["omitted_evidence_ids"].append(item.evidence_id)
+                packet["omitted_evidence_ids"].append(evidence_id)
                 continue
             packet["evidence"] = candidate
-            packet["citation_map"][str(len(candidate))] = item.evidence_id
+            packet["citation_map"][str(len(candidate))] = evidence_id
         return packet
 
 

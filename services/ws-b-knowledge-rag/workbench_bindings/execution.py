@@ -18,7 +18,10 @@ class ExistingAgenticExecution:
     async def _call(self, path, actor, *, body=None):
         if not isinstance(actor, SessionActor) or not actor._identity_headers:
             raise HTTPException(401, detail="IDENTITY_UNAUTHORIZED")
-        kwargs = dict(headers=dict(actor._identity_headers), timeout=180, follow_redirects=False)
+        timeout_seconds = float(os.getenv("WS_C_QUERY_TIMEOUT_SECONDS", "240"))
+        if timeout_seconds <= 0:
+            timeout_seconds = 240.0
+        kwargs = dict(headers=dict(actor._identity_headers), timeout=timeout_seconds, follow_redirects=False)
         if body is not None:
             kwargs["json"] = body
         async def send(client):

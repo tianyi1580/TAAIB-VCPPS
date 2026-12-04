@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { WorkbenchResult, WorkbenchPlanResult } from '../types'
-import { formatDuration } from '../utils/format'
+import { describeAnswerStage, formatDuration } from '../utils/format'
 import { answerStage } from '../utils/sourcePresentation'
 import StatusPill from './StatusPill.vue'
 
@@ -14,6 +14,7 @@ const props = defineProps<{
 const traces = computed(() => props.result?.trace ?? [])
 const totalLatency = computed(() => traces.value.reduce((acc, item) => acc + (item.latency_ms ?? 0), 0))
 const answerState = computed(() => answerStage(props.result?.answer))
+const answerBanner = computed(() => describeAnswerStage(props.result))
 
 const stages = computed(() => [
   {
@@ -63,7 +64,7 @@ const stages = computed(() => [
         <p>The workbench exposes the path; it does not replace Director, Booster or Enforcement authority.</p>
       </div>
       <div class="flow-shell__status">
-        <StatusPill :label="loading ? 'RUNNING' : result ? 'COMPLETED' : planResult ? 'PLAN READY' : 'IDLE'" :tone="loading ? 'info' : result ? 'positive' : planResult ? 'info' : 'muted'" dot />
+        <StatusPill :label="loading ? 'RUNNING' : result ? answerBanner.bannerLabel : planResult ? 'PLAN READY' : 'IDLE'" :tone="loading ? 'info' : result ? answerBanner.bannerTone : planResult ? 'info' : 'muted'" dot />
         <span v-if="result">{{ formatDuration(totalLatency) }}</span>
       </div>
     </header>

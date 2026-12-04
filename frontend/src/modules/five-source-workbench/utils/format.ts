@@ -47,3 +47,29 @@ export function stringifySafe(value: unknown, space = 2): string {
     return String(value)
   }
 }
+
+export interface AnswerStagePresentation {
+  line: string
+  state: 'done' | 'partial' | 'idle'
+  bannerLabel: string
+  bannerTone: 'positive' | 'warning' | 'info' | 'muted'
+}
+
+export function describeAnswerStage(
+  result?: { answer?: { outcome?: string | null } | null } | null
+): AnswerStagePresentation {
+  if (!result) {
+    return { line: 'Await execution', state: 'idle', bannerLabel: 'IDLE', bannerTone: 'muted' }
+  }
+  const outcome = result.answer?.outcome
+  if (outcome === 'answered') {
+    return { line: 'Answer available', state: 'done', bannerLabel: 'COMPLETED', bannerTone: 'positive' }
+  }
+  if (outcome === 'extractive') {
+    return { line: 'Source passages shown', state: 'partial', bannerLabel: 'EXTRACTIVE', bannerTone: 'warning' }
+  }
+  if (outcome === 'clarification') {
+    return { line: 'Clarification needed', state: 'partial', bannerLabel: 'CLARIFICATION', bannerTone: 'warning' }
+  }
+  return { line: 'Answer withheld', state: 'partial', bannerLabel: 'ANSWER WITHHELD', bannerTone: 'warning' }
+}

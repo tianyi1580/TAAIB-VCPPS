@@ -255,12 +255,15 @@ def test_certificate_failure_uses_extractive_fallback_without_insecure_retry(ser
     assert post.call_args.kwargs['verify'] is True
 
 
-def test_grounded_prompt_includes_selected_sources_and_512_token_reply_guard(service):
+def test_grounded_prompt_includes_selected_sources_and_expanded_reply_guidance(service):
     captured = {}
 
     def _capture(prompt):
         captured["prompt"] = prompt
-        return "Startup checklist requires TRAINING mode and guard confirmation [1, 2]."
+        return (
+            "Startup checklist requires TRAINING mode and guard confirmation [1]. "
+            "Alarm threshold is 37 degrees for the active asset [2]."
+        )
 
     answer = service.storygame.compose_grounded_answer(
         question="What sources should be used for a root-cause question?",
@@ -273,6 +276,35 @@ def test_grounded_prompt_includes_selected_sources_and_512_token_reply_guard(ser
     )
     assert answer.outcome == "answered"
     assert "Selected sources: A, T, D, R" in captured["prompt"]
-    assert "under 850 characters" in captured["prompt"]
-    assert "under 850 characters" in GROUNDED_ANSWER_SYSTEM_MESSAGE
+    assert "under 850 characters" not in captured["prompt"]
+    assert "under 850 characters" not in GROUNDED_ANSWER_SYSTEM_MESSAGE
+    assert "citing each sentence as [n]" in captured["prompt"]
+
+
+def test_call_llm_honors_timeout_and_optional_max_tokens(service, monkeypatch):
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "210")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "4096")
+    with patch("backend.app.agentic_service.requests.post", return_value=_llm_response("ok")) as post:
+        assert service._call_llm("prompt") == "ok"
+    assert post.call_args.kwargs["timeout"] == 210.0
+    assert post.call_args.kwargs["json"]["max_tokens"] == 4096
+    assert post.call_args.kwargs["verify"] is True
+
+
+def test_inline_not_covered_tag_stripped_when_partial_answer_has_valid_citations(service):
+    answer = service.storygame.compose_grounded_answer(
+        question="Why did throughput drop and what alarm applies?",
+        scope=SCOPE,
+        evidence=[AAS, passage("e1", text="Alarm threshold is 37 degrees.")],
+        gaps=[],
+        generate=lambda _prompt: (
+            "No evidence directly explains a throughput drop [1] [NOT_COVERED]. "
+            "Alarm threshold is 37 degrees [2]."
+        ),
+        validate_citations=service.enforcement.validate_citations,
+        selected_sources=["A", "R"],
+    )
+    assert answer.outcome == "answered"
+    assert "[NOT_COVERED]" not in answer.text
+    assert answer.cited_evidence_ids == ["a1", "e1"]
 

@@ -23,10 +23,10 @@ This is **temporary replay**, not durable storage: service restart loses records
 ## Configuration and deployment boundary
 
 - Deploy compatible ws-b and ws-c code together. An old/unavailable ws-c yields a visible service error; there is no development fallback.
-- `WS_C_BASE_URL` defaults to `http://ws-c:8002`. The facade rejects credential-bearing/invalid service URLs, does not follow redirects and uses a 180-second query timeout.
+- `WS_C_BASE_URL` defaults to `http://ws-c:8002`. The facade rejects credential-bearing/invalid service URLs, does not follow redirects and uses a configurable query timeout (`WS_C_QUERY_TIMEOUT_SECONDS`, default 240 seconds).
 - ws-c's image includes the Workbench contracts/infrastructure and the existing source binding file. `WORKBENCH_SOURCE_BINDINGS_FILE` can select an approved binding file. Existing source URL/binding environment overrides are retained. Platform source TLS verification is required.
 - `WS_A_BASE_URL` and the existing host session/membership boundary must be reachable from ws-c as well as ws-b. Saved telemetry still requires the exact authorized saved run and timezone-aware window. Finer AAS shell/path/module/submodule selections currently return `WORKBENCH_SCOPE_MAPPING_UNAVAILABLE` (422) before source invocation; the plant-level bindings must not silently widen such a selection.
-- `WORKBENCH_EVIDENCE_BYTE_BUDGET` defaults to 16384 UTF-8 bytes for serialized evidence. It is a byte bound, not a measured model token count. The optional Booster tokenizer interface uses `WORKBENCH_EVIDENCE_TOKEN_BUDGET` (default 4096); no embedding/tokenizer service is deployed by this change.
+- `WORKBENCH_EVIDENCE_BYTE_BUDGET` defaults to 65536 UTF-8 bytes for serialized evidence (aligned with Tiemac's 32,768-token context window and 4,096-token reply cap). It is a byte bound, not a measured model token count. The optional Booster tokenizer interface (`EMBEDDINGS_URL/tokenize`) uses `WORKBENCH_EVIDENCE_TOKEN_BUDGET` (default 16384); `_call_llm` honors `LLM_TIMEOUT_SECONDS` (default 180s) and optional `LLM_MAX_TOKENS`.
 - The existing model HTTP client now verifies TLS certificates and never retries insecurely. A certificate/model failure produces an extractive fallback in the Workbench. No client credential is embedded or newly supplied by this feature.
 - Existing release/model/UI environment settings supply version labels; configure them for the tested build. Configuration/readiness labels do not prove live source access.
 

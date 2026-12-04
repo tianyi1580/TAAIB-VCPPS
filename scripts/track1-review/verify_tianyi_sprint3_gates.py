@@ -194,9 +194,17 @@ def check_criterion_3_hierarchy_and_u04() -> dict[str, Any]:
 
 def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
     from backend.app.run_compute import _build_grasp_rl_artifacts
-    from backend.app.vcpps_sku import document_throughput_cards, sku_production_window_units
+    from backend.app.vcpps_sku import (
+        aggregate_vcpps_states_throughput,
+        build_empty_window_kpi_cards,
+        document_throughput_cards,
+        format_kpi_window_label,
+        sku_production_window_units,
+    )
     from scripts.train_descriptive_models import _build_synthetic_frames, run_training_pipeline
     import pandas as pd
+    import warnings
+    from sklearn.exceptions import ConvergenceWarning
 
     units_4h = sku_production_window_units(
         {"SKU1": {"dailyTarget": 2400}, "SKU2": {"dailyVolume": 1200}},
@@ -205,6 +213,33 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
     )
     cards = document_throughput_cards(units_4h)
     by_kpi = {c["id"]: c for c in cards}
+
+    states_agg = aggregate_vcpps_states_throughput(
+        {
+            "sensorStates": {
+                "P1": {
+                    "M1": {
+                        "produced_units": {
+                            "history": [
+                                {"timestamp": "2026-12-02T20:00:00Z", "value": 100},
+                                {"timestamp": "2026-12-02T21:00:00Z", "value": 260},
+                                {"timestamp": "2026-12-02T22:00:00Z", "value": 40},
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        start_ts="2026-12-02T20:00:00Z",
+        end_ts="2026-12-02T22:00:00Z",
+        window_seconds=7200.0,
+        process_area_ids=["P1"],
+        machine_ids=["M1"],
+    )
+    empty_cards = build_empty_window_kpi_cards(
+        window_label=format_kpi_window_label("2026-12-02T20:00:00Z", "2026-12-02T22:00:00Z", 7200.0),
+    )
+    empty_by_kpi = {c["id"]: c for c in empty_cards}
 
     telemetry_df = pd.DataFrame(
         {
@@ -230,7 +265,8 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
     )
 
     gold_df, silver_df = _build_synthetic_frames(rows=56)
-    with tempfile.TemporaryDirectory(prefix="gate4_dg03_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="gate4_dg03_") as tmp, warnings.catch_warnings():
+        warnings.simplefilter("error", ConvergenceWarning)
         manifest = run_training_pipeline(
             gold_df=gold_df,
             silver_long_df=silver_df,
@@ -246,6 +282,10 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
         units_4h == 400.0
         and by_kpi["throughput"]["sourceMode"] == "measured"
         and by_kpi["throughput"]["value"] == 400.0
+        and states_agg["signal_status"] == "ok"
+        and states_agg["throughput_units_per_hour"] == 100.0
+        and states_agg["counter_resets"] == 1
+        and empty_by_kpi["throughput"]["sourceMode"] == "no_data"
         and by_kpi["quality-yield"]["sourceMode"] == "unavailable"
         and grasp_unavail["status"] == "unavailable"
         and grasp_unavail["policy_candidates"] == []
@@ -257,6 +297,8 @@ def check_criterion_4_d_grasp_and_sku_kpi() -> dict[str, Any]:
     return {
         "passed": passed,
         "sku_production_4h_units": units_4h,
+        "vcpps_states_units_per_hour": states_agg["throughput_units_per_hour"],
+        "empty_window_throughput_mode": empty_by_kpi["throughput"]["sourceMode"],
         "throughput_card_source_mode": by_kpi["throughput"]["sourceMode"],
         "non_document_kpi_source_mode": by_kpi["quality-yield"]["sourceMode"],
         "grasp_when_kpis_missing": grasp_unavail["status"],
