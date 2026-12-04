@@ -80,7 +80,7 @@ test:backend-and-rag:
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_director_matrix.py --out-dir reports/director
     - echo "Running DG-03 offline model trainer smoke test and MIG-15/MIG-16 contract checks..."
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir reports/dg03-demo-models
-    - echo "Running Kickoff p.80 (#1, #3, #4, #8) readiness gates..."
+    - 'echo "Running Kickoff p.80 (#1, #3, #4, #8) readiness gates..."'
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/verify_tianyi_sprint3_gates.py --out-dir reports/sprint3-gates
     - echo "Running representative 5-source end-to-end HTTP verification..."
     - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_five_source_e2e_check.py --out reports/five-source-e2e
