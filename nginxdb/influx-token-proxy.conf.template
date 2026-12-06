@@ -1,3 +1,6 @@
+# TEMPLATE: the official nginx image renders this file into /etc/nginx/nginx.conf at
+# container start (envsubst, only ${INFLUX_ADMIN_TOKEN}; nginx's own $host etc. are
+# left alone). The token comes from the root .env on the Database VM, never from git.
 worker_processes 1;
 error_log /dev/stderr warn;
 pid /tmp/nginx.pid;
@@ -33,7 +36,7 @@ http {
             proxy_set_header X-Forwarded-Proto $scheme;
             # Critical: InfluxDB 3 rejects Keycloak JWTs with
             # {"error":"the request was not authenticated"}
-            proxy_set_header Authorization "Token apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==";
+            proxy_set_header Authorization "Token ${INFLUX_ADMIN_TOKEN}";
             proxy_buffer_size 128k;
             proxy_buffers 4 256k;
             proxy_busy_buffers_size 256k;

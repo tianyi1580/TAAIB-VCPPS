@@ -169,8 +169,16 @@ services:
   influx-token-proxy:
     image: nginx:1.30.7-alpine
     container_name: influx-token-proxy
+    environment:
+      # Rendered into nginx.conf by the nginx image entrypoint (envsubst). Value lives in the
+      # root .env on the Database VM (INFLUX_ADMIN_TOKEN); never commit it.
+      - INFLUX_ADMIN_TOKEN=${INFLUX_ADMIN_TOKEN:-}
+      - NGINX_ENVSUBST_FILTER=^INFLUX_ADMIN_TOKEN$$
+      - NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/templates
+      - NGINX_ENVSUBST_TEMPLATE_SUFFIX=.template
+      - NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
     volumes:
-      - ./nginxdb/influx-token-proxy.conf:/etc/nginx/nginx.conf:ro,z
+      - ./nginxdb/influx-token-proxy.conf.template:/etc/nginx/templates/nginx.conf.template:ro,z
       - ./nginxdb/influx-landing.html:/usr/share/nginx/html/influx-landing.html:ro,z
     expose:
       - "8080"
@@ -217,6 +225,12 @@ services:
       - POSTGRES_USER=${TIMESCALE_USER:-taaib_admin}
       - POSTGRES_PASSWORD=${TIMESCALE_PASSWORD}
       - POSTGRES_DB=${TIMESCALE_DB:-taaib_telemetry}
+      # HA image default PGDATA=/home/postgres/pgdata/data (container layer).
+      # Point PGDATA at the named volume (path outside /home/postgres, UID 1000).
+      # BEFORE the first compose up that applies this, run
+      #   bash scripts/timescaledb-migrate-pgdata-volume.sh
+      # (deploy-database does this automatically, fail-closed).
+      - PGDATA=/var/lib/postgresql/data
     # Host 6543 avoids clash with any other Postgres on 5432. Inside Docker network use timescaledb:5432.
     # Cross-VM: ApplicationVM + WebServerVM MUST reach DatabaseVM:6543. Do NOT bind 127.0.0.1.
     # Public internet block = HOST FIREWALL allowlist (App + Web IPs only), not loopback bind.
@@ -252,6 +266,9 @@ services:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:z
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:z
     environment:
+      # InfluxDB token for the provisioned Main-org datasource (grafana/provisioning/datasources/influxdb.yml
+      # reads $INFLUX_TOKEN). Comes from the root .env on the Application VM.
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-}
       # Keep local admin for platform operators / emergency access (Org 1).
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-grafanapassword}
@@ -548,6 +565,9 @@ services:
     image: telegraf:1.29.1
     container_name: telegraf
     user: "0:0"
+    environment:
+      # telegraf.conf reads ${INFLUX_TOKEN}; value comes from the root .env on the WebServer VM.
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-}
     volumes:
       - ./telegraf/telegraf.conf:/etc/telegraf/telegraf.conf:z
     hostname: basyx_host
@@ -645,7 +665,7 @@ services:
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - INFLUX_HOST=http://45.17.104.83:8086/
       - INFLUX_DATABASE=basyx
-      - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-}
       - "MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/"
       - MONGODB_DB=${MONGO_APP_DB:-vcpps}
       - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
@@ -694,7 +714,7 @@ services:
       - TIMESCALE_DB=${TIMESCALE_DB:-taaib_telemetry}
       - INFLUX_HOST=http://45.17.104.83:8086/
       - INFLUX_DATABASE=basyx
-      - INFLUX_TOKEN=apiv3_S18VeAlq042B4naMX31oqIaSGmUmOLAC-DV3VIdkxDJuAhTXLTVFEchyTSmCcUAmB7Wu94KgExzV8gJaDjzR3Q==
+      - INFLUX_TOKEN=${INFLUX_TOKEN:-}
       - "MONGODB_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/"
       - MONGODB_DB=${MONGO_APP_DB:-vcpps}
       - "MONGO_URI=mongodb://${MONGO_ROOT_USER:?missing}:${MONGO_ROOT_PASSWORD:?missing}@${MONGO_HOST:?missing}:${MONGO_PORT:-27017}/${MONGO_APP_DB:-vcpps}?authSource=${MONGO_AUTH_SOURCE:-admin}"
