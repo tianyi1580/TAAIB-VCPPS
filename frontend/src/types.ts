@@ -9,6 +9,9 @@ export interface KPIStat {
   deltaLabel: string
   status: string
   sourceMode?: string
+  sourceLabel?: string | null
+  windowLabel?: string | null
+  timestampUtc?: string | null
 }
 
 export interface ZoneCard {
@@ -75,6 +78,8 @@ export interface ForecastResponse {
   stepSeconds?: number
   historyPoints?: number
   futurePoints?: number
+  provenanceMode?: string | null
+  provenanceLabel?: string | null
 }
 
 /** Predictive maintenance model output (PdM) */
@@ -164,6 +169,9 @@ export interface DashboardResponse {
     model_execution_status?: Record<DescriptiveModelId, 'executed' | 'skipped_not_selected'>
     selection_mismatch?: boolean
     frontend_selected_descriptive_models?: DescriptiveModelId[]
+    forecast_provenance_mode?: string
+    grasp_rl_provenance_mode?: string
+    grasp_rl_artifacts?: Record<string, unknown>
     rca?: RootCauseMeta
     [key: string]: unknown
   }
@@ -224,6 +232,7 @@ export interface OptimizationSummary {
   assumptions: string[]
   executionNotes: string[]
   graspRlStatus: string
+  graspProvenanceMode?: string | null
   regimeContext: string
   graspEvidence: string[]
   policyCandidates: string[]

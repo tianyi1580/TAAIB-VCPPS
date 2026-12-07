@@ -1,0 +1,35 @@
+{
+  "stores": "stand-in",
+  "retrieval_correct_page_top5": 0,
+  "retrieval_questions": 0,
+  "out_of_scope_empty_search": 0,
+  "out_of_scope_no_llm": 5,
+  "out_of_scope_declined": 5,
+  "out_of_scope_forbidden_absent": 5,
+  "out_of_scope": 5,
+  "llm": "fake",
+  "answerable": 20,
+  "outcomes": {
+    "answered": 17,
+    "no_evidence": 3
+  },
+  "r_selected": 20,
+  "with_page_citation": 20,
+  "expected_page_cited": 17,
+  "isolation_cases": 6,
+  "isolation_forbidden_absent": 6,
+  "isolation_declined": 6,
+  "no_match": {
+    "outcome": "no_evidence",
+    "llm_calls": 0,
+    "gap_codes": [
+      "QUESTION_NOT_COVERED",
+      "REQUIRED_EVIDENCE_MISSING",
+      "SOURCE_NO_DATA"
+    ],
+    "text": "The context spine cannot answer this question."
+  },
+  "replay_same_tenant": 200,
+  "replay_question_kept": true,
+  "replay_other_tenant": 403
+}

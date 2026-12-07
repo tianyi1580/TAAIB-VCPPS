@@ -12,7 +12,8 @@ from typing import Any, Dict, Optional
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request as FastAPIRequest
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -99,13 +100,15 @@ def _map_cards_to_evidence(cards: list[Dict[str, Any]]) -> list[Dict[str, Any]]:
     mapped: list[Dict[str, Any]] = []
     for card in cards:
         metadata = card.get("metadata") if isinstance(card.get("metadata"), dict) else {}
+        steps = card.get("relevant_steps") if isinstance(card.get("relevant_steps"), list) else []
         mapped.append(
             {
                 "source": "ws-d-runtime",
                 "doc_id": str(card.get("card_id") or metadata.get("card_id") or "unknown"),
                 "doc_type": str(card.get("doc_type") or metadata.get("doc_type") or "document"),
-                "title": str(metadata.get("title") or card.get("title") or "Untitled"),
-                "snippet": str(card.get("content") or metadata.get("summary") or "")[:280],
+                "title": str(metadata.get("title") or card.get("title") or card.get("document_title") or "Untitled"),
+                "snippet": str(card.get("content") or metadata.get("summary") or card.get("snippet")
+                               or "\n".join(step for step in steps if isinstance(step, str)))[:280],
                 "approval_status": str(metadata.get("approval_status") or card.get("approval_status") or "unknown"),
             }
         )
@@ -118,6 +121,7 @@ def health() -> Dict[str, Any]:
         "status": "healthy",
         "service": "ws-b",
         "component": "rag-wrapper",
+        "release_version": os.getenv("TAAIB_RELEASE_VERSION", "unreleased"),
     }
 
 
@@ -137,20 +141,40 @@ def ready() -> Dict[str, Any]:
 
 
 @app.post("/rag/query")
-def rag_query(
+async def rag_query(
     body: RAGQueryRequest,
+    request: FastAPIRequest,
     x_taaib_tenant_id: Optional[str] = Header(default=None),
     x_taaib_user_id: Optional[str] = Header(default=None),
 ) -> Dict[str, Any]:
     global _LAST_SESSION_ID
-    tenant_id = _resolve_tenant(body.tenantId, x_taaib_tenant_id)
-    trusted_user, trusted_tenant = _trusted_identity(x_taaib_user_id, x_taaib_tenant_id)
+    _, trusted_tenant = _trusted_identity(x_taaib_user_id, x_taaib_tenant_id)
     if TRUST_GATEWAY_IDENTITY_HEADERS and body.tenantId and trusted_tenant and body.tenantId != trusted_tenant:
         raise HTTPException(status_code=403, detail="tenantId does not match trusted gateway tenant context")
 
-    user_id = trusted_user or (body.userId or "").strip() or "local-user"
-    tenant_scope = tenant_id or "DEFAULT"
-    plant_scope = (body.plantId or "").strip() or "PLANT_DEFAULT"
+    # Legacy plantId carries a selected vCPPS ID, not a physical plant identifier.
+    # Validate that exact ID against current host membership before retrieval.
+    services = getattr(request.app.state, "workbench_services", None)
+    if services is None or services.identity is None or services.context_authorizer is None:
+        raise HTTPException(status_code=503, detail={"code": "CONTEXT_CHECK_UNAVAILABLE"})
+    from taaib_workbench.domain.models import ContextSpine
+    from taaib_workbench.integration.ws_a_security import HostAccessError, SessionActor
+    try:
+        actor = await services.identity.actor_from_headers(dict(request.headers))
+        if not isinstance(actor, SessionActor):
+            raise HostAccessError(401, "IDENTITY_UNAUTHORIZED")
+        if ((body.tenantId and body.tenantId.strip() != actor.tenant_id)
+                or (body.userId and body.userId.strip() != actor.user_id)):
+            raise HostAccessError(403, "CONTEXT_UNAUTHORIZED")
+        plant_scope = (body.plantId or "").strip()
+        if not plant_scope:
+            raise HostAccessError(400, "CONTEXT_UNRESOLVED")
+        context_spine = ContextSpine(tenant_id=actor.tenant_id, vcpps_id=plant_scope)
+        await services.context_authorizer.assert_context_access(actor, context_spine, "rag.query")
+    except HostAccessError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code}) from exc
+    user_id = actor.user_id
+    tenant_scope = actor.tenant_id
     ws_d_payload = {
         "query": body.query,
         "user_context": {
@@ -162,7 +186,7 @@ def rag_query(
         },
     }
 
-    ws_d_result = _http_json("POST", "/rag/retrieve", ws_d_payload)
+    ws_d_result = await run_in_threadpool(_http_json, "POST", "/rag/retrieve", ws_d_payload)
     cards = ws_d_result.get("evidence_cards") if isinstance(ws_d_result.get("evidence_cards"), list) else []
     session_id = str(ws_d_result.get("session_id") or "") or None
     if session_id:
@@ -223,3 +247,28 @@ def rag_summary() -> Dict[str, Any]:
         "session_id": _LAST_SESSION_ID,
         "summary": summary,
     }
+
+
+# ─── Five-Source Adapter Workbench (Additive Integration) ─────────────────────
+try:
+    import logging
+    from taaib_workbench.integration.mount import mount_workbench
+    try:
+        from .workbench_bindings import build_platform_workbench_services
+    except ImportError:
+        from workbench_bindings import build_platform_workbench_services
+
+    workbench_services = build_platform_workbench_services()
+    app.state.workbench_services = workbench_services
+    mount_workbench(app, workbench_services, prefix="/rag/workbench")
+    try:
+        from .documents import mount_documents
+    except ImportError:
+        from documents import mount_documents
+    mount_documents(app, workbench_services, WS_D_BASE_URL, WS_B_TIMEOUT_SECONDS)
+    logging.getLogger(__name__).info("Five-Source Adapter Workbench successfully mounted at /rag/workbench")
+except Exception as _wb_exc:
+    import logging
+    if (os.getenv("TAAIB_WORKBENCH_ENVIRONMENT") or "").strip().lower() == "production":
+        raise
+    logging.getLogger(__name__).warning("Five-Source Adapter Workbench mount skipped: %s", _wb_exc)

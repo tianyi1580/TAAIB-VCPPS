@@ -18,6 +18,7 @@ const emit = defineEmits<{
 const tabs = computed(() => [
   'Overview',
   'Plant Hierarchy',
+  'Five-Source Workbench',
   ...(props.showGenAI === false ? [] : ['GenAI Assistant']),
   ...(props.showReviewQueue === false ? [] : ['Review Queue']),
   ...(props.showRootCause === false ? [] : ['Root Cause Analysis']),

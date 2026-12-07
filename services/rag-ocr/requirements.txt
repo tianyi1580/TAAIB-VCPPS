@@ -1,0 +1,2 @@
+# Same version as services/rag-ingest/requirements.txt: client and server must match.
+opendataloader-pdf[hybrid]==2.5.12

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "files": {
+    "isolation-cases.json": "d5a983ba84f2382e34062d1cf8ff7c6ba18651318e38537afbb93ff12bb375cb",
+    "questions.json": "21b63f6a1598e807af53e2563dbf4b494d18abef48af4e8d8a648fe860ecd1b4",
+    "tenant-a/line-01/changeover-sop.pdf": "14ab72dfd44f570b47ca867d19a4bae6773ee2d81903b8f629ea567160253d4e",
+    "tenant-a/line-01/isolation-canary.pdf": "e61657e77b7bddc75ac5309488b52fa2568802abe9dc6960122096f6224ca5d3",
+    "tenant-a/line-01/maintenance-guide.pdf": "48f306a89ebe4a805ac71471661c51892b317cb2e79b12951c87ad56deaf1833",
+    "tenant-a/line-01/manifest.json": "270ecb50e6f09dd22c8279ae3f2ef1f06a1d03f108627d662f827a63b07da945",
+    "tenant-a/line-01/operating-manual.pdf": "86c70ca7c98e5bb9895b0f080245fc63df158dc67d5521e4e13106775dfc6880",
+    "tenant-a/line-01/scanned-vendor-note.pdf": "9461ac2f8ca38606b582ce437a6b51223ea561f18a76175d5fc3a1e55ce41796",
+    "tenant-a/line-02/changeover-sop.pdf": "c47dc0f1103fdbf365741fd7ecaeb25fb8a401b85fb11e5aedec263739339f7d",
+    "tenant-a/line-02/isolation-canary.pdf": "e31b4f2490183a5a22bfb97533226a5d002fcf639e8085d78a8c22fa1f62fd56",
+    "tenant-a/line-02/maintenance-guide.pdf": "389c79022e629bede3515acb7370ef3917f7a79db491e62b1fcb083c787d7a1d",
+    "tenant-a/line-02/manifest.json": "78ea1d4567f8d8b6462fd5ef050861cca0e4ef674cab3e8ffd60d8c1a7e3f2ef",
+    "tenant-a/line-02/operating-manual.pdf": "250086141167c431d748752ea8d04f309594ca4f313f17c50833904029a1922a",
+    "tenant-b/line-03/changeover-sop.pdf": "589e9fd4423e3f5eb5e2a8b85af45bc7db1963d074e1d65bcea75b4e290dd92c",
+    "tenant-b/line-03/isolation-canary.pdf": "9c0400b7f7849cc61adb44a86cfb40300699f75daae06d6c5daa4f9e2da89a36",
+    "tenant-b/line-03/maintenance-guide.pdf": "e455d339ddfa8e16ab202d8e16f14f6030ce96b3c810db3833b0f2a3e4564540",
+    "tenant-b/line-03/manifest.json": "771a3c6df772a90a96cb25ccd2176f9505edb5e2a0796750e4980a4edbb10c41",
+    "tenant-b/line-03/operating-manual.pdf": "eb8f159fa1c31a42699890cb9de5ea8e785f937ea706030e58125f564ca4b365"
+  }
+}

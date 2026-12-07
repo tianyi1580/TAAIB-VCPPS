@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "tenant_id": "tenant-a",
+  "vcpps_id": "line-02",
+  "aas_shell_id": "urn:taaib:synthetic:aas:tenant-a:line-02",
+  "documents": [
+    {
+      "file": "operating-manual.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 5595,
+      "content_sha256": "250086141167c431d748752ea8d04f309594ca4f313f17c50833904029a1922a",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-02:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "OperatingManual",
+      "doc_type": "OperatingManual",
+      "meta": {
+        "doc_title": "Cobalt Pouch Line - Operating manual",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 4,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "changeover-sop.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3172,
+      "content_sha256": "c47dc0f1103fdbf365741fd7ecaeb25fb8a401b85fb11e5aedec263739339f7d",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-02:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "SOP",
+      "doc_type": "SOP",
+      "meta": {
+        "doc_title": "Cobalt Pouch Line - Changeover SOP",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "maintenance-guide.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3412,
+      "content_sha256": "389c79022e629bede3515acb7370ef3917f7a79db491e62b1fcb083c787d7a1d",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-02:Maintenance",
+      "submodel_kind": "maintenance",
+      "id_short": "MaintenanceDoc",
+      "doc_type": "MaintenanceDoc",
+      "meta": {
+        "doc_title": "Cobalt Pouch Line - Maintenance guide",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "isolation-canary.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 2161,
+      "content_sha256": "e31b4f2490183a5a22bfb97533226a5d002fcf639e8085d78a8c22fa1f62fd56",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-02:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "Other",
+      "doc_type": "Other",
+      "meta": {
+        "doc_title": "Cobalt Pouch Line - Isolation canary",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 1,
+        "text_layer": true,
+        "is_canary": true,
+        "canary_phrase": "COBALT HERON COMET 842",
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    }
+  ]
+}

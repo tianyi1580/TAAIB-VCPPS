@@ -21,11 +21,18 @@ import RootCauseAnalysis from './components/RootCauseAnalysis.vue'
 import OptimizationStudio from './components/OptimizationStudio.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import TenantLogo from './components/TenantLogo.vue'
+import FiveSourceWorkbench from './modules/five-source-workbench/FiveSourceWorkbench.vue'
+import { WorkbenchApi } from './modules/five-source-workbench/services/api'
+import { hostContext } from './modules/five-source-workbench/integration/hostContext'
+import { usePlatformSession } from './composables/usePlatformSession'
 import type { ModelingContextContract } from './types'
 import { displayPlantLabel } from './utils/displayLabels'
 import { isOperationalLiveSource } from './utils/sourceState'
 import { classifyOverviewRunState, documentProcessAreaCards, isComputeFailureStatus, plantScale, totalMachineCount } from './utils/overviewRunState'
 import type { PlantHierarchyV2ProcessArea } from './types'
+
+const workbenchApi = new WorkbenchApi({ baseUrl: '/intelligence/rag/workbench', credentials: 'include' })
+const { session: platformSession } = usePlatformSession()
 
 const activePage = ref('Overview')
 const theme = ref<'light' | 'dark'>('dark')
@@ -37,6 +44,14 @@ const hasBehaviorData = ref(false)
 const selectedRootCauseZoneId = ref<string | null>(null)
 const { context, setContext } = useModelingContext()
 const { data: dashboardData, loading: isLoading, error: dashboardError, refresh } = useDashboardData(context)
+
+const workbenchHost = computed(() => hostContext(platformSession.value, context.value))
+const workbenchContext = computed(() => workbenchHost.value.context)
+const workbenchActor = computed(() => workbenchHost.value.actor)
+const workbenchConfig = {
+  defaultQuestion: 'Why is the selected motor showing abnormal current, and are customer commitments at risk?',
+  allowAdminPolicyMutation: false,
+}
 
 const DESCRIPTIVE_MODELS = ['anomaly_detection', 'predictive_maintenance', 'forecasting'] as const
 const AGENTIC_GOALS = [
@@ -906,6 +921,17 @@ const loadingLabel = computed(() => {
             :context="context"
             :compute-in-progress="computeInProgress"
             :run-stage-sentence="runStageSentence"
+          />
+        </div>
+
+        <div v-if="mountedPages.includes('Five-Source Workbench')" v-show="activePage === 'Five-Source Workbench'" class="min-h-full">
+          <FiveSourceWorkbench
+            :api="workbenchApi"
+            :initial-context="workbenchContext"
+            :blocked-reason="workbenchHost.blockedReason"
+            :context-key="workbenchHost.workflowKey"
+            :actor="workbenchActor"
+            :config="workbenchConfig"
           />
         </div>
 

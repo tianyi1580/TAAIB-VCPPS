@@ -1,0 +1,149 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "tenant_id": "tenant-b",
+  "vcpps_id": "line-03",
+  "aas_shell_id": "urn:taaib:synthetic:aas:tenant-b:line-03",
+  "documents": [
+    {
+      "file": "operating-manual.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 5589,
+      "content_sha256": "eb8f159fa1c31a42699890cb9de5ea8e785f937ea706030e58125f564ca4b365",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-b:line-03:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "OperatingManual",
+      "doc_type": "OperatingManual",
+      "meta": {
+        "doc_title": "Violet Tray Line - Operating manual",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 4,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "changeover-sop.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3171,
+      "content_sha256": "589e9fd4423e3f5eb5e2a8b85af45bc7db1963d074e1d65bcea75b4e290dd92c",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-b:line-03:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "SOP",
+      "doc_type": "SOP",
+      "meta": {
+        "doc_title": "Violet Tray Line - Changeover SOP",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "maintenance-guide.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3408,
+      "content_sha256": "e455d339ddfa8e16ab202d8e16f14f6030ce96b3c810db3833b0f2a3e4564540",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-b:line-03:Maintenance",
+      "submodel_kind": "maintenance",
+      "id_short": "MaintenanceDoc",
+      "doc_type": "MaintenanceDoc",
+      "meta": {
+        "doc_title": "Violet Tray Line - Maintenance guide",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "isolation-canary.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 2159,
+      "content_sha256": "9c0400b7f7849cc61adb44a86cfb40300699f75daae06d6c5daa4f9e2da89a36",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-b:line-03:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "Other",
+      "doc_type": "Other",
+      "meta": {
+        "doc_title": "Violet Tray Line - Isolation canary",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 1,
+        "text_layer": true,
+        "is_canary": true,
+        "canary_phrase": "VIOLET BADGER NEBULA 953",
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    }
+  ]
+}

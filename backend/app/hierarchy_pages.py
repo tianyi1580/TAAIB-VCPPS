@@ -15,6 +15,7 @@ import base64
 import hashlib
 from typing import Any, Dict, List, Optional
 
+from .asset_labels import asset_display_label
 from .vcpps_sku import process_areas_by_sku_from_payload
 
 SMALL_PLANT_MACHINE_LIMIT = 4
@@ -226,7 +227,7 @@ def page_area_machines(
         cards.append(
             {
                 "id": _machine_id(str(area.get("id") or area_id), machine, index),
-                "label": label,
+                "label": asset_display_label(label, machine.get("id")),
                 "status": "paused" if paused_key in paused else "ready",
                 "kind": str(machine.get("machineKind") or machine.get("type") or "Machine asset"),
                 "sensorCount": sensors,
@@ -312,7 +313,7 @@ def machine_signal_detail(
             actuators = _detail_items(machine.get("actuators") or [], "Actuator")
             return {
                 "id": _machine_id(area_id, machine, index),
-                "label": _machine_label(machine, index),
+                "label": asset_display_label(_machine_label(machine, index), machine.get("id")),
                 "areaId": area_id,
                 "summary": f"{len(sensors)} sensor signals and {len(actuators)} actuator signals.",
                 "sensors": sensors,

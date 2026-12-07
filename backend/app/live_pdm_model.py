@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -15,13 +16,58 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODEL_DIR = _REPO_ROOT / "models" / "live" / "pdm"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "models" / "live" / "pdm"
+_MODEL_DIR = _DEFAULT_MODEL_DIR
 _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "pdm_results.csv"
 _BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
 _BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+_ALLOWED_PROVENANCE_MODES = {"validated_model_artifact", "synthetic_demo_baseline"}
+
+
+def _active_model_paths() -> Dict[str, Path]:
+    if _MODEL_DIR != _DEFAULT_MODEL_DIR or _MODEL_PATH != (_DEFAULT_MODEL_DIR / "trained_model.pkl"):
+        return {
+            "dir": _MODEL_DIR,
+            "model": _MODEL_PATH,
+            "scaler": _SCALER_PATH,
+            "metrics": _METRICS_PATH,
+            "results": _RESULTS_PATH,
+            "backtest_rows": _BACKTEST_ROWS_PATH,
+            "backtest_report": _BACKTEST_REPORT_PATH,
+        }
+    env_root = (os.getenv("TAAIB_MODELS_LIVE_DIR") or "").strip()
+    if env_root:
+        base = Path(env_root).expanduser() / "pdm"
+        return {
+            "dir": base,
+            "model": base / "trained_model.pkl",
+            "scaler": base / "scaler.pkl",
+            "metrics": base / "evaluation_metrics.json",
+            "results": base / "pdm_results.csv",
+            "backtest_rows": base / "backtest_rows.csv",
+            "backtest_report": base / "backtest_report.json",
+        }
+    return {
+        "dir": _MODEL_DIR,
+        "model": _MODEL_PATH,
+        "scaler": _SCALER_PATH,
+        "metrics": _METRICS_PATH,
+        "results": _RESULTS_PATH,
+        "backtest_rows": _BACKTEST_ROWS_PATH,
+        "backtest_report": _BACKTEST_REPORT_PATH,
+    }
+
+
+def _provenance_label(provenance_mode: str) -> str:
+    normalized = str(provenance_mode or "").strip().lower()
+    if normalized == "validated_model_artifact":
+        return "Validated model artifact"
+    if normalized == "synthetic_demo_baseline":
+        return "Synthetic demo model artifact (unvalidated)"
+    return "Unavailable"
 
 _REAL_EVENT_CANDIDATES = (
     "real_event_count",
@@ -42,14 +88,39 @@ _REAL_EVENT_CANDIDATES = (
     "failure_flag",
 )
 _GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id", "pa", "machine")
+_MIN_BUCKETS_FOR_PDM_SCORING = 2
+_MIN_SIGNAL_COVERAGE = 0.25
+_PDM_SIGNAL_COLUMNS = (
+    "value_mean",
+    "value_std",
+    "row_rate_per_hour",
+    "delta_abs_mean",
+    "flatline_ratio",
+    "instability_component",
+)
+
+
+def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
+    invariant_cols = ("tenant_id", "vcpps_id", "stream_id", "run_id")
+    for col in invariant_cols:
+        if col not in df.columns:
+            continue
+        tokens = df[col].dropna().astype(str).str.strip()
+        if tokens.empty:
+            continue
+        distinct = tokens[tokens != ""].drop_duplicates()
+        if len(distinct) > 1:
+            return False, f"scope_mismatch:{col}:{len(distinct)}"
+    return True, "ok"
 
 
 def live_pdm_model_exists() -> bool:
-    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+    paths = _active_model_paths()
+    return paths["model"].exists() and paths["scaler"].exists()
 
 
 def _ensure_dir() -> None:
-    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    _active_model_paths()["dir"].mkdir(parents=True, exist_ok=True)
 
 
 def _binary_series(series: pd.Series) -> pd.Series:
@@ -79,10 +150,17 @@ def _build_machine_bucket_frame(
         working["stream_id"] = ""
     if "run_id" not in working.columns:
         working["run_id"] = "unknown_run"
-    if "bucket_ts" not in working.columns and "bucket_start_utc" in working.columns:
+    if "bucket_ts" not in working.columns and "bucket_start_utc" not in working.columns:
+        return pd.DataFrame(), "none", None
+    if "bucket_ts" in working.columns:
+        working["bucket_ts"] = pd.to_datetime(working["bucket_ts"], utc=True, errors="coerce")
+    elif "bucket_start_utc" in working.columns:
         working["bucket_ts"] = pd.to_datetime(working["bucket_start_utc"], utc=True, errors="coerce")
-    if "bucket_start_utc" not in working.columns and "bucket_ts" in working.columns:
-        working["bucket_start_utc"] = pd.to_datetime(working["bucket_ts"], utc=True, errors="coerce").map(
+    working = working[working["bucket_ts"].notna()].copy()
+    if working.empty:
+        return pd.DataFrame(), "none", None
+    if "bucket_start_utc" not in working.columns:
+        working["bucket_start_utc"] = working["bucket_ts"].map(
             lambda ts: ts.isoformat() if not pd.isna(ts) else None
         )
     if "pa" not in working.columns:
@@ -395,7 +473,11 @@ def _build_backtest_report(scored: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str
 def train_live_pdm_model(
     silver_long_df: pd.DataFrame,
     external_events_df: Optional[pd.DataFrame] = None,
+    *,
+    provenance_mode: str = "validated_model_artifact",
 ) -> Dict[str, Any]:
+    if provenance_mode not in _ALLOWED_PROVENANCE_MODES:
+        raise ValueError(f"Unsupported PdM provenance_mode: {provenance_mode}")
     _ensure_dir()
     df, label_mode, label_column = _build_machine_bucket_frame(silver_long_df, external_events_df=external_events_df)
     if df.empty:
@@ -430,7 +512,9 @@ def train_live_pdm_model(
     scored["prediction"] = pred
     scored["probability"] = prob
 
+    paths = _active_model_paths()
     metrics = {
+        "provenance_mode": provenance_mode,
         "precision": round(float(precision_score(y_test, pred, zero_division=0)), 6),
         "recall": round(float(recall_score(y_test, pred, zero_division=0)), 6),
         "f1": round(float(f1_score(y_test, pred, zero_division=0)), 6),
@@ -455,6 +539,7 @@ def train_live_pdm_model(
 
     joblib.dump(
         {
+            "provenance_mode": provenance_mode,
             "model": model,
             "scaler": scaler,
             "feature_columns": feature_cols,
@@ -463,39 +548,122 @@ def train_live_pdm_model(
             "label_mode": label_mode,
             "label_column": label_column,
         },
-        _MODEL_PATH,
+        paths["model"],
     )
     joblib.dump(
         {
+            "provenance_mode": provenance_mode,
             "feature_columns": feature_cols,
             "threshold": threshold,
             "label_mode": label_mode,
             "label_column": label_column,
         },
-        _SCALER_PATH,
+        paths["scaler"],
     )
 
     backtest_rows, backtest_report = _build_backtest_report(scored)
-    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
-    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
-    scored.to_csv(_RESULTS_PATH, index=False)
-    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    backtest_rows.to_csv(paths["backtest_rows"], index=False)
+    paths["backtest_report"].write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    scored.to_csv(paths["results"], index=False)
+    paths["metrics"].write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     return metrics
 
 
 def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Dict[str, Any]]], Optional[Dict[str, Any]]]:
+    paths = _active_model_paths()
     if not live_pdm_model_exists():
-        return None, {"status": "missing_live_pdm_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
+        return None, {
+            "status": "missing_live_pdm_model",
+            "provenance_mode": "unavailable",
+            "detail": f"Expected {paths['model']} and {paths['scaler']}.",
+        }
+    if silver_long_df.empty:
+        return None, {
+            "status": "empty_silver_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long dataframe is empty.",
+        }
+
+    scoped_ok, scoped_status = _validate_scoped_frame(silver_long_df)
+    if not scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenance_mode": "unavailable",
+            "detail": f"PdM input rows do not match a single scoped run context: {scoped_status}",
+        }
+
+    present_signals = [col for col in _PDM_SIGNAL_COLUMNS if col in silver_long_df.columns]
+    if not present_signals:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long dataframe contains none of the required numeric PdM signal columns.",
+        }
+    signal_frame = silver_long_df[present_signals].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    max_col_coverage = float(signal_frame.notna().mean().max()) if not signal_frame.empty else 0.0
+    mean_missing_ratio = (
+        float(pd.to_numeric(silver_long_df["missing_ratio"], errors="coerce").dropna().mean())
+        if "missing_ratio" in silver_long_df.columns
+        and bool(pd.to_numeric(silver_long_df["missing_ratio"], errors="coerce").notna().any())
+        else 0.0
+    )
+    if max_col_coverage < _MIN_SIGNAL_COVERAGE or mean_missing_ratio >= 0.90:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Silver-long window is too sparse to score PdM safely "
+                f"(maxSignalCoverage={max_col_coverage:.3f}, meanMissingRatio={mean_missing_ratio:.3f})."
+            ),
+            "maxSignalCoverage": round(max_col_coverage, 6),
+            "meanMissingRatio": round(mean_missing_ratio, 6),
+        }
+
+    ts_col = "bucket_ts" if "bucket_ts" in silver_long_df.columns else ("bucket_start_utc" if "bucket_start_utc" in silver_long_df.columns else None)
+    if ts_col is None:
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame lacks bucket_ts and bucket_start_utc columns.",
+        }
+    parsed_raw_ts = pd.to_datetime(silver_long_df[ts_col], utc=True, errors="coerce").dropna()
+    if parsed_raw_ts.empty:
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame contains no parseable UTC bucket timestamps.",
+        }
+    raw_distinct_buckets = int(parsed_raw_ts.nunique())
+    if raw_distinct_buckets < _MIN_BUCKETS_FOR_PDM_SCORING:
+        return None, {
+            "status": "insufficient_data",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Need at least {_MIN_BUCKETS_FOR_PDM_SCORING} distinct time buckets to score PdM; "
+                f"received {raw_distinct_buckets}."
+            ),
+            "requiredBuckets": _MIN_BUCKETS_FOR_PDM_SCORING,
+            "receivedBuckets": raw_distinct_buckets,
+        }
 
     df, _, _ = _build_machine_bucket_frame(silver_long_df, external_events_df=None)
     if df.empty:
-        return None, {"status": "empty_machine_bucket_frame", "detail": "Silver-long frame did not produce usable machine-bucket rows."}
+        return None, {
+            "status": "empty_machine_bucket_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Silver-long frame did not produce usable machine-bucket rows.",
+        }
 
-    bundle = joblib.load(_MODEL_PATH)
+    bundle = joblib.load(paths["model"])
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing PdM features: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenance_mode": "unavailable",
+            "detail": f"Missing PdM features: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
     X = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0).values
     X_s = bundle["scaler"].transform(X)
@@ -535,8 +703,12 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
             }
         )
 
+    provenance_mode = str(bundle.get("provenance_mode") or "validated_model_artifact")
     summary = {
         "status": "ok",
+        "provenance_mode": provenance_mode,
+        "provenanceMode": provenance_mode,
+        "provenanceLabel": _provenance_label(provenance_mode),
         "modelUsed": "LIVE_INFLUX_PDM_LR",
         "threshold": round(float(threshold), 6),
         "itemCount": len(items),
@@ -544,12 +716,12 @@ def score_live_pdm_frame(silver_long_df: pd.DataFrame) -> Tuple[Optional[List[Di
         "labelMode": str(bundle.get("label_mode") or "derived_operational_labels"),
         "labelColumn": bundle.get("label_column"),
         "artifactPaths": {
-            "trainedModel": str(_MODEL_PATH),
-            "scaler": str(_SCALER_PATH),
-            "metrics": str(_METRICS_PATH),
-            "results": str(_RESULTS_PATH),
-            "backtestRows": str(_BACKTEST_ROWS_PATH),
-            "backtestReport": str(_BACKTEST_REPORT_PATH),
+            "trainedModel": str(paths["model"]),
+            "scaler": str(paths["scaler"]),
+            "metrics": str(paths["metrics"]),
+            "results": str(paths["results"]),
+            "backtestRows": str(paths["backtest_rows"]),
+            "backtestReport": str(paths["backtest_report"]),
         },
     }
     return items[:8], summary

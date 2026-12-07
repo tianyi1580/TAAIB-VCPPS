@@ -1,0 +1,6 @@
+# Local Python 3.12 environment used for this offline snapshot; not deployment pins.
+fastapi==0.162.0
+pydantic==2.14.1
+httpx==0.28.1
+requests==2.34.2
+python-dotenv==1.2.4

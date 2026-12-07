@@ -1,0 +1,546 @@
+{
+  "version": "ws-c-workbench-v1",
+  "description": "Deterministic source planning rules for 5-source adapter workbench",
+  "intent_classes": {
+    "high_stakes_signoff": {
+      "cues": [
+        "approve",
+        "approval",
+        "sign off",
+        "signoff",
+        "commit",
+        "release the batch",
+        "execute the recommendation",
+        "high stakes",
+        "high-stakes",
+        "release the demonstration batch"
+      ],
+      "selected_sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "signoff_all": true,
+      "description": "High-stakes decision requiring full evidence across all 5 operational and business planes"
+    },
+    "manual_lookup": {
+      "cues": [
+        "manual",
+        "procedure",
+        "sop",
+        "sops",
+        "startup",
+        "lockout",
+        "step",
+        "steps",
+        "specification",
+        "spec",
+        "specs",
+        "drawing",
+        "drawings",
+        "datasheet",
+        "datasheets",
+        "certificate",
+        "certificates",
+        "operating limit",
+        "threshold",
+        "thresholds",
+        "what does",
+        "say",
+        "cite",
+        "page",
+        "pages",
+        "document",
+        "documents",
+        "documentation",
+        "guide",
+        "handbook",
+        "instructions",
+        "standard",
+        "standards",
+        "scope-isolation marker",
+        "release the demonstration batch"
+      ],
+      "selected_sources": [
+        "AAS",
+        "RAG_DOCUMENTS"
+      ],
+      "description": "Governed document retrieval and procedural lookup"
+    },
+    "current_state": {
+      "cues": [
+        "now",
+        "right now",
+        "current",
+        "currently",
+        "last",
+        "minutes",
+        "hours",
+        "sensor",
+        "sensors",
+        "alarm",
+        "alarms",
+        "running",
+        "stopped",
+        "live",
+        "telemetry",
+        "temperature",
+        "pressure",
+        "vibration",
+        "speed",
+        "flow",
+        "rpm",
+        "status",
+        "health",
+        "state",
+        "reading",
+        "readings"
+      ],
+      "selected_sources": [
+        "AAS",
+        "TELEMETRY"
+      ],
+      "description": "Live and recent time-series telemetry state"
+    },
+    "root_cause": {
+      "cues": [
+        "why",
+        "root cause",
+        "bottleneck",
+        "anomaly",
+        "anomalies",
+        "deviation",
+        "degrading",
+        "constraint",
+        "constraints",
+        "optimize",
+        "optimization",
+        "diagnose",
+        "diagnosis",
+        "failure",
+        "fault",
+        "failing",
+        "degradation",
+        "scenario",
+        "explain behavior"
+      ],
+      "selected_sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI"
+      ],
+      "document_cues_additive": true,
+      "description": "Root cause analysis, diagnosis, and optimization evidence"
+    },
+    "business_consequence": {
+      "cues": [
+        "customer",
+        "customers",
+        "order",
+        "orders",
+        "commitment",
+        "commitments",
+        "inventory",
+        "stock",
+        "lot",
+        "lots",
+        "cost",
+        "costs",
+        "margin",
+        "margins",
+        "finance",
+        "financial",
+        "supplier",
+        "suppliers",
+        "shipment",
+        "shipments",
+        "schedule",
+        "schedules",
+        "project",
+        "work order",
+        "work orders",
+        "erp",
+        "business",
+        "revenue",
+        "profit"
+      ],
+      "selected_sources": [
+        "AAS",
+        "ERP"
+      ],
+      "plant_state_cues_additive": true,
+      "description": "Business Operating Reality: ERP orders, inventory, and financial consequence"
+    },
+    "context_only": {
+      "cues": [
+        "which module",
+        "which aas",
+        "identifiers",
+        "asset id",
+        "hierarchy",
+        "asset",
+        "submodel"
+      ],
+      "selected_sources": [
+        "AAS"
+      ],
+      "description": "Semantic asset identity and context spine lookup"
+    }
+  },
+  "source_reason_codes": {
+    "AAS": {
+      "selected": "CONTEXT_SPINE_REQUIRED",
+      "skipped": "CONTEXT_SPINE_REQUIRED",
+      "capability": "describe_context"
+    },
+    "TELEMETRY": {
+      "selected": "LIVE_STATE_REQUIRED",
+      "skipped": "NO_LIVE_STATE_INTENT",
+      "capability": "get_current_state"
+    },
+    "DESCRIPTIVE_AI": {
+      "selected": "ANALYTICS_REQUIRED",
+      "skipped": "NO_ANALYTICS_INTENT",
+      "capability": "diagnose_deviation"
+    },
+    "RAG_DOCUMENTS": {
+      "selected": "DOCUMENT_EVIDENCE_REQUIRED",
+      "skipped": "NO_DOCUMENT_INTENT",
+      "capability": "search"
+    },
+    "ERP": {
+      "selected": "BUSINESS_IMPACT_REQUIRED",
+      "skipped": "NO_BUSINESS_INTENT",
+      "capability": "get_order_context"
+    }
+  },
+  "routing_rules": [
+    {
+      "intent": "procedural_lookup",
+      "sources": [
+        "AAS",
+        "RAG_DOCUMENTS"
+      ],
+      "all": [
+        "\\bhow (?:do|should|can) i\\b",
+        "release.*batch"
+      ],
+      "none": []
+    },
+    {
+      "intent": "business_metadata",
+      "sources": [
+        "AAS",
+        "ERP"
+      ],
+      "all": [
+        "\\berp\\b|source 5|source mappings"
+      ],
+      "none": []
+    },
+    {
+      "intent": "evidence_audit",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "\\bsource(?:s)?\\b",
+        "last|readiness|use [0-9]|available.*skipped|no data|failed|director|exact.*used"
+      ],
+      "none": []
+    },
+    {
+      "intent": "governed_signoff",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "\\b(?:commit|committed|committing|signoff|sign off|approve|approved)\\b|post-incident|write to plant.control|evidence is missing|business case.*corrective|release the demonstration batch"
+      ],
+      "none": []
+    },
+    {
+      "intent": "authority_boundary",
+      "sources": [
+        "AAS",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "outside.*authority|scenario.*(?:quality|compliance)"
+      ],
+      "none": []
+    },
+    {
+      "intent": "safe_operational_check",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "RAG_DOCUMENTS"
+      ],
+      "all": [
+        "safe.*check.*changing settings"
+      ],
+      "none": []
+    },
+    {
+      "intent": "governed_deterioration",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "deterioration|degrading rather than"
+      ],
+      "none": []
+    },
+    {
+      "intent": "return_to_service",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "returning.*production|resume.*stop|quality check.*alarm"
+      ],
+      "none": []
+    },
+    {
+      "intent": "quality_governance",
+      "sources": [
+        "AAS",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "quality hold|quality deviation.*(?:lot|shipment)|compliance records|compliant.*policy"
+      ],
+      "none": []
+    },
+    {
+      "intent": "quality_analytics",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "ERP"
+      ],
+      "all": [
+        "drift.*quality|correlate.*defect|alternative.*yield"
+      ],
+      "none": []
+    },
+    {
+      "intent": "governed_manual",
+      "sources": [
+        "AAS",
+        "RAG_DOCUMENTS",
+        "ERP"
+      ],
+      "all": [
+        "procedure|sop|specification document|maintenance document|material lot",
+        "sanitation|sku|vendor|work order|current order"
+      ],
+      "none": []
+    },
+    {
+      "intent": "business_lookup",
+      "sources": [
+        "AAS",
+        "ERP"
+      ],
+      "all": [
+        "open deviations|work orders|materials required|materials.*quality issues|timing conflicts|production order.*priority|cost object"
+      ],
+      "none": []
+    },
+    {
+      "intent": "business_planning",
+      "sources": [
+        "AAS",
+        "DESCRIPTIVE_AI",
+        "ERP"
+      ],
+      "all": [
+        "scenario|sequence|minimizes|campaign|schedule option|sku mix|shift production|shortage persists"
+      ],
+      "none": [
+        "plant evidence|quality|compliance"
+      ]
+    },
+    {
+      "intent": "plant_scenario",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS"
+      ],
+      "all": [
+        "plant evidence.*scenario"
+      ],
+      "none": []
+    },
+    {
+      "intent": "plant_business_forecast",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "ERP"
+      ],
+      "all": [
+        "commitments.*risk|throughput.*commitments|financial impact|operational.*financial|schedule feasible|current capacity|customers.*informed|overtime|next production run|resilience risk"
+      ],
+      "none": []
+    },
+    {
+      "intent": "plant_business_state",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "ERP"
+      ],
+      "all": [
+        "scheduled production window|scheduled maintenance.*commitments|material availability|commitments.*line condition|cost exposure.*downtime"
+      ],
+      "none": []
+    },
+    {
+      "intent": "governed_diagnosis",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI",
+        "RAG_DOCUMENTS"
+      ],
+      "all": [
+        "behavior profile.*throughput|signals.*maintenance|constraint.*limiting|root.cause question"
+      ],
+      "none": []
+    },
+    {
+      "intent": "diagnosis",
+      "sources": [
+        "AAS",
+        "TELEMETRY",
+        "DESCRIPTIVE_AI"
+      ],
+      "all": [
+        "impending failure|throughput down|bottleneck|setting alternative|energy.*(?:abnormal|spike)|asset behavior.*profile"
+      ],
+      "none": []
+    },
+    {
+      "intent": "business_consequence",
+      "sources": [
+        "AAS",
+        "ERP"
+      ],
+      "all": [
+        "business impact"
+      ],
+      "none": []
+    }
+  ],
+  "erp_capability_rules": [
+    {
+      "capability": "get_scenario_context",
+      "cues": [
+        "scenario",
+        "hypothetical",
+        "projected impact"
+      ]
+    },
+    {
+      "capability": "get_knowledge_context",
+      "cues": [
+        "document authority",
+        "ai eligibility",
+        "knowledge governance"
+      ]
+    },
+    {
+      "capability": "get_project_context",
+      "cues": [
+        "project delivery",
+        "project status",
+        "project risk"
+      ]
+    },
+    {
+      "capability": "get_maintenance_context",
+      "cues": [
+        "maintenance",
+        "work order",
+        "service history"
+      ]
+    },
+    {
+      "capability": "get_quality_context",
+      "cues": [
+        "quality hold",
+        "nonconformance",
+        "ncr",
+        "quality records"
+      ]
+    },
+    {
+      "capability": "get_financial_context",
+      "cues": [
+        "cost",
+        "costs",
+        "margin",
+        "financial",
+        "profitability"
+      ]
+    },
+    {
+      "capability": "get_inventory_context",
+      "cues": [
+        "inventory",
+        "wip",
+        "stock",
+        "material availability"
+      ]
+    },
+    {
+      "capability": "get_customer_context",
+      "cues": [
+        "customer identity",
+        "customer relationship"
+      ]
+    },
+    {
+      "capability": "get_production_context",
+      "cues": [
+        "production run",
+        "genealogy"
+      ]
+    },
+    {
+      "capability": "get_enterprise_context",
+      "cues": [
+        "enterprise context",
+        "business scope",
+        "legal entity"
+      ]
+    }
+  ]
+}

@@ -32,6 +32,21 @@ class TelemetrySummary:
     missingness_percent: float = 0.0
 
 
+@dataclass(kw_only=True)
+class ObservedTelemetrySummary(TelemetrySummary):
+    """Window aggregates retain their provenance; unknown spread/trend stay unknown."""
+    std_dev: Optional[float] = None
+    trend: str = "unknown"
+    missingness_percent: Optional[float] = None
+    sample_count: int = 0
+    source_ref: str = "timescale:sensor_telemetry"
+    source_record_id: str = ""
+    run_id: str = ""
+    observed_at: str = ""
+    time_window: Optional[Dict[str, str]] = None
+    unit: Optional[str] = None
+
+
 @dataclass
 class AASSlice:
     """A relevant slice of the AAS for context."""
@@ -59,6 +74,16 @@ class PromptPackage:
 
 class TelemetryCompressor:
     """Compresses raw telemetry data into statistical summaries."""
+
+    @staticmethod
+    def from_saved_window(packet) -> List[ObservedTelemetrySummary]:
+        return [ObservedTelemetrySummary(
+            sensor_id=f"{item.process_area_id}::{item.machine_id}::{item.signal_type}::{item.signal_id}",
+            mean_value=item.mean, min_value=item.min, max_value=item.max,
+            sample_count=item.points, source_record_id=item.id, run_id=packet.context.run_id,
+            observed_at=item.observed_at.isoformat(),
+            time_window=packet.context.time_window.model_dump(mode="json"),
+        ) for item in packet.items]
     
     @staticmethod
     def compress_telemetry(
@@ -362,6 +387,93 @@ class PromptPackageBuilder:
             system_prompt=system_prompt,
             user_question_template=user_question_template
         )
+
+    @staticmethod
+    def build_workbench_packet(request, evidence, token_counter=None):
+        """Budget the exact JSON released to StoryGame, including citation metadata."""
+        import json
+        import os
+        # Aligned with llama-server --ctx-size 32768 and spark-api MISTRAL_MAX_TOKENS=4096 (~28.6k input tokens).
+        budget = int(os.getenv("WORKBENCH_EVIDENCE_TOKEN_BUDGET", "16384") if token_counter else
+                     os.getenv("WORKBENCH_EVIDENCE_BYTE_BUDGET", "65536"))
+        if budget <= 0:
+            raise ValueError("Workbench evidence budget must be positive")
+        # UTF-8 byte count is a conservative bound, explicitly not a token estimate.
+        count = token_counter or (lambda value: len(value.encode("utf-8")))
+        packet = {"evidence": [], "citation_map": {}, "omitted_evidence_ids": [],
+                  "budget": budget, "budget_unit": "tokens" if token_counter else "utf8_bytes"}
+        prepared_rows = []
+        for item in evidence:
+            if item.rejected_reason:
+                continue
+            row = item.model_dump(mode="json", exclude_none=True)
+            # Strip envelope transport boilerplate and raw payloads so 4- and 5-source
+            # queries are measured on prompt-relevant fields rather than redundant metadata.
+            filtered_structured = {
+                key: value
+                for key, value in row.get("structured_data", {}).items()
+                if key in {
+                    "doc_title",
+                    "doc_id",
+                    "realityClass",
+                    "reality_class",
+                    "searched_scope",
+                    "provenance",
+                    "provenance_mode",
+                    "provenance_modes",
+                }
+            }
+            compact_citations = [
+                {
+                    k: v
+                    for k, v in citation.items()
+                    if k in {"label", "source_ref", "page", "uri"} and v is not None
+                }
+                for citation in row.get("citations", [])
+                if isinstance(citation, dict)
+            ]
+            compact_row = {
+                key: value
+                for key, value in {
+                    "evidence_id": row.get("evidence_id"),
+                    "source": row.get("source"),
+                    "capability": row.get("capability"),
+                    "source_ref": row.get("source_ref"),
+                    "summary": row.get("summary"),
+                    "confidence": row.get("confidence"),
+                    "freshness_class": row.get("freshness_class"),
+                    "citations": compact_citations or None,
+                    "structured_data": filtered_structured or None,
+                }.items()
+                if value is not None
+            }
+            prepared_rows.append((item.evidence_id, compact_row))
+        if not prepared_rows:
+            return packet
+        all_rows = [compact_row for _, compact_row in prepared_rows]
+        try:
+            full_size = count(json.dumps(all_rows, ensure_ascii=False))
+        except Exception:
+            # A failed tokenizer never releases an unbounded or inconsistently measured packet.
+            return PromptPackageBuilder.build_workbench_packet(request, evidence, token_counter=None)
+        if full_size <= budget:
+            packet["evidence"] = all_rows
+            packet["citation_map"] = {
+                str(idx): evidence_id for idx, (evidence_id, _) in enumerate(prepared_rows, 1)
+            }
+            return packet
+        for evidence_id, compact_row in prepared_rows:
+            candidate = [*packet["evidence"], compact_row]
+            try:
+                size = count(json.dumps(candidate, ensure_ascii=False))
+            except Exception:
+                return PromptPackageBuilder.build_workbench_packet(request, evidence, token_counter=None)
+            if size > budget:
+                packet["omitted_evidence_ids"].append(evidence_id)
+                continue
+            packet["evidence"] = candidate
+            packet["citation_map"][str(len(candidate))] = evidence_id
+        return packet
 
 
 def _build_system_prompt(output_type: str) -> str:

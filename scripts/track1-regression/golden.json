@@ -1,0 +1,557 @@
+{
+  "cases": [
+    {
+      "case": "rag_manual_no_match_baseline",
+      "response": {
+        "aas_injected": null,
+        "director": {
+          "query": "What does the maintenance manual say about vibration?",
+          "rag_needed": false,
+          "scope": "tenant-w05-a",
+          "strategy": "ws-d-retrieve"
+        },
+        "explanation": "Evidence retrieved from ws-d runtime.",
+        "mongo_evidence": [],
+        "rag_triggered": false,
+        "runtime_note": null,
+        "runtime_source": "ws-d-http",
+        "session_id": "00000000-0000-0000-0000-000000000001",
+        "telemetry": []
+      },
+      "status": 200
+    },
+    {
+      "case": "rag_context_only",
+      "response": {
+        "aas_injected": null,
+        "director": {
+          "query": "Hello",
+          "rag_needed": false,
+          "scope": "tenant-w05-a",
+          "strategy": "ws-d-retrieve"
+        },
+        "explanation": "Evidence retrieved from ws-d runtime.",
+        "mongo_evidence": [],
+        "rag_triggered": false,
+        "runtime_note": null,
+        "runtime_source": "ws-d-http",
+        "session_id": "00000000-0000-0000-0000-000000000001",
+        "telemetry": []
+      },
+      "status": 200
+    },
+    {
+      "case": "rag_tenant_mismatch",
+      "response": {
+        "detail": "tenantId does not match trusted gateway tenant context"
+      },
+      "status": 403
+    },
+    {
+      "case": "explain_no_evidence",
+      "response": {
+        "audit_trail": [
+          {
+            "action": "intake",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "scope",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "evidence_plan",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "retrieve",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "reason",
+            "result": "fallback",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "enforcement",
+            "result": "failed",
+            "timestamp": "2026-10-24T12:00:00"
+          }
+        ],
+        "error": "Explain output failed enforcement checks.",
+        "job_id": "00000000-0000-0000-0000-000000000002",
+        "output": {
+          "enforcement_report": {
+            "failed": 1,
+            "failed_checks": [
+              {
+                "check": "evidence_sufficiency",
+                "details": {
+                  "missing_evidence": [
+                    "telemetry"
+                  ],
+                  "request_type": "explain"
+                },
+                "message": "Missing required evidence: ['telemetry']"
+              }
+            ],
+            "overall_compliance": false,
+            "passed": 2,
+            "total_checks": 3,
+            "warning_checks": [],
+            "warnings": 0
+          },
+          "message": "Explain output failed enforcement checks.",
+          "missing_items": [
+            "telemetry"
+          ],
+          "output_type": "refusal",
+          "stage": "enforce"
+        },
+        "success": false
+      },
+      "status": 200
+    },
+    {
+      "case": "explain_llm_down",
+      "response": {
+        "audit_trail": [
+          {
+            "action": "intake",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "scope",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "evidence_plan",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "retrieve",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "reason",
+            "result": "fallback",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "enforcement",
+            "result": "pass",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "output",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "publish",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          }
+        ],
+        "job_id": "00000000-0000-0000-0000-000000000002",
+        "output": {
+          "assumptions": [
+            "Analysis is grounded only in the telemetry/model context supplied with the request.",
+            "No external incident logs were used unless explicitly provided."
+          ],
+          "confidence": 0.69,
+          "evidence_summary": {
+            "grasp_insights": "Technical optimization details are available in Technical details.",
+            "model_outputs": "The system detected unusual behavior in this window.",
+            "telemetry_patterns": "Throughput was about 72% of the expected level."
+          },
+          "likely_causes": [
+            "Actual throughput 72 vs expected 100 (gap from expected output -28).",
+            "unusual behavior indicator is 0.8 (above limit 0.5).",
+            "The anomaly model flagged this period, indicating the throughput deviation is statistically significant."
+          ],
+          "next_checks": [
+            "Compare throughput against previous stable window for the same SKU.",
+            "Inspect machine-level telemetry around start of the deviation.",
+            "Compare current throughput against the previous stable window for the same SKU.",
+            "Inspect machine-level telemetry around the start of the detected deviation.",
+            "Correlate the anomaly operating condition with maintenance and setpoint changes."
+          ],
+          "operator_summary": {
+            "confidence": "Confidence: 69% - useful starting point, but more evidence may be needed.",
+            "evidence_used": [
+              "Throughput was about 72% of the expected level.",
+              "The system detected unusual behavior in this window.",
+              "The selected time window was used for the analysis."
+            ],
+            "likely_causes": [
+              "Actual throughput 72 vs expected 100 (gap from expected output -28).",
+              "unusual behavior indicator is 0.8 (above limit 0.5).",
+              "The anomaly model flagged this period, indicating the throughput deviation is statistically significant."
+            ],
+            "short_answer": "Throughput dropped because the selected line is producing less than expected for this time window. The system also detected unusual behavior, so this should be checked before increasing speed.",
+            "technical_details": {
+              "assumptions": [
+                "Analysis is grounded only in the telemetry/model context supplied with the request.",
+                "No external incident logs were used unless explicitly provided."
+              ],
+              "confidence": 0.69,
+              "evidence_summary": {
+                "grasp_insights": "No GRASP/RL artifacts were provided in request context.",
+                "model_outputs": "model anomaly flag is active. operating regime is degraded.",
+                "telemetry_patterns": "Throughput trend: actual 72 vs expected 100. residual -28. anomaly score 0.8 is above threshold 0.5. sample timestamp 2026-10-24T12:00:00Z."
+              },
+              "likely_causes": [
+                "Actual throughput 72 vs expected 100 (residual -28).",
+                "Anomaly score is 0.8 (above threshold 0.5).",
+                "The anomaly model flagged this period, indicating the throughput deviation is statistically significant.",
+                "Current operating regime: degraded.",
+                "Observed throughput (72) is below expected output (100) in the selected window.",
+                "Negative residual indicates under-performance versus the baseline forecast."
+              ],
+              "next_checks": [
+                "Compare throughput against previous stable window for the same SKU.",
+                "Inspect machine-level telemetry around start of the deviation.",
+                "Compare current throughput against the previous stable window for the same SKU.",
+                "Inspect machine-level telemetry around the start of the detected deviation.",
+                "Correlate the anomaly regime with maintenance and setpoint changes."
+              ],
+              "output_type": "explain",
+              "question": "Why did throughput drop in the selected mixing line over the last two hours?",
+              "what_happened": "Actual throughput 72 vs expected 100 (residual -28). Anomaly score is 0.8 (above threshold 0.5). The anomaly model flagged this period, indicating the throughput deviation is statistically significant. Current operating regime: degraded.",
+              "when": {
+                "end": "2026-10-24T12:00:00+00:00",
+                "start": "2026-10-24T10:00:00+00:00"
+              },
+              "where": [
+                "mixer-w05"
+              ]
+            },
+            "time_window": {
+              "end": "2026-10-24T12:00:00+00:00",
+              "start": "2026-10-24T10:00:00+00:00"
+            },
+            "what_this_means": "The line is not keeping up with its expected output. This may point to a machine slowdown, setup issue, material flow issue, or maintenance problem.",
+            "what_to_check_next": [
+              "Compare throughput against previous stable window for the same SKU.",
+              "Inspect machine-level telemetry around start of the deviation.",
+              "Compare current throughput against the previous stable window for the same SKU.",
+              "Inspect machine-level telemetry around the start of the detected deviation.",
+              "Correlate the anomaly operating condition with maintenance and setpoint changes."
+            ]
+          },
+          "output_type": "explain",
+          "plain_language_summary": "Throughput dropped because the selected line is producing less than expected for this time window. The system also detected unusual behavior, so this should be checked before increasing speed.",
+          "question": "Why did throughput drop in the selected mixing line over the last two hours?",
+          "technical_details": {
+            "assumptions": [
+              "Analysis is grounded only in the telemetry/model context supplied with the request.",
+              "No external incident logs were used unless explicitly provided."
+            ],
+            "confidence": 0.69,
+            "evidence_summary": {
+              "grasp_insights": "No GRASP/RL artifacts were provided in request context.",
+              "model_outputs": "model anomaly flag is active. operating regime is degraded.",
+              "telemetry_patterns": "Throughput trend: actual 72 vs expected 100. residual -28. anomaly score 0.8 is above threshold 0.5. sample timestamp 2026-10-24T12:00:00Z."
+            },
+            "likely_causes": [
+              "Actual throughput 72 vs expected 100 (residual -28).",
+              "Anomaly score is 0.8 (above threshold 0.5).",
+              "The anomaly model flagged this period, indicating the throughput deviation is statistically significant.",
+              "Current operating regime: degraded.",
+              "Observed throughput (72) is below expected output (100) in the selected window.",
+              "Negative residual indicates under-performance versus the baseline forecast."
+            ],
+            "next_checks": [
+              "Compare throughput against previous stable window for the same SKU.",
+              "Inspect machine-level telemetry around start of the deviation.",
+              "Compare current throughput against the previous stable window for the same SKU.",
+              "Inspect machine-level telemetry around the start of the detected deviation.",
+              "Correlate the anomaly regime with maintenance and setpoint changes."
+            ],
+            "output_type": "explain",
+            "question": "Why did throughput drop in the selected mixing line over the last two hours?",
+            "what_happened": "Actual throughput 72 vs expected 100 (residual -28). Anomaly score is 0.8 (above threshold 0.5). The anomaly model flagged this period, indicating the throughput deviation is statistically significant. Current operating regime: degraded.",
+            "when": {
+              "end": "2026-10-24T12:00:00+00:00",
+              "start": "2026-10-24T10:00:00+00:00"
+            },
+            "where": [
+              "mixer-w05"
+            ]
+          },
+          "what_happened": "Throughput dropped because the selected line is producing less than expected for this time window. The system also detected unusual behavior, so this should be checked before increasing speed.",
+          "when": {
+            "end": "2026-10-24T12:00:00+00:00",
+            "start": "2026-10-24T10:00:00+00:00"
+          },
+          "where": [
+            "mixer-w05"
+          ]
+        },
+        "success": true
+      },
+      "status": 200
+    },
+    {
+      "case": "recommend_missing_evidence",
+      "response": {
+        "audit_trail": [
+          {
+            "action": "intake",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "scope",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "evidence_plan",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "retrieve",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "reason",
+            "result": "fallback",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "enforcement",
+            "result": "failed",
+            "timestamp": "2026-10-24T12:00:00"
+          }
+        ],
+        "error": "Recommend output failed enforcement checks.",
+        "job_id": "00000000-0000-0000-0000-000000000002",
+        "output": {
+          "enforcement_report": {
+            "failed": 1,
+            "failed_checks": [
+              {
+                "check": "evidence_sufficiency",
+                "details": {
+                  "missing_evidence": [
+                    "telemetry",
+                    "models"
+                  ],
+                  "request_type": "recommend"
+                },
+                "message": "Missing required evidence: ['telemetry', 'models']"
+              }
+            ],
+            "overall_compliance": false,
+            "passed": 3,
+            "total_checks": 4,
+            "warning_checks": [],
+            "warnings": 0
+          },
+          "message": "Recommend output failed enforcement checks.",
+          "missing_items": [
+            "telemetry",
+            "models"
+          ],
+          "output_type": "refusal",
+          "stage": "enforce"
+        },
+        "success": false
+      },
+      "status": 200
+    },
+    {
+      "case": "draft_missing_evidence",
+      "response": {
+        "audit_trail": [
+          {
+            "action": "intake",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "scope",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "evidence_plan",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "retrieve",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "reason",
+            "result": "fallback",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "enforcement",
+            "result": "failed",
+            "timestamp": "2026-10-24T12:00:00"
+          }
+        ],
+        "error": "Draft logic output failed enforcement checks.",
+        "job_id": "00000000-0000-0000-0000-000000000002",
+        "output": {
+          "enforcement_report": {
+            "failed": 1,
+            "failed_checks": [
+              {
+                "check": "evidence_sufficiency",
+                "details": {
+                  "missing_evidence": [
+                    "telemetry",
+                    "models"
+                  ],
+                  "request_type": "draft_logic"
+                },
+                "message": "Missing required evidence: ['telemetry', 'models']"
+              }
+            ],
+            "overall_compliance": false,
+            "passed": 4,
+            "total_checks": 5,
+            "warning_checks": [],
+            "warnings": 0
+          },
+          "message": "Draft logic output failed enforcement checks.",
+          "missing_items": [
+            "telemetry",
+            "models"
+          ],
+          "output_type": "refusal",
+          "stage": "enforce"
+        },
+        "success": false
+      },
+      "status": 200
+    },
+    {
+      "case": "hitl_broad_baseline_without_topic_gate",
+      "response": {
+        "audit_trail": [
+          {
+            "action": "intake",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "scope",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "evidence_plan",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "retrieve",
+            "result": "success",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "reason",
+            "result": "fallback",
+            "timestamp": "2026-10-24T12:00:00"
+          },
+          {
+            "action": "enforcement",
+            "result": "failed",
+            "timestamp": "2026-10-24T12:00:00"
+          }
+        ],
+        "error": "Explain output failed enforcement checks.",
+        "job_id": "00000000-0000-0000-0000-000000000002",
+        "output": {
+          "enforcement_report": {
+            "failed": 1,
+            "failed_checks": [
+              {
+                "check": "evidence_sufficiency",
+                "details": {
+                  "missing_evidence": [
+                    "telemetry"
+                  ],
+                  "request_type": "explain"
+                },
+                "message": "Missing required evidence: ['telemetry']"
+              }
+            ],
+            "overall_compliance": false,
+            "passed": 2,
+            "total_checks": 3,
+            "warning_checks": [],
+            "warnings": 0
+          },
+          "message": "Explain output failed enforcement checks.",
+          "missing_items": [
+            "telemetry"
+          ],
+          "output_type": "refusal",
+          "stage": "enforce"
+        },
+        "success": false
+      },
+      "status": 200
+    },
+    {
+      "case": "agentic_tenant_mismatch",
+      "response": {
+        "detail": "tenant_id does not match trusted gateway header"
+      },
+      "status": 403
+    },
+    {
+      "case": "explain_empty_question",
+      "response": {
+        "audit_trail": [],
+        "error": "Please type a question.",
+        "job_id": null,
+        "output": {
+          "enforcement_report": {},
+          "message": "Please type a question.",
+          "missing_items": [
+            "question"
+          ],
+          "output_type": "refusal",
+          "stage": "intake"
+        },
+        "success": false
+      },
+      "status": 200
+    },
+    {
+      "case": "ws-b_missing_identity",
+      "response": {
+        "detail": "Missing trusted tenant header: X-TAAIB-Tenant-ID"
+      },
+      "status": 401
+    },
+    {
+      "case": "ws-c_missing_identity",
+      "response": {
+        "detail": "Missing trusted user header: X-TAAIB-User-ID"
+      },
+      "status": 401
+    }
+  ],
+  "mode": "offline-real-routes-mock-document-repository-llm-down"
+}

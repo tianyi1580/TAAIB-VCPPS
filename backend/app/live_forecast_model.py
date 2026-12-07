@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.compose import TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import HuberRegressor, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error
@@ -16,13 +18,48 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODEL_DIR = _REPO_ROOT / "models" / "live" / "forecast"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "models" / "live" / "forecast"
+_MODEL_DIR = _DEFAULT_MODEL_DIR
 _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "forecast_results.csv"
 _BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
 _BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+
+
+def _active_model_paths() -> Dict[str, Path]:
+    if _MODEL_DIR != _DEFAULT_MODEL_DIR or _MODEL_PATH != (_DEFAULT_MODEL_DIR / "trained_model.pkl"):
+        return {
+            "dir": _MODEL_DIR,
+            "model": _MODEL_PATH,
+            "scaler": _SCALER_PATH,
+            "metrics": _METRICS_PATH,
+            "results": _RESULTS_PATH,
+            "backtest_rows": _BACKTEST_ROWS_PATH,
+            "backtest_report": _BACKTEST_REPORT_PATH,
+        }
+    env_root = (os.getenv("TAAIB_MODELS_LIVE_DIR") or "").strip()
+    if env_root:
+        base = Path(env_root).expanduser() / "forecast"
+        return {
+            "dir": base,
+            "model": base / "trained_model.pkl",
+            "scaler": base / "scaler.pkl",
+            "metrics": base / "evaluation_metrics.json",
+            "results": base / "forecast_results.csv",
+            "backtest_rows": base / "backtest_rows.csv",
+            "backtest_report": base / "backtest_report.json",
+        }
+    return {
+        "dir": _MODEL_DIR,
+        "model": _MODEL_PATH,
+        "scaler": _SCALER_PATH,
+        "metrics": _METRICS_PATH,
+        "results": _RESULTS_PATH,
+        "backtest_rows": _BACKTEST_ROWS_PATH,
+        "backtest_report": _BACKTEST_REPORT_PATH,
+    }
 
 _META_COLUMNS = {
     "tenant_id",
@@ -76,11 +113,12 @@ def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
 
 
 def live_forecast_model_exists() -> bool:
-    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+    paths = _active_model_paths()
+    return paths["model"].exists() and paths["scaler"].exists()
 
 
 def _ensure_dir() -> None:
-    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    _active_model_paths()["dir"].mkdir(parents=True, exist_ok=True)
 
 
 def _resolve_target_column(df: pd.DataFrame) -> tuple[str, str]:
@@ -142,11 +180,14 @@ def _build_feature_frame(gold_df: pd.DataFrame) -> tuple[pd.DataFrame, str, str]
     df["forecast_signal_mode"] = _infer_signal_mode(df, target_col)
     df["target_coverage_ratio"] = coverage
 
-    # Leakage-safe temporal features: only past/current values at each row.
+    # Leakage-safe temporal features: only past/current values at each row (pad initial prefix with t=0 value, never 0.0).
+    initial_target = float(df["throughput_model_target"].iloc[0])
+    dqi_series = pd.to_numeric(df["dqi"], errors="coerce").ffill().bfill() if "dqi" in df.columns else None
+    initial_dqi = float(dqi_series.iloc[0]) if dqi_series is not None and bool(dqi_series.notna().any()) else 0.0
     for lag in [1, 2, 3, 6, 12]:
-        df[f"throughput_lag_{lag}"] = df["throughput_model_target"].shift(lag)
-        if "dqi" in df.columns:
-            df[f"dqi_lag_{lag}"] = pd.to_numeric(df["dqi"], errors="coerce").shift(lag)
+        df[f"throughput_lag_{lag}"] = df["throughput_model_target"].shift(lag).fillna(initial_target)
+        if dqi_series is not None:
+            df[f"dqi_lag_{lag}"] = dqi_series.shift(lag).fillna(initial_dqi)
     for window in [3, 6, 12]:
         df[f"throughput_roll_mean_{window}"] = df["throughput_model_target"].rolling(window, min_periods=1).mean()
         df[f"throughput_roll_std_{window}"] = df["throughput_model_target"].rolling(window, min_periods=1).std().fillna(0.0)
@@ -185,9 +226,6 @@ def _build_training_frame(gold_df: pd.DataFrame) -> tuple[pd.DataFrame, str, str
 def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 64) -> List[str]:
     stable_cols = [
         "throughput_model_target",
-        "throughput_kpi_units_per_hour",
-        "throughput_units_per_hour",
-        "throughput_proxy",
         "anomaly_density_proxy",
         "instability_proxy",
         "sensor_failures_proxy",
@@ -568,7 +606,11 @@ def _bundle_needs_retrain(bundle: Dict[str, Any], df: pd.DataFrame, target_col: 
     if bundle_signal_mode and bundle_signal_mode != current_signal_mode:
         return True, f"signal_mode_changed:{bundle_signal_mode}->{current_signal_mode}"
 
-    if target_col == "throughput_kpi_units_per_hour" and "throughput_kpi_units_per_hour" not in feature_cols:
+    if (
+        target_col == "throughput_kpi_units_per_hour"
+        and "throughput_kpi_units_per_hour" not in feature_cols
+        and "throughput_model_target" not in feature_cols
+    ):
         return True, "kpi_target_missing_from_bundle_features"
 
     bounds = bundle.get("target_bounds") or {}
@@ -658,7 +700,13 @@ def _backtest_report_rows(scored_df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[s
     return rows, report
 
 
-def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
+def train_live_forecast_model(
+    gold_df: pd.DataFrame,
+    *,
+    provenance_mode: str = "runtime_trained_baseline",
+) -> Dict[str, Any]:
+    if provenance_mode not in {"runtime_trained_baseline", "validated_model_artifact", "synthetic_demo_baseline"}:
+        raise ValueError(f"Unsupported forecast provenance_mode: {provenance_mode}")
     _ensure_dir()
     df, target_col, target_mode = _build_training_frame(gold_df)
     if len(df) < _MIN_ROWS_FOR_BASELINE:
@@ -698,7 +746,15 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         candidate_defs.extend(
             [
                 {"name": "ridge", "kind": "model", "estimator": Ridge(alpha=1.0), "scaled": True},
-                {"name": "huber", "kind": "model", "estimator": HuberRegressor(max_iter=500), "scaled": True},
+                {
+                    "name": "huber",
+                    "kind": "model",
+                    "estimator": TransformedTargetRegressor(
+                        regressor=HuberRegressor(max_iter=2000, alpha=1.0, tol=1e-3),
+                        transformer=StandardScaler(),
+                    ),
+                    "scaled": True,
+                },
                 {
                     "name": "rf",
                     "kind": "model",
@@ -777,9 +833,14 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         if candidate["kind"] == "model":
             candidate_result["model"] = estimator
             candidate_result["scaler"] = scaler if candidate["scaled"] else None
+            model_cls = (
+                type(estimator.regressor).__name__
+                if isinstance(estimator, TransformedTargetRegressor)
+                else type(estimator).__name__
+            )
             candidate_result["params"] = {
                 "strategy": str(candidate["name"]),
-                "model_type": type(estimator).__name__,
+                "model_type": model_cls,
             }
         candidate_results.append(candidate_result)
 
@@ -856,6 +917,7 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     model_bundle = {
         "model": best_model,
         "scaler": best_scaler,
+        "provenance_mode": provenance_mode,
         "feature_columns": feature_cols,
         "best_params": best_params,
         "strategy": best_strategy,
@@ -887,26 +949,28 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             "selected_beats_rolling_on_test": bool(rmse <= baseline_roll_rmse + 1e-9),
         },
     }
-    joblib.dump(model_bundle, _MODEL_PATH)
+    paths = _active_model_paths()
+    joblib.dump(model_bundle, paths["model"])
     joblib.dump(
         {
+            "provenance_mode": provenance_mode,
             "feature_columns": feature_cols,
             "strategy": best_strategy,
             "target_column": target_col,
             "target_mode": target_mode,
         },
-        _SCALER_PATH,
+        paths["scaler"],
     )
 
     results = test_df.copy()
     results["actual"] = y_test
     results["predicted"] = pred_test
     results["residual"] = results["actual"] - results["predicted"]
-    results.to_csv(_RESULTS_PATH, index=False)
+    results.to_csv(paths["results"], index=False)
 
     backtest_rows, backtest_report = _backtest_report_rows(results)
-    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
-    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    backtest_rows.to_csv(paths["backtest_rows"], index=False)
+    paths["backtest_report"].write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
 
     metrics = {
         "RMSE": round(rmse, 6),
@@ -917,6 +981,7 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "best_params": best_params,
         "model_type": str(best_params.get("model_type")),
         "model_used": "LIVE_INFLUX_FORECAST_RF" if best_strategy == "rf" else f"LIVE_{best_strategy.upper()}",
+        "provenance_mode": provenance_mode,
         "target_column": target_col,
         "target_mode": target_mode,
         "signal_mode": signal_mode,
@@ -930,8 +995,30 @@ def train_live_forecast_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "scope_validation_status": scope_status,
         "split_strategy": "chronological_time_split",
     }
-    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    paths["metrics"].write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     return metrics
+
+
+def _forecast_provenance_label(provenance_mode: str) -> str:
+    normalized = str(provenance_mode or "").strip().lower()
+    if normalized == "validated_model_artifact":
+        return "Validated model artifact"
+    if normalized == "synthetic_demo_baseline":
+        return "Synthetic demo model artifact (unvalidated)"
+    if normalized == "runtime_trained_baseline":
+        return "Runtime-trained baseline (unvalidated)"
+    if normalized == "rule_based_heuristic":
+        return "Rule-based heuristic"
+    return "Unavailable"
+
+
+def _require_validated_forecast_artifact() -> bool:
+    return str(os.getenv("TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT", "0")).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 def score_live_forecast_frame(
@@ -939,13 +1026,48 @@ def score_live_forecast_frame(
     *,
     horizon_seconds: Optional[int] = None,
 ) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
-    feature_df, target_col, target_mode = _build_feature_frame(gold_df)
+    if gold_df.empty:
+        return None, {
+            "status": "empty_gold_frame",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": "Gold dataframe is empty.",
+        }
+    raw_scoped_ok, raw_scoped_status = _validate_scoped_frame(gold_df)
+    if not raw_scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": f"Forecast input rows do not match a single scoped run context: {raw_scoped_status}",
+        }
+    try:
+        feature_df, target_col, target_mode = _build_feature_frame(gold_df)
+    except ValueError as exc:
+        return None, {
+            "status": "sparse_or_invalid_target_window",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": str(exc),
+        }
     df = _to_training_rows(feature_df)
     if df.empty:
-        return None, {"status": "empty_training_frame", "detail": "Gold frame did not produce usable forecast rows."}
+        return None, {
+            "status": "empty_training_frame",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": "Gold frame did not produce usable forecast rows.",
+        }
     if len(df) < _MIN_ROWS_FOR_BASELINE:
         return None, {
             "status": "insufficient_data",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
             "detail": (
                 f"Need at least {_MIN_ROWS_FOR_BASELINE} forecast buckets for a reliable run-level forecast; "
                 f"received {len(df)}."
@@ -957,25 +1079,65 @@ def score_live_forecast_frame(
     if not scoped_ok:
         return None, {
             "status": "scope_validation_failed",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
             "detail": f"Forecast input rows do not match a single scoped run context: {scoped_status}",
         }
+    require_validated = _require_validated_forecast_artifact()
     if not live_forecast_model_exists():
-        train_live_forecast_model(gold_df)
+        if require_validated:
+            return None, {
+                "status": "missing_validated_forecast_model",
+                "provenanceMode": "unavailable",
+                "provenance_mode": "unavailable",
+                "provenanceLabel": "Unavailable",
+                "detail": (
+                    "Validated forecast model artifact is required "
+                    "(TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT=1); runtime auto-training is disabled."
+                ),
+            }
+        train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
 
-    bundle = joblib.load(_MODEL_PATH)
+    paths = _active_model_paths()
+    bundle = joblib.load(paths["model"])
     needs_retrain, retrain_reason = _bundle_needs_retrain(bundle, feature_df, target_col)
+    bundle_provenance = str(bundle.get("provenance_mode") or "runtime_trained_baseline")
+    if require_validated and (bundle_provenance != "validated_model_artifact" or needs_retrain):
+        reason_detail = (
+            f"retrain required ({retrain_reason})"
+            if needs_retrain
+            else f"artifact provenance is '{bundle_provenance}'"
+        )
+        return None, {
+            "status": "unvalidated_or_incompatible_forecast_artifact",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": (
+                "Validated forecast model artifact is required "
+                f"(TAAIB_FORECAST_REQUIRE_VALIDATED_ARTIFACT=1), but {reason_detail}."
+            ),
+        }
     retrained = False
     retrain_metrics: Optional[Dict[str, Any]] = None
     if needs_retrain:
-        retrain_metrics = train_live_forecast_model(gold_df)
-        bundle = joblib.load(_MODEL_PATH)
+        retrain_metrics = train_live_forecast_model(gold_df, provenance_mode="runtime_trained_baseline")
+        bundle = joblib.load(paths["model"])
         retrained = True
         logger.info("Live forecast model auto-retrained before scoring: reason=%s metrics=%s", retrain_reason, retrain_metrics)
 
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing feature columns: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenanceMode": "unavailable",
+            "provenance_mode": "unavailable",
+            "provenanceLabel": "Unavailable",
+            "detail": f"Missing feature columns: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
     strategy = str(bundle.get("strategy") or "naive_last")
     pred = _predict_with_strategy(
@@ -1041,8 +1203,13 @@ def score_live_forecast_frame(
     )
     training_start = str(feature_df["bucket_start_utc"].iloc[0]) if "bucket_start_utc" in feature_df.columns and not feature_df.empty else None
     training_end = str(feature_df["bucket_start_utc"].iloc[-1]) if "bucket_start_utc" in feature_df.columns and not feature_df.empty else None
+    provenance_mode = str(bundle.get("provenance_mode") or "runtime_trained_baseline")
+    provenance_label = _forecast_provenance_label(provenance_mode)
     summary = {
         "status": "ok",
+        "provenanceMode": provenance_mode,
+        "provenance_mode": provenance_mode,
+        "provenanceLabel": provenance_label,
         "modelUsed": "LIVE_INFLUX_FORECAST_RF" if strategy == "rf" else f"LIVE_{strategy.upper()}",
         "strategy": strategy,
         "selectedFeatureCount": len(feature_cols),
@@ -1091,12 +1258,12 @@ def score_live_forecast_frame(
         "reliabilityFactors": reliability_factors,
         "futureForecast": future_df.to_dict(orient="records"),
         "artifactPaths": {
-            "trainedModel": str(_MODEL_PATH),
-            "scaler": str(_SCALER_PATH),
-            "metrics": str(_METRICS_PATH),
-            "results": str(_RESULTS_PATH),
-            "backtestRows": str(_BACKTEST_ROWS_PATH),
-            "backtestReport": str(_BACKTEST_REPORT_PATH),
+            "trainedModel": str(paths["model"]),
+            "scaler": str(paths["scaler"]),
+            "metrics": str(paths["metrics"]),
+            "results": str(paths["results"]),
+            "backtestRows": str(paths["backtest_rows"]),
+            "backtestReport": str(paths["backtest_report"]),
         },
     }
     return df, summary

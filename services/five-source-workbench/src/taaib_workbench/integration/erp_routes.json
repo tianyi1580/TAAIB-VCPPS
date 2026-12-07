@@ -1,0 +1,516 @@
+{
+  "customer": {
+    "routes": [
+      "/deployments/{deploymentCode}/customers"
+    ],
+    "required_keys": [],
+    "module": "CRM_SALES",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-master": {
+    "routes": [
+      "/deployments/{deploymentCode}/products",
+      "/deployments/{deploymentCode}/products/{sku}"
+    ],
+    "required_keys": [
+      "sku?"
+    ],
+    "module": "TENANT_ENTERPRISE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-demand": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/demand"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "CRM_SALES",
+    "reality_support": [
+      "ACTUAL",
+      "PLANNED",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "CurrencyCode",
+      "DeliveredQuantity",
+      "OrderStatus",
+      "OrderedQuantity",
+      "RequestedDeliveryDate"
+    ]
+  },
+  "product-customer": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/customers"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "CRM_SALES",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-cost": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/cost"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "ACCOUNTING_FINANCE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL",
+      "PROJECTED"
+    ],
+    "fields": []
+  },
+  "product-margin": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/margin"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "ACCOUNTING_FINANCE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL",
+      "PROJECTED"
+    ],
+    "fields": [
+      "Cost",
+      "ItemCode",
+      "Margin",
+      "Revenue"
+    ]
+  },
+  "product-bom": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/bom"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "MES",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-routing": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/routing"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "MES",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-inventory": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/inventory"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "WMS",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "InventoryStatus",
+      "ItemBusinessKey",
+      "LotNumber",
+      "OnHandQuantity",
+      "ReservedQuantity",
+      "UomCode"
+    ]
+  },
+  "product-wip": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/wip"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "WMS",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-finished-goods": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/finished-goods"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "WMS",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-quality": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/quality"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "QUALITY",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "HoldNumber",
+      "Reason",
+      "Severity",
+      "Status"
+    ]
+  },
+  "product-procurement": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/procurement"
+    ],
+    "required_keys": [
+      "sku"
+    ],
+    "module": "ACCOUNTING_FINANCE",
+    "reality_support": [
+      "ACTUAL",
+      "PLANNED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "product-capability": {
+    "routes": [
+      "/deployments/{deploymentCode}/products/{sku}/capability",
+      "/deployments/{deploymentCode}/assets/{assetKey}/products"
+    ],
+    "required_keys": [
+      "sku|assetKey"
+    ],
+    "module": "TENANT_ENTERPRISE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "asset-master": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets",
+      "/deployments/{deploymentCode}/assets/{assetKey}"
+    ],
+    "required_keys": [
+      "assetKey?"
+    ],
+    "module": "EAM",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "asset-finance": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets/{assetKey}/finance"
+    ],
+    "required_keys": [
+      "assetKey"
+    ],
+    "module": "ACCOUNTING_FINANCE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "asset-maintenance": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets/{assetKey}/maintenance"
+    ],
+    "required_keys": [
+      "assetKey"
+    ],
+    "module": "EAM",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL",
+      "PLANNED"
+    ],
+    "fields": [
+      "Priority",
+      "ScheduledStart",
+      "Status",
+      "WorkOrderNumber"
+    ]
+  },
+  "asset-quality": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets/{assetKey}/quality"
+    ],
+    "required_keys": [
+      "assetKey"
+    ],
+    "module": "QUALITY",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "asset-vendor": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets/{assetKey}/vendors"
+    ],
+    "required_keys": [
+      "assetKey"
+    ],
+    "module": "EAM",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "asset-project": {
+    "routes": [
+      "/deployments/{deploymentCode}/assets/{assetKey}/projects"
+    ],
+    "required_keys": [
+      "assetKey"
+    ],
+    "module": "PROJECT_DELIVERY",
+    "reality_support": [
+      "ACTUAL",
+      "PLANNED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "production-run-context": {
+    "routes": [
+      "/deployments/{deploymentCode}/production-runs",
+      "/deployments/{deploymentCode}/production-runs/{productionRunKey}"
+    ],
+    "required_keys": [
+      "productionRunKey?"
+    ],
+    "module": "MES",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "ItemBusinessKey",
+      "PlannedQuantity",
+      "ProductionOrderNumber",
+      "ProductionRunKey",
+      "Status"
+    ]
+  },
+  "scenario-product-plan": {
+    "routes": [
+      "/deployments/{deploymentCode}/scenarios",
+      "/deployments/{deploymentCode}/scenarios/{scenarioId}"
+    ],
+    "required_keys": [
+      "scenarioId?"
+    ],
+    "module": "ISG",
+    "reality_support": [
+      "HYPOTHETICAL",
+      "PROJECTED",
+      "PLANNED",
+      "COMMITTED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "scenario-material-requirements": {
+    "routes": [
+      "/deployments/{deploymentCode}/scenarios/{scenarioId}/material-requirements"
+    ],
+    "required_keys": [
+      "scenarioId"
+    ],
+    "module": "ISG",
+    "reality_support": [
+      "HYPOTHETICAL",
+      "PROJECTED",
+      "PLANNED",
+      "COMMITTED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "scenario-business-impact": {
+    "routes": [
+      "/deployments/{deploymentCode}/scenarios/{scenarioId}/business-impact"
+    ],
+    "required_keys": [
+      "scenarioId"
+    ],
+    "module": "ISG",
+    "reality_support": [
+      "HYPOTHETICAL",
+      "PROJECTED",
+      "PLANNED",
+      "COMMITTED",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "ApprovalState",
+      "ProjectedMarginDelta",
+      "ProjectedRevenueDelta",
+      "ScenarioName"
+    ]
+  },
+  "scenario-commitment": {
+    "routes": [
+      "/deployments/{deploymentCode}/scenarios/{scenarioId}/commitment"
+    ],
+    "required_keys": [
+      "scenarioId"
+    ],
+    "module": "ISG",
+    "reality_support": [
+      "PLANNED",
+      "COMMITTED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "scenario-outcomes": {
+    "routes": [
+      "/deployments/{deploymentCode}/scenarios/{scenarioId}"
+    ],
+    "required_keys": [
+      "scenarioId?"
+    ],
+    "module": "ISG",
+    "reality_support": [
+      "HYPOTHETICAL",
+      "PROJECTED",
+      "PLANNED",
+      "COMMITTED",
+      "HISTORICAL"
+    ],
+    "fields": []
+  },
+  "effective-policy": {
+    "routes": [
+      "/deployments/{deploymentCode}/governance/effective-policy"
+    ],
+    "required_keys": [],
+    "module": "ADMINISTRATION",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "effectivePolicyHash",
+      "packCode",
+      "policyVersion"
+    ]
+  },
+  "knowledge-governance": {
+    "routes": [
+      "/deployments/{deploymentCode}/knowledge",
+      "/deployments/{deploymentCode}/knowledge/{documentKey}"
+    ],
+    "required_keys": [
+      "documentKey?"
+    ],
+    "module": "DOCUMENT_KNOWLEDGE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "AIEligibility",
+      "AIIndexingAllowed",
+      "ApprovalStatus",
+      "ClassificationCode",
+      "ContentBodyIncluded",
+      "ExtractedTextIncluded",
+      "LifecycleStatus",
+      "ProcessingStatus",
+      "Title",
+      "VersionLabel"
+    ]
+  },
+  "project-context": {
+    "routes": [
+      "/deployments/{deploymentCode}/projects",
+      "/deployments/{deploymentCode}/projects/{projectKey}"
+    ],
+    "required_keys": [
+      "projectKey?"
+    ],
+    "module": "PROJECT_DELIVERY",
+    "reality_support": [
+      "ACTUAL",
+      "PLANNED",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "AcceptanceStatus",
+      "DeliveryRisk",
+      "HealthStatus",
+      "ProjectName",
+      "ProjectNumber",
+      "ProjectStage",
+      "Status"
+    ]
+  },
+  "enterprise-context": {
+    "routes": [
+      "/deployments/{deploymentCode}/enterprise/context"
+    ],
+    "required_keys": [],
+    "module": "TENANT_ENTERPRISE",
+    "reality_support": [
+      "ACTUAL",
+      "HISTORICAL"
+    ],
+    "fields": [
+      "BusinessName",
+      "DeploymentReference",
+      "DeploymentStatus",
+      "LocationName",
+      "PhysicalCity",
+      "PhysicalState",
+      "ProjectNumber",
+      "SiteBusinessKey",
+      "TenantName",
+      "TenantReference"
+    ]
+  }
+}

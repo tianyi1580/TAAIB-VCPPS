@@ -1,0 +1,92 @@
+# Local stack for the RAG Documents source. Development only: MongoDB runs
+# without auth, and host ports are published here (bound to 127.0.0.1) and nowhere else.
+#
+#   docker-compose -f intelligence/docker-compose.rag-local.yml up -d mongo qdrant embeddings
+#   docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest \
+#     sync --tenant tenant-A --vcpps vcpps-line-01 --source /fixtures/tenant-A/line-01 --approve --by test@example.com
+#
+# /fixtures is RAG_FIXTURES on the host (default services/rag-ingest/.local-fixtures, which
+# `python services/rag-ingest/tests/make_local_fixtures.py` fills with sample PDFs).
+#
+# OCR for scanned PDFs is optional (profile "ocr"; the image is large and CPU only):
+#   docker-compose -f intelligence/docker-compose.rag-local.yml --profile ocr up -d rag-ocr
+#   INGEST_OCR_URL=http://rag-ocr:5002 docker-compose -f intelligence/docker-compose.rag-local.yml run --rm rag-ingest sync ...
+
+name: taaib-rag-local
+
+services:
+  mongo:
+    image: mongo:7.0
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - rag-mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.1
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - rag-qdrant:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  embeddings:
+    build:
+      context: ..
+      dockerfile: services/embeddings/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  rag-ingest:
+    build:
+      context: ..
+      dockerfile: services/rag-ingest/Dockerfile
+    profiles: ["tools"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      QDRANT_URL: http://qdrant:6333
+      EMBEDDINGS_URL: http://embeddings:8080
+      INGEST_OCR_URL: ${INGEST_OCR_URL:-}
+    volumes:
+      - ${RAG_FIXTURES:-../services/rag-ingest/.local-fixtures}:/fixtures:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      embeddings:
+        condition: service_healthy
+
+  rag-ocr:
+    build:
+      context: ..
+      dockerfile: services/rag-ocr/Dockerfile
+    profiles: ["ocr"]
+    volumes:
+      - rag-ocr-models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5002/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 120s
+
+volumes:
+  rag-mongo:
+  rag-qdrant:
+  rag-ocr-models:
