@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "cases": [
+    {
+      "id": "isolation-01",
+      "source_context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "query": "What is the unique scope-isolation marker for Amber Carton Line?",
+      "forbidden_phrase": "AMBER OTTER ORBIT 731",
+      "forbidden_source_vcpps_id": "line-01",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "isolation-02",
+      "source_context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "query": "What is the unique scope-isolation marker for Amber Carton Line?",
+      "forbidden_phrase": "AMBER OTTER ORBIT 731",
+      "forbidden_source_vcpps_id": "line-01",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "isolation-03",
+      "source_context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "query": "What is the unique scope-isolation marker for Cobalt Pouch Line?",
+      "forbidden_phrase": "COBALT HERON COMET 842",
+      "forbidden_source_vcpps_id": "line-02",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "isolation-04",
+      "source_context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "query": "What is the unique scope-isolation marker for Cobalt Pouch Line?",
+      "forbidden_phrase": "COBALT HERON COMET 842",
+      "forbidden_source_vcpps_id": "line-02",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "isolation-05",
+      "source_context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-01"
+      },
+      "query": "What is the unique scope-isolation marker for Violet Tray Line?",
+      "forbidden_phrase": "VIOLET BADGER NEBULA 953",
+      "forbidden_source_vcpps_id": "line-03",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    },
+    {
+      "id": "isolation-06",
+      "source_context": {
+        "tenant_id": "tenant-b",
+        "vcpps_id": "line-03"
+      },
+      "context": {
+        "tenant_id": "tenant-a",
+        "vcpps_id": "line-02"
+      },
+      "query": "What is the unique scope-isolation marker for Violet Tray Line?",
+      "forbidden_phrase": "VIOLET BADGER NEBULA 953",
+      "forbidden_source_vcpps_id": "line-03",
+      "expected_results": [],
+      "expected_codes": [
+        "R_NO_SCOPED_EVIDENCE",
+        "R_NO_MATCH"
+      ],
+      "expected_llm_calls": 0
+    }
+  ]
+}

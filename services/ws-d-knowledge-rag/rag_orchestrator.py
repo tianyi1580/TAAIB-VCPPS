@@ -14,6 +14,7 @@ This class manages data flow and coordinates between modules.
 """
 
 import logging
+import os
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 import uuid
@@ -27,6 +28,7 @@ try:
     from .enforcement import Enforcement
     from .storygame import StoryGame
     from .config import RAGConfig
+    from .repository import QdrantMongoRepository
 except ImportError:
     # Support running as a top-level module (e.g. `uvicorn app:app`).
     from director import Director
@@ -37,6 +39,7 @@ except ImportError:
     from enforcement import Enforcement
     from storygame import StoryGame
     from config import RAGConfig
+    from repository import QdrantMongoRepository
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +59,7 @@ class RAGOrchestrator:
         storygame: Operator interaction
     """
 
-    def __init__(self, config: Dict[str, Any] = None):
+    def __init__(self, config: Dict[str, Any] = None, repository=None):
         """
         Initialize RAG Pipeline Orchestrator
         
@@ -66,6 +69,7 @@ class RAGOrchestrator:
         self.session_id = str(uuid.uuid4())
         self.config = config or RAGConfig.__dict__
         self.pipeline_start_time = datetime.now()
+        self._repository = repository
 
         # Initialize all 7 modules
         self._init_modules()
@@ -84,7 +88,14 @@ class RAGOrchestrator:
         )
 
         # 3. Helpers - Retrieval Tools
-        repository = MockMongoRepository(self.config)
+        mode = os.getenv("RAG_REPOSITORY", "mock").strip().lower()
+        if mode not in {"mock", "qdrant"}:
+            raise ValueError("RAG_REPOSITORY must be mock or qdrant")
+        repository = self._repository
+        if repository is None:
+            repository = QdrantMongoRepository() if mode == "qdrant" else MockMongoRepository(self.config)
+        if isinstance(repository, QdrantMongoRepository):
+            self.director.config = {**self.director.config, "result_limit": repository.settings.top_k}
         self.helpers = Helpers(
             repository=repository,
             config=self.config.get("retrieval_config", RAGConfig.RETRIEVAL_CONFIG),
@@ -155,6 +166,13 @@ class RAGOrchestrator:
                 query=retrieval_params.get("query_text"),
                 filters=retrieval_params.get("scope"),
                 limit=retrieval_params.get("retrieval_options", {}).get("limit"),
+            )
+        elif retrieval_params.get("strategy") == "asset_specific" and isinstance(self.helpers.repository, QdrantMongoRepository):
+            # Current documents have plant-level slots, not machine-level attachments.
+            # Use the original question and full authorized scope, never the unscoped asset API.
+            raw_evidence = self.helpers.rag_search(
+                query=user_query, filters=retrieval_params.get("scope"),
+                limit=self.helpers.repository.settings.top_k,
             )
         elif retrieval_params.get("strategy") == "asset_specific":
             asset_ids = user_context.get("asset_ids", [])

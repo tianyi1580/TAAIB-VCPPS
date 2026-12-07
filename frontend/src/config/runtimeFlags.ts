@@ -7,4 +7,7 @@ function readFlag(value: string | undefined, defaultValue: boolean): boolean {
 }
 
 // Single switch for user-facing development fallback behavior.
-export const ENABLE_DEV_FALLBACK_DATA = readFlag(import.meta.env.VITE_ENABLE_DEV_FALLBACK_DATA, false)
+export const ENABLE_DEV_FALLBACK_DATA = readFlag(
+  import.meta.env.VITE_ENABLE_DEV_FALLBACK_DATA,
+  Boolean(import.meta.env.DEV)
+)

@@ -1,0 +1,50 @@
+{
+  "review_date": "2026-12-03",
+  "baseline_commit": "df91735",
+  "synced_remotes": {
+    "georgia_tech_production": "390cc2fe40381e05e48572d45ec50c755b379fcd",
+    "main": "ec61390f7725f7207a73d66d7ae78d91e99bf28a"
+  },
+  "core_python": {
+    "passed": 621,
+    "failed": 0,
+    "convergence_warnings": 0
+  },
+  "other_python": {
+    "ws_d": 33,
+    "ingestion": 70,
+    "embeddings": 4,
+    "skipped_real_store_ingestion": 8
+  },
+  "qa1_qa2_runners": {
+    "scoped_isolation_passed": true,
+    "source_failures_passed": true
+  },
+  "frontend": {
+    "node": "22.14.0",
+    "clean_install": true,
+    "passed": 46,
+    "build": "passed",
+    "prod_audit_vulnerabilities": 0
+  },
+  "ws_d_pip_audit_vulnerabilities": 0,
+  "legacy_goldens": 12,
+  "actual_director_source_sets": 100,
+  "http_matrix_plan_passed": 100,
+  "http_matrix_execute_passed": 100,
+  "http_matrix_answered_count": 19,
+  "http_matrix_zero_llm_refusals": 81,
+  "simulated_erp_rows_verified": 74,
+  "demo_rehearsal_checks_passed": 10,
+  "dg03_mig15_mig16_contract_cases": 15,
+  "declared_licenses_verified": 49,
+  "unknown_licenses": 0,
+  "app_secret_scan_files": 450,
+  "app_secret_scan_findings": 0,
+  "legacy_compose_literal_matches": 39,
+  "fixture_plans": 100,
+  "fixture_failure_scenarios": 7,
+  "python": "3.11.0",
+  "deployed": false,
+  "security_release_gate": "blocked_on_legacy_compose_literals"
+}

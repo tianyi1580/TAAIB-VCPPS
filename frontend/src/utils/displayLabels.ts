@@ -124,3 +124,14 @@ export function formatWorkflowScopeSummary(scope?: WorkflowScopeSelection | null
 
   return segments.join(' | ')
 }
+
+/** Friendly name with the ID next to it, e.g. "Rotary Rinser (P1M1)". */
+export function assetLabel(name?: string | null, id?: string | null): string {
+  const text = (name ?? '').trim()
+  const key = (id ?? '').trim()
+  if (!text) return key
+  if (!key) return text
+  const token = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  if (token(text) === token(key)) return key
+  return text.endsWith(`(${key})`) ? text : `${text} (${key})`
+}

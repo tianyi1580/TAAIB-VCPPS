@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0",
+  "synthetic": true,
+  "tenant_id": "tenant-a",
+  "vcpps_id": "line-01",
+  "aas_shell_id": "urn:taaib:synthetic:aas:tenant-a:line-01",
+  "documents": [
+    {
+      "file": "operating-manual.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 5586,
+      "content_sha256": "86c70ca7c98e5bb9895b0f080245fc63df158dc67d5521e4e13106775dfc6880",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-01:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "OperatingManual",
+      "doc_type": "OperatingManual",
+      "meta": {
+        "doc_title": "Amber Carton Line - Operating manual",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 4,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "changeover-sop.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3165,
+      "content_sha256": "14ab72dfd44f570b47ca867d19a4bae6773ee2d81903b8f629ea567160253d4e",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-01:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "SOP",
+      "doc_type": "SOP",
+      "meta": {
+        "doc_title": "Amber Carton Line - Changeover SOP",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "maintenance-guide.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 3410,
+      "content_sha256": "48f306a89ebe4a805ac71471661c51892b317cb2e79b12951c87ad56deaf1833",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-01:Maintenance",
+      "submodel_kind": "maintenance",
+      "id_short": "MaintenanceDoc",
+      "doc_type": "MaintenanceDoc",
+      "meta": {
+        "doc_title": "Amber Carton Line - Maintenance guide",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 2,
+        "text_layer": true,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "isolation-canary.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 2155,
+      "content_sha256": "e61657e77b7bddc75ac5309488b52fa2568802abe9dc6960122096f6224ca5d3",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-01:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "Other",
+      "doc_type": "Other",
+      "meta": {
+        "doc_title": "Amber Carton Line - Isolation canary",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 1,
+        "text_layer": true,
+        "is_canary": true,
+        "canary_phrase": "AMBER OTTER ORBIT 731",
+        "status_after_sync_approve": "indexed",
+        "failure_code": null,
+        "chunk_count": null,
+        "point_count": null
+      }
+    },
+    {
+      "file": "scanned-vendor-note.pdf",
+      "mime_type": "application/pdf",
+      "size_bytes": 41198,
+      "content_sha256": "9461ac2f8ca38606b582ce437a6b51223ea561f18a76175d5fc3a1e55ce41796",
+      "submodel_id": "urn:taaib:synthetic:submodel:tenant-a:line-01:HandoverDocumentation",
+      "submodel_kind": "machinery",
+      "id_short": "VendorManual",
+      "doc_type": "VendorManual",
+      "meta": {
+        "doc_title": "Amber Carton Line - Image-only vendor note",
+        "doc_version": "1.0",
+        "effective_date": "2026-10-01",
+        "vendor": "Fictional Training Works",
+        "description": "SYNTHETIC TEST DATA - NOT AN ACTUAL PRODUCTION PROCEDURE",
+        "tags": [
+          "synthetic",
+          "scoped-retrieval",
+          "training-only"
+        ],
+        "uploaded_by": "fixture-author@example.invalid"
+      },
+      "approval_status": "pending",
+      "confidentiality": "internal",
+      "fixture_expectations": {
+        "page_count": 1,
+        "text_layer": false,
+        "is_canary": false,
+        "canary_phrase": null,
+        "status_after_sync_approve": "failed",
+        "failure_code": "PARSE_EMPTY",
+        "chunk_count": 0,
+        "point_count": 0
+      }
+    }
+  ]
+}

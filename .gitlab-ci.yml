@@ -1,9 +1,161 @@
 include:
   - local: .gitlab/ci/branch-sync.yml
 
+stages:
+  - test
+  - deploy
+
 variables:
   DOCKER_COMPOSE_FILE: docker-compose.yml
   GIT_CLEAN_FLAGS: -ffdx --exclude=grafana_storage --exclude=influxdb/ --exclude=keycloak_data --exclude=mongodb/data --exclude=mosquitto/data --exclude=mosquitto/log --exclude=tmp --exclude=ssl --exclude=nginxapp/ssl --exclude=nginxdb/ssl --exclude=spark-api/.env --exclude=.env --exclude=dashboard/server/.env --exclude=intelligence/.env.localworking
+
+# ==========================================
+# Automated Test & Security Stage (W-03)
+# Runs on all branches, merge requests & pushes
+# ==========================================
+
+security:secret-scan:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
+  script:
+    - python3 scripts/security_scan.py
+
+security:dependency-scan:
+  stage: test
+  image: python:3.11-slim
+  allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends nodejs npm
+    - pip install --no-cache-dir pip-audit
+  script:
+    - mkdir -p reports
+    - pip-audit -r backend/requirements.txt --format json -o reports/pip-audit-backend.json || true
+    - pip-audit -r services/ws-b-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-b.json || true
+    - pip-audit -r services/ws-c-agentic-orchestration/requirements.txt --format json -o reports/pip-audit-ws-c.json || true
+    - pip-audit -r services/ws-d-knowledge-rag/requirements.txt --format json -o reports/pip-audit-ws-d.json || true
+    - pip-audit -r services/rag-ingest/requirements.txt --format json -o reports/pip-audit-rag-ingest.json || true
+    - pip-audit -r services/rag-ocr/requirements.txt --format json -o reports/pip-audit-rag-ocr.json || true
+    - pip-audit -r services/embeddings/requirements.txt --format json -o reports/pip-audit-embeddings.json || true
+    - cd frontend && npm audit --omit=dev --json > ../reports/npm-audit-prod.json || true
+    - npm audit --json > ../reports/npm-audit.json 2>&1 || true
+  artifacts:
+    when: always
+    paths:
+      - reports/
+
+test:backend-and-rag:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git curl build-essential
+    - pip install --no-cache-dir -r backend/requirements.txt pytest pytest-asyncio httpx pydantic mongomock
+    - pip install --no-cache-dir -r scripts/scoped-evidence-isolation/requirements.txt
+    # Keep ws-d in its own isolated virtualenv so service dependency pins never collide.
+    - python -m venv /opt/ws-d-venv
+    - /opt/ws-d-venv/bin/pip install --no-cache-dir -r services/ws-d-knowledge-rag/requirements-test.txt
+    - mkdir -p reports
+  script:
+    - echo "Running backend unit and contract tests..."
+    # The worker tests leave RUN_COMPUTE_EXECUTOR=worker behind; pin the in-process mode the job tests expect.
+    - PYTHON_DOTENV_DISABLED=1 RUN_COMPUTE_EXECUTOR=thread PYTHONPATH=.:services/five-source-workbench/src pytest backend/tests -o asyncio_mode=auto -W error::sklearn.exceptions.ConvergenceWarning --junitxml=reports/backend-junit.xml
+    - echo "Running ws-b boundary and startup tests..."
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=.:services/five-source-workbench/src:services/ws-b-knowledge-rag pytest services/ws-b-knowledge-rag/tests -o asyncio_mode=auto --junitxml=reports/ws-b-junit.xml
+    - echo "Running Track 1 review scanner and license inventory tests..."
+    - PYTHON_DOTENV_DISABLED=1 pytest scripts/track1-review/tests --junitxml=reports/track1-review-junit.xml
+    - echo "Running W-05 offline legacy route golden regression (12/12)..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-regression/run.py
+    - echo "Running actual ws-c 100-row Director source-selection matrix..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_director_matrix.py --out-dir reports/director
+    - echo "Running DG-03 offline model trainer smoke test and MIG-15/MIG-16 contract checks..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts --output-dir reports/dg03-demo-models
+    - 'echo "Running Kickoff p.80 (#1, #3, #4, #8) readiness gates..."'
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/verify_tianyi_sprint3_gates.py --out-dir reports/sprint3-gates
+    - echo "Running representative 5-source end-to-end HTTP verification..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_five_source_e2e_check.py --out reports/five-source-e2e
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/scoped-evidence-isolation/run.py --out-dir reports/scoped-isolation
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/source-failure-verification/run.py --out-dir reports/source-failures
+    - echo "Running technical demo rehearsal and governed ERP Source-5 contract verification..."
+    - PYTHON_DOTENV_DISABLED=1 python3 scripts/track1-review/run_nov19_demo_rehearsal.py --out reports/nov19-demo-rehearsal
+    # Install embeddings and rag-ingest dependencies after backend/ws-b/E2E suites complete.
+    - pip install --no-cache-dir -r services/embeddings/requirements.txt || true
+    - pip install --no-cache-dir -r services/rag-ingest/requirements.txt || true
+    - echo "Running RAG ingestion unit tests..."
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=services/rag-ingest pytest services/rag-ingest/tests --junitxml=reports/rag-ingest-junit.xml
+    - echo "Running RAG embeddings unit tests..."
+    - PYTHON_DOTENV_DISABLED=1 PYTHONPATH=services/embeddings pytest services/embeddings/tests --junitxml=reports/embeddings-junit.xml
+    - echo "Running ws-d knowledge rag unit and retrieval tests..."
+    - PYTHON_DOTENV_DISABLED=1 /opt/ws-d-venv/bin/pytest services/ws-d-knowledge-rag/tests --import-mode=importlib --junitxml=reports/ws-d-junit.xml
+  artifacts:
+    when: always
+    paths:
+      - reports/
+    reports:
+      junit:
+        - reports/*.xml
+        - reports/scoped-isolation/*.xml
+        - reports/source-failures/*.xml
+
+test:seed-workbench-matrix:
+  stage: test
+  image: python:3.11-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git curl
+    - pip install --no-cache-dir fastapi uvicorn pydantic httpx pytest pytest-asyncio
+    - pip install -e services/five-source-workbench || true
+  script:
+    - cd services/five-source-workbench
+    - echo "Running Five-Source Workbench Seed unit and security tests..."
+    - PYTHONPATH=src pytest --junitxml=regression-output/seed-tests.junit.xml
+    - echo "Running 100-row deterministic question matrix runner (fixture mode)..."
+    - PYTHONPATH=src python scripts/run_question_matrix.py --mode fixture --out-dir regression-output
+    - echo "Running 7 failure permutations runner..."
+    - PYTHONPATH=src python scripts/run_failure_permutations.py --out-dir regression-output
+  artifacts:
+    when: always
+    paths:
+      - services/five-source-workbench/regression-output/
+    reports:
+      junit: services/five-source-workbench/regression-output/*.junit.xml
+
+test:frontend:
+  stage: test
+  # The test loader uses module.registerHooks (with Node 20.6+ register fallback).
+  image: node:22-slim
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $SYNC_MAIN_TO_INTEGRATION == "1"'
+      when: never
+    - when: on_success
+  script:
+    - cd frontend
+    - npm ci
+    - npm run test:workbench
+    - npm run build
+    - npm audit --omit=dev
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+
+# ==========================================
+# Deployment Jobs (Main Branch Only)
+# ==========================================
+
 deploy-database:
   stage: deploy
   tags:

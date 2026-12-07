@@ -18,6 +18,8 @@ from typing import Dict, Any, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
 import json
+import math
+import re
 
 
 class ComplianceLevel(Enum):
@@ -415,6 +417,7 @@ class AgenticEnforcement:
         self.schema_validator = SchemaValidator()
         self.safety_validator = SafetyConstraintValidator()
         self.policy_validator = PolicyConstraintValidator()
+        self.citation_validator = CitationValidator()
     
     def validate_output(
         self,
@@ -453,6 +456,23 @@ class AgenticEnforcement:
             request_type=request_type
         )
         results.append(evidence_result)
+
+        if "permitted_evidence_ids" in job_context:
+            citations = output.get("cited_evidence_ids")
+            allowed = set(job_context["permitted_evidence_ids"])
+            valid = (isinstance(citations, list) and bool(citations)
+                     and all(isinstance(item, str) and item in allowed for item in citations))
+            # Aggregate observations alone do not support a causal diagnosis.
+            no_diagnosis = output.get("likely_causes") == []
+            confidence = output.get("confidence")
+            confidence_valid = (isinstance(confidence, (int, float)) and not isinstance(confidence, bool)
+                                and math.isfinite(confidence) and 0 <= confidence <= 1)
+            results.append(ComplianceResult(
+                level=ComplianceLevel.PASS if valid and no_diagnosis and confidence_valid else ComplianceLevel.FAIL,
+                check_name="saved_telemetry_grounding",
+                message="Saved telemetry citations validated" if valid and no_diagnosis and confidence_valid else "Saved telemetry requires valid source citations and observation-only output",
+                details={"missing_evidence": [] if valid and no_diagnosis and confidence_valid else ["grounded_telemetry_citations"]},
+            ))
         
         # 3. Schema compliance check
         schema_result = self.schema_validator.validate_schema(output, schema)
@@ -515,3 +535,145 @@ class AgenticEnforcement:
                 for r in warnings
             ]
         }
+
+    @staticmethod
+    def validate_workbench_answer(answer, released_ids):
+        cited = answer.cited_evidence_ids
+        if len(cited) != len(set(cited)) or not set(cited).issubset(released_ids):
+            return False
+        if answer.outcome in {"answered", "extractive"}:
+            return bool(cited) and bool(answer.text.strip())
+        return answer.outcome in {"no_evidence", "clarification"} and not cited
+
+    def evaluate_workbench(self, request, plan, evidence):
+        """Pre-answer semantic/scope gate; citation validation remains post-answer."""
+        from taaib_workbench.domain.models import GapRecord, PolicyDecision
+        from taaib_workbench.domain.enums import SourceCode
+        gaps, permitted = [], []
+        for item in evidence:
+            reason = None
+            if (item.context.tenant_id != request.context.tenant_id
+                    or item.context.vcpps_id != request.context.vcpps_id
+                    or (item.context.run_id and item.context.run_id != request.context.run_id)):
+                reason = "EVIDENCE_SCOPE_MISMATCH"
+            elif any(gap in item.gaps for gap in {"STALE_TELEMETRY", "TELEMETRY_SERIES_LIMIT"}):
+                reason = "TELEMETRY_INSUFFICIENT"
+            elif item.rejected_reason or item.policy_result.value == "blocked":
+                reason = "EVIDENCE_POLICY_BLOCK"
+            elif item.source == SourceCode.RAG_DOCUMENTS and (
+                    item.approval_status != "approved" or item.structured_data.get("status") != "active"):
+                reason = "DOCUMENT_NOT_APPROVED_ACTIVE"
+            elif item.validity_seconds is not None and (item.data_age_seconds is None or item.data_age_seconds > item.validity_seconds):
+                reason = "EVIDENCE_STALE"
+            if reason:
+                gaps.append(GapRecord(code=reason, message="Evidence was withheld by Enforcement.",
+                                      source=item.source, required=True, severity="error"))
+            else:
+                permitted.append(item)
+        returned = {item.source for item in permitted}
+        for decision in plan.decisions:
+            if decision.selected and decision.required and decision.source not in returned:
+                gaps.append(GapRecord(code="REQUIRED_EVIDENCE_MISSING", source=decision.source,
+                    message="Required source evidence is unavailable.", required=True, severity="error"))
+        # Conservative coverage: A alone cannot answer operational questions. For R,
+        # lexical support is a refusal gate, never a claim-entailment guarantee.
+        q = request.question.lower()
+        context_terms = ("which module", "which aas", "identifiers", "asset id", "hierarchy", "asset", "submodel")
+        if returned == {SourceCode.AAS} and not any(term in q for term in context_terms):
+            gaps.append(GapRecord(code="QUESTION_NOT_COVERED", message="The context spine cannot answer this question.", required=True, severity="error"))
+        docs = [item for item in permitted if item.source == SourceCode.RAG_DOCUMENTS]
+        if docs:
+            is_meta_sources_question = bool(re.search(r"\bwhat sources should be used\b", q))
+            has_operational_sources = bool(returned - {SourceCode.AAS, SourceCode.RAG_DOCUMENTS})
+            if not is_meta_sources_question:
+                base_stop = {
+                    "what", "does", "the", "this", "that", "for", "with", "from", "which", "please",
+                    "manual", "document", "procedure", "say", "unique", "scope", "isolation", "marker",
+                    "about", "how", "can", "should", "before", "after", "tell",
+                }
+                if not has_operational_sources:
+                    terms = {word for word in re.findall(r"[a-z0-9]+", q) if len(word) > 2 and word not in base_stop}
+                    text = " ".join(item.summary.lower() for item in docs)
+                    matched = {word for word in terms if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", text)}
+                    if terms and len(matched) < min(2, len(terms)):
+                        gaps.append(GapRecord(code="QUESTION_NOT_COVERED", source=SourceCode.RAG_DOCUMENTS,
+                            message="Retrieved passages do not establish coverage of the question.", required=True, severity="error"))
+                else:
+                    multi_stop = base_stop | {
+                        "selected", "current", "vcpps", "line", "asset", "question", "sources", "used",
+                        "most", "strongly", "observed", "relate", "relating", "require", "supports",
+                    }
+                    terms = {word for word in re.findall(r"[a-z0-9]+", q) if len(word) > 2 and word not in multi_stop}
+                    combined_text = " ".join(
+                        f"{item.summary} {item.capability} {item.structured_data.get('doc_title', '')}".lower()
+                        for item in permitted
+                    )
+                    matched = {
+                        word
+                        for word in terms
+                        if re.search(r"(?<!\w)" + re.escape(word) + r"(?!\w)", combined_text)
+                        or (len(word) >= 5 and word[:5] in combined_text)
+                    }
+                    if terms and not matched:
+                        gaps.append(GapRecord(code="QUESTION_NOT_COVERED", source=SourceCode.RAG_DOCUMENTS,
+                            message="Retrieved multi-source evidence does not establish coverage of the question.", required=True, severity="error"))
+            target = re.search(r"(?:marker|procedure|manual|status) for (.+?)[?.!]*$", q)
+            if target:
+                named = target.group(1).strip("?.! ")
+                context_text = " ".join(str(item.structured_data) + " " + item.summary for item in permitted if item.source == SourceCode.AAS).lower()
+                generic = re.search(r"\b(?:selected|current|this|our)\b", named)
+                if named and not generic and named not in context_text:
+                    gaps.append(GapRecord(code="QUESTION_SCOPE_UNRESOLVED", message="Confirm the named scope in Guided Workflow before asking this question.", required=True, severity="error"))
+        if plan.intent_class in {"governed_signoff", "high_stakes_signoff", "authority_boundary"}:
+            gaps.append(GapRecord(code="PLANT_AUTHORITY_NOT_BOUND", required=True, severity="error",
+                message="The workbench cannot authorize plant changes. Use the existing approved control workflow."))
+        blocked = any(g.required for g in gaps)
+        policy = [PolicyDecision(policy_id="ws-c-pre-answer", result="blocked" if blocked else "allowed",
+                    reason_code="PRE_ANSWER_BLOCKED" if blocked else "PRE_ANSWER_ALLOWED",
+                    message="Existing Enforcement evaluated scoped evidence before composition.")]
+        return policy, gaps, permitted
+
+    def validate_citations(self, answer_text: str, evidence_count: int) -> ComplianceResult:
+        """Check a grounded answer's citations. Not part of validate_output, so existing routes are unchanged."""
+        return self.citation_validator.validate_citations(answer_text, evidence_count)
+
+
+class CitationValidator:
+    """Checks that a generated answer cites only the numbered evidence it was given."""
+
+    @staticmethod
+    def validate_citations(answer_text: str, evidence_count: int) -> ComplianceResult:
+        # Models write both [1] and [1, 2].
+        groups = re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", answer_text or "")
+        cited = sorted({int(marker) for group in groups for marker in group.split(",")})
+        unknown = [index for index in cited if not 1 <= index <= evidence_count]
+        if cited and not re.sub(r"[\s\[\]\d,.;:()-]+", "", answer_text):
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="citations",
+                message="Answer contains citations but no text",
+                details={"cited": cited, "unknown": unknown},
+                failed_checks=["no_answer_text"],
+            )
+        if not cited:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="citations",
+                message="Answer cites no evidence",
+                details={"cited": [], "unknown": []},
+                failed_checks=["no_citations"],
+            )
+        if unknown:
+            return ComplianceResult(
+                level=ComplianceLevel.FAIL,
+                check_name="citations",
+                message=f"Answer cites evidence that does not exist: {unknown}",
+                details={"cited": cited, "unknown": unknown},
+                failed_checks=["unknown_citations"],
+            )
+        return ComplianceResult(
+            level=ComplianceLevel.PASS,
+            check_name="citations",
+            message="Every citation maps to supplied evidence",
+            details={"cited": cited, "unknown": []},
+        )

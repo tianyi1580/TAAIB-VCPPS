@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import { usePlatformSession } from '../composables/usePlatformSession'
 import {
   createModelingContext,
   fetchVcppsSimulationState,
@@ -191,15 +192,11 @@ const sessionUserDisplayName = ref<string | null>(null)
 /** Companies._id — still used by AAS/Users; dual-match with stamped subscription tenantId. */
 const sessionCompanyId = ref<string | null>(null)
 
+const { refreshSession } = usePlatformSession()
+
 async function loadSessionProfile() {
   try {
-    const response = await fetch('/intelligence/api/session', {
-      credentials: 'include',
-    })
-
-    if (!response.ok) return
-
-    const data = await response.json()
+    const data = await refreshSession()
     tenantLogoUrl.value = data.logoDataUrl || null
     tenantName.value = data.tenantName || data.companyName || null
     sessionUserId.value = data.userId || data.userUsername || null

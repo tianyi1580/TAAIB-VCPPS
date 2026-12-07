@@ -1,0 +1,20 @@
+[
+  {
+    "tenant_id": "EXAMPLE-TENANT",
+    "vcpps_id": "EXAMPLE-VCPPS",
+    "deployment_code": "EXAMPLE-DEPLOYMENT",
+    "base_url": "https://erp.tiemac.com/api/external/v1/intelligence/rag",
+    "api_key_file": "/run/secrets/erp-binding.key",
+    "callbacks_enabled": false,
+    "business_keys": {},
+    "run_business_keys": {},
+    "document_bindings": {},
+    "capability_resources": {
+      "get_order_context": ["product-demand"],
+      "get_financial_context": ["product-cost", "product-margin"]
+    },
+    "allowed_fields": {
+      "product-demand": ["OrderStatus", "RequestedDeliveryDate", "OrderedQuantity", "DeliveredQuantity", "CurrencyCode"]
+    }
+  }
+]

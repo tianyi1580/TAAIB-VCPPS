@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useModelingContext } from '../composables/useModelingContext'
 import { useGenAi } from '../composables/useGenAi'
+import SavedTelemetryEvidence from './SavedTelemetryEvidence.vue'
 import { useDashboardData } from '../composables/useDashboardData'
 import { formatLocalTimeRange, humanizeIdentifier } from '../utils/displayLabels'
 defineProps<{
@@ -12,7 +13,7 @@ const emit = defineEmits<{ navigateToOptimization: []; navigateToRootCause: []; 
 
 const { context } = useModelingContext()
 const { data: dashboardData } = useDashboardData(context)
-const { explainResult, recommendResult, explainViaAgentic, recommendViaAgentic, draftLogicViaAgentic, createReviewRequest, decideReviewRequest, applyReviewRequest, isLoading, activeAction, error, clearGenAiState } = useGenAi()
+const { explainResult, recommendResult, explainViaAgentic, recommendViaAgentic, draftLogicViaAgentic, createReviewRequest, decideReviewRequest, applyReviewRequest, isLoading, activeAction, error, clearGenAiState, savedTelemetryEvidence, savedTelemetryGaps, savedTelemetryCorrelation } = useGenAi()
 const lastQuestion = ref<string>('')
 const showTechnicalContext = ref(false)
 const humanReviewRequested = ref(false)
@@ -304,6 +305,16 @@ function resolveLineId(): string {
   return selectedLine.value
 }
 
+function validateSavedTelemetrySelection(): boolean {
+  if (includeTelemetry.value && context.value?.runId &&
+      (selectedTimeWindow.value !== 'context' || selectedProcessArea.value !== 'all' || selectedLine.value !== 'context_stream')) {
+    clearGenAiState()
+    questionValidationError.value = 'Telemetry uses the saved workflow scope and window. Return to the saved selection, or save a workflow for the narrower scope.'
+    return false
+  }
+  return true
+}
+
 function resolveTimeWindow() {
   const now = new Date()
   const contextStart = context.value?.timeRangeStartUtc
@@ -434,12 +445,14 @@ function onCollectEvidence() {
 
 async function runHitlAnalysis() {
   if (isLoading.value) return
+  if (!validateSavedTelemetrySelection()) return
   const question = buildHitlQuestion()
   questionValidationError.value = ''
   modeLocked.value = true
   lastQuestion.value = question
   const timeWindow = resolveTimeWindow()
   await explainViaAgentic(question, {
+    telemetryRunId: includeTelemetry.value ? context.value?.runId : undefined,
     tenantId: context.value?.tenantId,
     plantId: context.value?.vcppsId,
     machineIds: resolveMachineIds(),
@@ -480,6 +493,11 @@ function buildModelOutputsContext() {
     anomaly_score: dashboardData.value.insight?.anomalyScore ?? 0,
     anomaly_detected: dashboardData.value.insight?.isAnomaly ?? false,
     anomaly_regime: dashboardData.value.insight?.regime,
+    forecast_provenance_mode:
+      dashboardData.value.forecast?.provenanceMode ??
+      (typeof dashboardData.value.meta?.forecast_provenance_mode === 'string'
+        ? dashboardData.value.meta.forecast_provenance_mode
+        : 'runtime_trained_baseline'),
     forecast_next_hour:
       dashboardData.value.forecast?.points
         ?.map((p) => (p.predicted == null ? null : Number(p.predicted)))
@@ -519,9 +537,60 @@ function buildTelemetryContext() {
  * Build GRASP/RL artifact context from available dashboard signals.
  */
 function buildGraspRlArtifactsContext() {
+  const serverArtifacts = dashboardData.value?.meta?.grasp_rl_artifacts
+  if (serverArtifacts && typeof serverArtifacts === 'object') {
+    const status = typeof serverArtifacts.status === 'string' ? serverArtifacts.status : 'unavailable'
+    const provenanceMode =
+      typeof serverArtifacts.provenance_mode === 'string'
+        ? serverArtifacts.provenance_mode
+        : 'rule_based_heuristic'
+    const regimeSeg =
+      serverArtifacts.regime_segmentation && typeof serverArtifacts.regime_segmentation === 'object'
+        ? (serverArtifacts.regime_segmentation as Record<string, unknown>)
+        : {}
+    if (status !== 'available') {
+      return {
+        status: 'unavailable',
+        provenance_mode: provenanceMode,
+        missing_inputs: Array.isArray(serverArtifacts.missing_inputs) ? serverArtifacts.missing_inputs : [],
+        regimes: {
+          active_regime: 'unavailable',
+        },
+        feature_importance:
+          serverArtifacts.feature_importance && typeof serverArtifacts.feature_importance === 'object'
+            ? serverArtifacts.feature_importance
+            : {},
+        policies: [],
+      }
+    }
+    return {
+      status: 'available',
+      provenance_mode: provenanceMode,
+      regimes: {
+        active_regime: typeof regimeSeg.current_regime === 'string' ? regimeSeg.current_regime : 'unknown',
+      },
+      feature_importance:
+        serverArtifacts.feature_importance && typeof serverArtifacts.feature_importance === 'object'
+          ? serverArtifacts.feature_importance
+          : {},
+      policies: Array.isArray(serverArtifacts.policy_candidates) ? serverArtifacts.policy_candidates : [],
+    }
+  }
   if (!dashboardData.value?.insight) return undefined
   const insight = dashboardData.value.insight
+  const normalizedRegime = String(insight.regime ?? '').trim().toUpperCase()
+  if (!normalizedRegime || normalizedRegime === 'UNAVAILABLE' || normalizedRegime === 'N/A') {
+    return {
+      status: 'unavailable',
+      provenance_mode: 'rule_based_heuristic',
+      regimes: { active_regime: 'unavailable' },
+      feature_importance: {},
+      policies: [],
+    }
+  }
   return {
+    status: 'available',
+    provenance_mode: 'rule_based_heuristic',
     regimes: {
       active_regime: insight.regime,
       anomaly_score: insight.anomalyScore,
@@ -532,7 +601,7 @@ function buildGraspRlArtifactsContext() {
       threshold: insight.threshold,
       dqi: insight.dqi,
     },
-    policies: insight.policyProfile ? [{ name: insight.policyProfile }] : [],
+    policies: insight.policyProfile ? [{ name: insight.policyProfile, provenance_mode: 'rule_based_heuristic' }] : [],
   }
 }
 
@@ -549,6 +618,7 @@ function onSubmit(e: Event) {
     return
   }
   if (question) {
+    if (!validateSavedTelemetrySelection()) return
     questionValidationError.value = ''
     if (isHitlMode.value) {
       if (hitlStage.value !== 'ready') {
@@ -564,6 +634,7 @@ function onSubmit(e: Event) {
     lastQuestion.value = question
     const timeWindow = resolveTimeWindow()
     explainViaAgentic(question, {
+      telemetryRunId: includeTelemetry.value ? context.value?.runId : undefined,
       tenantId: context.value?.tenantId,
       plantId: context.value?.vcppsId,
       machineIds: resolveMachineIds(),
@@ -839,6 +910,9 @@ watch(
             <div class="text-sm text-gray-900 dark:text-slate-100 whitespace-pre-wrap">{{ lastQuestion }}</div>
           </div>
         </div>
+
+        <SavedTelemetryEvidence v-if="savedTelemetryEvidence" :evidence="savedTelemetryEvidence"
+          :gaps="savedTelemetryGaps" :correlation-id="savedTelemetryCorrelation" />
 
         <div v-if="error" class="flex justify-start">
           <div class="max-w-[82%] rounded-2xl rounded-bl-md border border-red-200/80 dark:border-red-500/35 bg-red-50 dark:bg-red-950/20 px-4 py-3">

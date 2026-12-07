@@ -1,0 +1,2 @@
+# Preserve PDF bytes/checksums and suppress text whitespace/line-ending handling.
+*.pdf binary

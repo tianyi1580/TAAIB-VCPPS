@@ -1,0 +1,4 @@
+# Test-only local stores; these are not production service dependencies.
+qdrant-client==1.15.1
+mongomock==4.3.0
+pypdf>=5,<7

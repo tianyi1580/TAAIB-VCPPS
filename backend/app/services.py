@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 
 # Live Influx data → run output persistence
+from .asset_labels import asset_display_label
 from .forecast_window import trim_phased_forecast_points
 from .run_output_store import RunOutputStore
 
@@ -1237,7 +1238,7 @@ def _query_influx_zone_rows(
     )
     if df is None or df.empty:
         return None
-    keep = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in df.columns]
+    keep = [col for col in ["time", "pa", "machine", "machineName", "sensor", "value"] if col in df.columns]
     return df[keep] if keep else df
 
 
@@ -1681,8 +1682,18 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
     policy_info = grasp_rl_artifacts.get("policy_candidates") if isinstance(grasp_rl_artifacts.get("policy_candidates"), list) else []
     selected_policy = grasp_rl_artifacts.get("selected_policy") if isinstance(grasp_rl_artifacts.get("selected_policy"), dict) else {}
     selected_effect = selected_policy.get("expected_improvement") if isinstance(selected_policy.get("expected_improvement"), dict) else {}
-    regime_context = str(regime_info.get("current_regime") or "unknown")
-    grasp_status = "available" if grasp_rl_artifacts else "unavailable"
+    regime_context = str(regime_info.get("current_regime") or "unavailable")
+    grasp_status = (
+        "available"
+        if str(grasp_rl_artifacts.get("status") or "").strip().lower() == "available"
+        else "unavailable"
+    )
+    grasp_provenance_mode = str(grasp_rl_artifacts.get("provenance_mode") or "rule_based_heuristic")
+    forecast_provenance_mode = str(
+        forecast_block.get("provenanceMode")
+        or scope_meta.get("forecast_provenance_mode")
+        or "runtime_trained_baseline"
+    )
 
     stream_key = _normalize_token(ctx.get("streamId") or ctx.get("stream") or "")
     horizon_key = _normalize_token(ctx.get("horizon") or "")
@@ -2040,9 +2051,19 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
         "Combined action scenarios use bounded deterministic interaction logic with diminishing returns and conflict checks.",
     ]
     if grasp_status == "available":
-        assumptions.append("GRASP+RL artifacts were used as first-class evidence for action ranking and policy context.")
+        assumptions.append(
+            f"GRASP+RL-style heuristic artifacts ({grasp_provenance_mode}) were used as context for action ranking."
+        )
     else:
-        assumptions.append("GRASP+RL artifacts were unavailable in this run payload; ranking relies on forecast, anomaly, and maintenance context.")
+        missing_inputs = grasp_rl_artifacts.get("missing_inputs")
+        missing_note = (
+            f" (missing KPI inputs: {', '.join(str(x) for x in missing_inputs)})"
+            if isinstance(missing_inputs, list) and missing_inputs
+            else ""
+        )
+        assumptions.append(
+            f"GRASP+RL heuristic policy context was unavailable in this run payload{missing_note}; ranking relies on forecast, anomaly, and maintenance context."
+        )
 
     guardrails = [
         "Keep quality above the required limit.",
@@ -2086,6 +2107,7 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             assumptions=assumptions,
             executionNotes=execution_notes,
             graspRlStatus=grasp_status,
+            graspProvenanceMode=grasp_provenance_mode,
             regimeContext=regime_context,
             graspEvidence=grasp_evidence,
             policyCandidates=policy_candidates_text,
@@ -2095,7 +2117,7 @@ def build_optimization_comparison(context: Optional[Dict[str, Any]] = None) -> O
             approvalRequired=True,
             operatorSummary=scenario["operator_summary"],
             safetyStatus=safety_status,
-            sourceLabel="forecast + run-scoped model outputs",
+            sourceLabel=f"forecast ({forecast_provenance_mode}) + run-scoped outputs ({grasp_provenance_mode})",
             currentThroughput=round(current_throughput, 2),
             forecastNoActionThroughput=round(baseline_throughput, 2),
             selectedScenarioThroughput=round(scenario["throughput"], 2),
@@ -3099,7 +3121,18 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
         vcpps = str((context or {}).get("vcppsId") or (context or {}).get("vcpps") or "").strip()
         stream = str((context or {}).get("streamId") or (context or {}).get("stream") or "").strip() or None
         horizon = str((context or {}).get("horizon") or "").strip() or None
-        if tenant and vcpps:
+        raw_compute_status = str((context or {}).get("run_compute_status") or "").strip().lower()
+        is_empty_window_failure = any(
+            token in raw_compute_status
+            for token in (
+                "no_valid_rows",
+                "no_valid_time_rows",
+                "no_telemetry_rows",
+                "empty_window",
+                "empty_telemetry",
+            )
+        )
+        if tenant and vcpps and not is_empty_window_failure:
             requested_sku_mode = str((context or {}).get("sku_mode") or "").strip() or None
             raw_sku_values = (context or {}).get("sku_values") or []
             if isinstance(raw_sku_values, str):
@@ -3148,8 +3181,27 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
 
     unavailable_reason = str((context or {}).get("run_compute_status") or "no_computed_results_available")
     human_unavailable_reason = _humanize_unavailable_reason(unavailable_reason)
+    is_empty_window = any(
+        token in unavailable_reason.lower()
+        for token in (
+            "no_valid_rows",
+            "no_valid_time_rows",
+            "no_telemetry_rows",
+            "empty_window",
+            "empty_telemetry",
+        )
+    )
+    fallback_kpis: list[Dict[str, Any]] = []
+    if is_empty_window:
+        from .vcpps_sku import build_empty_window_kpi_cards, format_kpi_window_label
+
+        ctx_window_label = format_kpi_window_label(
+            (context or {}).get("window_start") or (context or {}).get("startTs"),
+            (context or {}).get("window_end") or (context or {}).get("endTs"),
+        )
+        fallback_kpis = build_empty_window_kpi_cards(window_label=ctx_window_label)
     payload = {
-        "kpis": [],
+        "kpis": fallback_kpis,
         "zoneStatus": [],
         "insight": _unavailable_insight(context, reason=unavailable_reason).model_dump() if anomaly_selected else {},
         "forecast": _unavailable_forecast(context, reason=unavailable_reason).model_dump() if forecast_selected else {},
@@ -3157,7 +3209,7 @@ def build_dashboard(context: Optional[Dict[str, Any]] = None, zone_status: Optio
         "meta": {
             "effective_selected_descriptive_models": effective_selected_models,
             "model_execution_status": execution_status,
-            "data_status": "unavailable",
+            "data_status": "no_data" if is_empty_window else "unavailable",
             "data_reason": human_unavailable_reason,
             "data_reason_raw": unavailable_reason,
             "kpi_unavailable_reason": human_unavailable_reason,
@@ -3458,6 +3510,8 @@ def _detail_items_from_payload(value: Any, default_label_prefix: str, limit: int
                     str(raw.get("name") or raw.get("id") or raw.get("idShort") or raw.get("type") or f"{default_label_prefix} {idx + 1}"),
                     fallback=f"{default_label_prefix} {idx + 1}",
                 )
+                if raw.get("name"):
+                    label = asset_display_label(label, raw.get("id"))
                 candidate_value = raw.get("value")
                 if candidate_value is None:
                     candidate_value = raw.get("state")
@@ -3504,9 +3558,7 @@ def _operator_machine_label(machine_id: str, machine_name: str) -> str:
     normalized_label = re.sub(r"[^A-Z0-9]+", "", label.upper())
     if normalized_id and normalized_id == normalized_label:
         return f"Machine {raw_id}"
-    if re.fullmatch(r"M\d+", normalized_id):
-        return f"Machine {normalized_id}"
-    return label
+    return asset_display_label(label, raw_id)
 
 
 def _build_machine_from_submodels(
@@ -3842,7 +3894,7 @@ def build_operator_plant_hierarchy_v2_from_payload(
             machines.append(
                 PlantHierarchyV2Machine(
                     id=f"{area_id}::{machine_id}",
-                    label=machine_name,
+                    label=asset_display_label(machine_name, machine_id_raw),
                     status=status,
                     kind=_humanize_operator_label(_to_text(machine.get("machineKind") or machine.get("type")), fallback="Machine asset"),
                     sensor_count=_payload_collection_count(machine.get("sensors") or []),

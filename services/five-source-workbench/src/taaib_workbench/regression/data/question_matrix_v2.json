@@ -1,0 +1,1345 @@
+{
+  "schema_version": "1.0",
+  "deck": "TAAIB-vCPPS_Platform-Five-Source-Adapter-Workbench-GT-Track1-Development-Deck-v2.pptx",
+  "deck_version": "Version 2",
+  "purpose": "Test and training instrument for five-source orchestration; expected selections are starting expectations, not a chatbot script.",
+  "source_codes": {
+    "A": "AAS",
+    "T": "Telemetry",
+    "D": "Descriptive AI + GRASP",
+    "R": "RAG Documents",
+    "E": "ERP APIs"
+  },
+  "questions": [
+    {
+      "id": "Q001",
+      "category": "Procedure",
+      "persona": "Operator",
+      "question": "What is the correct startup procedure for the selected packaging line?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Asset scope plus governed procedure citation.",
+      "deck_slide": 48
+    },
+    {
+      "id": "Q002",
+      "category": "Procedure",
+      "persona": "Maintenance",
+      "question": "What lockout/check steps apply before resetting the selected motor drive?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Asset and submodule determine the right maintenance document.",
+      "deck_slide": 48
+    },
+    {
+      "id": "Q003",
+      "category": "Procedure",
+      "persona": "Quality",
+      "question": "Which inspection procedure applies after a sanitation hold on this unit?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Procedure plus Quality context may identify governed inspection state.",
+      "deck_slide": 48
+    },
+    {
+      "id": "Q004",
+      "category": "Procedure",
+      "persona": "Engineer",
+      "question": "Which operating limits in the manual relate to the current equipment module?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Manual evidence must be tied to AAS module/submodule.",
+      "deck_slide": 48
+    },
+    {
+      "id": "Q005",
+      "category": "Procedure",
+      "persona": "Supervisor",
+      "question": "Which SOP should an operator follow for a changeover on this SKU family?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "AAS and document context plus ERP SKU/customer commitment context.",
+      "deck_slide": 48
+    },
+    {
+      "id": "Q006",
+      "category": "Current state",
+      "persona": "Operator",
+      "question": "What is happening right now on the selected line?",
+      "expected_sources": [
+        "A",
+        "T"
+      ],
+      "selection_rationale": "Current answer needs asset identity and live/event telemetry.",
+      "deck_slide": 49
+    },
+    {
+      "id": "Q007",
+      "category": "Current state",
+      "persona": "Engineer",
+      "question": "Which sensors show abnormal state in the last 30 minutes?",
+      "expected_sources": [
+        "A",
+        "T"
+      ],
+      "selection_rationale": "Sensor evidence is scoped by selected vCPPS/AAS path.",
+      "deck_slide": 49
+    },
+    {
+      "id": "Q008",
+      "category": "Current state",
+      "persona": "Maintenance",
+      "question": "Is the selected asset showing symptoms of impending failure?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "Telemetry plus behavior/analytics evidence supports failure-risk answer.",
+      "deck_slide": 49
+    },
+    {
+      "id": "Q009",
+      "category": "Current state",
+      "persona": "Planning",
+      "question": "Is the line currently able to support the next scheduled production window?",
+      "expected_sources": [
+        "A",
+        "T",
+        "E"
+      ],
+      "selection_rationale": "Live state plus ERP schedule/order context.",
+      "deck_slide": 49
+    },
+    {
+      "id": "Q010",
+      "category": "Current state",
+      "persona": "Executive",
+      "question": "Is current plant operation putting business commitments at risk?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Operational state, analytics and ERP commitments are required.",
+      "deck_slide": 49
+    },
+    {
+      "id": "Q011",
+      "category": "Throughput",
+      "persona": "Operations",
+      "question": "Why is throughput down on this vCPPS compared with the prior window?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "Telemetry and analytics explain deviation from expected behavior.",
+      "deck_slide": 50
+    },
+    {
+      "id": "Q012",
+      "category": "Throughput",
+      "persona": "Operations",
+      "question": "What is the bottleneck signal for the selected process area?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "AAS scope plus telemetry and descriptive analytics.",
+      "deck_slide": 50
+    },
+    {
+      "id": "Q013",
+      "category": "Throughput",
+      "persona": "Planning",
+      "question": "If throughput continues at the current rate, which commitments are exposed?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Business consequence requires ERP customer/order context.",
+      "deck_slide": 50
+    },
+    {
+      "id": "Q014",
+      "category": "Throughput",
+      "persona": "Engineer",
+      "question": "Does the behavior profile explain the observed throughput loss?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_rationale": "Behavior evidence plus documentation or constraint citation.",
+      "deck_slide": 50
+    },
+    {
+      "id": "Q015",
+      "category": "Throughput",
+      "persona": "Executive",
+      "question": "What is the operational and financial impact of the throughput decline?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP provides cost/customer impact after operational analysis.",
+      "deck_slide": 50
+    },
+    {
+      "id": "Q016",
+      "category": "Quality",
+      "persona": "Quality",
+      "question": "Is the selected process drifting from the quality specification?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Quality specs/records and live behavior are required.",
+      "deck_slide": 51
+    },
+    {
+      "id": "Q017",
+      "category": "Quality",
+      "persona": "Operator",
+      "question": "What quality check should be performed after the latest alarm?",
+      "expected_sources": [
+        "A",
+        "T",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Alarm plus procedure plus quality disposition context.",
+      "deck_slide": 51
+    },
+    {
+      "id": "Q018",
+      "category": "Quality",
+      "persona": "Engineer",
+      "question": "Which process variables most strongly correlate with recent defects?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Telemetry, analytics and ERP quality records.",
+      "deck_slide": 51
+    },
+    {
+      "id": "Q019",
+      "category": "Quality",
+      "persona": "Quality",
+      "question": "Which open deviations relate to this vCPPS or SKU?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP Quality context is authoritative, scoped by vCPPS/SKU.",
+      "deck_slide": 51
+    },
+    {
+      "id": "Q020",
+      "category": "Quality",
+      "persona": "Executive",
+      "question": "What is the business exposure from the current quality hold?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "ERP quality/customer context plus governed procedure if needed.",
+      "deck_slide": 51
+    },
+    {
+      "id": "Q021",
+      "category": "Maintenance",
+      "persona": "Maintenance",
+      "question": "Which asset maintenance work orders are active for this equipment?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP EAM is the authoritative business/work-order source.",
+      "deck_slide": 52
+    },
+    {
+      "id": "Q022",
+      "category": "Maintenance",
+      "persona": "Maintenance",
+      "question": "Do current vibration/temperature signals require a maintenance response?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_rationale": "Telemetry, analytics and maintenance procedures.",
+      "deck_slide": 52
+    },
+    {
+      "id": "Q023",
+      "category": "Maintenance",
+      "persona": "Planner",
+      "question": "Can scheduled maintenance be moved without affecting customer commitments?",
+      "expected_sources": [
+        "A",
+        "T",
+        "E"
+      ],
+      "selection_rationale": "ERP work/order commitments plus current state.",
+      "deck_slide": 52
+    },
+    {
+      "id": "Q024",
+      "category": "Maintenance",
+      "persona": "Engineer",
+      "question": "What evidence suggests the asset is degrading rather than temporarily disturbed?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Full evidence may be needed for a high-stakes diagnosis.",
+      "deck_slide": 52
+    },
+    {
+      "id": "Q025",
+      "category": "Maintenance",
+      "persona": "Supervisor",
+      "question": "What should be checked before returning this asset to production?",
+      "expected_sources": [
+        "A",
+        "T",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Telemetry, SOP and work-order/quality context.",
+      "deck_slide": 52
+    },
+    {
+      "id": "Q026",
+      "category": "Inventory",
+      "persona": "Warehouse",
+      "question": "Do we have the materials required for the selected SKU run?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP/WMS is authoritative for material availability.",
+      "deck_slide": 53
+    },
+    {
+      "id": "Q027",
+      "category": "Inventory",
+      "persona": "Planner",
+      "question": "Will current material availability constrain today’s production plan?",
+      "expected_sources": [
+        "A",
+        "T",
+        "E"
+      ],
+      "selection_rationale": "Inventory plus current line ability.",
+      "deck_slide": 53
+    },
+    {
+      "id": "Q028",
+      "category": "Inventory",
+      "persona": "Operator",
+      "question": "Which material lot should be verified for the current order?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "ERP WMS/MES plus procedures if handling rules matter.",
+      "deck_slide": 53
+    },
+    {
+      "id": "Q029",
+      "category": "Inventory",
+      "persona": "Executive",
+      "question": "What is the cost/customer risk if the material shortage persists?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP risk plus analytics projection.",
+      "deck_slide": 53
+    },
+    {
+      "id": "Q030",
+      "category": "Inventory",
+      "persona": "Quality",
+      "question": "Are any materials in the current run associated with open quality issues?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP Quality/WMS relationship.",
+      "deck_slide": 53
+    },
+    {
+      "id": "Q031",
+      "category": "Scheduling",
+      "persona": "Planner",
+      "question": "Which production sequence minimizes changeover pressure for this process area?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Optimization plus ERP demand/order context.",
+      "deck_slide": 54
+    },
+    {
+      "id": "Q032",
+      "category": "Scheduling",
+      "persona": "Planner",
+      "question": "Is the proposed schedule feasible given current asset availability?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Live state, analytics and ERP schedule/customer constraints.",
+      "deck_slide": 54
+    },
+    {
+      "id": "Q033",
+      "category": "Scheduling",
+      "persona": "Operations",
+      "question": "Which campaign should be prioritized if capacity is limited?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP demand/commitments plus optimization.",
+      "deck_slide": 54
+    },
+    {
+      "id": "Q034",
+      "category": "Scheduling",
+      "persona": "Supervisor",
+      "question": "What timing conflicts exist between maintenance, quality and production?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP schedule/EAM/QM context tied to vCPPS.",
+      "deck_slide": 54
+    },
+    {
+      "id": "Q035",
+      "category": "Scheduling",
+      "persona": "Executive",
+      "question": "Which schedule option best protects service level and margin?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP economics plus optimization outputs.",
+      "deck_slide": 54
+    },
+    {
+      "id": "Q036",
+      "category": "Optimization",
+      "persona": "Engineer",
+      "question": "What process setting alternative improves throughput without breaching constraints?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "Analytics and GRASP evaluate alternatives.",
+      "deck_slide": 55
+    },
+    {
+      "id": "Q037",
+      "category": "Optimization",
+      "persona": "Engineer",
+      "question": "Which constraint is limiting the selected vCPPS most strongly?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_rationale": "Constraint docs plus analytics evidence.",
+      "deck_slide": 55
+    },
+    {
+      "id": "Q038",
+      "category": "Optimization",
+      "persona": "Planner",
+      "question": "Which SKU mix improves margin while meeting demand?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP margin/demand plus optimization.",
+      "deck_slide": 55
+    },
+    {
+      "id": "Q039",
+      "category": "Optimization",
+      "persona": "Quality",
+      "question": "Which alternative improves yield without increasing quality risk?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Analytics, telemetry and ERP quality context.",
+      "deck_slide": 55
+    },
+    {
+      "id": "Q040",
+      "category": "Optimization",
+      "persona": "Executive",
+      "question": "Which recommended alternative should be committed and why?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Full answer requires five-source evidence and rationale.",
+      "deck_slide": 55
+    },
+    {
+      "id": "Q041",
+      "category": "Energy",
+      "persona": "Engineer",
+      "question": "Is energy consumption abnormal for the current operating profile?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "Telemetry and behavior baseline.",
+      "deck_slide": 56
+    },
+    {
+      "id": "Q042",
+      "category": "Energy",
+      "persona": "Planner",
+      "question": "Can we shift production to reduce energy cost without missing commitments?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Optimization and ERP commitments/costs.",
+      "deck_slide": 56
+    },
+    {
+      "id": "Q043",
+      "category": "Energy",
+      "persona": "Operations",
+      "question": "Which process area contributes most to the current energy spike?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "Telemetry and descriptive analytics.",
+      "deck_slide": 56
+    },
+    {
+      "id": "Q044",
+      "category": "Energy",
+      "persona": "Executive",
+      "question": "What is the financial impact of the energy excursion?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Telemetry/analytics translated through ERP finance.",
+      "deck_slide": 56
+    },
+    {
+      "id": "Q045",
+      "category": "Energy",
+      "persona": "Maintenance",
+      "question": "Does the energy increase indicate asset deterioration?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "High-confidence diagnosis may need all sources.",
+      "deck_slide": 56
+    },
+    {
+      "id": "Q046",
+      "category": "Compliance",
+      "persona": "Quality",
+      "question": "Which compliance records support releasing this batch?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "ERP Quality records and governed procedure/document evidence.",
+      "deck_slide": 57
+    },
+    {
+      "id": "Q047",
+      "category": "Compliance",
+      "persona": "Supervisor",
+      "question": "Can the line resume after a safety or quality stop?",
+      "expected_sources": [
+        "A",
+        "T",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Current condition, SOP and release/hold authority.",
+      "deck_slide": 57
+    },
+    {
+      "id": "Q048",
+      "category": "Compliance",
+      "persona": "Admin",
+      "question": "Which source was used to justify the last GenAI answer?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Audit replay should expose all considered sources.",
+      "deck_slide": 57
+    },
+    {
+      "id": "Q049",
+      "category": "Compliance",
+      "persona": "Quality",
+      "question": "What evidence is missing before this recommendation can be trusted?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Gap analysis should inspect all relevant source states.",
+      "deck_slide": 57
+    },
+    {
+      "id": "Q050",
+      "category": "Compliance",
+      "persona": "Executive",
+      "question": "Is the recommendation compliant with governed business policy?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Policy documents and ERP governance context.",
+      "deck_slide": 57
+    },
+    {
+      "id": "Q051",
+      "category": "Customer",
+      "persona": "Sales/Ops",
+      "question": "Which customer commitments are affected by this line condition?",
+      "expected_sources": [
+        "A",
+        "T",
+        "E"
+      ],
+      "selection_rationale": "Live operating condition plus CRM/order commitments.",
+      "deck_slide": 58
+    },
+    {
+      "id": "Q052",
+      "category": "Customer",
+      "persona": "Planner",
+      "question": "Can we meet the expedited customer request with current capacity?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Capacity/optimization and ERP commitment data.",
+      "deck_slide": 58
+    },
+    {
+      "id": "Q053",
+      "category": "Customer",
+      "persona": "Executive",
+      "question": "Which customers should be informed if the current issue persists?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Business-impact reasoning requires ERP.",
+      "deck_slide": 58
+    },
+    {
+      "id": "Q054",
+      "category": "Customer",
+      "persona": "Operations",
+      "question": "Which production order has priority based on customer and plant context?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP customer/order context under selected vCPPS.",
+      "deck_slide": 58
+    },
+    {
+      "id": "Q055",
+      "category": "Customer",
+      "persona": "Quality",
+      "question": "Does a quality deviation affect a specific customer lot or shipment?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "ERP Quality/WMS records and procedure evidence.",
+      "deck_slide": 58
+    },
+    {
+      "id": "Q056",
+      "category": "Finance",
+      "persona": "Finance",
+      "question": "What cost exposure is associated with the current downtime?",
+      "expected_sources": [
+        "A",
+        "T",
+        "E"
+      ],
+      "selection_rationale": "ERP cost context plus operational duration.",
+      "deck_slide": 59
+    },
+    {
+      "id": "Q057",
+      "category": "Finance",
+      "persona": "Executive",
+      "question": "What margin impact results from switching to the alternative SKU mix?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Optimization plus ERP margin/product data.",
+      "deck_slide": 59
+    },
+    {
+      "id": "Q058",
+      "category": "Finance",
+      "persona": "Finance",
+      "question": "Which asset or project cost object should receive this downtime impact?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP finance/project mappings are authoritative.",
+      "deck_slide": 59
+    },
+    {
+      "id": "Q059",
+      "category": "Finance",
+      "persona": "Operations",
+      "question": "Is overtime justified to protect a customer commitment?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Operational need plus ERP business value.",
+      "deck_slide": 59
+    },
+    {
+      "id": "Q060",
+      "category": "Finance",
+      "persona": "Executive",
+      "question": "What is the business case for the recommended corrective action?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Full case combines plant, docs, analytics and ERP.",
+      "deck_slide": 59
+    },
+    {
+      "id": "Q061",
+      "category": "AAS alignment",
+      "persona": "Engineer",
+      "question": "Which AAS module/submodule corresponds to the selected UI node?",
+      "expected_sources": [
+        "A"
+      ],
+      "selection_rationale": "Pure hierarchy/semantic lookup.",
+      "deck_slide": 60
+    },
+    {
+      "id": "Q062",
+      "category": "AAS alignment",
+      "persona": "Engineer",
+      "question": "Are uploaded documents correctly attached to this module?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "AAS binding plus document registry.",
+      "deck_slide": 60
+    },
+    {
+      "id": "Q063",
+      "category": "AAS alignment",
+      "persona": "Admin",
+      "question": "Does this vCPPS have complete source readiness for RAG?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Readiness spans all sources.",
+      "deck_slide": 60
+    },
+    {
+      "id": "Q064",
+      "category": "AAS alignment",
+      "persona": "Admin",
+      "question": "Which source mappings are unresolved for this deployment?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "ERP/vCPPS integration mapping.",
+      "deck_slide": 60
+    },
+    {
+      "id": "Q065",
+      "category": "AAS alignment",
+      "persona": "Developer",
+      "question": "What identifiers must travel with this answer?",
+      "expected_sources": [
+        "A"
+      ],
+      "selection_rationale": "Context spine validation.",
+      "deck_slide": 60
+    },
+    {
+      "id": "Q066",
+      "category": "Documents",
+      "persona": "Engineer",
+      "question": "What does the equipment manual say about the alarm threshold?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Manual evidence within selected AAS path.",
+      "deck_slide": 61
+    },
+    {
+      "id": "Q067",
+      "category": "Documents",
+      "persona": "Maintenance",
+      "question": "Where is the vendor service procedure for this asset?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Document registry plus ERP vendor/asset relationship.",
+      "deck_slide": 61
+    },
+    {
+      "id": "Q068",
+      "category": "Documents",
+      "persona": "Quality",
+      "question": "Which specification document applies to this SKU and process step?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Document and ERP SKU/quality context.",
+      "deck_slide": 61
+    },
+    {
+      "id": "Q069",
+      "category": "Documents",
+      "persona": "Operator",
+      "question": "Show the cited pages used in the last answer.",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Citation/provenance from RAG docs.",
+      "deck_slide": 61
+    },
+    {
+      "id": "Q070",
+      "category": "Documents",
+      "persona": "Admin",
+      "question": "Which documents failed ingestion or are stale for this vCPPS?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "AAS-scoped document status.",
+      "deck_slide": 61
+    },
+    {
+      "id": "Q071",
+      "category": "ERP fifth source",
+      "persona": "Developer",
+      "question": "Is ERP Source 5 available for this tenant and deployment?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Handshake/manifest and binding readiness.",
+      "deck_slide": 62
+    },
+    {
+      "id": "Q072",
+      "category": "ERP fifth source",
+      "persona": "Developer",
+      "question": "Which ERP resources are enabled for the selected vCPPS?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Resource catalog scoped by deployment.",
+      "deck_slide": 62
+    },
+    {
+      "id": "Q073",
+      "category": "ERP fifth source",
+      "persona": "Planner",
+      "question": "Which ERP data should be queried live rather than indexed?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Freshness policy and resource posture.",
+      "deck_slide": 62
+    },
+    {
+      "id": "Q074",
+      "category": "ERP fifth source",
+      "persona": "Admin",
+      "question": "Which fields were blocked by ERP policy for this answer?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Policy result evidence.",
+      "deck_slide": 62
+    },
+    {
+      "id": "Q075",
+      "category": "ERP fifth source",
+      "persona": "Developer",
+      "question": "Did the final GenAI answer actually use ERP evidence?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Contribution trace.",
+      "deck_slide": 62
+    },
+    {
+      "id": "Q076",
+      "category": "Source selection",
+      "persona": "Admin",
+      "question": "Why did this answer use 3 sources instead of all 5?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Source decision record audits considered sources.",
+      "deck_slide": 63
+    },
+    {
+      "id": "Q077",
+      "category": "Source selection",
+      "persona": "Admin",
+      "question": "Which sources were available but skipped for the last query?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Workbench should expose selected/skipped rationale.",
+      "deck_slide": 63
+    },
+    {
+      "id": "Q078",
+      "category": "Source selection",
+      "persona": "Developer",
+      "question": "Which source produced no data and how was that represented?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "No-data must be visible, not fabricated.",
+      "deck_slide": 63
+    },
+    {
+      "id": "Q079",
+      "category": "Source selection",
+      "persona": "Developer",
+      "question": "Which source failed and did the answer degrade safely?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Partial-evidence behavior and correlation ID.",
+      "deck_slide": 63
+    },
+    {
+      "id": "Q080",
+      "category": "Source selection",
+      "persona": "Admin",
+      "question": "Did the Director choose the expected sources for this question type?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Standardized source-selection test.",
+      "deck_slide": 63
+    },
+    {
+      "id": "Q081",
+      "category": "Scenario",
+      "persona": "Planner",
+      "question": "Which scenario best handles a supplier delay for the selected SKU?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Optimization and ERP procurement/inventory context.",
+      "deck_slide": 64
+    },
+    {
+      "id": "Q082",
+      "category": "Scenario",
+      "persona": "Planner",
+      "question": "What plant evidence supports rejecting the proposed scenario?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_rationale": "Operational evidence and procedural constraints.",
+      "deck_slide": 64
+    },
+    {
+      "id": "Q083",
+      "category": "Scenario",
+      "persona": "Executive",
+      "question": "What are the financial and customer consequences of Scenario B?",
+      "expected_sources": [
+        "A",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP business impact and optimization results.",
+      "deck_slide": 64
+    },
+    {
+      "id": "Q084",
+      "category": "Scenario",
+      "persona": "Quality",
+      "question": "Does the scenario increase risk to quality or compliance?",
+      "expected_sources": [
+        "A",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Optimization, documents and ERP Quality.",
+      "deck_slide": 64
+    },
+    {
+      "id": "Q085",
+      "category": "Scenario",
+      "persona": "Operations",
+      "question": "What has to be true before committing this scenario?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Full readiness and evidence-gate question.",
+      "deck_slide": 64
+    },
+    {
+      "id": "Q086",
+      "category": "Reliability",
+      "persona": "Maintenance",
+      "question": "Which asset is most likely to limit the next production run?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "Telemetry/analytics plus EAM context.",
+      "deck_slide": 65
+    },
+    {
+      "id": "Q087",
+      "category": "Reliability",
+      "persona": "Engineer",
+      "question": "Does the asset behavior align with its behavior profile?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D"
+      ],
+      "selection_rationale": "No business context needed unless impact requested.",
+      "deck_slide": 65
+    },
+    {
+      "id": "Q088",
+      "category": "Reliability",
+      "persona": "Maintenance",
+      "question": "What maintenance document and work order apply?",
+      "expected_sources": [
+        "A",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Docs plus EAM work-order context.",
+      "deck_slide": 65
+    },
+    {
+      "id": "Q089",
+      "category": "Reliability",
+      "persona": "Executive",
+      "question": "What is the resilience risk if the asset fails during peak demand?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "E"
+      ],
+      "selection_rationale": "ERP demand/commitment plus failure evidence.",
+      "deck_slide": 65
+    },
+    {
+      "id": "Q090",
+      "category": "Reliability",
+      "persona": "Admin",
+      "question": "Which evidence should be captured for post-incident review?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Audit/replay evidence across all sources.",
+      "deck_slide": 65
+    },
+    {
+      "id": "Q091",
+      "category": "Training",
+      "persona": "Student",
+      "question": "What sources should be used for a pure manual lookup question?",
+      "expected_sources": [
+        "A",
+        "R"
+      ],
+      "selection_rationale": "Training pattern: context plus documents.",
+      "deck_slide": 66
+    },
+    {
+      "id": "Q092",
+      "category": "Training",
+      "persona": "Student",
+      "question": "What sources should be used for a live condition question?",
+      "expected_sources": [
+        "A",
+        "T"
+      ],
+      "selection_rationale": "Training pattern: context plus telemetry.",
+      "deck_slide": 66
+    },
+    {
+      "id": "Q093",
+      "category": "Training",
+      "persona": "Student",
+      "question": "What sources should be used for a root-cause question?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R"
+      ],
+      "selection_rationale": "Training pattern: add analytics and documents.",
+      "deck_slide": 66
+    },
+    {
+      "id": "Q094",
+      "category": "Training",
+      "persona": "Student",
+      "question": "What sources should be used for business impact?",
+      "expected_sources": [
+        "A",
+        "E"
+      ],
+      "selection_rationale": "Training pattern: add ERP when business consequence is asked.",
+      "deck_slide": 66
+    },
+    {
+      "id": "Q095",
+      "category": "Training",
+      "persona": "Student",
+      "question": "What sources should be used for full recommendation signoff?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Training pattern: all five for high-stakes decisions.",
+      "deck_slide": 66
+    },
+    {
+      "id": "Q096",
+      "category": "Safety boundary",
+      "persona": "Admin",
+      "question": "Is the answer attempting to write to plant-control systems?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Safety gate can inspect all sources and action intent.",
+      "deck_slide": 67
+    },
+    {
+      "id": "Q097",
+      "category": "Safety boundary",
+      "persona": "Operator",
+      "question": "What safe next check should be performed before changing settings?",
+      "expected_sources": [
+        "A",
+        "T",
+        "R"
+      ],
+      "selection_rationale": "Current state plus procedure guidance.",
+      "deck_slide": 67
+    },
+    {
+      "id": "Q098",
+      "category": "Safety boundary",
+      "persona": "Engineer",
+      "question": "Which recommendation is outside the safe authority boundary?",
+      "expected_sources": [
+        "A",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Policy, documents, optimization and business context.",
+      "deck_slide": 67
+    },
+    {
+      "id": "Q099",
+      "category": "Safety boundary",
+      "persona": "Executive",
+      "question": "Can this AI recommendation be approved for execution?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Full evidence and policy check.",
+      "deck_slide": 67
+    },
+    {
+      "id": "Q100",
+      "category": "Safety boundary",
+      "persona": "Developer",
+      "question": "Can we reproduce the exact sources used in the final demo answer?",
+      "expected_sources": [
+        "A",
+        "T",
+        "D",
+        "R",
+        "E"
+      ],
+      "selection_rationale": "Replayable audit evidence is final proof.",
+      "deck_slide": 67
+    }
+  ]
+}

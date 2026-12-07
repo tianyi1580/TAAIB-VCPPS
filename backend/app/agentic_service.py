@@ -33,11 +33,24 @@ from .rag.output_contracts import (
     SensorTrigger,
     ActuatorAction,
 )
+from dataclasses import asdict
+from .rag.agentic_storygame import GROUNDED_ANSWER_PROMPT_VERSION, GROUNDED_ANSWER_SYSTEM_MESSAGE
+import os
 from .rag.agentic_helpers_utils import AgenticHelpersUtils
 
 # LLM API Configuration
-LLM_API_URL = "https://llm-api.tiemac.com/v1/chat/completions"
-LLM_API_TOKEN = "cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf"
+LLM_API_URL = os.getenv("LLM_API_URL", "https://llm-api.tiemac.com/v1/chat/completions")
+# Texts the LLM proxy returns with HTTP 200 when the model call failed, or when it has no
+# model configured and echoes the prompt back.
+_LLM_PROXY_FAILURE_PREFIXES = (
+    "Error calling LLM:", "Error: empty choices:", "Error: no message.content:",
+    "Error: install requests on Spark workers", "Echo: system:", "Echo: user:",
+)
+
+
+class LLMProxyError(RuntimeError):
+    """The LLM proxy answered, but with a failure instead of model output."""
+LLM_API_TOKEN = os.getenv("LLM_API_TOKEN", "")
 
 # Broad operator questions are allowed for demo/operator usability. Set this
 # back to True if the narrow manufacturing-topic gate is needed later.
@@ -316,6 +329,8 @@ class AgenticService:
             "allowed_actuations": allowed_actuations or {},
             "policy_limits": policy_limits or {},
         }
+        if "saved_telemetry_ids" in job.scope.constraints:
+            job_context["permitted_evidence_ids"] = job.scope.constraints["saved_telemetry_ids"]
 
         schema = OutputContractRegistry.get_schema(output_type)
         all_pass, results = self.enforcement.validate_output(
@@ -1617,6 +1632,34 @@ class AgenticService:
 
         return normalized
     
+    async def handle_saved_telemetry_explain_request(
+        self, *, question: str, context: Dict[str, Any], identity_headers: Dict[str, str],
+    ) -> Dict[str, Any]:
+        """Compatibility entry to existing Helpers → Buckets/Booster → Enforcement/answer.
+
+        Only server-verified telemetry is evidence in this mode. Browser-provided
+        summaries, model outputs, machine selections and roles are not imported.
+        """
+        from fastapi import HTTPException
+        if not question.strip():
+            raise HTTPException(422, detail="QUESTION_REQUIRED")
+        helper = self.helpers.get_helper("get_saved_telemetry_window")
+        if helper is None:
+            raise HTTPException(503, detail="TELEMETRY_HELPER_NOT_BOUND")
+        packet = await helper.call(context=context, identity_headers=identity_headers)
+        result = await self.handle_explain_request(
+            user_question=question, tenant_id=packet.context.tenant_id,
+            plant_id=packet.context.vcpps_id,
+            machine_ids=sorted({item.machine_id for item in packet.items if item.machine_id}),
+            time_window_start=packet.context.time_window.start.isoformat(),
+            time_window_end=packet.context.time_window.end.isoformat(), telemetry_packet=packet,
+        )
+        # Correlation points to the existing Bucket job, not a second replay store.
+        result["correlation_id"] = result.get("job_id")
+        result["source_evidence"] = packet.model_dump(mode="json")
+        result["source_gaps"] = packet.gaps() + ["AAS_EVIDENCE_NOT_BOUND", "MODEL_EVIDENCE_NOT_BOUND"]
+        return result
+
     async def handle_explain_request(
         self,
         user_question: str,
@@ -1636,6 +1679,7 @@ class AgenticService:
         workflow_stage: Optional[str] = None,
         scope_context: Optional[Dict[str, Any]] = None,
         evidence_plan: Optional[Dict[str, Any]] = None,
+        telemetry_packet: Any = None,
     ) -> Dict[str, Any]:
         """
         Process an 'Explain' request through the agentic framework.
@@ -1686,7 +1730,7 @@ class AgenticService:
         normalized_start = parsed_start.isoformat()
         normalized_end = parsed_end.isoformat()
 
-        conversational_output = self._build_conversation_output(
+        conversational_output = None if telemetry_packet is not None else self._build_conversation_output(
             question=user_question,
             machine_ids=machine_ids,
             time_window_start=normalized_start,
@@ -1733,6 +1777,7 @@ class AgenticService:
         job = self.bucket_store.create_job(scope)
         job.add_audit_entry("intake", "success", {"request_type": request_type.value})
         job.update_stage(WorkflowStage.SCOPE.value, {"request_type": request_type.value})
+
         
         # Stage 2: Resolve Scope (check for missing fields)
         missing_fields = []
@@ -1759,13 +1804,35 @@ class AgenticService:
             "grasp_rl": True,
             "maintenance_history": False
         }
+        if telemetry_packet is not None:
+            evidence_plan = {key: key == "telemetry" for key in evidence_plan}
         job.add_audit_entry("evidence_plan", "success", evidence_plan)
         job.update_stage(WorkflowStage.RETRIEVE.value)
+
+        if telemetry_packet is not None:
+            job.scope.constraints["saved_telemetry_ids"] = [item.id for item in telemetry_packet.items]
+            job.scope.constraints["run_id"] = telemetry_packet.context.run_id
+            job.add_evidence("telemetry", {"saved_window": telemetry_packet.model_dump(mode="json")})
+            job.add_audit_entry("telemetry_source", "returned" if telemetry_packet.items else "no_data", {
+                "source": "timescale:sensor_telemetry", "run_id": telemetry_packet.context.run_id,
+                "record_ids": [item.id for item in telemetry_packet.items], "gaps": telemetry_packet.gaps(),
+            })
+            self.bucket_store.update_job(job)
+            blocking_gaps = [gap for gap in telemetry_packet.gaps() if gap != "TELEMETRY_UNIT_UNKNOWN"]
+            if blocking_gaps:
+                return self._structured_refusal(
+                    job=job, stage=WorkflowStage.RETRIEVE.value,
+                    message="Saved-window telemetry is unavailable, stale or coverage-limited; no current-state answer was released.",
+                    missing_items=blocking_gaps,
+                )
         
         # Stage 4: Retrieve Evidence (via Helpers + Booster)
         # Compress telemetry
         telemetry_summaries = []
-        if telemetry_data:
+        if telemetry_packet is not None:
+            telemetry_summaries = TelemetryCompressor.from_saved_window(telemetry_packet)
+            telemetry_data = {"saved_window": telemetry_packet.model_dump(mode="json")}
+        elif telemetry_data:
             compressor = TelemetryCompressor()
             telemetry_summaries = compressor.compress_telemetry(telemetry_data)
         
@@ -1807,7 +1874,7 @@ class AgenticService:
         constraint_builder = ConstraintBuilder()
         constraints = constraint_builder.build_constraints(
             asset_constraints=asset_constraints,
-            policy_constraints={"quality": {"min": 95}, "throughput": {"min": 80}},
+            policy_constraints={} if telemetry_packet is not None else {"quality": {"min": 95}, "throughput": {"min": 80}},
             safety_interlocks=["no_unbounded_commands"]
         )
         job.add_audit_entry("retrieve", "success", {
@@ -1830,7 +1897,7 @@ class AgenticService:
         )
         
         # Stage 5: Reason (LLM inference) with deterministic fallback
-        fallback_output = self._build_explain_fallback(
+        fallback_output = None if telemetry_packet is not None else self._build_explain_fallback(
             question=user_question,
             machine_ids=where_labels,
             time_window_start=normalized_start,
@@ -1855,11 +1922,12 @@ class AgenticService:
                     sku=sku,
                     modeling_goals=modeling_goals or [],
                 )
-                print(f"LLM explain candidate type={type(llm_candidate).__name__}, keys={list(llm_candidate.keys()) if isinstance(llm_candidate, dict) else 'N/A'}")
-                if isinstance(llm_candidate, dict):
+                if telemetry_packet is None:
+                    print(f"LLM explain candidate type={type(llm_candidate).__name__}, keys={list(llm_candidate.keys()) if isinstance(llm_candidate, dict) else 'N/A'}")
+                if telemetry_packet is None and isinstance(llm_candidate, dict):
                     wh = llm_candidate.get("what_happened", "")
                     print(f"LLM what_happened (first 200): {str(wh)[:200]}")
-                llm_output = self._sanitize_explain_output(
+                llm_output = dict(llm_candidate) if telemetry_packet is not None else self._sanitize_explain_output(
                     candidate=llm_candidate,
                     question=user_question,
                     machine_ids=where_labels,
@@ -1869,9 +1937,21 @@ class AgenticService:
                     model_outputs=model_outputs,
                     grasp_insights=grasp_insights,
                 )
-                print(f"Sanitized what_happened (first 200): {str(llm_output.get('what_happened', ''))[:200]}")
+                if telemetry_packet is not None:
+                    llm_output["when"] = {"start": normalized_start, "end": normalized_end}
+                    llm_output["where"] = machine_ids
+                else:
+                    print(f"Sanitized what_happened (first 200): {str(llm_output.get('what_happened', ''))[:200]}")
                 job.add_audit_entry("reason", "success", {"mode": "llm_normalized"})
             except Exception as llm_error:
+                if telemetry_packet is not None:
+                    job.add_audit_entry("reason", "unavailable", {"error_type": type(llm_error).__name__})
+                    self.bucket_store.update_job(job)
+                    return self._structured_refusal(
+                        job=job, stage=WorkflowStage.REASON.value,
+                        message="The existing answer model is unavailable; saved telemetry remains available as evidence.",
+                        missing_items=["ANSWER_MODEL_UNAVAILABLE"],
+                    )
                 print(f"LLM explain FAILED, using fallback: {type(llm_error).__name__}: {str(llm_error)[:300]}")
                 llm_output = self._build_explain_fallback_with_question_context(
                     question=user_question,
@@ -1898,6 +1978,8 @@ class AgenticService:
         job.validation_results = enforcement_report
         if not all_pass:
             job.add_audit_entry("enforcement", "failed", enforcement_report)
+            if telemetry_packet is not None:
+                self.bucket_store.update_job(job)
             return self._structured_refusal(
                 job=job,
                 stage=WorkflowStage.ENFORCE.value,
@@ -1906,12 +1988,23 @@ class AgenticService:
                 report=enforcement_report,
             )
 
-        llm_output = self._format_operator_explain_output(
-            raw_output=llm_output,
-            question=user_question,
-            telemetry_data=telemetry_data,
-            model_outputs=model_outputs,
-        )
+        if telemetry_packet is not None:
+            llm_output["storygame_response"] = await self.storygame.format_final_response({
+                "explanation": {**llm_output, "what": llm_output.get("where", []),
+                                "evidence_summary": {"description": "; ".join(telemetry_packet.evidence_lines())}},
+                "evidence_summary": llm_output.get("evidence_summary", {}),
+                "confidence": llm_output.get("confidence", 0),
+            }, RequestType.EXPLAIN.value)
+            llm_output["technical_details"] = {
+                "run_id": telemetry_packet.context.run_id,
+                "source": "timescale:sensor_telemetry", "evidence_ids": llm_output.get("cited_evidence_ids", []),
+                "gaps": telemetry_packet.gaps(),
+            }
+        else:
+            llm_output = self._format_operator_explain_output(
+                raw_output=llm_output, question=user_question,
+                telemetry_data=telemetry_data, model_outputs=model_outputs,
+            )
         job.add_audit_entry("enforcement", "pass", enforcement_report)
         job.update_stage(WorkflowStage.OUTPUT.value)
         
@@ -2363,37 +2456,62 @@ class AgenticService:
         "plant-floor tone. When you lack evidence for a claim, say so and suggest what data to check."
     )
 
-    def _call_llm(self, prompt: str) -> str:
+    def _call_llm(
+        self,
+        prompt: str,
+        system_message: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+    ) -> str:
         """Call the LLM API and return the text response."""
         headers = {
             "Authorization": f"Bearer {LLM_API_TOKEN}",
             "Content-Type": "application/json"
         }
-        data = {
+        data: Dict[str, Any] = {
             "messages": [
-                {"role": "system", "content": self._SYSTEM_MESSAGE},
+                {"role": "system", "content": system_message or self._SYSTEM_MESSAGE},
                 {"role": "user", "content": prompt},
             ]
         }
+        env_max_tokens = (os.getenv("LLM_MAX_TOKENS") or "").strip()
+        effective_max_tokens = max_tokens if max_tokens is not None else (
+            int(env_max_tokens) if env_max_tokens.isdigit() else None
+        )
+        if effective_max_tokens is not None and effective_max_tokens > 0:
+            data["max_tokens"] = effective_max_tokens
+        timeout_seconds = float(os.getenv("LLM_TIMEOUT_SECONDS", "180"))
+        if timeout_seconds <= 0:
+            timeout_seconds = 180.0
+        verify_tls = (os.getenv("LLM_VERIFY_TLS", "true") or "true").strip().lower() not in {"0", "false", "no"}
         try:
-            # Increased timeout to 120s for slow LLM responses
-            response = requests.post(LLM_API_URL, headers=headers, json=data, verify=False, timeout=120)
+            response = requests.post(
+                LLM_API_URL,
+                headers=headers,
+                json=data,
+                verify=verify_tls,
+                timeout=timeout_seconds,
+            )
             response.raise_for_status()
             result = response.json()
             # Try multiple response formats
             if "result" in result:
                 # Simple format: {"result": "..."}
-                return result["result"]
+                text = result["result"]
+                if isinstance(text, str) and text.startswith(_LLM_PROXY_FAILURE_PREFIXES):
+                    # The LLM proxy reports upstream failures (prompt too long, model down) as
+                    # HTTP 200 with the error in the text. It is not an answer.
+                    raise LLMProxyError(text.split(":", 1)[0])
+                return text
             elif "choices" in result and len(result["choices"]) > 0:
                 # OpenAI format: {"choices": [{"message": {"content": "..."}}]}
                 return result["choices"][0].get("message", {}).get("content", "")
             else:
-                raise ValueError(f"Unexpected response format: {result}")
+                raise ValueError("Unexpected language-model response format")
         except requests.Timeout:
-            print(f"LLM API timeout after 120s")
-            raise TimeoutError("LLM API request timed out after 120 seconds")
+            print(f"LLM API timeout after {timeout_seconds:g}s")
+            raise TimeoutError(f"LLM API request timed out after {timeout_seconds:g} seconds")
         except Exception as e:
-            print(f"LLM API error: {e}")
+            print(f"LLM API error: {type(e).__name__}")
             raise
 
     def _parse_json_from_response(self, text: str) -> Dict[str, Any]:
@@ -2580,7 +2698,7 @@ INSTRUCTIONS:
 3. Rank the most likely causes that are relevant to the question.
 4. Be specific: reference actual values, scores, and time windows from the evidence.
 5. Use a professional plant-floor tone — concise, actionable, no marketing language.
-6. Keep JSON values short (under 300 chars each) to avoid truncation.
+6. Keep JSON values clear and well-structured within the 4,096-token reply budget.
 
 Respond with ONLY valid JSON (no markdown, no extra text):
 {{
@@ -2599,7 +2717,39 @@ Respond with ONLY valid JSON (no markdown, no extra text):
   "next_checks": ["follow-up action"]
 }}"""
 
+        saved_refs = {
+            f"T{index}": (getattr(item, "source_record_id", ""), getattr(item, "sensor_id", ""))
+            for index, item in enumerate(
+                (item for item in getattr(evidence, "telemetry_summaries", []) if getattr(item, "source_record_id", "")), start=1)
+        }
+        saved_ids = [record_id for record_id, _ in saved_refs.values()]
+        if saved_ids:
+            # Incomplete JSON replies are rejected without repair below. Record IDs are long (64 chars),
+            # so the model cites short references (T1, T2, ...), which are mapped back to the record IDs before Enforcement.
+            prompt += (
+                "\nThis request has verified observation aggregates only. Describe these observations and their saved window; "
+                "units, standard deviation, trend, health and cause are unknown. Return likely_causes as an empty list. "
+                "Incomplete JSON is rejected, so return a complete, valid JSON object within the 4,096-token reply budget. "
+                "Include cited_evidence_ids as a non-empty list of the short references of the "
+                "observations you used, never the long record IDs. Short reference of each source_record_id: "
+                + json.dumps({ref: {"source_record_id": record_id, "signal": signal} for ref, (record_id, signal) in saved_refs.items()})
+            )
+
         response_text = self._call_llm(prompt)
+        if saved_ids:
+            # Reject incomplete model output without repair or raw-response logging.
+            import re
+            text = re.sub(r'^```(?:json)?\s*\n?', '', response_text.strip())
+            text = re.sub(r'\n?```\s*$', '', text)
+            result = json.loads(text)
+            if not isinstance(result, dict):
+                raise ValueError("Saved telemetry requires an output object")
+            cited = result.get("cited_evidence_ids")
+            if isinstance(cited, list):
+                # An unknown reference is kept as it is, so Enforcement still rejects it.
+                mapped = [saved_refs[item][0] if isinstance(item, str) and item in saved_refs else item for item in cited]
+                result["cited_evidence_ids"] = [item for index, item in enumerate(mapped) if item not in mapped[:index]]
+            return result
         return self._parse_json_from_response(response_text)
 
     
@@ -2781,3 +2931,237 @@ Respond with ONLY valid JSON (no markdown, no extra text):
 
         response_text = self._call_llm(prompt)
         return self._parse_json_from_response(response_text)
+
+    @staticmethod
+    def _workbench_token_counter() -> Optional[Any]:
+        """Return an embeddings /tokenize counter when EMBEDDINGS_URL is configured on ws-c."""
+        embeddings_url = (os.getenv("EMBEDDINGS_URL") or "").strip().rstrip("/")
+        if not embeddings_url:
+            return None
+
+        def _count(text: str) -> int:
+            resp = requests.post(
+                f"{embeddings_url}/tokenize",
+                json={"texts": [text]},
+                timeout=float(os.getenv("WORKBENCH_TOKENIZE_TIMEOUT_SECONDS", "2.0")),
+            )
+            resp.raise_for_status()
+            counts = resp.json().get("counts")
+            if not isinstance(counts, list) or not counts or not isinstance(counts[0], int):
+                raise ValueError("Invalid /tokenize response payload")
+            return counts[0]
+
+        return _count
+
+    def compose_workbench_answer(
+        self,
+        question: str,
+        tenant_id: str,
+        vcpps_id: str,
+        evidence: List[Dict[str, Any]],
+        gaps: List[Dict[str, Any]],
+        selected_sources: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Compose a cited answer for the Five-Source Workbench through StoryGame and Enforcement."""
+        answer = self.storygame.compose_grounded_answer(
+            question=question,
+            scope={"tenant_id": tenant_id, "vcpps_id": vcpps_id},
+            evidence=evidence,
+            gaps=gaps,
+            generate=lambda prompt: self._call_llm(prompt, system_message=GROUNDED_ANSWER_SYSTEM_MESSAGE),
+            validate_citations=self.enforcement.validate_citations,
+            selected_sources=selected_sources,
+        )
+        return {**asdict(answer), "prompt_version": GROUNDED_ANSWER_PROMPT_VERSION}
+
+    @staticmethod
+    def _require_workbench_actor(request):
+        from taaib_workbench.integration.ws_a_security import SessionActor
+        if (not isinstance(request.actor, SessionActor) or not request.actor._identity_headers
+                or request.actor.tenant_id != request.context.tenant_id):
+            raise PermissionError("Verified platform identity is required")
+
+    async def plan_workbench(self, request):
+        """Existing Director owns source choice; ws-d remains a retrieval tool."""
+        from taaib_workbench.core.ids import new_correlation_id, new_request_id
+        from taaib_workbench.domain.models import QueryPlanResponse
+        self._require_workbench_actor(request)
+        availability = await self.helpers.workbench_health(request)
+        plan = await self.director.plan_sources(request, availability)
+        return QueryPlanResponse(correlation_id=new_correlation_id(),
+            request_id=request.request_id or new_request_id(), context=request.context,
+            availability=availability, plan=plan)
+
+    async def execute_workbench(self, request):
+        """One existing Agentic lifecycle, with Helpers, Buckets and release gates.
+
+        The Seed execution controller is not called from this path. Its source
+        transports, policy utilities and response contracts remain infrastructure.
+        """
+        from taaib_workbench.domain.models import AnswerRecord, GapRecord, PolicyDecision, QueryExecutionResponse, ReplayRecord
+        from taaib_workbench.core.ids import new_request_id
+        self._require_workbench_actor(request)
+        self.bucket_store.check_workbench_capacity(int(os.getenv("WORKBENCH_MAX_ACTIVE_JOBS", "1000")))
+        context = request.context
+        now = datetime.now().replace(tzinfo=None)
+        window = context.time_window
+        job = self.bucket_store.create_job(JobScope(
+            tenant_id=context.tenant_id, user_id=request.actor.user_id, role="operator",
+            plant_id=context.vcpps_id, line_id=context.vcpps_id, process_area="", machine_ids=[],
+            time_window_start=window.start if window and window.start else now,
+            time_window_end=window.end if window and window.end else now,
+            constraints={"workbench_context": context.model_dump(mode="json"), "run_id": context.run_id}))
+        correlation_id = job.job_id
+        job.add_audit_entry("intake", "success", {"request_type": "workbench"})
+        job.update_stage(WorkflowStage.SCOPE.value)
+        try:
+            job.update_stage(WorkflowStage.EVIDENCE_PLAN.value)
+            availability = await self.helpers.workbench_health(request)
+            plan = await self.director.plan_sources(request, availability)
+            job.add_audit_entry("director", "success", {"plan": plan.model_dump(mode="json")})
+            job.update_stage(WorkflowStage.RETRIEVE.value)
+            plan, evidence, traces, policies, gaps = await self.helpers.retrieve_workbench(
+                request, plan, correlation_id, self.utils)
+            # Retain the original scoped evidence in the existing job, including
+            # rejected observations for inspection; only permitted evidence reaches Booster.
+            self.bucket_store.retain_workbench(correlation_id, evidence, context)
+            job.validation_results["source_evidence"] = [item.model_dump(mode="json") for item in evidence]
+            job.add_audit_entry("helpers", "success", {"evidence_ids": [item.evidence_id for item in evidence]})
+            pre_policy, pre_gaps, permitted = self.enforcement.evaluate_workbench(request, plan, evidence)
+            policies.extend(pre_policy)
+            gaps.extend(pre_gaps)
+            for item in evidence:
+                if item.evidence_id not in {e.evidence_id for e in permitted}:
+                    item.rejected_reason = item.rejected_reason or "PRE_ANSWER_WITHHELD"
+            job.update_stage(WorkflowStage.REASON.value)
+            packet = PromptPackageBuilder.build_workbench_packet(
+                request, permitted, token_counter=self._workbench_token_counter()
+            )
+            released_ids = {item["evidence_id"] for item in packet["evidence"]}
+            released = [item for item in permitted if item.evidence_id in released_ids]
+            if packet["omitted_evidence_ids"]:
+                gaps.append(GapRecord(code="EVIDENCE_BUDGET_LIMIT", message="Evidence exceeded the bounded answer context.", required=True, severity="error"))
+            if any(g.required and g.severity in {"error", "critical"} for g in gaps):
+                answer = AnswerRecord(text="An answer was withheld because required evidence is missing or was rejected.",
+                    outcome="no_evidence", safe_next_step="Review the source gaps and selected workflow.")
+            else:
+                rows = [{"evidence_id": item.evidence_id, "source": item.source.value,
+                         "source_ref": item.source_ref, "summary": item.summary,
+                         "citations": [c.model_dump(mode="json") for c in item.citations],
+                         "document_title": item.structured_data.get("doc_title"),
+                         "confidence": item.confidence, "freshness_class": item.freshness_class.value,
+                         "reality_class": item.structured_data.get("realityClass")} for item in released]
+                selected_codes = [d.source.value for d in plan.decisions if d.selected]
+                result = await asyncio.to_thread(self.compose_workbench_answer,
+                    request.question, context.tenant_id, context.vcpps_id, rows,
+                    [g.model_dump(mode="json") for g in gaps], selected_codes)
+                answer = AnswerRecord.model_validate(result)
+                gaps.extend(GapRecord.model_validate(g) for g in result.get("gaps", []))
+            job.update_stage(WorkflowStage.ENFORCE.value)
+            passed = self.enforcement.validate_workbench_answer(answer, released_ids)
+            from taaib_workbench.domain.enums import SourceCode
+            infrastructure = self.helpers.workbench_infrastructure()
+            erp = infrastructure.invocation.adapters.get(SourceCode.ERP)
+            if passed and answer.outcome in {"answered", "extractive"}:
+                from taaib_workbench.integration.document_governance import check_documents
+                governance_trace, governance_policy, governance_gaps = await check_documents(erp,
+                    evidence=released, context=context, actor=request.actor,
+                    correlation_id=correlation_id, phase="release")
+                traces.extend(governance_trace)
+                policies.extend(governance_policy)
+                gaps.extend(governance_gaps)
+                if governance_gaps:
+                    passed = False
+                    from taaib_workbench.domain.enums import EligibilityState, PolicyResultState, SourceLifecycleState
+                    for decision in plan.decisions:
+                        if decision.source == SourceCode.RAG_DOCUMENTS:
+                            decision.eligible = EligibilityState.INELIGIBLE
+                            decision.policy_result = PolicyResultState.BLOCKED
+                            decision.state = SourceLifecycleState.BLOCKED
+                    # Replace any prompt-time copies in Buckets before retaining replay.
+                    self.bucket_store.retain_workbench(correlation_id, evidence, context)
+                    job.validation_results["source_evidence"] = [item.model_dump(mode="json") for item in evidence]
+            if (passed and answer.outcome in {"answered", "extractive"}
+                    and callable(getattr(erp, "record_use", None))
+                    and any(decision.source == SourceCode.ERP and decision.selected and decision.required for decision in plan.decisions)
+                    and not any(item.source == SourceCode.ERP and item.evidence_id in answer.cited_evidence_ids for item in released)):
+                passed = False
+                gaps.append(GapRecord(code="ERP_REQUIRED_CITATION_MISSING", source=SourceCode.ERP,
+                    required=True, severity="error", message="The answer did not cite its required ERP business evidence."))
+            policies.append(PolicyDecision(policy_id="existing-agentic-post-answer",
+                result="allowed" if passed else "blocked", reason_code="POST_ANSWER_ALLOWED" if passed else "POST_ANSWER_BLOCKED",
+                message="Existing Enforcement checked released answer references."))
+            if not passed:
+                gaps.append(GapRecord(code="ANSWER_NOT_GROUNDED", required=True, severity="error",
+                    message="Answer references were rejected by Enforcement."))
+                answer = AnswerRecord(text="The answer was withheld by Enforcement.", outcome="no_evidence")
+            cited = set(answer.cited_evidence_ids)
+            for item in evidence:
+                item.contributed = item.evidence_id in cited
+            for decision in plan.decisions:
+                decision.contributed = any(e.source == decision.source and e.contributed for e in evidence)
+            # ERP callbacks record only the final validated cited set. Replay
+            # returns the retained record and never repeats external callbacks.
+            erp_evidence = [item for item in evidence if item.source == SourceCode.ERP and item.contributed]
+            if erp_evidence and callable(getattr(erp, "record_use", None)):
+                audit_traces, audit_gaps = await erp.record_use(context=context, actor=request.actor,
+                    correlation_id=correlation_id, evidence=erp_evidence)
+                traces.extend(audit_traces)
+                gaps.extend(audit_gaps)
+                policies.append(PolicyDecision(policy_id="erp-evidence-use", source=SourceCode.ERP,
+                    result="blocked" if audit_gaps else "allowed",
+                    reason_code="ERP_AUDIT_FAILED" if audit_gaps else "ERP_AUDIT_CONFIRMED",
+                    message="ERP evidence-use callbacks checked before answer release."))
+                if audit_gaps:
+                    answer = AnswerRecord(text="The answer was withheld because ERP evidence-use recording was not confirmed.", outcome="no_evidence")
+                    for item in evidence:
+                        item.contributed = False
+                    for decision in plan.decisions:
+                        decision.contributed = False
+            response = QueryExecutionResponse(correlation_id=correlation_id,
+                request_id=request.request_id or new_request_id(), context=context,
+                availability=availability, plan=plan, trace=traces, evidence=evidence,
+                policy_decisions=policies, gaps=gaps, answer=answer,
+                sufficiency=infrastructure.sufficiency.evaluate(plan, evidence, gaps))
+            replay = ReplayRecord(**response.model_dump(), question=request.question,
+                release_version=infrastructure.settings.release_version,
+                service_version=infrastructure.settings.release_version,
+                model_route=infrastructure.settings.model_route, ui_version=infrastructure.settings.ui_version)
+            job.validation_results["workbench_record"] = replay.model_dump(mode="json")
+            job.add_candidate_output("workbench", answer.model_dump(mode="json"))
+            job.add_audit_entry("enforcement", "pass" if passed else "blocked", {"cited_evidence_ids": answer.cited_evidence_ids})
+            job.update_stage(WorkflowStage.OUTPUT.value)
+            self.bucket_store.update_job(job)
+            return response
+        except Exception as exc:
+            job.add_audit_entry("workbench", "unavailable", {"error_type": type(exc).__name__})
+            self.bucket_store.update_job(job)
+            raise
+
+    def workbench_record(self, correlation_id):
+        """Memory-lifetime replay only; callers must reauthorize the stored scope."""
+        state, value = self.workbench_replay(correlation_id)
+        return value if state == "available" else None
+
+    def workbench_replay(self, correlation_id):
+        """Replay state of a Workbench record kept in this process.
+
+        Returns ("available", ReplayRecord with expires_at), ("expired", recorded
+        ContextSpine) or ("missing", None). Records live in memory for the job TTL
+        and are lost on restart. Callers must authorise the returned scope before
+        revealing either the record or that it expired.
+        """
+        from datetime import timedelta, timezone
+        from taaib_workbench.domain.models import ContextSpine, ReplayRecord
+        job = self.bucket_store.get_job(correlation_id)
+        if job and "workbench_record" in job.validation_results:
+            if job.is_stale():
+                return "expired", ContextSpine.model_validate(job.validation_results["workbench_record"]["context"])
+            record = ReplayRecord.model_validate(job.validation_results["workbench_record"])
+            expires = (job.last_updated_at + timedelta(seconds=job.ttl_seconds)).replace(tzinfo=timezone.utc)
+            return "available", record.model_copy(update={"expires_at": expires})
+        expired = getattr(self.bucket_store, "expired_workbench_context", None)
+        context = expired(correlation_id) if callable(expired) else None
+        if context:
+            return "expired", ContextSpine.model_validate(context)
+        return "missing", None

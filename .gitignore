@@ -69,3 +69,19 @@ agent-tools/
 
 # TypeScript incremental build caches
 *.tsbuildinfo
+
+# macOS metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+# Python bytecode and test cache
+__pycache__/
+*.py[cod]
+*.class
+.pytest_cache/
+regression-output/
+
+# Locally generated DG-03 model artifacts (mounted or generated on-demand)
+/models/live/

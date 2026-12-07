@@ -1445,6 +1445,81 @@ def load_vcpps_sku_production(vcpps_id: str) -> Dict[str, Any]:
     return production
 
 
+def load_vcpps_states_window_throughput(
+    vcpps_id: str,
+    *,
+    tenant_id: Optional[str] = None,
+    start_ts: Any = None,
+    end_ts: Any = None,
+    window_seconds: float = 0.0,
+    process_area_ids: Optional[List[str]] = None,
+    machine_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
+    """Read-only scoped MongoDB ``vcpps_states`` machine throughput for ``[start_ts, end_ts]``."""
+    from .vcpps_sku import aggregate_vcpps_states_throughput
+
+    safe_vcpps = str(vcpps_id or "").strip()
+    safe_tenant = str(tenant_id or "").strip()
+    if not safe_vcpps:
+        return aggregate_vcpps_states_throughput(None, start_ts=start_ts, end_ts=end_ts, window_seconds=window_seconds)
+
+    client, err = _mongo_client()
+    if client is None:
+        logger.info("vCPPS states throughput skipped for %s: %s", safe_vcpps, err)
+        return aggregate_vcpps_states_throughput(None, start_ts=start_ts, end_ts=end_ts, window_seconds=window_seconds)
+
+    try:
+        db = _mongo_db(client)
+        if safe_tenant:
+            owner_doc = db["vcpps"].find_one(
+                {
+                    "$and": [
+                        {
+                            "$or": [
+                                {"payload.vcppsId": safe_vcpps},
+                                {"payload.payload.vcppsId": safe_vcpps},
+                                {"vcppsId": safe_vcpps},
+                                {"_id": safe_vcpps},
+                            ]
+                        },
+                        {
+                            "$or": [
+                                {"payload.tenantId": safe_tenant},
+                                {"payload.companyId": safe_tenant},
+                                {"tenantId": safe_tenant},
+                            ]
+                        },
+                    ]
+                },
+                {"_id": 1},
+            )
+            if not owner_doc:
+                logger.info("vCPPS states throughput scope check found no match for tenant=%s vcpps=%s", safe_tenant, safe_vcpps)
+                return aggregate_vcpps_states_throughput(None, start_ts=start_ts, end_ts=end_ts, window_seconds=window_seconds)
+
+        states_doc = db["vcpps_states"].find_one(
+            {"vcppsId": safe_vcpps},
+            {"_id": 0, "vcppsId": 1, "lastUpdated": 1, "sensorStates": 1},
+        )
+    except Exception as exc:
+        logger.warning("vCPPS states throughput query failed for %s: %s", safe_vcpps, exc)
+        return aggregate_vcpps_states_throughput(None, start_ts=start_ts, end_ts=end_ts, window_seconds=window_seconds)
+    finally:
+        try:
+            client.close()
+        except Exception:
+            pass
+
+    return aggregate_vcpps_states_throughput(
+        states_doc,
+        start_ts=start_ts,
+        end_ts=end_ts,
+        window_seconds=window_seconds,
+        process_area_ids=process_area_ids,
+        machine_ids=machine_ids,
+    )
+
+
 def load_vcpps_process_area_payload(vcpps_id: str) -> Dict[str, Any]:
     """Process-area maps from the live vCPPS document, without the rest of the tree."""
     safe_vcpps = str(vcpps_id or "").strip()

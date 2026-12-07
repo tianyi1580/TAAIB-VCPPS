@@ -1,0 +1,51 @@
+{
+  "base_urls": {
+    "AAS": "http://ws-a:8000",
+    "RAG_DOCUMENTS": "http://ws-d-rag:9000"
+  },
+  "capability_bindings": {
+    "AAS": {
+      "describe_context": {
+        "method": "GET",
+        "path": "/api/vcpps-context",
+        "query_fields": ["vcppsId"],
+        "context_query": {
+          "vcppsId": "vcpps_id",
+          "tenantId": "tenant_id"
+        },
+        "context_headers": {
+          "X-TAAIB-Tenant-ID": "tenant_id"
+        }
+      },
+      "resolve_asset": {
+        "method": "GET",
+        "path": "/api/plant-hierarchy/v2",
+        "context_query": {
+          "tenant": "tenant_id",
+          "vcpps": "vcpps_id"
+        },
+        "context_headers": {
+          "X-TAAIB-Tenant-ID": "tenant_id"
+        }
+      },
+      "health": {
+        "method": "GET",
+        "path": "/health"
+      }
+    },
+    "RAG_DOCUMENTS": {
+      "search": {
+        "method": "POST",
+        "path": "/rag/search"
+      },
+      "get_card": {
+        "method": "POST",
+        "path": "/rag/cards"
+      },
+      "health": {
+        "method": "GET",
+        "path": "/ready"
+      }
+    }
+  }
+}

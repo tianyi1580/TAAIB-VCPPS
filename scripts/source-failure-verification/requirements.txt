@@ -1,0 +1,2 @@
+# Reuse the isolated native-index/PDF fixtures; test-only dependencies.
+-r ../scoped-evidence-isolation/requirements.txt

@@ -1156,17 +1156,20 @@ def _throughput_units_from_sku_production(
     vcpps_id: str,
     sku_values: list[str],
     window_seconds: float,
-) -> Optional[float]:
-    """Window target from Mongo ``skuProduction``. None keeps the telemetry card."""
+) -> tuple[Optional[float], bool]:
+    """Window target and whether a positive daily target is configured on ``skuProduction``."""
     from .telemetry_adapter import load_vcpps_sku_production
-    from .vcpps_sku import sku_production_window_units
+    from .vcpps_sku import has_configured_daily_target, sku_production_window_units
 
     try:
         production = load_vcpps_sku_production(vcpps_id)
     except Exception as exc:
         logger.warning("skuProduction throughput skipped for %s: %s", vcpps_id, exc)
-        return None
-    return sku_production_window_units(production, sku_values, window_seconds)
+        return None, False
+    return (
+        sku_production_window_units(production, sku_values, window_seconds),
+        has_configured_daily_target(production, sku_values),
+    )
 
 
 def _resolve_sku_scope(ctx: Dict[str, Any]) -> tuple[str, list[str], Dict[str, Any]]:
@@ -1702,7 +1705,9 @@ def _maintenance_items_from_frame(frame: pd.DataFrame) -> list[Dict[str, Any]]:
 def _assess_model_lifecycle(
     frame: pd.DataFrame,
     zone_cards: list[Dict[str, Any]],
-    kpi_proxy: Dict[str, float],
+    kpi_proxy: Dict[str, Any],
+    *,
+    quality_available: bool = True,
 ) -> Dict[str, Any]:
     diffs = frame.sort_values("time")["time"].diff().dt.total_seconds().dropna()
     stale_gap_ratio = float((diffs > (2.0 * float(diffs.median()))).mean()) if not diffs.empty and float(diffs.median()) > 0 else 0.0
@@ -1710,13 +1715,23 @@ def _assess_model_lifecycle(
         sum(1 for item in zone_cards if str(item.get("severity")) in {"high", "critical"}) / max(len(zone_cards), 1)
     )
     data_quality_score = round(max(0.0, min(1.0, frame["value"].notna().mean() - stale_gap_ratio)), 3)
-    retrain_recommended = bool(data_quality_score < 0.88 or severe_zone_ratio >= 0.5 or kpi_proxy["quality_yield"] < 85.0)
+    raw_quality = kpi_proxy.get("quality_yield")
+    quality_value: Optional[float] = None
+    if quality_available and raw_quality is not None:
+        try:
+            parsed_quality = float(raw_quality)
+            if not np.isnan(parsed_quality) and not np.isinf(parsed_quality):
+                quality_value = parsed_quality
+        except (TypeError, ValueError):
+            quality_value = None
+    quality_low = bool(quality_value is not None and quality_value < 85.0)
+    retrain_recommended = bool(data_quality_score < 0.88 or severe_zone_ratio >= 0.5 or quality_low)
     reasons = []
     if data_quality_score < 0.88:
         reasons.append("Data quality score dropped below heuristic threshold.")
     if severe_zone_ratio >= 0.5:
         reasons.append("At least half of zones are high/critical in the selected window.")
-    if kpi_proxy["quality_yield"] < 85.0:
+    if quality_low:
         reasons.append("Quality yield proxy is below 85%.")
     if not reasons:
         reasons.append("No immediate offline retraining signal detected.")
@@ -1730,6 +1745,59 @@ def _assess_model_lifecycle(
     }
 
 
+def _detect_missing_grasp_kpi_inputs(
+    kpi_proxy: Dict[str, Any],
+    production_kpis: Optional[list[Dict[str, Any]]] = None,
+) -> list[str]:
+    missing: list[str] = []
+    if isinstance(production_kpis, list):
+        card_map = {
+            str(card.get("id") or "").strip(): card
+            for card in production_kpis
+            if isinstance(card, dict)
+        }
+        for card_id, kpi_key in (
+            ("throughput", "throughput"),
+            ("quality-yield", "quality_yield"),
+            ("downtime", "downtime_minutes"),
+        ):
+            card = card_map.get(card_id)
+            if not isinstance(card, dict):
+                continue
+            source_mode = str(card.get("sourceMode") or "").strip().lower()
+            if source_mode in {"unavailable", "no_data"}:
+                missing.append(kpi_key)
+            elif (
+                card_id == "throughput"
+                and float(card.get("value") or 0.0) <= 0.0
+                and str(card.get("status") or "").strip().lower() == "warning"
+                and "not on the vcpps document" in str(card.get("deltaLabel") or "").strip().lower()
+            ):
+                missing.append(kpi_key)
+
+    for kpi_key in ("throughput", "quality_yield", "downtime_minutes"):
+        raw = kpi_proxy.get(kpi_key) if isinstance(kpi_proxy, dict) else None
+        if raw is None or (isinstance(raw, str) and not raw.strip()):
+            missing.append(kpi_key)
+            continue
+        try:
+            numeric = float(raw)
+        except (TypeError, ValueError):
+            missing.append(kpi_key)
+            continue
+        if np.isnan(numeric) or np.isinf(numeric):
+            missing.append(kpi_key)
+
+    explicit_missing = kpi_proxy.get("missing_inputs") if isinstance(kpi_proxy, dict) else None
+    if isinstance(explicit_missing, list):
+        for token in explicit_missing:
+            cleaned = str(token or "").strip()
+            if cleaned:
+                missing.append(cleaned)
+
+    return list(dict.fromkeys(missing))
+
+
 def _build_grasp_rl_artifacts(
     *,
     run_id: str,
@@ -1740,37 +1808,18 @@ def _build_grasp_rl_artifacts(
     frame: pd.DataFrame,
     silver_long_df: pd.DataFrame,
     zone_cards: list[Dict[str, Any]],
-    kpi_proxy: Dict[str, float],
+    kpi_proxy: Dict[str, Any],
     maintenance_items: list[Dict[str, Any]],
+    production_kpis: Optional[list[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Build structured GRASP+RL-style artifacts for downstream governed consumption.
+    """Build structured GRASP+RL-style heuristic artifacts for downstream governed consumption.
 
     This preserves the required upstream linkage pattern:
     - regime segmentation
     - selected feature signals
     - policy candidate set under constraints
     """
-    severe = any(str(item.get("severity")) in {"high", "critical"} for item in zone_cards)
-    degraded_maintenance = any(float(item.get("healthScore") or 0.0) < 0.7 for item in maintenance_items)
-    throughput = float(kpi_proxy.get("throughput") or 0.0)
-    quality = float(kpi_proxy.get("quality_yield") or 0.0)
-    downtime = float(kpi_proxy.get("downtime_minutes") or 0.0)
-
-    if severe or degraded_maintenance or quality < 92.0:
-        current_regime = "degraded"
-    elif throughput <= 0 or downtime > 45.0:
-        current_regime = "bad"
-    else:
-        current_regime = "good"
-
-    regime_segmentation = {
-        "current_regime": current_regime,
-        "regimes": {
-            "good": "Stable throughput, acceptable quality, low anomaly pressure.",
-            "degraded": "Recoverable drift detected; controlled correction recommended.",
-            "bad": "High instability or downtime; recovery sequence required before ramp-up.",
-        },
-    }
+    missing_inputs = _detect_missing_grasp_kpi_inputs(kpi_proxy, production_kpis)
 
     feature_importance: Dict[str, float] = {}
     if not silver_long_df.empty and "sensor" in silver_long_df.columns:
@@ -1819,6 +1868,70 @@ def _build_grasp_rl_artifacts(
         except Exception:
             pass
 
+    if missing_inputs:
+        current_regime = "unavailable"
+        optimization_loop = optimize_grasp_rl_recommendations(
+            run_id=run_id,
+            tenant=tenant,
+            vcpps=vcpps,
+            stream=stream,
+            sku_values=sku_values,
+            regime=current_regime,
+            kpi_proxy=kpi_proxy,
+            maintenance_items=maintenance_items,
+            anomaly_pressure=anomaly_pressure,
+            feature_importance=feature_importance,
+            missing_inputs=missing_inputs,
+        )
+        return {
+            "status": "unavailable",
+            "provenance_mode": "rule_based_heuristic",
+            "missing_inputs": missing_inputs,
+            "degraded_reason": str(
+                optimization_loop.get("degraded_reason")
+                or f"Required KPI inputs are unavailable ({', '.join(missing_inputs)}); heuristic regime classification and policy candidates were suppressed."
+            ),
+            "regime_segmentation": {
+                "current_regime": "unavailable",
+                "missing_inputs": missing_inputs,
+                "regimes": {
+                    "good": "Stable throughput, acceptable quality, low anomaly pressure.",
+                    "degraded": "Recoverable drift detected; controlled correction recommended.",
+                    "bad": "High instability or downtime; recovery sequence required before ramp-up.",
+                    "unavailable": "Required KPI inputs are unavailable; heuristic regime classification suppressed.",
+                },
+            },
+            "feature_importance": feature_importance,
+            "policy_candidates": [],
+            "selected_policy": None,
+            "optimization_loop": optimization_loop,
+            "control_mode": str(optimization_loop.get("control_mode") or "recommendation_only"),
+            "evidence": optimization_loop.get("evidence") if isinstance(optimization_loop.get("evidence"), list) else [],
+        }
+
+    severe = any(str(item.get("severity")) in {"high", "critical"} for item in zone_cards)
+    degraded_maintenance = any(float(item.get("healthScore") or 0.0) < 0.7 for item in maintenance_items)
+    throughput = float(kpi_proxy["throughput"])
+    quality = float(kpi_proxy["quality_yield"])
+    downtime = float(kpi_proxy["downtime_minutes"])
+
+    if severe or degraded_maintenance or quality < 92.0:
+        current_regime = "degraded"
+    elif throughput <= 0 or downtime > 45.0:
+        current_regime = "bad"
+    else:
+        current_regime = "good"
+
+    regime_segmentation = {
+        "current_regime": current_regime,
+        "missing_inputs": [],
+        "regimes": {
+            "good": "Stable throughput, acceptable quality, low anomaly pressure.",
+            "degraded": "Recoverable drift detected; controlled correction recommended.",
+            "bad": "High instability or downtime; recovery sequence required before ramp-up.",
+        },
+    }
+
     optimization_loop = optimize_grasp_rl_recommendations(
         run_id=run_id,
         tenant=tenant,
@@ -1830,12 +1943,15 @@ def _build_grasp_rl_artifacts(
         maintenance_items=maintenance_items,
         anomaly_pressure=anomaly_pressure,
         feature_importance=feature_importance,
+        missing_inputs=[],
     )
     policy_candidates = optimization_loop.get("policy_candidates") if isinstance(optimization_loop.get("policy_candidates"), list) else []
     selected_policy = optimization_loop.get("selected_policy") if isinstance(optimization_loop.get("selected_policy"), dict) else None
 
     return {
         "status": "available",
+        "provenance_mode": "rule_based_heuristic",
+        "missing_inputs": [],
         "regime_segmentation": regime_segmentation,
         "feature_importance": feature_importance,
         "policy_candidates": policy_candidates,
@@ -1959,8 +2075,14 @@ def _ready_production_kpis(
     vcpps: str,
     sku_values: list[str],
     window_seconds: float,
+    start_ts: Any = None,
+    end_ts: Any = None,
+    latest_timestamp_utc: Optional[str] = None,
 ) -> tuple[list[Dict[str, Any]], Optional[float], bool, str]:
     """KPI cards that can be shown before model scoring finishes."""
+    from .vcpps_sku import format_kpi_window_label
+
+    window_label = format_kpi_window_label(start_ts, end_ts, window_seconds)
     throughput_available = bool(float(kpi_proxy.get("throughput") or 0.0) > 0.0)
     throughput_note = str(production_metrics.get("signal_note") or "").strip()
     if not throughput_note:
@@ -1976,6 +2098,15 @@ def _ready_production_kpis(
         "proxy" in str(throughput_alignment_source or "").lower()
         or str(production_metrics.get("signal_status") or "").lower() != "ok"
     )
+    measured_machine_throughput: Optional[float] = None
+    measured_machine_source: Optional[str] = None
+    if str(production_metrics.get("signal_status") or "").lower() == "ok":
+        raw_rate = production_metrics.get("throughput_units_per_hour")
+        if raw_rate is not None and float(raw_rate) > 0.0:
+            measured_machine_throughput = float(raw_rate)
+            sig_name = str(production_metrics.get("signal_name") or "production_counter")
+            backend_kind = str(production_metrics.get("measurement_backend") or "TimescaleDB machine counter")
+            measured_machine_source = f"{backend_kind} ({sig_name})"
     quality_source_mode = ""
     if "quality_kpi_source" in gold_df.columns and not gold_df.empty:
         quality_modes = gold_df["quality_kpi_source"].dropna().astype(str)
@@ -1992,10 +2123,13 @@ def _ready_production_kpis(
             downtime_source_mode = str(downtime_modes.value_counts().idxmax())
     downtime_is_proxy = not downtime_source_mode or "machine_state" not in downtime_source_mode.lower()
     oee_is_proxy = throughput_is_proxy or quality_is_proxy or downtime_is_proxy
-    document_window_units = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+    document_window_units, configured_daily_target = _throughput_units_from_sku_production(
+        vcpps, sku_values, window_seconds
+    )
+    base_source_label = measured_machine_source or ("TimescaleDB telemetry proxy" if throughput_is_proxy else "TimescaleDB production telemetry")
     cards = apply_document_production_kpis(
         [
-            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured"},
+            {"id": "oee", "label": "Overall Equipment Effectiveness", "value": round(kpi_proxy["oee"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if oee_is_proxy else "measured", "sourceLabel": base_source_label},
             {
                 "id": "throughput",
                 "label": "Throughput",
@@ -2005,13 +2139,24 @@ def _ready_production_kpis(
                 "deltaLabel": "" if throughput_available else throughput_note,
                 "status": "neutral" if throughput_available else "warning",
                 "sourceMode": "estimated" if throughput_is_proxy else "measured",
+                "sourceLabel": base_source_label,
             },
-            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured"},
-            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured"},
+            {"id": "downtime", "label": "Downtime", "value": round(kpi_proxy["downtime_minutes"], 2), "unit": "min", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if downtime_is_proxy else "measured", "sourceLabel": base_source_label},
+            {"id": "quality-yield", "label": "Quality Yield", "value": round(kpi_proxy["quality_yield"], 2), "unit": "%", "deltaValue": 0.0, "deltaLabel": "", "status": "neutral", "sourceMode": "estimated" if quality_is_proxy else "measured", "sourceLabel": base_source_label},
         ],
         document_window_units,
+        configured_daily_target=configured_daily_target,
+        measured_machine_throughput=measured_machine_throughput,
+        measured_machine_source=measured_machine_source,
+        window_label=window_label,
+        timestamp_utc=latest_timestamp_utc,
     )
-    return cards, document_window_units, document_window_units is not None, throughput_note
+    throughput_from_document = bool(
+        measured_machine_throughput is None
+        and document_window_units is not None
+        and configured_daily_target
+    )
+    return cards, document_window_units, throughput_from_document, throughput_note
 
 
 def _history_forecast_while_scoring(
@@ -2051,6 +2196,8 @@ def _history_forecast_while_scoring(
         "horizon": horizon,
         "historyPoints": len(points),
         "futurePoints": 0,
+        "provenanceMode": "scoring_in_progress",
+        "provenanceLabel": "Scoring in progress",
     }
 
 
@@ -2174,13 +2321,18 @@ def compute_and_persist_run_dashboard(
     _note_run_stage(run_id, "reading")
     # CP04: save already returned; if Timescale is down now, fail the job cleanly
     # before Spark so the operator keeps the saved setup and a clear detail.
-    from .telemetry_adapter import timescale_readiness
+    from .telemetry_adapter import load_vcpps_states_window_throughput, timescale_readiness
+    from .vcpps_sku import build_empty_window_kpi_cards, format_kpi_window_label
 
     ts_ok, ts_detail = timescale_readiness()
     if not ts_ok:
         return None, f"timescale_unavailable_after_save:{ts_detail}"
+    window_label = format_kpi_window_label(start_ts, end_ts, window_seconds)
+    early_units, early_configured = _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
     early_kpis = document_throughput_cards(
-        _throughput_units_from_sku_production(vcpps, sku_values, window_seconds)
+        early_units,
+        configured_daily_target=early_configured,
+        window_label=window_label,
     )
     if early_kpis:
         _note_run_partial(run_id, kpis=early_kpis, zone_cards=[])
@@ -2254,10 +2406,12 @@ def compute_and_persist_run_dashboard(
     required_cols = [col for col in ["time", "pa", "machine", "sensor", "value"] if col in scoped_raw_df.columns]
     scoped_clean_df = scoped_raw_df.dropna(subset=required_cols).copy()
     if scoped_clean_df.empty:
+        _note_run_partial(run_id, kpis=build_empty_window_kpi_cards(window_label=window_label), zone_cards=[])
         return None, "no_valid_rows_after_spark_materialization"
     scoped_clean_df["time"] = pd.to_datetime(scoped_clean_df["time"], utc=True, errors="coerce")
     scoped_clean_df = scoped_clean_df[scoped_clean_df["time"].notna()].copy()
     if scoped_clean_df.empty:
+        _note_run_partial(run_id, kpis=build_empty_window_kpi_cards(window_label=window_label), zone_cards=[])
         return None, "no_valid_time_rows_after_spark_materialization"
 
     scope_validation = {}
@@ -2313,6 +2467,28 @@ def compute_and_persist_run_dashboard(
     tag_limit_rows = int(pd.to_numeric(silver_wide_df.get("limit_violation_count"), errors="coerce").fillna(0.0).sum()) if not silver_wide_df.empty else 0
 
     production_metrics = _derive_production_throughput_from_frame(scoped_clean_df, window_seconds)
+    if str(production_metrics.get("signal_status") or "").lower() == "ok":
+        production_metrics["measurement_backend"] = "TimescaleDB machine counter"
+    else:
+        mongo_states_metrics = load_vcpps_states_window_throughput(
+            vcpps,
+            tenant_id=tenant,
+            start_ts=start_ts,
+            end_ts=end_ts,
+            window_seconds=window_seconds,
+            machine_ids=machine_ids,
+        )
+        if str(mongo_states_metrics.get("signal_status") or "").lower() == "ok":
+            production_metrics = {
+                **mongo_states_metrics,
+                "measurement_backend": "MongoDB vcpps_states",
+            }
+    latest_obs_ts = scoped_clean_df["time"].max()
+    latest_obs_iso = (
+        latest_obs_ts.isoformat().replace("+00:00", "Z")
+        if pd.notna(latest_obs_ts)
+        else production_metrics.get("latest_timestamp_utc")
+    )
     throughput_by_process_area = dict(production_metrics.get("throughput_by_process_area") or {})
     throughput_by_machine_scope = dict(production_metrics.get("throughput_by_machine_scope") or {})
     throughput_alignment_source = "spark_gold_throughput"
@@ -2422,22 +2598,6 @@ def compute_and_persist_run_dashboard(
         gold_df,
         artifact_paths,
     )
-    model_lifecycle = _assess_model_lifecycle(scoped_clean_df, zone_cards, kpi_proxy)
-    grasp_rl_artifacts = _build_grasp_rl_artifacts(
-        run_id=run_id,
-        tenant=tenant,
-        vcpps=vcpps,
-        stream=stream,
-        sku_values=sku_values,
-        frame=scoped_clean_df,
-        silver_long_df=silver_long_df,
-        zone_cards=zone_cards,
-        kpi_proxy=kpi_proxy,
-        maintenance_items=heuristic_maintenance_items,
-    )
-    compatibility = build_model_compatibility_report(vcpps, lookback_hours=72)
-    gold_layer.update(_build_gold_layer(scoped_clean_df, kpi_proxy, zone_cards, maintenance_items, points, model_lifecycle))
-    gold_layer["model_compatibility"] = compatibility
     production_kpis, document_window_units, throughput_from_document, throughput_note = _ready_production_kpis(
         kpi_proxy=kpi_proxy,
         gold_df=gold_df,
@@ -2449,7 +2609,38 @@ def compute_and_persist_run_dashboard(
         vcpps=vcpps,
         sku_values=sku_values,
         window_seconds=window_seconds,
+        start_ts=start_ts,
+        end_ts=end_ts,
+        latest_timestamp_utc=latest_obs_iso,
     )
+    quality_available = not any(
+        isinstance(card, dict)
+        and str(card.get("id") or "") == "quality-yield"
+        and str(card.get("sourceMode") or "").strip().lower() == "unavailable"
+        for card in production_kpis
+    )
+    model_lifecycle = _assess_model_lifecycle(
+        scoped_clean_df,
+        zone_cards,
+        kpi_proxy,
+        quality_available=quality_available,
+    )
+    grasp_rl_artifacts = _build_grasp_rl_artifacts(
+        run_id=run_id,
+        tenant=tenant,
+        vcpps=vcpps,
+        stream=stream,
+        sku_values=sku_values,
+        frame=scoped_clean_df,
+        silver_long_df=silver_long_df,
+        zone_cards=zone_cards,
+        kpi_proxy=kpi_proxy,
+        maintenance_items=heuristic_maintenance_items,
+        production_kpis=production_kpis,
+    )
+    compatibility = build_model_compatibility_report(vcpps, lookback_hours=72)
+    gold_layer.update(_build_gold_layer(scoped_clean_df, kpi_proxy, zone_cards, maintenance_items, points, model_lifecycle))
+    gold_layer["model_compatibility"] = compatibility
     _note_run_partial(run_id, kpis=production_kpis, zone_cards=zone_cards)
     scored_gold_df = None
     live_model_summary: Dict[str, Any] = {
@@ -2685,6 +2876,32 @@ def compute_and_persist_run_dashboard(
         None,
     )
 
+    forecast_provenance_mode = (
+        str(
+            (live_forecast_summary or {}).get("provenanceMode")
+            or (live_forecast_summary or {}).get("provenance_mode")
+            or "unavailable"
+        )
+        if forecast_selected
+        else "not_selected"
+    )
+    forecast_provenance_label = (
+        str((live_forecast_summary or {}).get("provenanceLabel") or "Unavailable")
+        if forecast_selected
+        else "Not selected"
+    )
+    anomaly_provenance_mode = (
+        str((live_model_summary or {}).get("provenance_mode") or "unavailable")
+        if anomaly_selected
+        else "not_selected"
+    )
+    pdm_provenance_mode = (
+        str((live_pdm_summary or {}).get("provenance_mode") or "unavailable")
+        if predictive_selected
+        else "not_selected"
+    )
+    grasp_rl_provenance_mode = str(grasp_rl_artifacts.get("provenance_mode") or "rule_based_heuristic")
+
     payload = {
         "kpis": production_kpis,
         "zoneStatus": zone_cards,
@@ -2705,6 +2922,8 @@ def compute_and_persist_run_dashboard(
             "stepSeconds": int((live_forecast_summary or {}).get("forecastStepSeconds") or 0),
             "historyPoints": int(len([item for item in points if str(item.get("phase") or "").startswith("history")])),
             "futurePoints": int(len([item for item in points if str(item.get("phase") or "").startswith("forecast")])),
+            "provenanceMode": forecast_provenance_mode,
+            "provenanceLabel": forecast_provenance_label,
         },
         "maintenance": maintenance_items,
     }
@@ -2766,6 +2985,10 @@ def compute_and_persist_run_dashboard(
         "forecast_model_summary": live_forecast_summary,
         "forecast_status": (live_forecast_summary or {}).get("status"),
         "forecast_signal_mode": (live_forecast_summary or {}).get("signalMode"),
+        "forecast_provenance_mode": forecast_provenance_mode,
+        "anomaly_provenance_mode": anomaly_provenance_mode,
+        "pdm_provenance_mode": pdm_provenance_mode,
+        "grasp_rl_provenance_mode": grasp_rl_provenance_mode,
         "runtime_model_lifecycle": runtime_lifecycle,
         "grasp_rl_artifacts": grasp_rl_artifacts,
         "label_generation_report": label_generation_report,

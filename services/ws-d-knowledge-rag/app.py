@@ -21,10 +21,18 @@ except ImportError:
 try:
     from .rag_orchestrator import RAGOrchestrator
     from .config import RAGConfig
+    from .helpers import RetrievalError
+    from .retrieval_api import build_router, retrieval_http_error
+    from .documents_api import build_documents_router
+    from .repository import QdrantMongoRepository
 except ImportError:
     # Support running as a top-level module (e.g. `uvicorn app:app`).
     from rag_orchestrator import RAGOrchestrator
     from config import RAGConfig
+    from helpers import RetrievalError
+    from retrieval_api import build_router, retrieval_http_error
+    from documents_api import build_documents_router
+    from repository import QdrantMongoRepository
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +49,9 @@ async def lifespan(app: FastAPI):
     logger.info("RAG Pipeline initialized")
     yield
     # Shutdown
+    close = getattr(orchestrator.helpers.repository, "close", None)
+    if close:
+        close()
     logger.info("RAG Pipeline shutdown")
 
 
@@ -51,6 +62,9 @@ if FASTAPI_AVAILABLE:
         version="2.0.0",
         lifespan=lifespan,
     )
+
+    app.include_router(build_router(lambda: orchestrator.helpers.repository if orchestrator else None))
+    app.include_router(build_documents_router(lambda: orchestrator.helpers.repository if orchestrator else None))
 
     # ==================== Request / Response Models ====================
 
@@ -86,6 +100,10 @@ if FASTAPI_AVAILABLE:
         reason: Optional[str] = None
         cited_evidence: Optional[list] = []
 
+    class SourcePlanRequest(BaseModel):
+        query: str
+        user_context: Optional[Dict[str, Any]] = None
+
     # ==================== REST Endpoints ====================
 
     @app.get("/health")
@@ -109,6 +127,13 @@ if FASTAPI_AVAILABLE:
                     "reason": "orchestrator_not_initialized",
                 },
             )
+        if isinstance(orchestrator.helpers.repository, QdrantMongoRepository):
+            dependencies = orchestrator.helpers.repository.readiness()
+            ok = all(dependencies[k] == "ok" for k in ("qdrant", "embeddings", "mongo")) and dependencies["collection"] != "missing"
+            return JSONResponse(status_code=200 if ok else 503, content={
+                "status": "ready" if ok else "not_ready", "service": "TAAIB RAG Pipeline",
+                "runtime": "initialized", **dependencies,
+            })
         return {
             "status": "ready",
             "service": "TAAIB RAG Pipeline",
@@ -133,7 +158,7 @@ if FASTAPI_AVAILABLE:
         try:
             logger.info(f"Received RAG request: {request.query[:100]}")
 
-            user_context_dict = request.user_context.dict()
+            user_context_dict = request.user_context.model_dump()
             
             result = orchestrator.process_request(
                 user_query=request.query,
@@ -148,6 +173,8 @@ if FASTAPI_AVAILABLE:
                 "clarification_needed": result.get("clarification_needed", False),
             }
 
+        except RetrievalError as e:
+            raise retrieval_http_error(e) from e
         except Exception as e:
             logger.error(f"Error processing RAG request: {str(e)}")
             raise HTTPException(status_code=500, detail=str(e))
@@ -163,7 +190,7 @@ if FASTAPI_AVAILABLE:
         - Session ID for tracking
         """
         try:
-            user_context_dict = request.user_context.dict()
+            user_context_dict = request.user_context.model_dump()
             
             result = orchestrator.process_request(
                 user_query=request.query,
@@ -179,8 +206,26 @@ if FASTAPI_AVAILABLE:
                 "evidence_prompt": result.get("evidence", {}).get("prompt_format"),
             }
 
+        except RetrievalError as e:
+            raise retrieval_http_error(e) from e
         except Exception as e:
             logger.error(f"Error retrieving evidence: {str(e)}")
+            raise HTTPException(status_code=500, detail=str(e))
+
+    @app.post("/rag/plan")
+    async def plan_sources(request: SourcePlanRequest) -> Dict[str, Any]:
+        """
+        Expose Director.plan_sources for the 5-source adapter workbench
+        """
+        try:
+            if orchestrator is None or orchestrator.director is None:
+                raise HTTPException(status_code=503, detail="RAG Director not initialized")
+            return orchestrator.director.plan_sources(
+                question=request.query,
+                context=request.user_context,
+            )
+        except Exception as e:
+            logger.error(f"Error planning sources: {str(e)}")
             raise HTTPException(status_code=500, detail=str(e))
 
     @app.post("/enforcement/validate", response_model=ValidationResponse)
@@ -256,7 +301,7 @@ if FASTAPI_AVAILABLE:
         try:
             return {
                 "director": {"status": "active", "mode": "decision_tree"},
-                "helpers": {"status": "active", "repository": "MongoDB (mock)"},
+                "helpers": {"status": "active", "repository": "QdrantMongoRepository" if isinstance(orchestrator.helpers.repository, QdrantMongoRepository) else "MongoDB (mock)"},
                 "helpers_utils": {"status": "active", "validation_level": "normal"},
                 "booster": {"status": "active", "max_tokens": RAGConfig.BOOSTER_CONFIG.get("max_evidence_tokens")},
                 "buckets": {"status": "active", "session_count": 1},
@@ -303,6 +348,9 @@ if FASTAPI_AVAILABLE:
                     "result": result,
                 })
 
+        except RetrievalError as e:
+            await websocket.send_json({"status": "error", "code": e.code, "message": str(e)})
+            await websocket.close(code=1011)
         except Exception as e:
             logger.error(f"WebSocket error: {str(e)}")
             await websocket.close(code=1000)

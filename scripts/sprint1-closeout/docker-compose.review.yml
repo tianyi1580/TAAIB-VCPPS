@@ -1,0 +1,51 @@
+# Isolated local HTTP regression environment. Never uses the root deployment .env.
+services:
+  ws-d:
+    image: intelligence-ws-d-rag:latest
+    pull_policy: never
+    entrypoint: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "9000"]
+    working_dir: /app
+    environment:
+      PYTHON_DOTENV_DISABLED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../../services/ws-d-knowledge-rag:/app:ro
+    networks: [review]
+  ws-b:
+    image: taaib-ws-b-review:local
+    pull_policy: never
+    entrypoint: ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8001"]
+    working_dir: /app/ws-b
+    environment:
+      PYTHONPATH: /app/ws-b:/app/five-source-workbench/src
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHON_DOTENV_DISABLED: "1"
+      TRUST_GATEWAY_IDENTITY_HEADERS: "true"
+      WS_D_BASE_URL: http://ws-d:9000
+      WS_A_BASE_URL: http://127.0.0.1:9
+      TAAIB_WORKBENCH_AUDIT_STORE: memory
+    volumes:
+      - ../../services/ws-b-knowledge-rag:/app/ws-b:ro
+      - ../../services/five-source-workbench:/app/five-source-workbench:ro
+    networks: [review]
+  ws-c:
+    image: intelligence-ws-c:latest
+    pull_policy: never
+    entrypoint: ["uvicorn", "ws_c_app:app", "--host", "0.0.0.0", "--port", "8002"]
+    working_dir: /app/ws-c
+    environment:
+      PYTHONPATH: /app/backend
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHON_DOTENV_DISABLED: "1"
+      TRUST_GATEWAY_IDENTITY_HEADERS: "true"
+      LLM_API_URL: http://127.0.0.1:9/unavailable
+      LLM_API_TOKEN: ""
+      API_KEY: ""
+      TIEMAC_API_KEY: ""
+    volumes:
+      - ../../backend:/app/backend:ro
+      - ../../services/ws-c-agentic-orchestration/app.py:/app/ws-c/ws_c_app.py:ro
+    networks: [review]
+networks:
+  review:
+    internal: true

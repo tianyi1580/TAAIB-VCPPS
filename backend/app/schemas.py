@@ -11,6 +11,9 @@ class KPIStat(BaseModel):
     deltaLabel: str
     status: str  # success | warning | danger | neutral
     sourceMode: Optional[str] = None
+    sourceLabel: Optional[str] = None
+    windowLabel: Optional[str] = None
+    timestampUtc: Optional[str] = None
 
 
 class ZoneAlert(BaseModel):
@@ -89,6 +92,8 @@ class ForecastResponse(BaseModel):
     stepSeconds: Optional[int] = None
     historyPoints: Optional[int] = None
     futurePoints: Optional[int] = None
+    provenanceMode: Optional[str] = None
+    provenanceLabel: Optional[str] = None
 
 
 class ModelingContextEcho(BaseModel):
@@ -524,6 +529,7 @@ class OptimizationSummary(BaseModel):
     assumptions: List[str] = Field(default_factory=list)
     executionNotes: List[str] = Field(default_factory=list)
     graspRlStatus: str = "unavailable"
+    graspProvenanceMode: Optional[str] = None
     regimeContext: str = "unknown"
     graspEvidence: List[str] = Field(default_factory=list)
     policyCandidates: List[str] = Field(default_factory=list)
@@ -666,6 +672,7 @@ class RAGSessionSummaryResponse(BaseModel):
 class AgenticExplainRequest(BaseModel):
     """Request for 'Explain' output from the agentic framework."""
     question: str
+    telemetry_run_id: Optional[str] = None
     tenant_id: Optional[str] = None
     plant_id: Optional[str] = None
     machine_ids: List[str] = Field(default_factory=list)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -15,13 +16,58 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_MODEL_DIR = _REPO_ROOT / "models" / "live" / "anomaly"
+_DEFAULT_MODEL_DIR = _REPO_ROOT / "models" / "live" / "anomaly"
+_MODEL_DIR = _DEFAULT_MODEL_DIR
 _MODEL_PATH = _MODEL_DIR / "trained_model.pkl"
 _SCALER_PATH = _MODEL_DIR / "scaler.pkl"
 _METRICS_PATH = _MODEL_DIR / "evaluation_metrics.json"
 _RESULTS_PATH = _MODEL_DIR / "anomaly_results.csv"
 _BACKTEST_ROWS_PATH = _MODEL_DIR / "backtest_rows.csv"
 _BACKTEST_REPORT_PATH = _MODEL_DIR / "backtest_report.json"
+_ALLOWED_PROVENANCE_MODES = {"validated_model_artifact", "synthetic_demo_baseline"}
+
+
+def _active_model_paths() -> Dict[str, Path]:
+    if _MODEL_DIR != _DEFAULT_MODEL_DIR or _MODEL_PATH != (_DEFAULT_MODEL_DIR / "trained_model.pkl"):
+        return {
+            "dir": _MODEL_DIR,
+            "model": _MODEL_PATH,
+            "scaler": _SCALER_PATH,
+            "metrics": _METRICS_PATH,
+            "results": _RESULTS_PATH,
+            "backtest_rows": _BACKTEST_ROWS_PATH,
+            "backtest_report": _BACKTEST_REPORT_PATH,
+        }
+    env_root = (os.getenv("TAAIB_MODELS_LIVE_DIR") or "").strip()
+    if env_root:
+        base = Path(env_root).expanduser() / "anomaly"
+        return {
+            "dir": base,
+            "model": base / "trained_model.pkl",
+            "scaler": base / "scaler.pkl",
+            "metrics": base / "evaluation_metrics.json",
+            "results": base / "anomaly_results.csv",
+            "backtest_rows": base / "backtest_rows.csv",
+            "backtest_report": base / "backtest_report.json",
+        }
+    return {
+        "dir": _MODEL_DIR,
+        "model": _MODEL_PATH,
+        "scaler": _SCALER_PATH,
+        "metrics": _METRICS_PATH,
+        "results": _RESULTS_PATH,
+        "backtest_rows": _BACKTEST_ROWS_PATH,
+        "backtest_report": _BACKTEST_REPORT_PATH,
+    }
+
+
+def _provenance_label(provenance_mode: str) -> str:
+    normalized = str(provenance_mode or "").strip().lower()
+    if normalized == "validated_model_artifact":
+        return "Validated model artifact"
+    if normalized == "synthetic_demo_baseline":
+        return "Synthetic demo model artifact (unvalidated)"
+    return "Unavailable"
 
 _METADATA_COLUMNS = {
     "tenant_id",
@@ -35,14 +81,31 @@ _METADATA_COLUMNS = {
     "schema_version",
 }
 _GROUP_CANDIDATES = ("run_id", "stream_id", "activeSku", "sku", "tenant_id", "vcpps_id")
+_MIN_ROWS_FOR_ANOMALY_SCORING = 3
+_MIN_FEATURE_COVERAGE = 0.25
+
+
+def _validate_scoped_frame(df: pd.DataFrame) -> tuple[bool, str]:
+    invariant_cols = ("tenant_id", "vcpps_id", "stream_id", "run_id")
+    for col in invariant_cols:
+        if col not in df.columns:
+            continue
+        tokens = df[col].dropna().astype(str).str.strip()
+        if tokens.empty:
+            continue
+        distinct = tokens[tokens != ""].drop_duplicates()
+        if len(distinct) > 1:
+            return False, f"scope_mismatch:{col}:{len(distinct)}"
+    return True, "ok"
 
 
 def live_model_exists() -> bool:
-    return _MODEL_PATH.exists() and _SCALER_PATH.exists()
+    paths = _active_model_paths()
+    return paths["model"].exists() and paths["scaler"].exists()
 
 
 def _ensure_dir() -> None:
-    _MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    _active_model_paths()["dir"].mkdir(parents=True, exist_ok=True)
 
 
 def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
@@ -84,11 +147,17 @@ def _pick_feature_columns(df: pd.DataFrame, feature_cap: int = 80) -> List[str]:
     return cols[:feature_cap]
 
 
+def _numeric_col(df: pd.DataFrame, col: str) -> pd.Series:
+    if col in df.columns:
+        return pd.to_numeric(df[col], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    return pd.Series(0.0, index=df.index, dtype=float)
+
+
 def _fit_derivation_contract(train_df: pd.DataFrame) -> Dict[str, float]:
-    dqi = pd.to_numeric(train_df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    instability = pd.to_numeric(train_df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    anomaly_density = pd.to_numeric(train_df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
-    sensor_failures = pd.to_numeric(train_df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    dqi = _numeric_col(train_df, "dqi")
+    instability = _numeric_col(train_df, "instability_proxy")
+    anomaly_density = _numeric_col(train_df, "anomaly_density_proxy")
+    sensor_failures = _numeric_col(train_df, "sensor_failures_proxy")
     return {
         "dqi_p50": float(dqi.quantile(0.50)),
         "dqi_p80": float(dqi.quantile(0.80)),
@@ -99,11 +168,11 @@ def _fit_derivation_contract(train_df: pd.DataFrame) -> Dict[str, float]:
 
 
 def _build_proxy_labels(df: pd.DataFrame, contract: Dict[str, float]) -> np.ndarray:
-    dqi = pd.to_numeric(df["dqi"], errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    instability = pd.to_numeric(df.get("instability_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    anomaly_density = pd.to_numeric(df.get("anomaly_density_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    sensor_failures = pd.to_numeric(df.get("sensor_failures_proxy"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
-    event_count = pd.to_numeric(df.get("real_event_count"), errors="coerce").replace([np.inf, -np.inf], np.nan).fillna(0.0).values
+    dqi = _numeric_col(df, "dqi").values
+    instability = _numeric_col(df, "instability_proxy").values
+    anomaly_density = _numeric_col(df, "anomaly_density_proxy").values
+    sensor_failures = _numeric_col(df, "sensor_failures_proxy").values
+    event_count = _numeric_col(df, "real_event_count").values
     labels = (
         (dqi >= float(contract["dqi_p80"]))
         | (instability >= float(contract.get("instability_p85", 0.0)))
@@ -191,7 +260,13 @@ def _backtest_report_rows(scored_df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[s
     return rows, {"groupBy": group_cols, "rows": int(len(rows)), "metrics": metrics}
 
 
-def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
+def train_live_anomaly_model(
+    gold_df: pd.DataFrame,
+    *,
+    provenance_mode: str = "validated_model_artifact",
+) -> Dict[str, Any]:
+    if provenance_mode not in _ALLOWED_PROVENANCE_MODES:
+        raise ValueError(f"Unsupported anomaly provenance_mode: {provenance_mode}")
     if gold_df.empty:
         raise ValueError("Gold dataframe is empty.")
     if "regime" not in gold_df.columns or "dqi" not in gold_df.columns:
@@ -298,7 +373,9 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
     if auc is not None and (np.isnan(auc) or np.isinf(auc)):
         auc = None
 
+    paths = _active_model_paths()
     model_bundle = {
+        "provenance_mode": provenance_mode,
         "feature_columns": feature_cols,
         "model": best_model,
         "scaler": scaler,
@@ -314,19 +391,21 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
             "test_rows": int(len(test_df)),
         },
     }
-    joblib.dump(model_bundle, _MODEL_PATH)
+    joblib.dump(model_bundle, paths["model"])
     joblib.dump(
         {
+            "provenance_mode": provenance_mode,
             "feature_columns": feature_cols,
             "derivation_contract": derivation_contract,
             "base_threshold": best_threshold,
             "label_mode": label_mode,
             "label_column": label_col,
         },
-        _SCALER_PATH,
+        paths["scaler"],
     )
 
     metrics = {
+        "provenance_mode": provenance_mode,
         "precision": float(round(precision, 6)),
         "recall": float(round(recall, 6)),
         "f1_score": float(round(f1, 6)),
@@ -342,11 +421,11 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         "label_column": label_col,
         "split_strategy": "chronological_time_split",
     }
-    _METRICS_PATH.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    paths["metrics"].write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
     backtest_rows, backtest_report = _backtest_report_rows(test_scored)
-    backtest_rows.to_csv(_BACKTEST_ROWS_PATH, index=False)
-    _BACKTEST_REPORT_PATH.write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
+    backtest_rows.to_csv(paths["backtest_rows"], index=False)
+    paths["backtest_report"].write_text(json.dumps(backtest_report, indent=2), encoding="utf-8")
 
     keep_cols = [
         col
@@ -368,24 +447,91 @@ def train_live_anomaly_model(gold_df: pd.DataFrame) -> Dict[str, Any]:
         ]
         if col in test_scored.columns
     ]
-    test_scored[keep_cols].to_csv(_RESULTS_PATH, index=False)
+    test_scored[keep_cols].to_csv(paths["results"], index=False)
     return metrics
 
 
 def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame], Optional[Dict[str, Any]]]:
+    paths = _active_model_paths()
     if not live_model_exists():
-        return None, {"status": "missing_live_model", "detail": f"Expected {_MODEL_PATH} and {_SCALER_PATH}."}
+        return None, {
+            "status": "missing_live_model",
+            "provenance_mode": "unavailable",
+            "detail": f"Expected {paths['model']} and {paths['scaler']}.",
+        }
     if gold_df.empty:
-        return None, {"status": "empty_gold_frame", "detail": "Gold dataframe is empty."}
+        return None, {
+            "status": "empty_gold_frame",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe is empty.",
+        }
 
-    bundle = joblib.load(_MODEL_PATH)
+    scoped_ok, scoped_status = _validate_scoped_frame(gold_df)
+    if not scoped_ok:
+        return None, {
+            "status": "scope_validation_failed",
+            "provenance_mode": "unavailable",
+            "detail": f"Anomaly input rows do not match a single scoped run context: {scoped_status}",
+        }
+
+    ts_col = "bucket_start_utc" if "bucket_start_utc" in gold_df.columns else ("bucket_ts" if "bucket_ts" in gold_df.columns else None)
+    if ts_col is None:
+        return None, {
+            "status": "no_valid_time_rows",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe lacks bucket_start_utc and bucket_ts columns.",
+        }
+    parsed_ts = pd.to_datetime(gold_df[ts_col], utc=True, errors="coerce")
+    valid_mask = parsed_ts.notna()
+    if not bool(valid_mask.any()):
+        return None, {
+            "status": "no_valid_time_rows",
+            "provenance_mode": "unavailable",
+            "detail": "Gold dataframe contains no parseable UTC bucket timestamps.",
+        }
+    if int(valid_mask.sum()) < _MIN_ROWS_FOR_ANOMALY_SCORING:
+        return None, {
+            "status": "insufficient_data",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Need at least {_MIN_ROWS_FOR_ANOMALY_SCORING} valid Gold buckets to score anomaly detection; "
+                f"received {int(valid_mask.sum())}."
+            ),
+            "requiredRows": _MIN_ROWS_FOR_ANOMALY_SCORING,
+            "receivedRows": int(valid_mask.sum()),
+        }
+
+    bundle = joblib.load(paths["model"])
     feature_cols: List[str] = bundle["feature_columns"]
     missing = [col for col in feature_cols if col not in gold_df.columns]
     if missing:
-        return None, {"status": "missing_features", "detail": f"Missing feature columns: {missing[:10]}", "missingCount": len(missing)}
+        return None, {
+            "status": "missing_features",
+            "provenance_mode": "unavailable",
+            "detail": f"Missing feature columns: {missing[:10]}",
+            "missingCount": len(missing),
+        }
 
-    df = gold_df.copy()
-    df[feature_cols] = df[feature_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
+    df = gold_df.loc[valid_mask].copy()
+    df["_bucket_sort_ts"] = parsed_ts.loc[valid_mask]
+    numeric_features = df[feature_cols].apply(pd.to_numeric, errors="coerce").replace([np.inf, -np.inf], np.nan)
+    coverage = float(numeric_features.notna().mean().mean()) if feature_cols else 0.0
+    if coverage < _MIN_FEATURE_COVERAGE:
+        return None, {
+            "status": "sparse_feature_coverage",
+            "provenance_mode": "unavailable",
+            "detail": (
+                f"Insufficient non-null anomaly feature coverage ({coverage:.3f} < {_MIN_FEATURE_COVERAGE:.3f}); "
+                "refusing to fabricate zero-filled scores."
+            ),
+            "featureCoverage": round(coverage, 6),
+        }
+
+    df[feature_cols] = numeric_features.fillna(0.0)
+    if "regime" not in df.columns:
+        df["regime"] = "TRANSIENT"
+    else:
+        df["regime"] = df["regime"].fillna("TRANSIENT").astype(str)
     scaler: StandardScaler = bundle["scaler"]
     X = scaler.transform(df[feature_cols].values)
     scores = bundle["model"].score_samples(X)
@@ -403,9 +549,14 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
     df["is_anomaly"] = (df["anomaly_prob"] >= df["threshold"]).astype(int)
     df["model_used"] = "LIVE_INFLUX_IF"
 
-    latest = df.sort_values("bucket_start_utc" if "bucket_start_utc" in df.columns else "bucket_ts").iloc[-1]
+    latest = df.sort_values("_bucket_sort_ts").iloc[-1]
+    df = df.drop(columns=["_bucket_sort_ts"])
+    provenance_mode = str(bundle.get("provenance_mode") or "validated_model_artifact")
     summary = {
         "status": "ok",
+        "provenance_mode": provenance_mode,
+        "provenanceMode": provenance_mode,
+        "provenanceLabel": _provenance_label(provenance_mode),
         "modelUsed": "LIVE_INFLUX_IF",
         "selectedFeatureCount": len(feature_cols),
         "anomalyRate": round(float(df["is_anomaly"].mean()), 6),
@@ -420,12 +571,12 @@ def score_live_gold_frame(gold_df: pd.DataFrame) -> tuple[Optional[pd.DataFrame]
             "isAnomaly": bool(latest.get("is_anomaly")),
         },
         "artifactPaths": {
-            "trainedModel": str(_MODEL_PATH),
-            "scaler": str(_SCALER_PATH),
-            "metrics": str(_METRICS_PATH),
-            "results": str(_RESULTS_PATH),
-            "backtestRows": str(_BACKTEST_ROWS_PATH),
-            "backtestReport": str(_BACKTEST_REPORT_PATH),
+            "trainedModel": str(paths["model"]),
+            "scaler": str(paths["scaler"]),
+            "metrics": str(paths["metrics"]),
+            "results": str(paths["results"]),
+            "backtestRows": str(paths["backtest_rows"]),
+            "backtestReport": str(paths["backtest_report"]),
         },
     }
     return df, summary
