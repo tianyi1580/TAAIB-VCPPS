@@ -1,190 +1,109 @@
-# BaSyx TAAIB Setup
+# TAAIB vCPPS Intelligence Layer — Release 1.0
 
-## 3-server deployment (with overrides)
+**Customer release notes · December 8, 2026 · Georgia Tech Team 6347**
 
-- Database server:
-```bash
-docker compose -f docker-compose.yml -f overrides/database/docker-compose.override.yml up -d mongo mongo-express influxdb oauth2-proxy oauth2-influxdb nginxdb spark-worker mistral
-```
+The Five-Source Workbench helps an operator ask questions about a selected virtual cyber-physical production system (vCPPS), inspect the evidence and understand why an answer is withheld. It extends Tiemac's existing Intelligence Layer, Guided Workflow and Agentic modules. Recommendations are advisory; the Workbench does not approve or execute plant-control changes.
 
-Pre-checks on Database server (`.83`) before deploy:
+**Start here:** [Installation guide](INSTALLATION.md) · [Source code](backend/) · [Workbench UI](frontend/src/modules/five-source-workbench/) · [Customer handoff](docs/rag-track1/final-handoff/README.md) · [Platform documentation](docs/README.md)
 
-```bash
-ls -l /opt/ai/models/model.gguf
-docker info | rg -i "Runtimes|nvidia"
-```
+## Release identity and delivery status
 
-`spark-worker1` connects to:
-`spark://45.17.104.88:7077`
+Version **1.0** identifies the team's first customer handoff of the Five-Source Workbench. It does not renumber the pre-existing Tiemac platform, Seed library or npm packages. No earlier customer release of this Workbench is asserted, so the development fixes below belong to this first release.
 
-- Application server (includes LLM/Spark):
-```bash
-docker network inspect taaib-vcpps_default >/dev/null 2>&1 || docker network create taaib-vcpps_default
-docker compose -f docker-compose.yml -f overrides/application/docker-compose.override.yml up -d nginxapp mosquitto grafana streamsheets nodered oauth2-nodered oauth2-streamsheets spark-master spark-api oauth2-llm oauth2-spark-master
-```
+| Item | Release information |
+| --- | --- |
+| Application source in this branch | GitLab `main` **`adfca2be34f605aa1f344ddab5febd6b297f6176`**, fetched December 8; includes the December 7 Workbench merge and December 8 platform fixes |
+| Team integration baseline | GitLab `georgia-tech/production` **`2545d7b057537506764f59e42a051526919e4c7c`**; mirrored to the same GitHub branch |
+| Documentation baseline | GitHub `docs` **`c1374437fc20013cdb3dbf218807db9cd9ae7225`**, preserved in this branch |
+| Reported deployment | [MR !71](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/merge_requests/71), `954c7b3`, deployed December 7 by [pipeline 3162924324](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3162924324), according to the [dated handoff evidence](docs/rag-track1/final-handoff/evidence/production-check-2026-12-07.md) |
+| User entry point | [Intelligence Layer](https://intelligence.tiemac.com/intelligence/), **Five-Source Workbench** tab; Keycloak sign-in and an active subscription are required |
+| Verification limit | December 7 health/readiness checks passed, but the team account received `Forbidden` on the application. The platform UI smoke checklist remains pending. No fresh December 8 deployment/live acceptance check is claimed here. |
 
-- Web server:
-```bash
-docker compose -f docker-compose.yml -f overrides/webserver/docker-compose.override.yml up -d keycloak aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server oauth2-aas intelligence oauth2-intelligence vcpps-api oauth2-vcpps
-```
+The December 7 application tree equals integration `2545d7b`. Later `main` changes touch CI, release labeling, gateway routing and backup-host tooling; their presence in this branch does not prove which revision is running. Health reported `unreleased` on December 7. December 8 CI now wires `TAAIB_RELEASE_VERSION` from server configuration or the deployed commit; verify the actual response rather than treating this document's version as a runtime measurement.
 
-## Access the containers
+## New features in 1.0
 
-- LLM API: `https://llm-api.tiemac.com/health`, `https://llm-api.tiemac.com/v1/chat/completions`
-- LLM UI (OIDC): `https://llm-ui.tiemac.com`
-- Spark Master UI (OIDC): `https://spark-master.tiemac.com`
-- Mongo Express (OIDC): `https://mongo.tiemac.com`
-- InfluxDB (OIDC): `https://influxdb.tiemac.com`
-- Node-RED: `https://nodered.tiemac.com` — **flow editor** (`/`) Super Admin only; tenant apps `/preprocessing`, `/dashboard`, `/plc-logic` bypass editor gate (see [repo-context-and-operations.md](repo-context-and-operations.md) → Node-RED access)
-- Streamsheets (OIDC): `https://streamsheets.tiemac.com`
-- AAS UI (OIDC): `https://aas.tiemac.com`
-- Intelligence (OIDC): `https://intelligence.tiemac.com`
-- vCPPS API gateway (OIDC): `https://api.tiemac.com`
+| Feature | What the user can do |
+| --- | --- |
+| Selected-vCPPS questions | Ask from a saved Guided Workflow context. The session determines identity/tenant; the server checks membership in the selected vCPPS. Switching context clears the old answer. |
+| Five-source planning | See which of AAS (A), telemetry (T), Descriptive AI / GRASP (D), documents (R) and ERP (E) were selected or skipped, with reasons. Unavailable sources produce visible gaps. |
+| Evidence-grounded answers | Inspect references, document versions/pages, freshness, policy decisions and correlation IDs. Unsupported questions are withheld rather than answered from invented evidence. |
+| Saved-window telemetry | Ask about the exact authorized saved run/window. Invalid, missing or stale telemetry is reported explicitly. |
+| Descriptive AI and GRASP evidence | Read saved outputs without starting a computation. See model provenance, freshness and unavailable-input states. Runtime-trained baselines are labeled unvalidated. |
+| Throughput and KPI provenance | View unit, selected window, source and observation time. Throughput uses valid TimescaleDB machine counters, with scoped MongoDB `vcpps_states` as fallback; an empty window shows **No data**. |
+| Document ingestion and retrieval | Parse, chunk and embed approved manuals locally; search with tenant/vCPPS, lifecycle and approval filters; open citations at the source PDF page. MongoDB is the record, Qdrant the index. Optional OCR handles scans. |
+| Document approval and withdrawal | A signed-in Tenant Admin can approve/withdraw AI use through the platform authority. Search excludes withdrawn content even when an index update fails. |
+| Governed ERP adapter | Source-5 contract 1.1 support includes server-owned bindings, discovery, policy/freshness checks, normalized evidence and audit/usage callbacks. ERP-origin document eligibility is checked before model input and before release. **ERP is disabled and has no live acceptance evidence.** |
+| Replay and audit inspection | Inspect an authorized answer's plan, evidence, trace, gaps and policies by correlation ID. Callback status and attempts are visible. Default replay lasts up to 24 hours in service memory and is lost on restart. |
+| Preserved existing flows | Workbench delegates to the existing Director, Helpers, Buckets, Booster, Enforcement and StoryGame path; legacy GenAI/Agentic routes remain available with authorization checks. |
 
-## Spark firewall (manual, concise)
+Document retrieval, OCR, optional persistence and ERP support are implemented capabilities, **not all enabled production services**. The installation guide separates local evaluation from platform configuration.
 
-Open `4040/tcp` and `4041/tcp` on the server where `spark-api` runs, only from Spark worker IPs.
+## Bugs discovered and fixed during development
 
-### UFW example
-```bash
-ufw allow proto tcp from <WORKER_IP_1> to any port 4040
-ufw allow proto tcp from <WORKER_IP_1> to any port 4041
-ufw allow proto tcp from <WORKER_IP_2> to any port 4040
-ufw allow proto tcp from <WORKER_IP_2> to any port 4041
-```
+| Problem before the fix | Behavior in this release |
+| --- | --- |
+| Failed legacy GenAI requests could display cached/example evidence as an answer. | Failures show an explicit error; fabricated fallback citations are removed. |
+| Missing/browser-supplied context could bypass the intended evidence boundary. | Identity and selected-vCPPS membership are resolved server-side for queries, files and replay; unauthorized scope is refused. |
+| Saved telemetry could use incomplete contracts, lose machine labels or escape the intended window. | Validation preserves machine identity and the saved window, reporting unusable data as gaps. |
+| Withdrawn documents could survive as stale vector-index entries. | Record-level approval/lifecycle checks suppress them even when index withdrawal fails. |
+| ERP-origin manuals could enter ordinary retrieval without current ERP eligibility. | Exact server document/hash/version mappings and retrieval/release checks block denied passages, including legacy bypasses. Denied content is removed from answers, retained evidence and export. |
+| Source/model failures could produce success-looking UI states. | Refusal, unavailable, blocked, partial and incomplete-corpus states are visible. Out-of-scope questions are withheld without a model call. |
+| Missing Descriptive AI scores/GRASP inputs could resemble valid degraded results. | Missing models/inputs show unavailable; runtime forecasts show unvalidated provenance. Huber fitting and model-loader convergence handling were corrected. |
+| Throughput could retain another window's values or show numbers for an empty selection. | Scoped aggregation handles counter resets, labels its source and returns **No data** for empty windows. |
+| Evidence packets/replies could exceed model context. | Evidence is bounded to 16,384 tokens, or 65,536 bytes without a tokenizer, leaving room for the reply. Omitted required evidence fails closed. |
+| Slow Workbench requests could time out at the gateway. | Workbench gateway requests allow 300 seconds. Answer output no longer leaks inline coverage tags or literal Markdown emphasis markers. |
+| New CI script text could be misinterpreted by YAML. | The readiness-gate command is quoted; handoff checks cover source/failure cases. |
 
-### firewalld example
-```bash
-firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_1>/32 port protocol=tcp port=4040 accept'
-firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_1>/32 port protocol=tcp port=4041 accept'
-firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_2>/32 port protocol=tcp port=4040 accept'
-firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<WORKER_IP_2>/32 port protocol=tcp port=4041 accept'
-firewall-cmd --reload
-```
+The fixes and regressions are browsable in [backend tests](backend/tests/), [ws-b tests](services/ws-b-knowledge-rag/tests/), [retrieval tests](services/ws-d-knowledge-rag/tests/), [frontend tests](frontend/tests/) and [verification scripts](scripts/track1-review/).
 
-## TimescaleDB data volume
+### Included upstream platform fixes
 
-`timescale/timescaledb-ha:pg16` defaults to `PGDATA=/home/postgres/pgdata/data` (container writable layer). Compose sets `PGDATA=/var/lib/postgresql/data` so the named volume `timescaledb_data` persists the cluster (postgres UID `1000`).
+These are Tiemac/platform changes in the synchronized source, not additional Team 6347 accomplishments:
 
-Before the first `docker compose up` that applies this change, on the Database VM:
+- December 8 gateway DNS resolution follows recreated services; deployment restarts/checks the gateway to address stale-upstream `502` responses ([MR !74](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/merge_requests/74)).
+- December 8 release-label wiring and backup-host SSH configuration handling were corrected ([MR !73](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/merge_requests/73)).
+- Earlier integrated platform work improves Timescale volume persistence, tenant schema/Grafana synchronization, Influx token handling and backup identities. Consult the individual runbooks before operating them.
 
-```
-bash scripts/timescaledb-migrate-pgdata-volume.sh
-```
+## Known bugs, defects and missing functionality
 
-`deploy-database` runs this automatically (fail-closed, idempotent). Do **not** recreate `timescaledb` until live PGDATA has been copied onto the volume — a bare compose up would start an empty cluster and drop tenant schemas. Logical + physical backups are written outside the GitLab checkout (so `git clean` cannot delete them). The script uses the first writable path among `$TIMESCALE_BACKUP_ROOT` (or `$BACKUP_ROOT`), `/var/backups/taaib-timescaledb`, `/srv/gitlab-runner/backups/taaib-timescaledb` (preferred default on the Database runner; `builds/` is already writable under `/srv/gitlab-runner`), and `$HOME/taaib-timescaledb-backups`, and exits if none can be created. It also checks free disk space (dump + physical copy, plus the volume copy when they share a filesystem) and refuses if there is not enough room. If a previous run left files on the named volume without a migration marker, and the live cluster is still in the container layer (valid `PG_VERSION`), the script treats the volume as leftover (not live data), wipes it, and re-copies. The copy is streamed with `docker cp` into a helper that has only the named volume mounted (no host bind mounts — the runner backup dir is not readable inside helpers under userns/rootless-like Docker). File count and size are verified against a stream inventory before the marker is written. The authoritative marker lives on the volume (`.taaib-pgdata-migrated`); a copy is also written under the backup root. If the script fails after stopping `timescaledb`, it starts the existing container again so the database comes back from the container layer; do not `compose up` timescaledb in that case. Init SQL under `timescaledb/init/` runs only when PGDATA is empty (no `PG_VERSION`).
+| Issue or unmet delivery item | User impact and next action |
+| --- | --- |
+| **Document search is off in reported production.** No approved knowledge store, Qdrant or embedding deployment is established. | Manual-dependent/mixed-source answers are withheld. Tiemac must approve placement, deploy internal services, ingest approved manuals and enable `RAG_REPOSITORY=qdrant`. Synthetic local retrieval is available. |
+| **ERP is disconnected.** The recorded December 4 client decision leaves it off. | E-dependent questions are withheld. Full five-source live coverage is not delivered. Future activation needs a reviewed binding/key, effective policy and callback verification. |
+| **Documents can say READY while search returns 503 in mock mode.** | The health probe overstates retrieval readiness; inspect query traces/gaps. A repository-aware readiness check is still needed. |
+| **Platform UI acceptance is incomplete.** | Account subscription denial blocks the walkthrough. Tiemac must provide an entitled account, then run the [platform smoke checklist](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md#3-platform-smoke-checklist). Do not bypass the gate. |
+| **Replay/callback status is not restart-safe by default.** | Memory records are lost on restart; an unknown/lost ID returns 404, an authorized expired retained record can return 410. Optional Mongo persistence needs approved placement, retention and backup verification. No durable callback outbox is provided. |
+| **No validated plant-trained model artifacts are supplied.** | Anomaly/maintenance can be unavailable; runtime forecasts are unvalidated. Approved data, reviewed backtests and model placement are needed. |
+| **Policy Admin has no bound admin authorizer.** | Policy viewing/editing is refused until the owner defines/binds the authorized role. |
+| **Retrieval quality is measured on synthetic manuals.** | Real-manual recall, scanned-PDF coverage and individual module-shell attachment coverage are not accepted. Evaluate approved manuals and decide whether to enable OCR. |
+| **Approval/sign-off questions are withheld.** | Workbench cannot approve plant changes; human review and authorized platform actions remain necessary. |
+| **Health and Workbench release labels may differ.** | CI now wires the service label; Workbench also uses `TAAIB_WORKBENCH_RELEASE_VERSION` (default `seed-v1.0.0`). Verify both against the deployed commit. |
+| **Inherited credential literals and development-tool advisories remain.** | Platform owners must remove/rotate exposed literals and plan the Vite/esbuild upgrade. Do not use repository literals as supplied credentials. See the [dated security evidence](docs/rag-track1/final-handoff/evidence/security-notes.md) for audit limits. |
 
-## TimescaleDB firewall allowlist (TCP `6543`)
+The [December 7 limitations register](docs/rag-track1/final-handoff/KNOWN_LIMITATIONS.md) preserves handoff decisions and suggested owners. Its release-label row predates the December 8 CI fix; these notes provide the update without rewriting dated evidence.
 
-**Where:** only on **Database VM** (`45.17.104.83`) — host that publishes `timescaledb` `6543:5432`.  
-Do **not** set these rules on WebServer/Keycloak/App hosts; that does not close Timescale.  
-Do **not** put this in `docker-compose` / bind `127.0.0.1:6543` — App (.82) and Web (.90) must reach the published port.
+## Verification and reproduction
 
-### Tracked allowlist (prod)
+The [handoff report](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md) reports results on `954c7b3` / integration `2545d7b`: backend 480, ws-b 129, Workbench library 113, ws-d 41 and embeddings 4 passed; ingestion 80 passed with 8 dependency/service skips; frontend 52 passed and built; legacy recorded comparisons 12/12; Director source selection 100/100. Different suites should not be presented as a single unique-test total.
 
-| Source IP | Role | Needs `6543`? | Why |
-|---|---|---|---|
-| `45.17.104.82` | Application (Node-RED, Grafana) | **yes** | dual-write + Grafana Postgres DS |
-| `45.17.104.90` | WebServer (dashboard `server`, intelligence-ws-a) | **yes** | Telemetry Console SQL, schema/DS provision, Intelligence telemetry |
-| `45.17.104.83` | Database | n/a | Timescale listens here (docker network uses `timescaledb:5432` internally) |
-| public / your laptop | — | **no** | browser never talks to 6543; UI goes via WebServer |
+The synthetic 100-question execution report records **19 cited answers and 81 refusals**, with no model calls for the refusals. Its production-settings comparison predicts **88 withheld questions** with documents/ERP unavailable; this is a local harness result, not a production UI measurement. See the [matrix report](docs/rag-track1/final-handoff/evidence/question-matrix-report.md).
 
-Telemetry Console / Dashboard Timescale tab: **Browser → `.90` → `.83:6543`**. Allowing `.90` keeps that working.
+These are attributed historical results. December 8 validation on this branch passed source parity, document links, shell syntax, execution of the documented local configuration block and Compose v2.39.4 parsing/exposure checks. Fresh offline checks passed the actual Director matrix (100/100) and recorded legacy responses (12/12), using Python 3.11 in an existing dependency image with this source mounted read-only and networking disabled. A Starlette/httpx deprecation warning remains. The full suite and a fresh end-to-end Docker installation were not rerun; earlier results are not relabeled as a new full-suite run on `adfca2b`. See [developer checks](INSTALLATION.md#developer-checks) to reproduce verification.
 
-### Why `iptables -t raw` (not INPUT / DOCKER-USER `--dport 6543`)
+## Installation, upgrades and support
 
-Docker publishes `0.0.0.0:6543` via **DNAT** (`6543 → <container>:5432`). After DNAT the packet’s dest port is **5432**, so:
+Follow [INSTALLATION.md](INSTALLATION.md) for prerequisites, clone/build/setup commands, smoke checks, use, shutdown and troubleshooting. Hosted users need an entitled account. The local setup uses synthetic data and an authentication stand-in and must remain on a developer machine.
 
-- firewalld / nft **INPUT** rules on `6543` see **0 packets** (traffic goes **FORWARD**, not INPUT)
-- `DOCKER-USER --dport 6543` also sees **0 packets** (port already rewritten)
+The Workbench handoff requires no schema migration. Back up approved stores and retain previous images/configuration before a platform upgrade. Rollback must preserve document governance; consult the [operations runbook](services/five-source-workbench/docs/OPERATIONS.md#acceptance-and-rollback) and [deployment/rollback checklist](scripts/track1-review/dep01-deployment-and-rollback-checklist.md) with the platform owner.
 
-Lock must happen in **`raw PREROUTING` before DNAT**, while `--dport 6543` still matches. Script: `scripts/timescale-6543-allowlist.sh`.
+For a defect report, provide source commit, environment, selected vCPPS/window, correlation ID, observed/expected behavior and sanitized gap details. Route access, deployment, persistence and model-placement questions through the existing Tiemac support channel. Never attach credentials or protected payloads.
 
-### Install + persist on Database VM (openSUSE)
+## Team and documentation
 
-From the repo checkout on `.83` (or copy the two files):
+Team 6347: **Bohan Zhang, Keyang (Niki) Lyu, Tianyi Ma and Usman Rashid**. Contributions cover ingestion/approval/replay, governed ERP evidence, isolation/failure QA, Seed/Agentic integration, Descriptive AI/KPIs, source selection and scoped retrieval. Tiemac and the preceding team supplied the platform, existing Agentic modules and other upstream components; this release extends their work.
 
-```bash
-# Confirm you are on Database (.83):
-hostname -I | tr ' ' '\n' | grep 45.17.104.83
-ss -lntp | grep 6543
-
-sudo install -m 755 scripts/timescale-6543-allowlist.sh /usr/local/sbin/taaib-timescale-6543-allowlist.sh
-sudo install -m 644 scripts/taaib-timescale-6543-allowlist.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now taaib-timescale-6543-allowlist.service
-
-# Show chain (expect ALLOW .82/.90 then DROP; counters move on traffic):
-sudo iptables -t raw -L TAAIB-TS-6543 -n -v --line-numbers
-# or: sudo iptables-legacy -t raw -L TAAIB-TS-6543 -n -v --line-numbers
-```
-
-**One-shot without systemd** (same effect, lost on reboot until re-run):
-
-```bash
-sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
-# or from repo: sudo bash scripts/timescale-6543-allowlist.sh
-```
-
-**After `docker compose up -d` / Docker restart** on `.83`, re-apply (Docker may rewrite iptables):
-
-```bash
-sudo systemctl start taaib-timescale-6543-allowlist.service
-```
-
-GitLab job **`deploy-database`** does this automatically after Timescale is healthy (falls back to the script, or prints WARN if not installed yet).
-
-Optional allowlist override: `sudo ALLOW_IPS="45.17.104.82 45.17.104.90" /usr/local/sbin/taaib-timescale-6543-allowlist.sh`
-
-### Verify (safe order)
-
-```bash
-# From Application (.82) and WebServer (.90) — must succeed:
-nc -zv 45.17.104.83 6543
-
-# From your laptop / public — must fail:
-# Test-NetConnection 45.17.104.83 -Port 6543   → TcpTestSucceeded=False
-
-# On .83, DROP/ACCEPT counters should increase:
-sudo iptables -t raw -L TAAIB-TS-6543 -n -v
-
-# Smoke (must still work):
-# - Dashboard → TimescaleDB console → SELECT 1 / list tables
-# - Grafana tenant Overview panels
-# - Node-RED Format Timescale insert logs
-# - docker exec intelligence-ws-a python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/ready').read().decode())"
-#   → telemetry_backend: timescale
-```
-
-firewalld rich-rules / `DOCKER-USER --dport 6543` are **not** sufficient on this stack (DNAT). Prefer the script above.
-
-### Temporary local development access (Read-Only student role + open `6543`)
-
-When developers need direct read-only access from local machines (e.g. Intelligence Layer local testing), you can temporarily pause the `raw PREROUTING` allowlist on `.83` and use a read-only PostgreSQL role (`taaib_students_ro` with `pg_read_all_data`):
-
-```bash
-# 1. Temporarily open port 6543 on .83:
-sudo systemctl disable --now taaib-timescale-6543-allowlist.service
-sudo iptables -t raw -F TAAIB-TS-6543 2>/dev/null || true
-sudo iptables-legacy -t raw -F TAAIB-TS-6543 2>/dev/null || true
-
-# 2. Create/update read-only role (SELECT across all taaib_tenant_* schemas, no write/DDL):
-docker exec -i timescaledb psql -U taaib_admin -d taaib_telemetry << 'EOF'
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'taaib_students_ro') THEN
-    CREATE ROLE taaib_students_ro WITH LOGIN PASSWORD '<STRONG_PASSWORD>' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-  ELSE
-    ALTER ROLE taaib_students_ro WITH LOGIN PASSWORD '<STRONG_PASSWORD>';
-  END IF;
-END
-$$;
-GRANT CONNECT ON DATABASE taaib_telemetry TO taaib_students_ro;
-GRANT pg_read_all_data TO taaib_students_ro;
-EOF
-
-# 3. Re-enable lockdown once local dev phase is complete (see docu/OPEN_POINTS.md → T1-temp):
-sudo systemctl enable --now taaib-timescale-6543-allowlist.service
-sudo /usr/local/sbin/taaib-timescale-6543-allowlist.sh
-```
-*(While **T1-temp** is open, `deploy-database` in `.gitlab-ci.yml` skips re-applying the allowlist so a `main` push does not close `6543` again. Uncomment that CI step when restoring lockdown.)*
+- [Customer handoff](docs/rag-track1/final-handoff/README.md): architecture, evidence and developer notes.
+- [Installation guide](INSTALLATION.md): separate from these release notes.
+- [Preserved platform deployment reference](PLATFORM_DEPLOYMENT.md): former root README; multi-host operator procedures, not the local first-run path.
+- The final detailed design PDF is maintained/submitted separately by its document owner. This change does not create or substitute a PDF.
