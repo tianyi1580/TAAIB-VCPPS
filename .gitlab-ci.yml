@@ -569,6 +569,36 @@ deploy-webserver:
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build keycloak dashboard server intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag aas-projection-gateway aas-web-ui
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d --force-recreate keycloak
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag oauth2-intelligence vcpps-api oauth2-vcpps
+    # Safety net for the intelligence gateway (nginx). It resolves the ws-a / ws-b / ws-c upstreams through variables now,
+    # but a restart after "up" guarantees it uses the current container IPs even if a container was recreated in this deploy.
+    # "restart" (not recreate) keeps the gateway's own IP, so oauth2-intelligence is not affected.
+    - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml restart intelligence
+    - |
+      GW="docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T intelligence"
+      gw_code() { $GW wget -q -T 10 -S -O /dev/null "$1" 2>&1 | awk '/^  HTTP\//{c=$2} END{print (c == "" ? "000" : c)}' || true; }
+      gw_ok=0
+      for attempt in $(seq 1 12); do
+        ok=1
+        summary=""
+        for path in /intelligence/health /intelligence/ready; do
+          code="$(gw_code "http://127.0.0.1${path}")"
+          summary="$summary ${path}=${code}"
+          [ "$code" = "200" ] || ok=0
+        done
+        for direct in http://ws-b:8001/ready http://ws-c:8002/ready; do
+          code="$(gw_code "$direct")"
+          summary="$summary ${direct}=${code}"
+          [ "$code" = "200" ] || ok=0
+        done
+        echo "gateway check attempt ${attempt}:${summary}"
+        if [ "$ok" = "1" ]; then gw_ok=1; break; fi
+        sleep 5
+      done
+      if [ "$gw_ok" != "1" ]; then
+        echo "ERROR: intelligence gateway check failed after retries (502 or unreachable upstream). Failing the deploy."
+        exit 1
+      fi
+      echo "intelligence gateway check passed"
     - echo "server must have TIMESCALE_* or Grafana Timescale datasource provisioning soft-skips"
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml exec -T server sh -c 'test -n "$TIMESCALE_HOST" && test -n "$TIMESCALE_PORT" && test -n "$TIMESCALE_USER" && test -n "$TIMESCALE_PASSWORD" && test -n "$TIMESCALE_DB"'
     # Starter docs storage must be mode 0700 (no group/other); volume often remounts as 0755 after recreate

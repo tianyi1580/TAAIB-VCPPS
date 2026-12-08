@@ -1,15 +1,11 @@
-upstream ws_a {
-    server ws-a:8000;
-}
-
-upstream ws_b {
-    server ws-b:8001;
-}
-
-upstream ws_c {
-    server ws-c:8002;
-}
-
+# ws-a / ws-b / ws-c are reached through variables (set $ws_*_upstream ...) instead of
+# "upstream {}" blocks. nginx resolves a variable upstream at request time with the
+# "resolver" below (Docker DNS 127.0.0.11, cached 10 s), so when those containers are
+# recreated with new IPs the gateway follows them without a restart. An "upstream {}"
+# block is resolved only at nginx startup, which caused 502s after deploys (regression
+# from !73). With a variable, proxy_pass does not replace the location prefix, so the
+# prefix locations use "rewrite ... break" to strip "/intelligence" explicitly; the
+# resulting upstream paths are identical to the previous config.
 # After oauth2-proxy: require active (non-expired) subscription for editor/API/SPA.
 # EDGE_ACCESS_* substituted by nginx image envsubst on container start.
 map $http_x_forwarded_email $edge_email {
@@ -39,7 +35,8 @@ server {
 
     # Unified externally visible health endpoints (no subscription gate).
     location = /intelligence/health {
-        proxy_pass http://ws_a/health;
+        set $ws_a_upstream ws-a:8000;
+        proxy_pass http://$ws_a_upstream/health;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -48,7 +45,8 @@ server {
     }
 
     location = /intelligence/ready {
-        proxy_pass http://ws_a/ready;
+        set $ws_a_upstream ws-a:8000;
+        proxy_pass http://$ws_a_upstream/ready;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -63,7 +61,8 @@ server {
     location ~ ^/intelligence/api/rag/(.*)$ {
         auth_request /_edge_access;
         error_page 401 403 = @edge_forbidden;
-        proxy_pass http://ws_b/rag/$1$is_args$args;
+        set $ws_b_upstream ws-b:8001;
+        proxy_pass http://$ws_b_upstream/rag/$1$is_args$args;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -81,7 +80,8 @@ server {
     location ~ ^/intelligence/api/agentic/(explain|recommend|draft-logic)$ {
         auth_request /_edge_access;
         error_page 401 403 = @edge_forbidden;
-        proxy_pass http://ws_c/agentic/$1$is_args$args;
+        set $ws_c_upstream ws-c:8002;
+        proxy_pass http://$ws_c_upstream/agentic/$1$is_args$args;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -99,7 +99,9 @@ server {
     location /intelligence/api/ {
         auth_request /_edge_access;
         error_page 401 403 = @edge_forbidden;
-        proxy_pass http://ws_a/api/;
+        set $ws_a_upstream ws-a:8000;
+        rewrite ^/intelligence(/api/.*)$ $1 break;
+        proxy_pass http://$ws_a_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -118,7 +120,9 @@ server {
     location ^~ /intelligence/rag/ {
         auth_request /_edge_access;
         error_page 401 403 = @edge_forbidden;
-        proxy_pass http://ws_b/rag/;
+        set $ws_b_upstream ws-b:8001;
+        rewrite ^/intelligence(/rag/.*)$ $1 break;
+        proxy_pass http://$ws_b_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -132,7 +136,9 @@ server {
     location ^~ /intelligence/agentic/ {
         auth_request /_edge_access;
         error_page 401 403 = @edge_forbidden;
-        proxy_pass http://ws_c/agentic/;
+        set $ws_c_upstream ws-c:8002;
+        rewrite ^/intelligence(/agentic/.*)$ $1 break;
+        proxy_pass http://$ws_c_upstream;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
