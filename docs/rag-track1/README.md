@@ -16,7 +16,7 @@ This folder describes the Track 1 target and its delivery sequence. [client-plan
 | [data-model.md](data-model.md) | Document registry, chunks, vector index, replay and lifecycle |
 | [api.md](api.md) | External contracts, proposed internal interfaces and CLI status |
 | [delivery-plan.md](delivery-plan.md) | Status by user story and task, in the Iteration Plan's layout: who did what, acceptance criteria |
-| [Final handoff package](final-handoff/README.md) | Client handoff for the release in `main` (`954c7b3`, 7 Dec): implementation memo, acceptance evidence, known limitations, demo path, developer notes, local environment and evidence |
+| [Final handoff package (zip)](Team6347_Track1_Final_Handoff.zip) | Client handoff for the release in `main` (`954c7b3`, 7 Dec; running as `adfca2b` since 8 Dec): implementation memo, acceptance evidence, known limitations, demo path, developer notes, local environment and evidence. Start with `README.md` inside |
 | [Niki handoff and DD v2 contribution](handoff/2026-12-02-niki/README.md) | December 2 feature/MR, local QA-4 evidence, acceptance checklist, runbook and remaining owners; no live ERP/deployment claim |
 | [Tianyi handoff and DD v2 contribution](handoff/2026-12-02-tianyi/README.md) | Reconciled branch (`35342d7`), `32k`/`4,096` LLM budget alignment, `US3`/`S6` `vcpps_states` throughput KPI & `"No data"` guards, `ws-d` `0`-CVE remediation, `QA-3`/`S2` 100-question matrix report, `DG-03` convergence-clean `.pkl` trainer & `15/15` contracts, `DEP-01` rollback/security notes, Steps 1–7 / 7-module / API contract examples, MR !69 review, and `DD v2` inputs |
 | [delivery-plan-detail.md](delivery-plan-detail.md) | Task descriptions, dependencies, sprint exit criteria, tests, handoff package and demo |
