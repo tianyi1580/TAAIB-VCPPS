@@ -1,6 +1,6 @@
 # Known limitations, next steps and decision register
 
-Georgia Tech Team 6347 · release `main` `954c7b3` · 7 December 2026
+Georgia Tech Team 6347 · release `main` `954c7b3`, running as `adfca2b` · updated 8 December 2026
 
 The Workbench runs in production with three of five sources: AAS, telemetry and Descriptive AI. Documents wait for an approved store, and ERP will not be connected. Until documents are on, 88 of the 100 questions on Tiemac's list are withheld with the reason shown. None of the open items below blocks the existing Intelligence screens.
 
@@ -12,29 +12,29 @@ The Workbench runs in production with three of five sources: AAS, telemetry and 
 | 2 | **ERP is not connected** (Tiemac, 4 Dec). The adapter is built and tested against synthetic contract fixtures only. | 74 of 100 questions are withheld with the gap "Selected source ERP is not bound to the deployed environment." | A binding-scoped ERP key and `deploymentCode`, if the decision changes; otherwise a product decision whether those questions should be answered without ERP |
 | 3 | **Replay and ERP audit status live in service memory** for 24 hours. | A restart loses them; an old correlation ID returns 404 | Approve a store; the Mongo store is implemented (`TAAIB_WORKBENCH_AUDIT_STORE=mongo`, 90-day retention) |
 | 4 | **No validated Descriptive AI model files.** | Anomaly and maintenance show "unavailable"; forecast shows "Runtime-trained baseline (unvalidated)" | Train on approved plant data with `scripts/train_descriptive_models.py`, review the backtests, mount the files at `/app/models/live/` |
-| 5 | **Release label not set.** | `/intelligence/health` reports `unreleased` | Set `TAAIB_RELEASE_VERSION` on ws-a, ws-b and ws-c (their health endpoints) and `TAAIB_WORKBENCH_RELEASE_VERSION` on ws-b (Workbench status, default `seed-v1.0.0`); proposed `track1-v1.0.0` |
-| 6 | **Platform smoke checklist not yet run.** Our account gets "Forbidden" from the platform's subscription check. | No screenshots of the deployed screens yet | A test account with access, or access for the team account; then run the checklist in [ACCEPTANCE_EVIDENCE.md](ACCEPTANCE_EVIDENCE.md) §3 |
-| 7 | **The Documents tile reads READY while search returns 503**, because the ws-d health probe passes in `mock` mode. | Misleading tile; the answer itself is correctly withheld | Make the R readiness probe check the repository mode |
-| 8 | **Policy Admin panel is read-refused.** No admin authorizer is bound. | Source policies cannot be viewed or edited in the UI | Tiemac decides which platform role administers Workbench policy; then bind it |
-| 9 | **Approval and sign-off questions (such as Q099) are always withheld.** | By design: the Workbench cannot approve plant changes | A governed action plane, outside this evidence workbench |
-| 10 | **Document coverage.** Tested on synthetic manuals; OCR for scanned PDFs is optional and not deployed; documents attached to individual module shells were not covered. | Retrieval scores are not calibrated for real manuals | Re-run `services/rag-ingest/evaluate_retrieval.py` on approved manuals; enable OCR if scanned manuals matter |
-| 11 | **Squash merge.** `georgia-tech/production` history is not an ancestor of `main`. | Merging that branch again would re-apply old commits | Start new work from `main` |
-| 12 | **Credential literals in existing platform compose files** (pre-existing, outside Track 1, unchanged by the merge), including the LLM token the root compose passes to ws-a and ws-c. | The extended secret scan reports 39 matches; the LLM token used by the Workbench is readable by anyone with repository access | Platform owner moves them to secret variables and rotates them |
+| 5 | **Platform smoke checklist not yet run.** Our first account was refused by the platform's subscription check: platform accounts must be created on client.tiemac.com and approved by Tiemac. A team account was approved on 8 Dec. | No screenshots of the deployed screens yet. Until then, the same release can be run locally with the platform's settings for ws-b, ws-c and ws-d-rag (`./local.sh up --production-settings`, see [local-env/README.md](local-env/README.md#two-modes)); on 8 Dec it gave the expected results Run the checklist with the approved account in [ACCEPTANCE_EVIDENCE.md](ACCEPTANCE_EVIDENCE.md) §3 |
+| 6 | **The Documents tile reads READY while search returns 503**, because the ws-d health probe passes in `mock` mode. | Misleading tile; the answer itself is correctly withheld | Make the R readiness probe check the repository mode |
+| 7 | **Policy Admin panel is read-refused.** No admin authorizer is bound. | Source policies cannot be viewed or edited in the UI | Tiemac decides which platform role administers Workbench policy; then bind it |
+| 8 | **Approval and sign-off questions (such as Q099) are always withheld.** | By design: the Workbench cannot approve plant changes | A governed action plane, outside this evidence workbench |
+| 9 | **Document coverage.** Tested on synthetic manuals; OCR for scanned PDFs is optional and not deployed; documents attached to individual module shells were not covered. | Retrieval scores are not calibrated for real manuals | Re-run `services/rag-ingest/evaluate_retrieval.py` on approved manuals; enable OCR if scanned manuals matter |
+| 10 | **Squash merge.** `georgia-tech/production` history is not an ancestor of `main`. | Merging that branch again would re-apply old commits | Start new work from `main` |
+| 11 | **Credential literals in existing platform compose files** (pre-existing, outside Track 1, unchanged by the merge), including the LLM token the root compose passes to ws-a and ws-c. | The extended secret scan reports 39 matches; the LLM token used by the Workbench is readable by anyone with repository access | Platform owner moves them to secret variables and rotates them |
+| 12 | **The model declines questions the evidence does not plainly answer, and the decline is labelled as a document miss.** The answer prompt lets the LLM reply `NOT_COVERED` when no evidence relates to the question; the Workbench then withholds the answer after 2 to 3 seconds with the gap `R_NO_MATCH` and "upload or approve the relevant document", even when documents were not selected (`_not_covered_answer` in `backend/app/rag/agentic_storygame.py`). The model uses that reply when the question assumes something the evidence contradicts: with the same evidence, *Why is throughput down…?* (Q011) was declined in 5 of 8 direct calls when Descriptive AI reported a stable trend, and in 0 of 8 when it reported a decreasing one. Sampling is random, so the same question can be answered on the next try. The model also sometimes appends a bare `NOT_COVERED` line to a real answer, which stays in the text (only `[NOT_COVERED]` is removed). | On 8 Dec on the local stack: Q011 withheld in about 1 of 4 Workbench runs, Q012 1 of 4, Q008 2 of 4. On the platform, Q011 will be withheld often whenever throughput is not actually down, with a misleading R gap | Give the declined case its own gap code without a source; tell the model to say so, with citations, when the evidence contradicts the question instead of replying `NOT_COVERED`; strip a trailing bare `NOT_COVERED` line |
 | 13 | **Development toolchain advisories** (Vite, esbuild) need a major version upgrade. | None at runtime: they do not ship in the UI image | Schedule the upgrade separately |
 
 ## 2. Next steps
 
 | Order | Step | Suggested owner | Size |
 |---|---|---|---|
-| 1 | Set the release label and redeploy | Marek | Minutes |
-| 2 | Give a test account access and run the platform smoke checklist | Marek with a developer | 1 hour |
-| 3 | Decide on the document store and containers; deploy them on the internal network | Tiemac platform | 1 to 2 days |
-| 4 | Confirm the complete document listing is live on `api.tiemac.com`; Tenant Admins approve manuals for each vCPPS | Zayn; tenant admins | Hours |
-| 5 | Ingest the approved manuals, turn on document search, re-run the retrieval evaluation | Next developer | 1 day |
-| 6 | Switch replay to the approved store | Next developer | Hours |
-| 7 | Train and mount validated model files | Data owner with a developer | Days |
-| 8 | Fix the Documents tile readiness | Next developer | Hours |
-| 9 | Decide how ERP questions are handled without ERP | Tiemac product owner | Decision |
+| 1 | Run the platform smoke checklist with an approved account | Team or Tiemac developer | 1 hour |
+| 2 | Decide on the document store and containers; deploy them on the internal network | Tiemac platform | 1 to 2 days |
+| 3 | Confirm the complete document listing is live on `api.tiemac.com`; Tenant Admins approve manuals for each vCPPS | Zayn; tenant admins | Hours |
+| 4 | Ingest the approved manuals, turn on document search, re-run the retrieval evaluation | Next developer | 1 day |
+| 5 | Switch replay to the approved store | Next developer | Hours |
+| 6 | Train and mount validated model files | Data owner with a developer | Days |
+| 7 | Fix the Documents tile readiness | Next developer | Hours |
+| 8 | Decide how ERP questions are handled without ERP | Tiemac product owner | Decision |
+| 9 | Separate the model's "not covered" reply from document misses and handle questions whose premise the evidence contradicts (limitation 12) | Next developer | Hours |
 
 Developer details for each step are in [DEVELOPER_NOTES.md](DEVELOPER_NOTES.md) and the repository runbook [OPERATIONS.md](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/blob/954c7b34ad44692dcfd3665b9a3f43d5d2608da7/services/five-source-workbench/docs/OPERATIONS.md).
 
@@ -44,6 +44,7 @@ Developer details for each step are in [DEVELOPER_NOTES.md](DEVELOPER_NOTES.md) 
 
 | Date | Decision | Effect on the build |
 |---|---|---|
+| 8 Dec 2026 | Release label set at every deploy (`track1-<UTC commit date>-<short commit>`, can be pinned in the server `.env`); the gateway resolves ws-a, ws-b and ws-c at request time and is checked after each deploy (MR !73 and !74, Marek). Platform UI access is through accounts created on client.tiemac.com and approved by Tiemac | `/intelligence/health` names the deployed commit; no stale gateway routes after a redeploy |
 | 7 Dec 2026 | MR !71 merged into `main` (squash) and deployed; Five-Source Workbench tab visible to all users; ws-b startup switches left unset; review notes kept in `main`; MR !14 closed (Marek) | Current production state |
 | 4 Dec 2026 | ERP will not be connected; merge `georgia-tech/production` into `main` | E stays off; release through `main` |
 | 23 Nov 2026 | Document AI-approval API live on `api.tiemac.com` (Zayn) | Live document source reads the approval; Workbench writes it back as the signed-in Tenant Admin |

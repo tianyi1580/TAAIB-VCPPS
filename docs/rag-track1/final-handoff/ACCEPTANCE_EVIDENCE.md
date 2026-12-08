@@ -1,14 +1,14 @@
 # Acceptance evidence: Track 1 criteria
 
-Georgia Tech Team 6347 · release `main` `954c7b3` · 7 December 2026
+Georgia Tech Team 6347 · release `main` `954c7b3`, running as `adfca2b` · updated 8 December 2026
 
-Of the eight Track 1 acceptance criteria (Kickoff p.80), all eight have test evidence from the release code, and criterion 1 is shown on the platform. Criteria 2 to 6 and 8 were shown on a local stack built from the release tree with synthetic plant data; the platform walkthrough and smoke checklist are still to be run, because our test account is refused by the platform's subscription check (asked Marek on 7 Dec). Criterion 7 is not met: ERP will not be connected, by Tiemac's decision of 4 Dec. Documents (criteria 5 and 6) are switched off in production until a document store is approved.
+Of the eight Track 1 acceptance criteria (Kickoff p.80), all eight have test evidence from the release code, and criterion 1 is shown on the platform. Criteria 2 to 6 and 8 were shown on a local stack built from the release tree with synthetic plant data; the platform walkthrough and smoke checklist are still to be run. Our first account was refused by the platform's subscription check; platform accounts must be created on client.tiemac.com and approved by Tiemac, and a team account was approved on 8 Dec. Criterion 7 is not met: ERP will not be connected, by Tiemac's decision of 4 Dec. Documents (criteria 5 and 6) are switched off in production until a document store is approved.
 
 ## 1. The eight criteria
 
 | # | Criterion (p.80) | Evidence required | What we hand over | Status |
 |---|---|---|---|---|
-| 1 | Deployment reflects reconciled repository state | Release hash + UI/API verification | `main` `954c7b3`, same tree as the tested branch `2545d7b`, which already contained `main` `390f545`. Deployed by pipeline 3162924324. Health and readiness checked on 7 Dec ([production check](evidence/production-check-2026-12-07.md)). | **Shown on the platform**, except the release label (still `unreleased`) and the UI check |
+| 1 | Deployment reflects reconciled repository state | Release hash + UI/API verification | `main` `954c7b3`, same tree as the tested branch `2545d7b`, which already contained `main` `390f545`. Deployed by pipeline 3162924324. Health and readiness checked on 7 Dec ([production check](evidence/production-check-2026-12-07.md)). Redeployed on 8 Dec as `adfca2b` with Tiemac's release label and gateway fixes; Workbench code unchanged. | **Shown on the platform** (release label `track1-2026.12.08-adfca2be`), except the UI check |
 | 2 | Selected vCPPS context is visible and propagated | UI + API request evidence | Context header in the Workbench (tenant, site, plant, vCPPS, AAS, time window from the session and the saved run); every request carries that context and is checked against the user's vCPPS membership ([API examples](evidence/api-examples/)) | **Shown locally** with production settings; platform walkthrough pending |
 | 3 | Plant Hierarchy uses current AAS hierarchy | Tree/API payload comparison | Source A reads ws-a's plant hierarchy v2 and vCPPS context, the platform's current hierarchy; machines show as "Name (ID)" where the platform data carries a name. Release check passed for the hierarchy payload and names. | **Shown locally**; tree-versus-payload comparison on the platform pending |
 | 4 | Descriptive AI + GRASP pipelines maintained and working; throughput KPI from MongoDB | API response + source metadata | Source D reads the user's saved run without starting a computation, with provenance and freshness on each item. Throughput comes from the TimescaleDB machine counters of the window and, when those give no valid signal, from MongoDB `vcpps_states`; the card names which, with unit, window and time; an empty window reads "No data". GRASP reports "unavailable" instead of made-up candidates when its inputs are missing. Model trainer passes 15 of 15 input checks. | **Shown locally**; no validated model files, so anomaly and maintenance read "unavailable" |
@@ -24,7 +24,9 @@ Of the eight Track 1 acceptance criteria (Kickoff p.80), all eight have test evi
 - **Reconciled state.** `georgia-tech/production` was merged with `main` `390f545` on 6 Dec without conflicts (`9bdecc5`); MR !71 merged it into `main` on 7 Dec. `git diff 954c7b3 2545d7b` is empty: production runs exactly the tree that was tested.
 - **Pipeline.** [3162924324](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3162924324): five test jobs, then the three deploy jobs, all passed.
 - **API.** On 7 Dec `/intelligence/health` answered `status: ok` and `/intelligence/ready` answered `ready`, with ws-b and ws-c ready and telemetry on TimescaleDB ([production check](evidence/production-check-2026-12-07.md)).
-- **Open:** the release label (`release_version` is `unreleased`) and the UI check.
+- **Redeploy, 8 Dec.** Tiemac's MR !73 sets the release label at every deploy and MR !74 makes the gateway follow recreated containers. [Pipeline 3168468934](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3168468934) deployed `main` `adfca2b` with the same test results; its post-deploy gateway check got HTTP 200 from `/intelligence/health`, `/intelligence/ready` and the ws-b and ws-c readiness endpoints. `git diff 954c7b3 adfca2b` touches only the CI deploy job, the root compose (release label variable), the gateway template and a backup-host script with its notes.
+- **Release label.** `track1-2026.12.08-adfca2be` (`track1-<UTC commit date>-<short commit>`) according to the deploy log; `/intelligence/health` reports the label of each deploy (Marek, 8 Dec).
+- **Open:** the UI check.
 
 ### 2. Selected-vCPPS context
 
@@ -73,7 +75,7 @@ Of the eight Track 1 acceptance criteria (Kickoff p.80), all eight have test evi
 
 ## 3. Platform smoke checklist
 
-To be run on https://intelligence.tiemac.com with a Tenant Admin and a normal user, once our account passes the subscription check or Tiemac names a test account. Each row records date, account role, vCPPS, correlation ID and a screenshot.
+To be run on https://intelligence.tiemac.com with a Tenant Admin and a normal user, with accounts created on client.tiemac.com and approved by Tiemac. Each row records date, account role, vCPPS, correlation ID and a screenshot.
 
 | Check | Expected | Result |
 |---|---|---|
@@ -87,7 +89,7 @@ To be run on https://intelligence.tiemac.com with a Tenant Admin and a normal us
 | Workbench Q001 (manual) | Withheld: document source unavailable | Pending |
 | Workbench Q010 (ERP) | Withheld: ERP source not bound | Pending |
 | Replay | Own correlation ID → record; unknown ID → not found | Pending |
-| Health | `status: ok`; release label once set | Passed on 7 Dec, label `unreleased` |
+| Health | `status: ok`; release label of the deployed commit | `status: ok` on 7 Dec; label `track1-2026.12.08-adfca2be` since the 8 Dec deploy |
 
 ## 4. Seed definition of done (handoff guide §10)
 
@@ -110,7 +112,7 @@ To be run on https://intelligence.tiemac.com with a Tenant Admin and a normal us
 
 ## 5. Test results on the release tree
 
-GitLab CI runs five jobs on every push: backend and RAG tests, Workbench question matrix, frontend tests and build, dependency scan (allowed to fail), secret scan. Results of [pipeline 3162924324](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3162924324) on `954c7b3`, the same as our local runs on `2545d7b`:
+GitLab CI runs five jobs on every push: backend and RAG tests, Workbench question matrix, frontend tests and build, dependency scan (allowed to fail), secret scan. Results of [pipeline 3162924324](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3162924324) on `954c7b3`, the same as our local runs on `2545d7b` and as [pipeline 3168468934](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3168468934) on `adfca2b`:
 
 | Area | Result |
 |---|---|

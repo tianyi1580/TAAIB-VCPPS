@@ -1,0 +1,21 @@
+# Optional overlay, used by `./local.sh up --production-settings`. Plain `./local.sh up` switches back.
+# Gives ws-b, ws-c and ws-d-rag exactly the environment that the root docker-compose.yml of `main` gives them on the
+# web server: ws-b only WS_D_BASE_URL, ws-c only the LLM settings, ws-d-rag nothing. The effects are the production ones:
+# document search is off (RAG_REPOSITORY falls back to mock, so questions that need R are withheld), the ws-b startup
+# switches are off, and the evidence budgets are the code defaults. Stand-ins, synthetic data and ws-a stay local.
+# Needs Docker Compose 2.24 or later (for !reset and !override).
+services:
+  ws-b:
+    env_file: !reset []
+    environment: !override
+      WS_D_BASE_URL: http://ws-d-rag:9000
+  ws-c:
+    env_file: !reset []
+    environment: !override
+      LLM_API_URL: ${LLM_API_URL:?started through local.sh}
+      LLM_API_TOKEN: ${LLM_API_TOKEN:?started through local.sh}
+      LLM_TIMEOUT_SECONDS: "120"
+      LLM_VERIFY_TLS: "true"
+  ws-d-rag:
+    env_file: !reset []
+    environment: !override {}

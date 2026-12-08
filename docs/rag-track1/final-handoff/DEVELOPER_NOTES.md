@@ -29,13 +29,13 @@ No value below is a secret except where marked; secrets come from the platform's
 
 | Service | Setting | Default | Purpose |
 |---|---|---|---|
-| ws-a | `TAAIB_RELEASE_VERSION` | `unreleased` | Release label in `/intelligence/health` |
+| ws-a | `TAAIB_RELEASE_VERSION` | `unreleased` | Release label in `/intelligence/health`. The deploy job sets it to `track1-<UTC commit date>-<short commit>` unless the server `.env` pins a value (MR !73) |
 | ws-a | `TAAIB_MODELS_LIVE_DIR` | `/app/models/live` | Folder of Descriptive AI model files |
 | ws-a | `TELEMETRY_EVIDENCE_MAX_AGE_SECONDS` | 300 | When telemetry counts as stale |
 | ws-b | `WS_C_BASE_URL`, `WS_A_BASE_URL` | internal service URLs | Where ws-b sends plan, execute and identity checks |
 | ws-b | `WS_C_QUERY_TIMEOUT_SECONDS` | 240 | How long ws-b waits for an answer |
 | ws-b | `TAAIB_WORKBENCH_ENVIRONMENT`, `TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `…_REQUIRE_CONTEXT_AUTHORIZER`, `…_VERIFY_TLS` | unset | With `production`, ws-b refuses to start unless the three switches are `true`. Left unset in production by decision of 7 Dec; access checks run regardless |
-| ws-b, ws-c | `TAAIB_RELEASE_VERSION` | `unreleased` | Release label in their `/health` |
+| ws-b, ws-c | `TAAIB_RELEASE_VERSION` | `unreleased` | Release label in their `/health`; set by the deploy job as for ws-a |
 | ws-b | `TAAIB_WORKBENCH_RELEASE_VERSION` | `seed-v1.0.0` | Release label in Workbench status and replay |
 | ws-b, ws-c | `TAAIB_WORKBENCH_AUDIT_STORE` (`memory` or `mongo`), `TAAIB_WORKBENCH_MONGO_URI` (secret), `TAAIB_WORKBENCH_MONGO_DATABASE` | `memory` | Where replay and evidence handles are kept |
 | ws-c | `LLM_API_URL`, `LLM_API_TOKEN` (secret), `LLM_TIMEOUT_SECONDS`, `LLM_MAX_TOKENS`, `LLM_VERIFY_TLS` | timeout 180 (120 in root compose) | LLM call |
@@ -78,7 +78,7 @@ The full list, including the isolation, failure and readiness scripts, is in [`s
 
 **Run the whole stack locally** with [local-env/](local-env/): UI and ws-a to ws-d built from your checkout, synthetic plant data, documents on.
 
-**Deploy** only through `main`: an MR into `main`, reviewed and merged by Tiemac, then the normal pipeline.
+**Deploy** only through `main`: an MR into `main`, reviewed and merged by Tiemac, then the normal pipeline. Since MR !74 the deploy job restarts the Intelligence gateway after the containers are up and fails if `/intelligence/health`, `/intelligence/ready` or the ws-b and ws-c readiness endpoints do not answer 200.
 
 ## 4. Conventions to keep
 
@@ -93,4 +93,4 @@ The full list, including the isolation, failure and readiness scripts, is in [`s
 
 ## 5. Where to continue
 
-The ordered next steps, with suggested owners, are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) §2. The first developer task is document search in production (steps 3 to 5): the code, ingestion pipeline, proposed compose services (`scripts/track1-review/compose.proposed.yml`) and database bootstrap (`scripts/track1-review/bootstrap-knowledge.js`) are ready and wait for Tiemac's approval of the store.
+The ordered next steps, with suggested owners, are in [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) §2. The first developer task is document search in production (steps 2 to 4): the code, ingestion pipeline, proposed compose services (`scripts/track1-review/compose.proposed.yml`) and database bootstrap (`scripts/track1-review/bootstrap-knowledge.js`) are ready and wait for Tiemac's approval of the store.

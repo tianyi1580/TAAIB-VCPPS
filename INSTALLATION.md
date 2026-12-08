@@ -1,6 +1,6 @@
 # Installation guide — Intelligence Layer 1.0
 
-This guide installs the Five-Source Workbench on a developer machine using this branch's source and local-environment scripts. It also identifies requirements for an authorized Tiemac platform deployment. Read the [release notes and known issues](README.md) first.
+This guide installs the Five-Source Workbench on a developer machine using this branch's source and local-environment scripts. It also identifies requirements for an authorized Tiemac platform deployment. Read the [release notes and known issues](README.md) first. The [final detailed design](docs/Detailed_Design_v2.pdf) describes the architecture and data flows.
 
 ## Choose a path
 
@@ -35,7 +35,7 @@ cd TAAIB-vCPPS-release
 git rev-parse HEAD
 ```
 
-Record the commit. This branch combines GitLab `main` `adfca2b` application source with the latest team documentation and these guides. Source folders are directly browsable. Do not switch to the older GitHub `main` to follow this guide.
+Record the commit. This branch combines GitLab `main` `adfca2b` application source with GitHub `docs` `352eb01`, the final design PDF and these guides. The current handoff ZIP is included alongside matching extracted files for the commands below. Source folders are directly browsable. Do not switch to the older GitHub `main` to follow this guide.
 
 ## 2. Configure local paths and data
 
@@ -120,7 +120,9 @@ curl -fsS http://127.0.0.1:8088/intelligence/ready
 | Descriptive AI | Open Dashboard first, then ask a throughput question in the UI. Inspect A/T/D evidence/provenance; terminal questions can lack dashboard-computed D outputs. |
 | ERP | Visible unbound/unavailable E gap and a withheld answer. No live ERP access is expected. |
 
-The handoff reports the line checks passing on December 7 with release-tree code. Model wording varies: check scope, references and gaps. Record your own commit/results and correlation IDs.
+For a combined pre-flight check, run `./local.sh check` after setup or refresh. Inspect its PASS, WARN and FAIL results; without an optional model it can warn that only quoted evidence is available.
+
+The updated handoff reports a fresh synthetic installation and checks on December 8: 15/15 in local mode and 14/14 with production settings. Model wording varies: check scope, references and gaps. Record your own commit/results and correlation IDs.
 
 ## Normal use, restart and uninstall
 
@@ -129,6 +131,8 @@ From the same `local-env` directory:
 | Command | Purpose |
 | --- | --- |
 | `./local.sh up` | Start the existing environment; export optional model settings again in a new shell. |
+| `./local.sh up --production-settings` | Use the platform's ws-b/ws-c/ws-d settings with synthetic local services; documents are off. `./local.sh up` returns to local settings. |
+| `./local.sh check` | Check source results, scope and replay for the current mode after setup/refresh. |
 | `./local.sh refresh` | Refresh telemetry/saved run within an hour before a demo; local freshness allowance is 3,600 seconds. |
 | `./local.sh ask 'question' line-01` | Inspect a response from the terminal. |
 | `./local.sh logs ws-c` | Last service logs; also accepts `ws-a`, `ws-b`, `ws-d-rag`, `gateway`. |
@@ -147,6 +151,7 @@ To update, preserve configuration, stop this local stack, run `git pull --ff-onl
 | Wrong `TAAIB_REPO` / `no .env yet` | Complete step 2 with an absolute checkout path. The launcher's default `$HOME/TAAIB-vCPPS` may not be yours. |
 | Port allocated | Check existing services. Coordinate before stopping another demo. `LOCAL_PORT` changes UI only; store port changes need consistent Compose edits. |
 | Retrieval/indexing fails | Inspect setup output, `./local.sh logs ws-d-rag`, and store health/model-download access. One scanned-PDF failure is expected; failure of all manuals is not. Fix the dependency and rerun setup. |
+| `R_NO_MATCH` when R was not selected / bare `NOT_COVERED` in the answer | Known model-decline labeling issue. Inspect the evidence, rephrase a question whose premise it contradicts, and consult the [limitations](docs/rag-track1/final-handoff/KNOWN_LIMITATIONS.md). |
 | `LLM_UNAVAILABLE`, withheld answer, initial 500 | Expected degraded mode without a model. If configured, verify endpoint/credential with its owner and inspect ws-c logs without sharing tokens. |
 | Stale telemetry / missing run | `./local.sh refresh`; open the dashboard and select the new run. |
 | D has no data | Open Dashboard and wait; ask in that UI context. Validated anomaly/maintenance models remain unavailable until supplied. |
@@ -177,11 +182,11 @@ Identify target commit/images, previous known-good release, host owners, private
 
 | Area | Owner configuration/verification |
 | --- | --- |
-| Identity/scope | Trusted ingress and ws-a membership checks. Review `TAAIB_WORKBENCH_ENVIRONMENT=production` and explicitly enable `TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER`, `TAAIB_WORKBENCH_VERIFY_TLS`. The December 7 handoff reports those startup switches unset in that deployment; changes belong in platform review. |
+| Identity/scope | Trusted ingress and ws-a membership checks. Review `TAAIB_WORKBENCH_ENVIRONMENT=production` and explicitly enable `TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY`, `TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER`, `TAAIB_WORKBENCH_VERIFY_TLS`. The handoff records a platform decision to leave those startup switches unset; the access checks still run. Changes belong in platform review. |
 | API/model | Approved endpoints/server keys, valid TLS, `LLM_API_URL`/`LLM_API_TOKEN`, telemetry connection and reviewed files under `TAAIB_MODELS_LIVE_DIR`. Repository literals are not approved secrets. |
 | Documents | Approved knowledge Mongo database outside plant `vcpps`, `MONGO_URI`, `MONGO_DB_NAME`, Qdrant/embeddings and PDFs. Enable `RAG_REPOSITORY=qdrant` only after services, scoped ingest and approvals are verified. Root CI does not provision these automatically. |
-| Replay | Memory default is 24 hours/restart-volatile. Optional `TAAIB_WORKBENCH_AUDIT_STORE=mongo` needs approved URI/database, retention and restore checks. |
+| Replay | Memory default is 24 hours/restart-volatile. Optional `TAAIB_WORKBENCH_AUDIT_STORE=mongo` needs approved URI/database, retention and restore checks. The current replay endpoint still depends on the in-memory job; selecting Mongo alone does not make it survive a restart. |
 | ERP | Keep `TAAIB_ERP_ENABLED=false` under the recorded decision. Future activation requires the [Source-5 runbook](services/five-source-workbench/docs/ERP_SOURCE5.md), effective policy, server mappings/keys and callback acceptance. |
-| Release identity | December 8 CI sets `TAAIB_RELEASE_VERSION` from a server setting or deployed commit; check health on ws-a/ws-b/ws-c. Also check `TAAIB_WORKBENCH_RELEASE_VERSION` in Workbench status/replay. |
+| Release identity | December 8 CI sets `TAAIB_RELEASE_VERSION` from a server setting or deployed commit; the handoff reports `track1-2026.12.08-adfca2be`. Check health on ws-a/ws-b/ws-c. Also check `TAAIB_WORKBENCH_RELEASE_VERSION` in Workbench status/replay. |
 
 After an authorized rollout, verify health/readiness **and** the signed-in [platform smoke checklist](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md#3-platform-smoke-checklist): authentication, subscriptions, navigation, AAS, dashboard/saved runs, legacy GenAI, Workbench scope/citations/failures and replay. Unavailable documents/ERP are not live acceptance. Roll back with reviewed images/configuration while preserving document governance; do not delete source data to undo an application release.

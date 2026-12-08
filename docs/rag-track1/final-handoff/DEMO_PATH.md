@@ -1,12 +1,14 @@
 # Demo path: selected-vCPPS isolation
 
-Georgia Tech Team 6347 · release `main` `954c7b3` · 7 December 2026
+Georgia Tech Team 6347 · release `main` `954c7b3`, running as `adfca2b` · updated 8 December 2026
 
 The walkthrough shows that every Workbench answer is built only from the selected vCPPS's evidence, that another tenant's vCPPS is refused, and that each answer can be replayed by its correlation ID. Part A runs on the platform with the production settings (AAS, telemetry and Descriptive AI on). Part B runs on the local stack in [local-env/](local-env/), where documents are on too. Each step lists what you should see.
 
 ## Part A: on the platform (about 10 minutes)
 
-Needs a platform account with an active subscription and at least two vCPPS in its tenant, each with a saved Guided Workflow run.
+Needs a platform account created on client.tiemac.com and approved by Tiemac, with an active subscription and at least two vCPPS in its tenant, each with a saved Guided Workflow run.
+
+Without such an account, run Part A on the local stack instead: `./local.sh up --production-settings`, `./local.sh refresh`, then use **Synthetic Line 01 (demo)** and **Line 02** as the two vCPPS. ws-b, ws-c and ws-d-rag then run with the platform's settings. On 8 Dec 2026, steps 2, 3, 5, 6 and 7 gave the results below in the browser on synthetic data, and `./local.sh check` confirmed the cross-tenant refusal and replay of steps 10 to 12. With the local stand-ins the context header reads Site, Plant and AAS path "Not available". See [local-env/README.md](local-env/README.md#two-modes).
 
 | Step | Action | Expected |
 |---|---|---|

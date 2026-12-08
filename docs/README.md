@@ -12,6 +12,12 @@ This documentation suite captures all established architecture, data contracts, 
 
 ---
 
+## Customer release documents
+
+- [Release 1.0 notes](../README.md)
+- [Installation guide](../INSTALLATION.md)
+- [Final Detailed Design v2 (PDF)](Detailed_Design_v2.pdf)
+
 ## Documentation Index
 
 | Document | Purpose & Key Topics |

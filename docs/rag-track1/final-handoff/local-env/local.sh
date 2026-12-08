@@ -2,8 +2,10 @@
 # Local environment for the Track 1 Intelligence Layer (Five-Source Workbench). See README.md.
 #   ./local.sh setup     first run: stores, synthetic plant data, documents, build and start (10-20 min)
 #   ./local.sh up        start everything (add --build after pulling new code)
+#   ./local.sh up --production-settings   same, but ws-b, ws-c and ws-d-rag get the platform's settings (documents off)
 #   ./local.sh refresh   fresh telemetry and a new saved run; run within the hour before a demo
 #   ./local.sh ask "question" [line-01|line-02|line-03]
+#   ./local.sh check     pre-flight check before a demo: PASS / WARN / FAIL per item (about 3 minutes)
 #   ./local.sh status | logs [service] | down | reset
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,8 +34,20 @@ load_llm() {
   export LLM_API_URL LLM_API_TOKEN
 }
 
+APP_EXTRA=()
 rag()  { "${DC[@]}" -p "$RAG_PROJECT" -f "$TAAIB_REPO/intelligence/docker-compose.rag-local.yml" "$@"; }
-app()  { "${DC[@]}" -p "$APP_PROJECT" -f "$TAAIB_REPO/intelligence/docker-compose.intelligence.yml" -f "$HERE/compose.local.yml" "$@"; }
+app()  { "${DC[@]}" -p "$APP_PROJECT" -f "$TAAIB_REPO/intelligence/docker-compose.intelligence.yml" -f "$HERE/compose.local.yml" ${APP_EXTRA[@]+"${APP_EXTRA[@]}"} "$@"; }
+
+reload_proxies() {
+  # nginx looks service addresses up once at start; reload so that recreated services are reached at their new address.
+  app exec -T gateway nginx -s reload >/dev/null 2>&1 || true
+  app exec -T auth-proxy nginx -s reload >/dev/null 2>&1 || true
+}
+
+current_mode() {
+  # Production settings leave RAG_REPOSITORY unset on ws-d-rag (document search off).
+  if app exec -T ws-d-rag printenv RAG_REPOSITORY >/dev/null 2>&1; then echo local; else echo production; fi
+}
 
 write_generated() {
   mkdir -p "$HERE/.generated"
@@ -116,19 +130,29 @@ case "$cmd" in
     echo "== application services (first build takes several minutes)"
     app up -d --build --wait timescale
     app up -d --build
+    reload_proxies
     wait_ready
     refresh
     echo; echo "Open http://127.0.0.1:$LOCAL_PORT/intelligence/";;
   up)
     load_env; load_llm; write_generated
+    if [ "${1:-}" = "--production-settings" ]; then shift; APP_EXTRA=(-f "$HERE/compose.production-settings.yml"); fi
     rag up -d --wait mongo qdrant embeddings
     app up -d "$@"
+    reload_proxies
     wait_ready
+    if [ "$(current_mode)" = production ]; then
+      echo "Mode: production settings for ws-b, ws-c and ws-d-rag (document search off). Back to local settings: ./local.sh up"
+    else
+      echo "Mode: local settings (document search on). Platform behaviour: ./local.sh up --production-settings"
+    fi
     echo "Open http://127.0.0.1:$LOCAL_PORT/intelligence/  (run ./local.sh refresh within the hour before a demo)";;
+  check) load_env; load_llm; [ -f "$HERE/run-context.json" ] || die "run ./local.sh refresh first"
+         python3 "$HERE/tools/check.py" "$(current_mode)" "$HERE/run-context.json";;
   refresh) load_env; load_llm; refresh;;
   ask) load_env; [ -f "$HERE/run-context.json" ] || die "run ./local.sh refresh first"
        python3 "$HERE/tools/ask.py" "$1" "${2:-line-01}" "$(cat "$HERE/run-context.json")";;
-  status) load_env; load_llm; rag ps; app ps;;
+  status) load_env; load_llm; rag ps; app ps; echo "Mode: $(current_mode) settings";;
   logs) load_env; load_llm; app logs --tail 100 "$@";;
   down) load_env; load_llm; app stop; rag stop;;
   reset)

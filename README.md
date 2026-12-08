@@ -4,7 +4,7 @@
 
 The Five-Source Workbench helps an operator ask questions about a selected virtual cyber-physical production system (vCPPS), inspect the evidence and understand why an answer is withheld. It extends Tiemac's existing Intelligence Layer, Guided Workflow and Agentic modules. Recommendations are advisory; the Workbench does not approve or execute plant-control changes.
 
-**Start here:** [Installation guide](INSTALLATION.md) · [Source code](backend/) · [Workbench UI](frontend/src/modules/five-source-workbench/) · [Customer handoff](docs/rag-track1/final-handoff/README.md) · [Platform documentation](docs/README.md)
+**Start here:** [Installation guide](INSTALLATION.md) · [Final detailed design (PDF)](docs/Detailed_Design_v2.pdf) · [Source code](backend/) · [Workbench UI](frontend/src/modules/five-source-workbench/) · [Customer handoff](docs/rag-track1/final-handoff/README.md) · [Platform documentation](docs/README.md)
 
 ## Release identity and delivery status
 
@@ -14,12 +14,13 @@ Version **1.0** identifies the team's first customer handoff of the Five-Source 
 | --- | --- |
 | Application source in this branch | GitLab `main` **`adfca2be34f605aa1f344ddab5febd6b297f6176`**, fetched December 8; includes the December 7 Workbench merge and December 8 platform fixes |
 | Team integration baseline | GitLab `georgia-tech/production` **`2545d7b057537506764f59e42a051526919e4c7c`**; mirrored to the same GitHub branch |
-| Documentation baseline | GitHub `docs` **`c1374437fc20013cdb3dbf218807db9cd9ae7225`**, preserved in this branch |
-| Reported deployment | [MR !71](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/merge_requests/71), `954c7b3`, deployed December 7 by [pipeline 3162924324](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3162924324), according to the [dated handoff evidence](docs/rag-track1/final-handoff/evidence/production-check-2026-12-07.md) |
+| Documentation baseline | GitHub `docs` **`352eb01f696951e6ed872646734a9a2ee75c0d3c`**; current handoff ZIP and matching extracted files are included |
+| Final detailed design | [Detailed Design v2 (PDF)](docs/Detailed_Design_v2.pdf), the team's final 50-page document |
+| Reported deployment | `adfca2b`, deployed December 8 by [pipeline 3168468934](https://gitlab.com/tiemac1/TAAIB-vCPPS/-/pipelines/3168468934), following the December 7 Workbench release; see the [updated handoff evidence](docs/rag-track1/final-handoff/evidence/production-check-2026-12-07.md) |
 | User entry point | [Intelligence Layer](https://intelligence.tiemac.com/intelligence/), **Five-Source Workbench** tab; Keycloak sign-in and an active subscription are required |
-| Verification limit | December 7 health/readiness checks passed, but the team account received `Forbidden` on the application. The platform UI smoke checklist remains pending. No fresh December 8 deployment/live acceptance check is claimed here. |
+| Verification limit | The handoff reports passing December 8 deploy/readiness checks and approval of a team account. The signed-in platform smoke checklist remains pending. These are the team's reported results; this documentation update did not repeat the deployment or hosted walkthrough. |
 
-The December 7 application tree equals integration `2545d7b`. Later `main` changes touch CI, release labeling, gateway routing and backup-host tooling; their presence in this branch does not prove which revision is running. Health reported `unreleased` on December 7. December 8 CI now wires `TAAIB_RELEASE_VERSION` from server configuration or the deployed commit; verify the actual response rather than treating this document's version as a runtime measurement.
+The December 7 application tree equals integration `2545d7b`. The December 8 deployment adds CI, release-label, gateway-routing and backup-host fixes without changing Workbench application code. The updated handoff reports health label `track1-2026.12.08-adfca2be`. Workbench status has a separate label, so check both when identifying a running installation.
 
 ## New features in 1.0
 
@@ -72,24 +73,27 @@ These are Tiemac/platform changes in the synchronized source, not additional Tea
 | **Document search is off in reported production.** No approved knowledge store, Qdrant or embedding deployment is established. | Manual-dependent/mixed-source answers are withheld. Tiemac must approve placement, deploy internal services, ingest approved manuals and enable `RAG_REPOSITORY=qdrant`. Synthetic local retrieval is available. |
 | **ERP is disconnected.** The recorded December 4 client decision leaves it off. | E-dependent questions are withheld. Full five-source live coverage is not delivered. Future activation needs a reviewed binding/key, effective policy and callback verification. |
 | **Documents can say READY while search returns 503 in mock mode.** | The health probe overstates retrieval readiness; inspect query traces/gaps. A repository-aware readiness check is still needed. |
-| **Platform UI acceptance is incomplete.** | Account subscription denial blocks the walkthrough. Tiemac must provide an entitled account, then run the [platform smoke checklist](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md#3-platform-smoke-checklist). Do not bypass the gate. |
-| **Replay/callback status is not restart-safe by default.** | Memory records are lost on restart; an unknown/lost ID returns 404, an authorized expired retained record can return 410. Optional Mongo persistence needs approved placement, retention and backup verification. No durable callback outbox is provided. |
+| **Platform UI acceptance is incomplete.** | The first account was denied access; the updated handoff reports a team account approved on December 8. The [platform smoke checklist](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md#3-platform-smoke-checklist) still needs to be completed with approved accounts. |
+| **Replay/callback status is not restart-safe.** | Memory records are lost on restart; an unknown/lost ID returns 404, an authorized expired retained record can return 410. An optional Mongo component can save replay objects, but the current replay endpoint still needs the in-memory job. Storage approval and endpoint integration are needed for restart-safe replay. No durable callback outbox is provided. |
 | **No validated plant-trained model artifacts are supplied.** | Anomaly/maintenance can be unavailable; runtime forecasts are unvalidated. Approved data, reviewed backtests and model placement are needed. |
 | **Policy Admin has no bound admin authorizer.** | Policy viewing/editing is refused until the owner defines/binds the authorized role. |
 | **Retrieval quality is measured on synthetic manuals.** | Real-manual recall, scanned-PDF coverage and individual module-shell attachment coverage are not accepted. Evaluate approved manuals and decide whether to enable OCR. |
 | **Approval/sign-off questions are withheld.** | Workbench cannot approve plant changes; human review and authorized platform actions remain necessary. |
-| **Health and Workbench release labels may differ.** | CI now wires the service label; Workbench also uses `TAAIB_WORKBENCH_RELEASE_VERSION` (default `seed-v1.0.0`). Verify both against the deployed commit. |
+| **A model decline can be mislabeled as a document miss.** | The updated handoff reports `R_NO_MATCH` even when documents were not selected, especially when the question assumes something the evidence contradicts. A bare `NOT_COVERED` line can also remain in an answer. Review the evidence and rephrase the question; a separate decline code and output cleanup are still needed. |
+| **Health and Workbench release labels may differ.** | The handoff reports health label `track1-2026.12.08-adfca2be`; Workbench also uses `TAAIB_WORKBENCH_RELEASE_VERSION` (default `seed-v1.0.0`). Verify both against the deployed commit. |
 | **Inherited credential literals and development-tool advisories remain.** | Platform owners must remove/rotate exposed literals and plan the Vite/esbuild upgrade. Do not use repository literals as supplied credentials. See the [dated security evidence](docs/rag-track1/final-handoff/evidence/security-notes.md) for audit limits. |
 
-The [December 7 limitations register](docs/rag-track1/final-handoff/KNOWN_LIMITATIONS.md) preserves handoff decisions and suggested owners. Its release-label row predates the December 8 CI fix; these notes provide the update without rewriting dated evidence.
+The [limitations register, updated December 8](docs/rag-track1/final-handoff/KNOWN_LIMITATIONS.md), records the remaining issues, decisions and suggested owners.
 
 ## Verification and reproduction
 
-The [handoff report](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md) reports results on `954c7b3` / integration `2545d7b`: backend 480, ws-b 129, Workbench library 113, ws-d 41 and embeddings 4 passed; ingestion 80 passed with 8 dependency/service skips; frontend 52 passed and built; legacy recorded comparisons 12/12; Director source selection 100/100. Different suites should not be presented as a single unique-test total.
+The [handoff report](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md) reports the same results on the December 7 release (`954c7b3` / integration `2545d7b`) and December 8 pipeline (`adfca2b`): backend 480, ws-b 129, Workbench library 113, ws-d 41 and embeddings 4 passed; ingestion 80 passed with 8 dependency/service skips; frontend 52 passed and built; legacy recorded comparisons 12/12; Director source selection 100/100. Different suites should not be presented as a single unique-test total.
 
 The synthetic 100-question execution report records **19 cited answers and 81 refusals**, with no model calls for the refusals. Its production-settings comparison predicts **88 withheld questions** with documents/ERP unavailable; this is a local harness result, not a production UI measurement. See the [matrix report](docs/rag-track1/final-handoff/evidence/question-matrix-report.md).
 
-These are attributed historical results. December 8 validation on this branch passed source parity, document links, shell syntax, execution of the documented local configuration block and Compose v2.39.4 parsing/exposure checks. Fresh offline checks passed the actual Director matrix (100/100) and recorded legacy responses (12/12), using Python 3.11 in an existing dependency image with this source mounted read-only and networking disabled. A Starlette/httpx deprecation warning remains. The full suite and a fresh end-to-end Docker installation were not rerun; earlier results are not relabeled as a new full-suite run on `adfca2b`. See [developer checks](INSTALLATION.md#developer-checks) to reproduce verification.
+The updated [local setup report](docs/rag-track1/final-handoff/local-env/README.md#checks-that-should-pass-on-every-machine) also records a fresh synthetic installation and pre-flight checks: 15/15 in local mode and 14/14 with production settings. These are reported team results, not new runs by this documentation update.
+
+December 8 validation on this branch passed source parity, document links, shell syntax, execution of the documented local configuration block and Compose v2.39.4 parsing/exposure checks. Fresh offline checks passed the actual Director matrix (100/100) and recorded legacy responses (12/12), using Python 3.11 in an existing dependency image with this source mounted read-only and networking disabled. A Starlette/httpx deprecation warning remains. The full suite and a fresh end-to-end Docker installation were not rerun; earlier results are not relabeled as a new full-suite run on `adfca2b`. See [developer checks](INSTALLATION.md#developer-checks) to reproduce verification.
 
 ## Installation, upgrades and support
 
@@ -106,4 +110,5 @@ Team 6347: **Bohan Zhang, Keyang (Niki) Lyu, Tianyi Ma and Usman Rashid**. Contr
 - [Customer handoff](docs/rag-track1/final-handoff/README.md): architecture, evidence and developer notes.
 - [Installation guide](INSTALLATION.md): separate from these release notes.
 - [Preserved platform deployment reference](PLATFORM_DEPLOYMENT.md): former root README; multi-host operator procedures, not the local first-run path.
-- The final detailed design PDF is maintained/submitted separately by its document owner. This change does not create or substitute a PDF.
+- [Final detailed design (PDF)](docs/Detailed_Design_v2.pdf): architecture, data design, interfaces, UI and technical appendices. This is the supplied final document, copied unchanged. Release notes describe the current delivery status and known limitations.
+- [Handoff ZIP](docs/rag-track1/Team6347_Track1_Final_Handoff.zip): current team package. Its matching extracted contents are also available under `docs/rag-track1/final-handoff/` so the installation commands and evidence links work directly from a clone.
