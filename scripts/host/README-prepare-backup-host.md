@@ -71,3 +71,21 @@ To delete the users and the directory tree after rollback, do that as a separate
 - Does not print secrets.
 - Does not open database ports.
 - Idempotent: safe to re-run.
+
+## v2 changes (2026-12-08): `/etc/ssh/sshd_config` side effect fixed
+
+v1 created `/etc/ssh/sshd_config` containing only the marked `Include /etc/ssh/sshd_config.d/*.conf` block. On openSUSE, the existence of `/etc/ssh/sshd_config` makes sshd **ignore** the vendor file `/usr/etc/ssh/sshd_config` (which already has that `Include` and `UsePAM yes`). sshd then ran on defaults with `UsePAM no` and password SSH logins broke on `.82`, `.83` and `.90` (log: `Could not get shadow information for <user>`). Key logins kept working, which hid the problem on `.82` / `.83`.
+
+v2 behaviour:
+
+- If `/etc/ssh/sshd_config` does not exist and the vendor file already `Include`s `sshd_config.d`, the script **never creates** `/etc/ssh/sshd_config` (the drop-in alone is enough).
+- If `/etc/ssh/sshd_config` consists **only of this script's own marker block** (the v1 leftover), it is removed after a backup copy `/etc/ssh/sshd_config.taaib-bak.<timestamp>`. `--dry-run` only reports it. `--rollback` removes it the same way instead of leaving an empty file.
+- If a real, admin-owned `/etc/ssh/sshd_config` exists without an `Include` of `sshd_config.d`, the marked `Include` block is inserted at the **top** of it (an `Include` after a `Match` block would only apply inside that block).
+- If the vendor file exists but does **not** `Include` `sshd_config.d` and `/etc/ssh/sshd_config` is absent, the script stops before changing anything instead of creating a file that would mask the vendor config.
+- `sshd -t` always runs before the reload. On failure the drop-in and `/etc/ssh/sshd_config` are restored to their state before the run, and sshd is not reloaded.
+- After the reload the script prints the effective `UsePAM` and `PasswordAuthentication` for user `developer` (`sshd -T -C user=developer,...`) before and after, and warns if `UsePAM` changed. `no -> yes` is expected when a v1 leftover is removed. Run as root for this check.
+- The backup-user `Match` blocks are unchanged (the drop-in header comment now says v2, so the drop-in is rewritten once on the next run).
+
+This script is not run by GitLab CI. It is only copied to the hosts and run by hand as root.
+
+To clean up a host by hand, the same fix as v2 does automatically is: move `/etc/ssh/sshd_config` (marker block only) away, `sshd -t`, `systemctl reload sshd`.

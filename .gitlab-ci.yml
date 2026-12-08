@@ -549,6 +549,23 @@ deploy-webserver:
     - bash scripts/host/influx-token-ensure.sh consumer
     - mkdir -p ./keycloak_data
     - sudo chown -R 1000:1000 ./keycloak_data || true
+    # Release label shown by /intelligence/health (TAAIB_RELEASE_VERSION, passed to ws-a, ws-a-run-compute-worker, ws-b, ws-c via docker-compose.yml).
+    # A non-empty TAAIB_RELEASE_VERSION in the server .env wins. Otherwise it is derived from the deployed commit:
+    # track1-<UTC commit date>-<short sha>, or only the short sha if the date cannot be parsed. Only this one key is read from .env.
+    - |
+      REL_ENV="$(grep -E '^TAAIB_RELEASE_VERSION=' .env 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '\r"' | tr -d "'" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' || true)"
+      if [ -n "$REL_ENV" ]; then
+        export TAAIB_RELEASE_VERSION="$REL_ENV"
+        echo "TAAIB_RELEASE_VERSION from server .env: $TAAIB_RELEASE_VERSION"
+      else
+        REL_DATE="$(date -u -d "$CI_COMMIT_TIMESTAMP" +%Y.%m.%d 2>/dev/null || true)"
+        if [ -n "$REL_DATE" ]; then
+          export TAAIB_RELEASE_VERSION="track1-${REL_DATE}-${CI_COMMIT_SHORT_SHA}"
+        else
+          export TAAIB_RELEASE_VERSION="${CI_COMMIT_SHORT_SHA}"
+        fi
+        echo "TAAIB_RELEASE_VERSION derived from commit: $TAAIB_RELEASE_VERSION"
+      fi
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml build keycloak dashboard server intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag aas-projection-gateway aas-web-ui
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d --force-recreate keycloak
     - docker compose -f $DOCKER_COMPOSE_FILE -f overrides/webserver/docker-compose.override.yml up -d aas-env aas-registry sm-registry aas-web-ui databridge telegraf dashboard server aas-projection-gateway oauth2-aas intelligence ws-a ws-a-run-compute-worker ws-b ws-c ws-d-rag oauth2-intelligence vcpps-api oauth2-vcpps

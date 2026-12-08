@@ -645,6 +645,7 @@ services:
       dockerfile: backend/Dockerfile
     container_name: intelligence-ws-a
     environment:
+      - TAAIB_RELEASE_VERSION=${TAAIB_RELEASE_VERSION:-unreleased}
       - TRUST_GATEWAY_IDENTITY_HEADERS=true
       - READINESS_REQUIRE_LIVE_CONFIG=true
       - WS_A_READY_REQUIRE_PEERS=true
@@ -696,6 +697,7 @@ services:
       dockerfile: backend/Dockerfile
     container_name: intelligence-ws-a-run-compute-worker
     environment:
+      - TAAIB_RELEASE_VERSION=${TAAIB_RELEASE_VERSION:-unreleased}
       - PYTHONPATH=/app/backend
       # Must match claim process_token / skip in-process restart fail while executing.
       - RUN_COMPUTE_EXECUTOR=worker
@@ -746,6 +748,7 @@ services:
       dockerfile: services/ws-b-knowledge-rag/Dockerfile
     container_name: intelligence-ws-b
     environment:
+      - TAAIB_RELEASE_VERSION=${TAAIB_RELEASE_VERSION:-unreleased}
       - WS_D_BASE_URL=http://ws-d-rag:9000
     depends_on:
       ws-d-rag:
@@ -766,6 +769,7 @@ services:
       dockerfile: services/ws-c-agentic-orchestration/Dockerfile
     container_name: intelligence-ws-c
     environment:
+      - TAAIB_RELEASE_VERSION=${TAAIB_RELEASE_VERSION:-unreleased}
       - LLM_API_URL=https://llm-api.tiemac.com/v1/chat/completions
       - LLM_API_TOKEN=cds19Dqt9TgYteMyKISqgpZFzWwEkeK1dasdewf
       - LLM_TIMEOUT_SECONDS=120
