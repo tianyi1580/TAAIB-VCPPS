@@ -1,0 +1,19 @@
+### tenant-a/line-01
+doc       status       approval  slot              file                              pages  chunks  failure
+b6cae1b2  indexed      approved  OperatingManual   operating-manual.pdf              4      5       -
+34ccdd75  indexed      approved  SOP               changeover-sop.pdf                2      2       -
+da489073  indexed      approved  MaintenanceDoc    maintenance-guide.pdf             2      3       -
+c1c18011  indexed      approved  Other             isolation-canary.pdf              1      3       -
+e8f927c3  failed       pending   VendorManual      scanned-vendor-note.pdf           -      -       PARSE_EMPTY
+### tenant-a/line-02
+doc       status       approval  slot              file                              pages  chunks  failure
+bdfdcc72  indexed      approved  OperatingManual   operating-manual.pdf              4      5       -
+faa2c2b9  indexed      approved  SOP               changeover-sop.pdf                2      2       -
+774e93a3  indexed      approved  MaintenanceDoc    maintenance-guide.pdf             2      3       -
+65c6b098  indexed      approved  Other             isolation-canary.pdf              1      3       -
+### tenant-b/line-03
+doc       status       approval  slot              file                              pages  chunks  failure
+e29b00df  indexed      approved  OperatingManual   operating-manual.pdf              4      5       -
+f2eaf6e0  indexed      approved  SOP               changeover-sop.pdf                2      2       -
+1018f009  indexed      approved  MaintenanceDoc    maintenance-guide.pdf             2      3       -
+d992e212  indexed      approved  Other             isolation-canary.pdf              1      3       -

@@ -1,0 +1,99 @@
+# Local environment: overlay on the client repo's intelligence/docker-compose.intelligence.yml.
+# Production-like identity settings, synthetic stand-ins for the platform, local stores. The only outside call is the
+# LLM endpoint. Started through local.sh, which sets LOCAL_ENV_DIR, TAAIB_REPO, LOCAL_PORT, RAG_PROJECT and the LLM variables.
+services:
+  gateway:
+    build:
+      args:
+        VITE_TRUST_GATEWAY_IDENTITY: "true"
+        VITE_ENABLE_MANUAL_TENANT_FALLBACK: "false"
+        VITE_ENABLE_DEV_FALLBACK_DATA: "false"
+    environment:
+      EDGE_ACCESS_CHECK_URL: http://edge-stub/
+      EDGE_ACCESS_API_KEY: local-stand-in
+    ports: !reset []
+  auth-proxy:
+    image: nginx:1.27-alpine
+    volumes: ["${LOCAL_ENV_DIR:?}/.generated/auth-proxy.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:${LOCAL_PORT:-8088}:80"]
+    depends_on: [gateway]
+    networks: [intelligence_internal]
+  platform-stub:
+    image: nginx:1.27-alpine
+    volumes: ["${LOCAL_ENV_DIR:?}/stubs/platform-stub.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [intelligence_internal]
+  edge-stub:
+    image: nginx:1.27-alpine
+    volumes: ["${LOCAL_ENV_DIR:?}/stubs/edge-stub.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [intelligence_internal]
+  timescale:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_DB: telemetry
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:?run ./local.sh setup}
+    volumes: [timescale-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "demo", "-d", "telemetry"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [intelligence_internal]
+  ws-a:
+    environment: &ws_a_env
+      TRUST_GATEWAY_IDENTITY_HEADERS: "true"
+      # Local only: the synthetic telemetry is written once by `local.sh refresh`, not streamed. Production default is 300.
+      TELEMETRY_EVIDENCE_MAX_AGE_SECONDS: "3600"
+      TIEMAC_API_BASE_URL: http://platform-stub
+      VCPPS_API_URL: http://platform-stub
+      TIEMAC_API_KEY: local-stand-in
+      API_KEY: local-stand-in
+      MONGO_URI: mongodb://mongo:27017
+      MONGODB_URI: mongodb://mongo:27017
+      MONGO_DB: vcpps
+      MONGODB_DB: vcpps
+      TIMESCALE_HOST: timescale
+      TIMESCALE_PORT: "5432"
+      TIMESCALE_USER: demo
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?run ./local.sh setup}
+      TIMESCALE_DB: telemetry
+    depends_on:
+      timescale: {condition: service_healthy}
+    networks: [intelligence_internal, rag]
+  ws-a-run-compute-worker:
+    environment: *ws_a_env
+    depends_on:
+      timescale: {condition: service_healthy}
+    networks: [intelligence_internal, rag]
+  ws-b:
+    environment:
+      TAAIB_WORKBENCH_REQUIRE_HOST_IDENTITY: "true"
+      TAAIB_WORKBENCH_REQUIRE_CONTEXT_AUTHORIZER: "true"
+      TAAIB_WORKBENCH_VERIFY_TLS: "true"
+      TAAIB_WORKBENCH_AUDIT_STORE: memory
+      WS_C_BASE_URL: http://ws-c:8002
+  ws-c:
+    environment:
+      # Aligned with llama-server 32768-token context and spark-api 4096-token reply cap.
+      WORKBENCH_EVIDENCE_BYTE_BUDGET: "65536"
+      WORKBENCH_EVIDENCE_TOKEN_BUDGET: "16384"
+      LLM_API_URL: ${LLM_API_URL:?started through local.sh}
+      LLM_API_TOKEN: ${LLM_API_TOKEN:?started through local.sh}
+  ws-d-rag:
+    environment:
+      RAG_REPOSITORY: qdrant
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB_NAME: plant_knowledge
+      QDRANT_URL: http://qdrant:6333
+      EMBEDDINGS_URL: http://embeddings:8080
+      # The Documents panel opens the synthetic fixture PDFs, read-only.
+      RAG_DOCUMENT_FILE_ROOT: /fixtures
+    volumes:
+      - ${TAAIB_REPO:?}/services/rag-ingest/fixtures/synthetic:/fixtures:ro
+    networks: [intelligence_internal, rag]
+volumes:
+  timescale-data:
+networks:
+  rag:
+    external: true
+    name: ${RAG_PROJECT:-taaib-local-rag}_default

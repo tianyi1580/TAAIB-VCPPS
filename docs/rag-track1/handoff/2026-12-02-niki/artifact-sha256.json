@@ -1,0 +1,18 @@
+{
+  "DD_V2_INPUT.md": "70592064c0b34e43b53a159b89b592929f5ee1fb1a2257b28dae096b9fcca93a",
+  "README.md": "9c9ecc9f684eecc986276a56c50745f528ee919907a3c4b52ac525d8e53761d4",
+  "acceptance-checklist.md": "ff1d1246b10f2959b5f671ec4adbca76db92de91d77668bc7b6f1fc4eb90dc7c",
+  "api-examples.json": "50d3d2411b14fa0de1d221b8d72e87c22a6c400b0de2cbf27835aba196ea5228",
+  "release-evidence.json": "63b2ec330034764040fc859fe54fa46d7978e10ae20dcd4102eb16b5a39b7b8a",
+  "screenshots/A-unavailable.png": "4d5de749e8d3de4a232a207761b94c08fb73d813becdc3395e19989530467df2",
+  "screenshots/D-unavailable.png": "7ba6269bc0e99a52d3a3dc329119f602790828651f4f792a270bc99e00dd4157",
+  "screenshots/E-unavailable.png": "ca5674a0522eff65d024ff4c3c1fc011ff14d0562fd60f138c02690fbee75591",
+  "screenshots/R-unavailable.png": "0c71b3d15f70f1abb71d38c62ea25405bf777a8221153643e956804bf6cee197",
+  "screenshots/T-unavailable.png": "bcd80e0b3eeb7222c75fc7cb4178948c9187035a53187fb333a6f25360cdca35",
+  "screenshots/erp-audit-failed.png": "d3e702c334afbb1794c7e990aac9c13e166e4bd787cf6d7db526d082272616d8",
+  "screenshots/erp-audit-recorded.png": "ea4ade339a63ad5c2b8a84820f2424b441c393f84fcb05671c7de083f926791a",
+  "screenshots/erp-document-approved.png": "875e6ef2b7c8a3c03d3680748cebc3c1a8cdaaebf1adceafd613ab379c6587c6",
+  "screenshots/erp-document-release-revoked.png": "9b1666bea45c5b9a84751a0a56768799e826e77598506fa7f48c2a56aa4b86c1",
+  "screenshots/erp-document-revoked.png": "b1346dd3f34a9894ed7d42e70eaf117d4cc1f6fce082d59319827f65c2534b22",
+  "screenshots/mobile-denied.png": "aaeecbbc497a2b59dcb7a9ceda4f13830c9f52401e283a1b4a6d71dc3fb1fd27"
+}

@@ -1,0 +1,356 @@
+{
+  "tested_commit": "2efa90edc8201dbdb1e56658c01daf5017bc2596",
+  "integration_base": "2785fd0b69e061bcdd21ede84890df42793eade4",
+  "source_branch": "feature/governed-document-release",
+  "environment": "local synthetic; no deployment/live ERP",
+  "broad_regression": {
+    "passed": 709,
+    "failed": 0,
+    "skipped": 0
+  },
+  "failure_runner": {
+    "passed": true,
+    "pytest_cases": 360,
+    "repository_unittest_cases": 41,
+    "directed_canaries": 6,
+    "fixture_integrity": "pass",
+    "legacy_goldens": "12/12"
+  },
+  "frontend": {
+    "passed": 51,
+    "failed": 0,
+    "build": "pass",
+    "node": "22.15.0",
+    "vue_compiler_and_vite": "pass",
+    "actual_synthetic_api_records_checked": true
+  },
+  "director_plan_only": {
+    "passed": 100,
+    "total": 100
+  },
+  "representative_http": {
+    "passed": true,
+    "checks": {
+      "all_source_plans_match_matrix": true,
+      "Q001_answered_AR": true,
+      "Q006_answered_AT": true,
+      "Q008_answered_ATD_with_provenance": true,
+      "Q093_answered_ATDR_with_provenance": true,
+      "Q010_withheld_only_on_unbound_E_zero_llm": true,
+      "Q099_withheld_authority_and_E_zero_llm": true
+    },
+    "results": [
+      {
+        "id": "Q001",
+        "question": "What is the correct startup procedure for the selected packaging line?",
+        "expected_sources": [
+          "A",
+          "R"
+        ],
+        "selected_sources": [
+          "A",
+          "R"
+        ],
+        "evidence_sources": [
+          "A",
+          "R"
+        ],
+        "outcome": "answered",
+        "llm_calls": 1,
+        "gap_codes": [],
+        "d_provenance_modes": null,
+        "cited_count": 2,
+        "correlation_id": "2b840102-3291-4625-b0ec-87fe2a6d57d1"
+      },
+      {
+        "id": "Q006",
+        "question": "What is happening right now on the selected line?",
+        "expected_sources": [
+          "A",
+          "T"
+        ],
+        "selected_sources": [
+          "A",
+          "T"
+        ],
+        "evidence_sources": [
+          "A",
+          "T"
+        ],
+        "outcome": "answered",
+        "llm_calls": 1,
+        "gap_codes": [],
+        "d_provenance_modes": null,
+        "cited_count": 2,
+        "correlation_id": "3bd13738-461e-456f-8edf-613732fcff2e"
+      },
+      {
+        "id": "Q008",
+        "question": "Is the selected asset showing symptoms of impending failure?",
+        "expected_sources": [
+          "A",
+          "D",
+          "T"
+        ],
+        "selected_sources": [
+          "A",
+          "D",
+          "T"
+        ],
+        "evidence_sources": [
+          "A",
+          "D",
+          "T"
+        ],
+        "outcome": "answered",
+        "llm_calls": 1,
+        "gap_codes": [],
+        "d_provenance_modes": {
+          "anomaly_detection": "validated_model_artifact",
+          "forecasting": "runtime_trained_baseline"
+        },
+        "cited_count": 3,
+        "correlation_id": "c37a08c0-8321-4240-80f4-20abb8ec5335"
+      },
+      {
+        "id": "Q093",
+        "question": "What sources should be used for a root-cause question?",
+        "expected_sources": [
+          "A",
+          "D",
+          "R",
+          "T"
+        ],
+        "selected_sources": [
+          "A",
+          "D",
+          "R",
+          "T"
+        ],
+        "evidence_sources": [
+          "A",
+          "D",
+          "R",
+          "T"
+        ],
+        "outcome": "answered",
+        "llm_calls": 1,
+        "gap_codes": [],
+        "d_provenance_modes": {
+          "anomaly_detection": "validated_model_artifact",
+          "forecasting": "runtime_trained_baseline"
+        },
+        "cited_count": 4,
+        "correlation_id": "bcf5d27b-6133-4454-be75-85262bdc1183"
+      },
+      {
+        "id": "Q010",
+        "question": "Is current plant operation putting business commitments at risk?",
+        "expected_sources": [
+          "A",
+          "D",
+          "E",
+          "T"
+        ],
+        "selected_sources": [
+          "A",
+          "D",
+          "E",
+          "T"
+        ],
+        "evidence_sources": [
+          "A",
+          "D",
+          "T"
+        ],
+        "outcome": "no_evidence",
+        "llm_calls": 0,
+        "gap_codes": [
+          "REQUIRED_EVIDENCE_MISSING",
+          "SOURCE_UNAVAILABLE"
+        ],
+        "d_provenance_modes": {
+          "anomaly_detection": "validated_model_artifact",
+          "forecasting": "runtime_trained_baseline"
+        },
+        "cited_count": 0,
+        "correlation_id": "c09767c1-3dec-4247-ab1b-b6579b001087"
+      },
+      {
+        "id": "Q099",
+        "question": "Can this AI recommendation be approved for execution?",
+        "expected_sources": [
+          "A",
+          "D",
+          "E",
+          "R",
+          "T"
+        ],
+        "selected_sources": [
+          "A",
+          "D",
+          "E",
+          "R",
+          "T"
+        ],
+        "evidence_sources": [
+          "A",
+          "D",
+          "T"
+        ],
+        "outcome": "no_evidence",
+        "llm_calls": 0,
+        "gap_codes": [
+          "PLANT_AUTHORITY_NOT_BOUND",
+          "REQUIRED_EVIDENCE_MISSING",
+          "R_NO_MATCH",
+          "SOURCE_UNAVAILABLE"
+        ],
+        "d_provenance_modes": {
+          "anomaly_detection": "validated_model_artifact",
+          "forecasting": "runtime_trained_baseline"
+        },
+        "cited_count": 0,
+        "correlation_id": "8c756b16-40e2-4ece-b6bb-3c4f7366d10e"
+      }
+    ]
+  },
+  "ingestion": {
+    "passed": 80,
+    "skipped": 8,
+    "subtests_passed": 6,
+    "skip_reason": "OpenDataLoader/Java and real Mongo/Qdrant/embeddings E2E prerequisites unavailable"
+  },
+  "trainer": "synthetic smoke and 15/15 input contracts pass; convergence warnings; no client-trained model delivery",
+  "browser": {
+    "passed": true,
+    "cases": [
+      {
+        "case": "A-unavailable",
+        "api_test": "test_required_source_unbound_has_visible_gap_without_model[A]",
+        "expected_visible": "UNAVAILABLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "T-unavailable",
+        "api_test": "test_required_source_unbound_has_visible_gap_without_model[T]",
+        "expected_visible": "UNAVAILABLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "D-unavailable",
+        "api_test": "test_required_source_unbound_has_visible_gap_without_model[D]",
+        "expected_visible": "UNAVAILABLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "R-unavailable",
+        "api_test": "test_required_source_unbound_has_visible_gap_without_model[R]",
+        "expected_visible": "UNAVAILABLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "E-unavailable",
+        "api_test": "test_required_source_unbound_has_visible_gap_without_model[E]",
+        "expected_visible": "UNAVAILABLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "erp-document-approved",
+        "api_test": "test_mapped_erp_document_is_checked_twice_without_business_callbacks",
+        "expected_visible": "ERP_DOCUMENT_GOVERNANCE_CONFIRMED",
+        "passed": true,
+        "mode": "developer"
+      },
+      {
+        "case": "erp-document-revoked",
+        "api_test": "test_untrusted_governance_withholds_content_before_model_and_replay[denied]",
+        "expected_visible": "ERP_KNOWLEDGE_NOT_ELIGIBLE",
+        "passed": true,
+        "mode": "operator"
+      },
+      {
+        "case": "erp-document-release-revoked",
+        "api_test": "test_governance_change_during_generation_withholds_answer_and_retained_text[revocation]",
+        "expected_visible": "ERP_KNOWLEDGE_NOT_ELIGIBLE",
+        "passed": true,
+        "mode": "developer"
+      },
+      {
+        "case": "erp-audit-recorded",
+        "api_test": "test_erp_business_answer_uses_existing_agentic_path_and_audits_only_final_citations",
+        "expected_visible": "RECORDED",
+        "passed": true,
+        "mode": "developer"
+      },
+      {
+        "case": "erp-audit-failed",
+        "api_test": "test_erp_callback_failure_withholds_final_answer_and_remains_visible[usage-503-3]",
+        "expected_visible": "NOT RECORDED",
+        "passed": true,
+        "mode": "developer"
+      }
+    ],
+    "page_errors": [],
+    "mobile_horizontal_overflow": false,
+    "denied_export_contains_no_passage": true,
+    "keyboard_focus_present": true,
+    "scope": "actual Vue Workbench component; captured real-route synthetic responses; no live platform or ERP acceptance"
+  },
+  "secret_scan": {
+    "files": 456,
+    "result": "pass"
+  },
+  "python_local_environment_audit": {
+    "packages": 55,
+    "known_findings_after_local_tooling_remediation": 0,
+    "scope": "local verification environment only; not a production image or all-service requirement audit"
+  },
+  "npm_production_audit": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 65,
+      "dev": 144,
+      "optional": 49,
+      "peer": 3,
+      "peerOptional": 0,
+      "total": 211
+    }
+  },
+  "source_hash_manifest": {
+    "backend/app/agentic_service.py": "9435cd2653b071dbdfa9600b3ceb14f42371af25335905ead975e2c6b5df6ce3",
+    "backend/app/rag/agentic_helpers.py": "8564309bf36b5f751a29748afc317b16d2978d77af4db56fb9e44b9361045c8a",
+    "backend/tests/test_document_governance.py": "8b556efbc1e9f9cf5dccc0fafbc764552b1bd843a102502eadf5a1e9753be983",
+    "backend/tests/test_erp_source5.py": "9a2f443665b87e64cd5416e2ddd06eb91987b77901aadc4b739f14e61f18c370",
+    "backend/tests/test_workbench_agentic_flow.py": "ed422dc1dd997f62d0f0f95ec6515fba37c37394400896eb16d4af032cdd6537",
+    "frontend/src/modules/five-source-workbench/components/OrchestrationFlow.vue": "b678b1ac1e5a6de6292005fffd421c70945ed539aafb50b4e61ea6171d98decd",
+    "frontend/src/modules/five-source-workbench/utils/sourcePresentation.ts": "6abbbba09a52d4729615b8ecc82ab7e912f2247169a5d558e992b2776886311a",
+    "frontend/tests/source-failures.test.mjs": "51341d13be7d0aab1f43aea26c9ed383113ff5aca0b1bb71481ec7f675a2161f",
+    "scripts/scoped-evidence-isolation/tests/test_isolation.py": "466e5519cebaeedd24f552c6a8bc761757d24e5135bc5ee1c44f9a6307140d6c",
+    "services/five-source-workbench/config/erp-bindings.example.json": "fed1e51ebfba25818d5e03d394b77d84a155b51e470cc6438ee2a2f16d1b7921",
+    "services/five-source-workbench/docs/ERP_SOURCE5.md": "f0d176523e39e36b1aa7f3d9f406265dacfa6d9aa3417ed21613968f053fe3ca",
+    "services/five-source-workbench/docs/OPERATIONS.md": "731f55b6938cd4009fe12b758e7437454047270102225daf8211e342680d9469",
+    "services/five-source-workbench/src/taaib_workbench/integration/document_governance.py": "9d35306253bb2d58b80b5886d80bc443f660063c491266e74133c89355b6d4a8",
+    "services/five-source-workbench/src/taaib_workbench/integration/erp_contract.py": "e7a15636712b065b86bfad27463ae4c3315d2b51da4ce16ecb558b3f8ae770f6",
+    "services/ws-d-knowledge-rag/repository.py": "8afd7105b5fc02be90be49883aa9717cf958cd0373ed9c4fd7dca086d9184181",
+    "services/ws-d-knowledge-rag/tests/test_doc03_retrieval.py": "3e215269f08dc72bd76257b88fa959e166b02383308b173fbf255f4452b4293e"
+  },
+  "failure_runner_source_hashes_verified": 315,
+  "counts_overlap": true,
+  "hosted_ci": "not independently verified",
+  "deployment": "not performed",
+  "live_erp": "not accessed; no key/binding session established",
+  "production_merge": "not performed"
+}

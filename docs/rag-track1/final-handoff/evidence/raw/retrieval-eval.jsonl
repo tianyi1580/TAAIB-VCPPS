@@ -1,0 +1,12 @@
+{"top_k": 3, "min_score": 0.35, "correct_document_page": 20, "empty_out_of_scope": 0, "max_returned_chunk_tokens": 95}
+{"top_k": 3, "min_score": 0.5, "correct_document_page": 20, "empty_out_of_scope": 1, "max_returned_chunk_tokens": 95}
+{"top_k": 3, "min_score": 0.65, "correct_document_page": 20, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 95}
+{"top_k": 3, "min_score": 0.8, "correct_document_page": 6, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 75}
+{"top_k": 5, "min_score": 0.35, "correct_document_page": 20, "empty_out_of_scope": 0, "max_returned_chunk_tokens": 95}
+{"top_k": 5, "min_score": 0.5, "correct_document_page": 20, "empty_out_of_scope": 1, "max_returned_chunk_tokens": 95}
+{"top_k": 5, "min_score": 0.65, "correct_document_page": 20, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 95}
+{"top_k": 5, "min_score": 0.8, "correct_document_page": 6, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 75}
+{"top_k": 10, "min_score": 0.35, "correct_document_page": 20, "empty_out_of_scope": 0, "max_returned_chunk_tokens": 95}
+{"top_k": 10, "min_score": 0.5, "correct_document_page": 20, "empty_out_of_scope": 1, "max_returned_chunk_tokens": 95}
+{"top_k": 10, "min_score": 0.65, "correct_document_page": 20, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 95}
+{"top_k": 10, "min_score": 0.8, "correct_document_page": 6, "empty_out_of_scope": 2, "max_returned_chunk_tokens": 75}
