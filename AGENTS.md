@@ -2,21 +2,16 @@
 
 ## Purpose and source of truth
 
-This repository contains the TAAIB-vCPPS platform and its Intelligence Layer (including the Five-Source Workbench shipped in RAG Track 1 on `main` `954c7b3`, merged 7 December 2026 via MR !71). Treat repository documentation and code as separate kinds of evidence: a documented design is not proof of deployed behavior.
+This repository contains the TAAIB-vCPPS platform and its Intelligence Layer (including the Five-Source Workbench shipped in RAG Track 1 on `main` `954c7b3` on 7 December 2026 via MR !71, redeployed on 8 December 2026 at `main` `adfca2b` with release label `track1-2026.12.08-adfca2be` via MR !73 / MR !74). Treat repository documentation and code as separate kinds of evidence: a documented design is not proof of deployed behavior.
 
 Read the relevant material before changing code:
 
 1. [`docs/README.md`](docs/README.md) is the platform documentation index.
 2. Use the matching platform specification: [`docs/architecture.md`](docs/architecture.md), [`docs/data-model.md`](docs/data-model.md), [`docs/api.md`](docs/api.md), [`docs/security.md`](docs/security.md), [`docs/project-specific.md`](docs/project-specific.md), and the UI specifications in [`docs/design/`](docs/design/).
-3. For RAG Track 1 / Five-Source Workbench work, start with the final handoff package in [`docs/rag-track1/final-handoff/`](docs/rag-track1/final-handoff/):
-   - [`IMPLEMENTATION_MEMO.md`](docs/rag-track1/final-handoff/IMPLEMENTATION_MEMO.md) (deployed architecture, service boundaries, and APIs)
-   - [`DEVELOPER_NOTES.md`](docs/rag-track1/final-handoff/DEVELOPER_NOTES.md) (code map, runtime settings, and local/CI test commands)
-   - [`KNOWN_LIMITATIONS.md`](docs/rag-track1/final-handoff/KNOWN_LIMITATIONS.md) (open operational items, next steps, and client decision register)
-   - [`ACCEPTANCE_EVIDENCE.md`](docs/rag-track1/final-handoff/ACCEPTANCE_EVIDENCE.md) and [`DEMO_PATH.md`](docs/rag-track1/final-handoff/DEMO_PATH.md)
-   - Historical sprint history and requirement traces remain in [`docs/rag-track1/delivery-plan.md`](docs/rag-track1/delivery-plan.md) and [`docs/rag-track1/client-plan.md`](docs/rag-track1/client-plan.md).
+3. For RAG Track 1 / Five-Source Workbench work, start with [`docs/rag-track1/README.md`](docs/rag-track1/README.md) and the packaged final handoff bundle [`docs/rag-track1/Team6347_Track1_Final_Handoff.zip`](docs/rag-track1/Team6347_Track1_Final_Handoff.zip) (containing `IMPLEMENTATION_MEMO.md`, `DEVELOPER_NOTES.md`, `KNOWN_LIMITATIONS.md`, `ACCEPTANCE_EVIDENCE.md`, `DEMO_PATH.md`, `local-env/`, and acceptance evidence). Individual handoff and sprint docs remain in [`docs/rag-track1/handoff/`](docs/rag-track1/handoff/), [`docs/rag-track1/delivery-plan.md`](docs/rag-track1/delivery-plan.md), and [`docs/rag-track1/client-plan.md`](docs/rag-track1/client-plan.md).
 4. Inspect the actual route, service, schema, deployment configuration, and tests affected by the task. If documentation and code disagree, report the conflict and stop for team direction rather than silently choosing one.
 
-## Current system architecture & runtime state (`main` `954c7b3`)
+## Current system architecture & runtime state (`main` `adfca2b`, release `track1-2026.12.08-adfca2be`)
 
 - **Request path:** Intelligence UI (`frontend/src/modules/five-source-workbench/`, mounted in `frontend/src/App.vue`) → `intelligence/gateway` (`/intelligence/rag/`, 300 s timeout) → `ws-b` (`services/ws-b-knowledge-rag/workbench_bindings/`, public Seed router) → `ws-a` (`backend/`, session identity, vCPPS membership, saved run context, `evidenceOnly=true` dashboard/KPIs, document approvals) and private `/internal/workbench/*` on `ws-c` (`services/ws-c-agentic-orchestration` + `backend/app/rag/agentic_*.py`).
 - **Single seven-module path:** `ws-c` `AgenticService` runs the canonical seven modules (`AgenticDirector`, `Helpers`, `Buckets`, `Booster`, `Enforcement`, `StoryGame`) via the Seed ports (`services/five-source-workbench/src/taaib_workbench/`). `ws-d` (`services/ws-d-knowledge-rag/`) serves document retrieval (`R`) only and owns none of Buckets, Booster, or Enforcement. Do not clone modules, create a competing Director, or add a shortcut answer path.
@@ -70,7 +65,7 @@ Run the narrowest relevant checks first, then the broader affected suites. Use `
   - `scripts/scoped-evidence-isolation/` (cross-vCPPS & cross-tenant isolation) and `scripts/source-failure-verification/` (per-source failure modes)
   - `python3 scripts/train_descriptive_models.py --smoke-test --verify-contracts` (15/15 `MIG-15`/`MIG-16` model input contracts)
 - **Frontend & security/supply-chain gates:** `(cd frontend && npm run test:workbench && npm run build && npm audit --omit=dev)`, `python3 scripts/security_scan.py`, and `python3 scripts/track1-review/inventory_licenses.py`.
-- **Full local stack:** Use `docs/rag-track1/final-handoff/local-env/` (`./local.sh up --build` and `./local.sh refresh` within 1 hour of testing).
+- **Full local stack:** Use [`docs/rag-track1/local-env/`](docs/rag-track1/local-env/) (`./local.sh up --build` and `./local.sh refresh` within 1 hour of testing).
 - **CI runner rules:** Keep GitLab CI test jobs untagged so they run on shared runners—never add server tags (`application-server`, `web-server`, `database-server`) to test jobs. Parse `.gitlab-ci.yml` and validate shell lines with `bash -n` before pushing (quote lines containing `#`).
 
 Do not claim a deployment, integration, or runtime test passed unless it was actually run against the stated environment. Label mocks, fixtures, simulators, and synthetic data clearly.
